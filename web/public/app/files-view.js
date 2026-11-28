@@ -407,7 +407,7 @@ export function FileEditorFooter({ files, actions }) {
             <button type="button" class="ghost files-copy-path" onClick=${() => actions.copyPath(file.path)}>Copy path</button>
             <button type="button" class="ghost" onClick=${() => actions.reload()}>Reload</button>
             <a class="ghost button" href=${downloadUrl(files, file.path)} download>Download</a>
-            <button type="button" class="files-ask" title="Put @path into the message and go back to it" onClick=${() => actions.mention(file.path, { leave: true })}>Add to message</button>
+            <button type="button" class="files-ask" title="Put @path into the message and go back to it" aria-label="Add to message" onClick=${() => actions.mention(file.path, { leave: true })}>@</button>
         `;
     }
 

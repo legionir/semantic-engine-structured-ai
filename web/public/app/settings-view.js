@@ -19,7 +19,8 @@
 | A row reads as a sentence: a readable title (MAX_ITERATIONS → "Max
 | iterations"), the key itself small under it, then the control. A
 | boolean is a switch, a short enum a row of tabs, a longer one (up to
-| ten values) radio cards; models and long lists stay a <select>. Each
+| ten values) radio cards; a model opens the searchable model picker
+| (model-picker.js); other long lists stay a <select>. Each
 | group is one card under an uppercase section label.
 |--------------------------------------------------------------------------
 */
@@ -27,6 +28,15 @@
 import { html } from "./dom.js";
 import { SkeletonRows } from "./skeleton-view.js";
 import { pickControl, RadioCards, Segmented, Toggle } from "./form-controls.js";
+import { openModelPicker } from "./model-picker.js";
+
+
+/*
+| The newest catalog any settings view drew with: an open model picker
+| reads it on each draw, so a list that finishes loading after the picker
+| opened still fills it.
+*/
+const latestCatalog = { catalog: null, loading: false };
 
 
 export const GROUP_ORDER = [
@@ -185,11 +195,54 @@ function SecretControl({ setting, onSave, onClear }) {
 }
 
 
-/* which control a setting gets: "toggle", "segmented", "cards", "select" or "input" */
+/* the models a picker offers for one setting: the catalog's, the current one included */
+function pickerList(setting) {
+
+    const { catalog, loading } = latestCatalog;
+
+    return {
+        models: modelOptions(setting, catalog).filter(Boolean),
+        loading: loading && !catalog,
+        error: catalog?.error || null
+    };
+}
+
+
+/* the button that shows a model setting and opens its picker */
+/*
+| `onModels` asks the controller for the catalog (cached there): a saved
+| key or base URL drops the old list, and the picker must not open on a
+| list that nobody reloads.
+*/
+function ModelControl({ setting, label, choose, onModels }) {
+
+    const value = String(setting.value ?? "");
+
+    return html`<button
+        type="button"
+        class="model-picker-trigger"
+        aria-haspopup="dialog"
+        aria-label=${label}
+        title=${value || "Choose a model"}
+        disabled=${Boolean(setting.fixed)}
+        onClick=${() => (onModels?.(), openModelPicker({
+            title: label || setting.key,
+            current: value,
+            list: () => pickerList(setting),
+            regions: ["settings"],
+            onChoose: name => { if (name !== value) choose(name); }
+        }))}
+    >
+        <span class=${`model-picker-value${value ? "" : " is-empty"}`}>${value || "Choose a model"}</span>
+    </button>`;
+}
+
+
+/* which control a setting gets: "toggle", "segmented", "cards", "model", "select" or "input" */
 export function controlKind(setting) {
 
     if (setting.secret && setting.type !== "boolean" && setting.type !== "enum") return "secret";
-    if (isModelSetting(setting)) return "select";
+    if (isModelSetting(setting)) return "model";
     if (setting.type === "boolean") return "toggle";
     if (setting.type === "enum") return pickControl(setting.values || []);
 
@@ -197,7 +250,7 @@ export function controlKind(setting) {
 }
 
 
-function Control({ setting, catalog, label, onSave, onClear }) {
+function Control({ setting, catalog, catalogLoading = false, label, onSave, onClear, onModels }) {
 
     const kind = controlKind(setting);
 
@@ -228,9 +281,15 @@ function Control({ setting, catalog, label, onSave, onClear }) {
         />`;
     }
 
+    if (kind === "model") {
+        latestCatalog.catalog = catalog || null;
+        latestCatalog.loading = Boolean(catalogLoading);
+        return html`<${ModelControl} setting=${setting} label=${label} choose=${choose} onModels=${onModels} />`;
+    }
+
     if (kind === "select") {
 
-        const values = isModelSetting(setting) ? modelOptions(setting, catalog) : setting.values || [];
+        const values = setting.values || [];
 
         return html`<select
             value=${String(setting.value ?? "")}
@@ -256,7 +315,7 @@ function Control({ setting, catalog, label, onSave, onClear }) {
 
 
 /* `label` replaces the key as the title where a friendlier name reads better (the Options sheet) */
-export function Row({ setting, status, catalog, catalogLoading, term = "", label = null, onSave, onReset, onClear }) {
+export function Row({ setting, status, catalog, catalogLoading, term = "", label = null, onSave, onReset, onClear, onModels }) {
 
     const catalogTrouble =
         isModelSetting(setting) &&
@@ -290,7 +349,7 @@ export function Row({ setting, status, catalog, catalogLoading, term = "", label
             <code class="setting-key">${setting.key}</code>
             <div class="hint">${hintText(setting, status, catalog, catalogLoading)}</div>
         </div>
-        <${Control} setting=${setting} catalog=${catalog} label=${title} onSave=${onSave} onClear=${onClear} />
+        <${Control} setting=${setting} catalog=${catalog} catalogLoading=${catalogLoading} label=${title} onSave=${onSave} onClear=${onClear} onModels=${onModels} />
     </div>`;
 }
 
@@ -339,7 +398,7 @@ function PolicyRow({ policy, term }) {
 | onApprovalMode, onAutoContinue} draws the runtime policy rows; null
 | leaves them out).
 */
-export function SettingsBody({ list, ui, status, catalog, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear }) {
+export function SettingsBody({ list, ui, status, catalog, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels }) {
 
     const term = ui.filter;
 
@@ -368,6 +427,7 @@ export function SettingsBody({ list, ui, status, catalog, loading = false, catal
                 onSave=${onSave}
                 onReset=${onReset}
                 onClear=${onClear}
+                onModels=${onModels}
             />`)}</div>
         </div>`)}
     `;

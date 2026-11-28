@@ -85,8 +85,25 @@ button.file-entry-open {
 .file-entry .file-name { font-family: var(--sans); font-weight: 600; font-size: 14px; }
 .file-entry .file-meta { font-size: 11.5px; }
 .file-chevron { color: var(--muted); font-size: 20px; line-height: 1; padding-inline: 4px; }
-.file-entry-actions { padding-inline-end: 8px; }
+.file-entry-actions { padding-inline-end: 8px; gap: 4px; align-items: center; }
+/* @, rename and delete: one square size, the glyph centred */
+.file-entry-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+}
 .file-entry-actions .file-mention { font-family: var(--mono); font-weight: 700; color: var(--accent); }
+@media (min-width: 640px) {
+  .file-entry-actions button { width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; font-size: 13px; }
+}
 
 /* the file dialog: a header that names it, the text read with line numbers */
 .files-editor-head { gap: 8px; }
@@ -137,7 +154,19 @@ button.file-entry-open {
   padding-right: 10px !important;
 }
 .code-text { color: var(--text); min-width: max-content; }
-.modal-foot .files-editor-actions .files-ask { margin-inline-start: auto; }
+/* every footer button on one row; Add to message is the @ icon, last */
+.modal-foot .files-editor-actions { flex-wrap: nowrap; gap: 6px; width: 100%; }
+.modal-foot .files-editor-actions > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal-foot .files-editor-actions .files-ask {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+}
 
 /* the workspaces sheet */
 .root-sheet { display: flex; flex-direction: column; gap: 8px; }

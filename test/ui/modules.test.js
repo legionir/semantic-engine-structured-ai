@@ -93,6 +93,17 @@ async function main() {
     assert.match(html, /consoleLoginForm/);
   });
 
+  await test("no module reads Modal off globalThis or window (a classic-script const is not a property)", () => {
+    /* modal.js declares `const Modal` in a classic script: a global binding
+       in the browser, but globalThis.Modal is undefined there. The test
+       harness sets global.Modal, which once hid a phone tab bar that could
+       not leave the Terminal and Files pages. */
+    const offenders = fs.readdirSync(APP_DIR)
+      .filter(name => name.endsWith(".js"))
+      .filter(name => /(?:globalThis|window|self)\.Modal\b/.test(source(name)));
+    assert.deepEqual(offenders, []);
+  });
+
   await test("main.js imports the explicit domain graph and canonical renderer", () => {
     const main = source("main.js");
     required.filter(name => name !== "main.js" && name !== "console.js")

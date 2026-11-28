@@ -398,7 +398,8 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(editorModal.querySelector(".code-view .code-gutter").textContent, "1", "one numbered line");
         assert.equal(editorModal.querySelector(".lang-pill").textContent, "MD");
         const viewFooter = [...editorModal.querySelectorAll(".files-editor-actions button")].map(button => button.textContent);
-        assert.deepEqual(viewFooter, ["Copy path", "Reload", "Add to message"]);
+        assert.deepEqual(viewFooter, ["Copy path", "Reload", "@"], "one row: Add to message is the @ icon");
+        assert.equal(editorModal.querySelector(".files-ask").getAttribute("aria-label"), "Add to message");
 
         const modeButton = label => [...editorModal.querySelectorAll('.files-mode [role="radio"]')].find(button => button.textContent === label);
         modeButton("Edit").dispatch("click");
@@ -460,7 +461,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         /* Add to message in the file dialog goes back to the message */
         open("README.md").dispatch("click");
         await settle(10);
-        [...dialog("file-editor").querySelectorAll(".files-editor-actions button")].find(button => button.textContent === "Add to message").dispatch("click");
+        [...dialog("file-editor").querySelectorAll(".files-editor-actions button")].find(button => button.getAttribute("aria-label") === "Add to message").dispatch("click");
         await settle(10);
         assert.equal(task.value, "explain @README.md @README.md ");
         assert.equal(dialog("file-editor"), null, "the file dialog closed");

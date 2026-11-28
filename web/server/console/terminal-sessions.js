@@ -108,6 +108,14 @@ class TerminalSessions {
         this.platform = options.platform || process.platform;
         this.shell = options.shell || defaultShell(this.platform);
         this.onLog = options.onLog || (() => {});
+        /*
+        | Output is gathered for this long and then sent as one event. A
+        | command that floods the terminal (yes, cat of a big file, a noisy
+        | build) emits thousands of small chunks a second; one scrollback
+        | update and one SSE write per chunk kept the server busy enough to
+        | stop answering. 0 sends every chunk at once.
+        */
+        this.outputFlushMs = options.outputFlushMs ?? 16;
         this.sessions = new Map();
     }
 
@@ -186,10 +194,23 @@ class TerminalSessions {
             child,
             hub: new SseHub(),
             decoder: new StringDecoder("utf8"),
-            scrollback: "",
             exited: null,
-            killTimer: null
+            killTimer: null,
+            stored: "",
+            pending: [],
+            pendingChars: 0,
+            flushTimer: null,
+            flush: () => this.flush(session)
         };
+
+        /* reading the scrollback sends what is still gathered first */
+        Object.defineProperty(session, "scrollback", {
+            enumerable: true,
+            get: () => {
+                session.flush();
+                return session.stored;
+            }
+        });
 
         this.wire(session);
         this.sessions.set(session.id, session);
@@ -233,8 +254,15 @@ class TerminalSessions {
             if (!text) return;
             /* no tty adds the carriage return in pipe mode: a bare newline would leave a staircase */
             if (session.mode === "pipe") text = text.replace(/(?<!\r)\n/g, "\r\n");
-            session.scrollback = trimScrollback(session.scrollback + text, this.scrollbackChars());
-            session.hub.broadcast({ type: "output", data: text });
+            session.pending.push(text);
+            session.pendingChars += text.length;
+            /* more than the scrollback keeps: send it now rather than hold it */
+            if (this.outputFlushMs <= 0 || session.pendingChars >= this.scrollbackChars()) {
+                session.flush();
+            } else if (!session.flushTimer) {
+                session.flushTimer = setTimeout(session.flush, this.outputFlushMs);
+                session.flushTimer.unref?.();
+            }
         };
 
         const exited = (code, signal) => {
@@ -242,6 +270,7 @@ class TerminalSessions {
             clearTimeout(session.killTimer);
             const tail = session.decoder.end();
             if (tail) output(tail);
+            session.flush();
             session.exited = { code: code ?? null, signal: signal ?? null, at: new Date().toISOString() };
             session.hub.broadcast({ type: "exit", ...session.exited });
             this.onLog("info", `Terminal exited (pid ${session.pid ?? "?"}, code ${code ?? "-"}${signal ? `, signal ${signal}` : ""})`, { id: session.id });
@@ -271,9 +300,24 @@ class TerminalSessions {
     }
 
 
+    /* the gathered output: into the scrollback, then to every attached stream */
+    flush(session) {
+        clearTimeout(session.flushTimer);
+        session.flushTimer = null;
+        if (session.pending.length === 0) return;
+        const text = session.pending.join("");
+        session.pending = [];
+        session.pendingChars = 0;
+        session.stored = trimScrollback(session.stored + text, this.scrollbackChars());
+        session.hub.broadcast({ type: "output", data: text });
+    }
+
+
     attach(id, req, res) {
         const session = this.get(id);
         if (!session) return false;
+        /* the streams already attached get the gathered output; the new one gets it in its snapshot */
+        session.flush();
         session.hub.attach(req, res, { res }, {
             type: "snapshot",
             session: this.describe(session),
@@ -433,6 +477,7 @@ class TerminalSessions {
         if (!session) return;
         clearTimeout(session.retention);
         clearTimeout(session.killTimer);
+        clearTimeout(session.flushTimer);
         session.hub.close();
         this.sessions.delete(id);
     }

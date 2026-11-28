@@ -288,11 +288,15 @@ async function terminalTests() {
         child.emitData("hello ");
         const res = fakeResponse();
         assert.equal(terminals.attach(session.id, new EventEmitter(), res), true);
-        child.emitData("world");
+        child.emitData("wor");
+        child.emitData("ld");
+        assert.doesNotMatch(res.chunks.join(""), /"type":"output"/, "output is gathered for a moment, not sent chunk by chunk");
+        await sleep(40);
         const stream = res.chunks.join("");
         assert.match(stream, /"type":"snapshot"/);
         assert.match(stream, /"data":"hello "/, "the snapshot replays the scrollback");
-        assert.match(stream, /"type":"output","data":"world"/);
+        assert.match(stream, /"type":"output","data":"world"/, "the gathered chunks go out as one event");
+        assert.equal((stream.match(/"type":"output"/g) || []).length, 1);
 
         terminals.write(session.id, "ls\r");
         assert.deepEqual(child.written, ["ls\r"]);
@@ -418,6 +422,30 @@ async function terminalTests() {
         assert.deepEqual(calls.at(-1), ["stty", "-f", "/dev/pts/7", "rows", "10", "cols", "50"]);
         terminals.shutdown();
         mac.shutdown();
+    });
+
+    await test("a flood of output is sent in a few events, and a stream that stops reading is dropped", async () => {
+        const pty = fakePty();
+        const terminals = new TerminalSessions({ cwd: ROOT, ptyModule: pty, scrollbackChars: () => 4096 });
+        const session = terminals.create();
+        const child = pty.spawned[0];
+        const reader = fakeResponse();
+        const stalled = fakeResponse();
+        terminals.attach(session.id, new EventEmitter(), reader);
+        terminals.attach(session.id, new EventEmitter(), stalled);
+        stalled.writableLength = 5 * 1024 * 1024;
+        stalled.destroy = () => { stalled.destroyed = true; };
+
+        for (let i = 0; i < 2000; i++) child.emitData("y\r\n");
+        await sleep(40);
+
+        const events = reader.chunks.filter(chunk => chunk.includes('"type":"output"'));
+        assert.ok(events.length >= 1 && events.length <= 4, `2000 chunks went out as ${events.length} events`);
+        assert.equal(events.map(chunk => JSON.parse(chunk.slice(6)).data).join(""), "y\r\n".repeat(2000), "nothing is lost");
+        assert.ok(terminals.get(session.id).scrollback.length <= 4096, "the scrollback stays bounded");
+        assert.equal(stalled.destroyed, true, "a stream with megabytes unsent is closed; EventSource reconnects with a snapshot");
+        assert.equal(terminals.list()[0].attached, 1);
+        terminals.shutdown();
     });
 
     await test("a trimmed scrollback starts at a line, not inside an escape sequence", async () => {

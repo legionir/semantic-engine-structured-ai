@@ -275,9 +275,12 @@ button.terminal-new:hover:not(:disabled) {
 .terminal-host .xterm {
   height: 100%;
   width: 100%;
+  background: #0a0e17;
   touch-action: none;
   overscroll-behavior: contain;
 }
+/* xterm.css paints the viewport black: the part under the last row showed as a black strip */
+.terminal-host .xterm .xterm-viewport { background-color: #0a0e17 !important; }
 .terminal-host .xterm .xterm-scrollable-element > .scrollbar.vertical {
   opacity: 1 !important;
   pointer-events: auto !important;

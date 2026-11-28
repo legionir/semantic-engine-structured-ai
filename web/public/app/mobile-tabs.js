@@ -163,7 +163,9 @@ export function syncMoreBadge() {
 /* closes dialogs from the top while `keep` says no; an approval (not dismissible) stops it */
 function closeDialogs(keep = () => false) {
 
-    const modal = globalThis.Modal;
+    /* modal.js is a classic script: `const Modal` is a global binding, not a
+       property of globalThis, so it is named directly like everywhere else */
+    const modal = typeof Modal === "undefined" ? null : Modal;
 
     for (let guard = 0; modal && modal.openCount > 0 && guard < 20; guard++) {
         const top = backdrops().pop();

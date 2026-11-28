@@ -224,9 +224,36 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
 
         const modelRows = [...llmDialog.querySelectorAll(".setting")]
             .filter(row => row.dataset.key.endsWith("_MODEL"));
-        const layerOptions = [...modelRows.find(row => row.dataset.key === "ENDPOINT_L1_MODEL").children[1].children]
-            .map(option => option.value);
-        assert.ok(layerOptions.includes("layer-model"), "the backend's per-role catalog populates the layer select");
+        /* a model is a button that opens the searchable picker, not a <select> */
+        const layerTrigger = modelRows.find(row => row.dataset.key === "ENDPOINT_L1_MODEL").children[1];
+        assert.ok(layerTrigger.classList.contains("model-picker-trigger"));
+        assert.equal(llmDialog.querySelector('.setting[data-key$="_MODEL"] select'), null, "no model <select> is left");
+        layerTrigger.dispatch("click");
+        await new Promise(resolve => setTimeout(resolve, 20));
+        const picker = document.querySelector(".modal.model-picker-modal");
+        assert.ok(picker, "the picker opens over the dialog");
+        const optionNames = () => [...picker.querySelectorAll(".model-option")].map(option => option.textContent.trim());
+        /* the catalog may still be on its way: the open picker fills in when it lands */
+        for (let i = 0; i < 50 && optionNames().length < 2; i++) await new Promise(resolve => setTimeout(resolve, 10));
+        const layerOptions = optionNames();
+        assert.deepEqual(layerOptions, ["layer-model", "main-model"], "the current model first, then the backend's per-role catalog");
+
+        /* each typed letter filters; a tap saves the model for that setting */
+        const search = picker.querySelector(".model-picker-search");
+        assert.equal(document.activeElement, search, "the search box has the focus");
+        search.value = "LAYER";
+        search.dispatch("input");
+        assert.deepEqual([...picker.querySelectorAll(".model-option")].map(option => option.textContent.trim()).filter(name => !name.startsWith("Use")), layerOptions.filter(name => /layer/i.test(name)));
+        search.value = "zz-not-listed";
+        search.dispatch("input");
+        assert.match(picker.querySelector(".model-picker-note").textContent, /No model matches|0 models/);
+        assert.equal(picker.querySelector(".model-option-custom").textContent.trim(), "Use “zz-not-listed”", "a name the catalog lacks can still be used");
+        search.value = "main";
+        search.dispatch("input");
+        [...picker.querySelectorAll(".model-option")].find(option => option.textContent.trim() === "main-model").dispatch("click");
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(document.querySelector(".modal.model-picker-modal"), null, "choosing closes the picker");
+        assert.ok(console_.posted.some(item => item.url === "/api/settings" && item.body?.key === "ENDPOINT_L1_MODEL" && item.body.value === "main-model"), "and saves it for that setting");
 
         Modal.closeTop("test");
 

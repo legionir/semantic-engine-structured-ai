@@ -27,6 +27,8 @@ const THEME = Object.freeze({
     foreground: "#e9edf7",
     cursor: "#6d9bff",
     cursorAccent: "#0a0e17",
+    /* the scrollbar lane's edge was a thin light line down the right side */
+    overviewRulerBorder: "#0a0e17",
     selectionBackground: "rgba(109, 155, 255, 0.35)",
     scrollbarSliderBackground: "rgba(148, 163, 184, 0.45)",
     scrollbarSliderHoverBackground: "rgba(148, 163, 184, 0.72)",
@@ -90,6 +92,16 @@ async function refreshSessions() {
     changed();
 
     return true;
+}
+
+
+/* a phone gets a smaller font, so a usual command's help fits without wrapping mid-word as often */
+function fontSize() {
+    try {
+        return typeof matchMedia === "function" && matchMedia("(max-width: 639.98px)").matches ? 11.5 : 13;
+    } catch {
+        return 13;
+    }
 }
 
 
@@ -251,7 +263,7 @@ async function attach(id, host) {
     const term = new modules.Terminal({
         cursorBlink: true,
         fontFamily: monoFont(),
-        fontSize: 13,
+        fontSize: fontSize(),
         scrollback: 5000,
         scrollSensitivity: 3,
         fastScrollSensitivity: 6,
