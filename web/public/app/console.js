@@ -57,6 +57,7 @@ function clearComposerInput() {
     const field = el("task");
     if (field) field.value = "";
     writeTaskDraft("");
+    touch("composer");
 }
 
 
@@ -121,17 +122,13 @@ el("taskForm").addEventListener("submit", async submitEvent => {
 
 /* ------------------------------------------------------------- controls */
 
+/* Run and Queue submit the form; Stop cancels (panels-controller sets the mode) */
 el("runButton").addEventListener("click", event => {
 
-    if (state.status === "running") {
+    if (event.currentTarget.dataset.mode === "stop") {
         event.preventDefault();
         void cancelCurrentRun();
     }
-});
-
-el("queueButton")?.addEventListener("click", () => {
-
-    void submitComposerTask();
 });
 
 

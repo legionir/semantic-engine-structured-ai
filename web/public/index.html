@@ -159,14 +159,13 @@
           </div>
         </div>
         <div class="actions">
-          <button type="button" id="queueButton" class="ghost" title="Add this message to the project's queue for the next turn" hidden>Queue message</button>
           <button type="button" id="correctButton" class="ghost" title="Send the text to the running turn: the agent reads it before its next step" hidden>Correct now</button>
           <button type="button" id="discussionButton" class="ghost" title="Multi-agent discussion: specialist personas deliberate in rounds and an observer writes the synthesis">
             Discussion
           </button>
           <input type="file" id="attachmentInput" multiple hidden>
           <span class="muted grow-right" id="runTimer"></span>
-          <span class="run-cost" id="runCost" aria-live="polite"></span>
+          <span class="run-note" id="runNote" aria-live="polite"></span>
         </div>
       </form>
     </div>

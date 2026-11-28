@@ -20,7 +20,6 @@ import { state, touch } from "./store.js";
 import { html, mount, mountInModal } from "./dom.js";
 import { el } from "./console-core.js";
 import { apiRequest } from "./operator-api.js";
-import { formatCost } from "./run-extras.js";
 import { submitTask } from "./composer-controller.js";
 import { SkeletonCards } from "./skeleton-view.js";
 import { openTaskChanges } from "./changes-controller.js";
@@ -135,20 +134,18 @@ export const planActions = {
 };
 
 
-/* ------------------------------------------------------------ cost / goal */
+/* ------------------------------------------------------- goal / cost cap */
 
-export function RunCost({ state: view }) {
+/* the goal verdict, and a note when the dollar cap stopped the run */
+export function RunStatusNote({ state: view }) {
 
-    const cost = formatCost(view.runCost);
     const goal = view.runGoal;
+    const cap = view.costCap;
 
-    if (!cost && !goal) return null;
+    if (!goal && !cap) return null;
 
     return html`
-        <span class=${`cost-figure${view.runCost && view.runCost.capReached ? " cap-reached" : ""}`}
-              title=${view.runCost ? `${view.runCost.requests || 0} model requests${(view.runCost.unpriced_models || []).length ? `; no price for ${view.runCost.unpriced_models.join(", ")} (MODEL_PRICES)` : ""}` : ""}>
-            ${cost}${view.runCost && view.runCost.capReached ? " · cap reached" : ""}
-        </span>
+        ${cap ? html`<span class="run-cap-reached">stopped at the $${cap.max_cost_usd} cost cap</span>` : null}
         ${goal ? html`
             <span class=${`run-goal ${goal.met ? "met" : "open"}`} title=${goal.reason || ""}>
                 goal: ${goal.met ? "met" : goal.outcome === "stopped" ? "not met" : "not yet"}
@@ -306,10 +303,10 @@ export function openReview() {
 export function initQuality() {
 
     const banner = el("planApproval");
-    const cost = el("runCost");
+    const note = el("runNote");
 
     if (banner) mount(banner, () => PlanApproval({ state, actions: planActions }), ["quality", "projects"]);
-    if (cost) mount(cost, () => RunCost({ state }), ["quality"]);
+    if (note) mount(note, () => RunStatusNote({ state }), ["quality"]);
 
     el("taskChangesButton")?.addEventListener("click", () => openTaskChanges());
     el("reviewButton")?.addEventListener("click", openReview);

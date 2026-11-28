@@ -61,6 +61,13 @@ class MainPromptBuilder {
             note:
                 "Names and descriptions only. Call skill_get before doing that kind of work to read its procedure and constraints.",
 
+            /*
+            | A skill is a plain file, so the ordinary file tools (and
+            | their approvals) create one; no dedicated tool is needed.
+            */
+            adding_skills:
+                "When the user asks you to save a procedure as a skill, or a procedure in this project will clearly recur, write .agent/skills/<name>/SKILL.md in the workspace: YAML front matter with name, description and optional triggers (a list of words), then the steps as Markdown. It is listed here from the next request; reuse or update an existing skill rather than duplicating it.",
+
             skills,
 
             ...(suggested.length > 0

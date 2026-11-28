@@ -16,7 +16,7 @@ module.exports = [
         "type": "string",
         "default": null,
         "fixed": true,
-        "description": "Directory the agent may act in. Fixed at startup because every path check depends on it."
+        "description": "Directory the agent may act in. Fixed at startup because every path check depends on it. Unset: the current directory, or <data home>/workspace when that is part of Structured AI itself."
     },
     {
         "key": "STRUCTURED_AI_DATA_HOME",
@@ -373,6 +373,13 @@ module.exports = [
         "type": "string",
         "default": "",
         "description": "Folder that projects cloned from a git URL are created in. Empty: <data home>/projects. A clone can never be placed outside it."
+    },
+    {
+        "key": "ALLOW_SYSTEM_WORKSPACE",
+        "group": "workspace",
+        "type": "boolean",
+        "default": false,
+        "description": "Allow a workspace or project that is, is inside or contains Structured AI's own code or its data home, for developing Structured AI with itself. Off: such a folder is refused, and started from inside the code the agent works in <data home>/workspace."
     },
     {
         "key": "GIT_CLONE_TOKEN",

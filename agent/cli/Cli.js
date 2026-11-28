@@ -98,7 +98,9 @@ Options
   -s, --serve [port]        Serve the web console (default port 7777)
       --host <address>      Address to bind the console to (default 127.0.0.1)
   PORT=<port>               Automatically start the web console and bind 0.0.0.0
-  -w, -C, --workspace <dir> Directory the agent may act in (default: cwd)
+  -w, -C, --workspace <dir> Directory the agent may act in (default: cwd, or
+                            <data home>/workspace when cwd is part of
+                            Structured AI itself)
       --project <id>      Run inside the registered project <id>: the root
                           comes from the project registry (-w must match it
                           or be omitted), and the run becomes project-aware

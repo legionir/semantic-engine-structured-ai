@@ -218,6 +218,9 @@ function destinationFor(folder) {
         throw failure("the folder would be outside the projects root");
     }
 
+    /* PROJECTS_ROOT pointed at the runtime or the data home */
+    require("./SystemOverlap").assertSeparate(destination, "The clone folder");
+
     let stat = null;
 
     try {

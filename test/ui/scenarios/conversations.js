@@ -209,15 +209,26 @@ module.exports = async function Conversations({ test, console_ }) {
         await tick();
 
         const run = document.getElementById("runButton");
-        const queue = document.getElementById("queueButton");
+        const box = document.getElementById("task");
         const correct = document.getElementById("correctButton");
 
+        /* one button: Stop while the box is empty, Queue once it has text */
+        assert.equal(document.getElementById("queueButton"), null, "no separate Queue button");
+        box.value = "";
+        box.dispatch("input");
+        await tick();
         assert.equal(run.disabled, false);
         assert.equal(run.textContent, "Stop");
+        assert.equal(run.type, "button");
         assert.ok(run.classList.contains("is-stop"));
-        assert.equal(queue.hidden, false);
-        assert.equal(queue.textContent, "Queue message");
         assert.equal(correct.hidden, false);
+
+        box.value = "then add tests";
+        box.dispatch("input");
+        await tick();
+        assert.equal(run.textContent, "Queue message");
+        assert.equal(run.type, "submit", "Queue submits the form");
+        assert.ok(run.classList.contains("is-queue") && !run.classList.contains("is-stop"));
 
         console_.reply("POST /api/projects/prj-a/tasks", {
             __status: 202,

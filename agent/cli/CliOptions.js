@@ -243,11 +243,66 @@ function applyEnvironment(options) {
         environment.AGENT_PRINT_FINAL = "0";
     }
 
+    separateFromSystem(environment, options);
+
     Object.assign(process.env, environment);
 
     return environment;
 }
 
+
+
+/*
+| The workspace never overlaps Structured AI's own code or data home
+| (agent/projects/SystemOverlap.js). A folder given on purpose (-w,
+| --project, WORKSPACE_ROOT) that does is refused; the current directory,
+| which is only a default, is replaced by <data home>/workspace, so
+| `npm run serve` typed inside the checkout cannot hand the agent its own
+| source.
+*/
+function separateFromSystem(environment, options) {
+
+    const separation =
+        require(path.join(REPO_ROOT, "agent", "projects", "SystemOverlap.js"));
+
+    const chosen =
+        environment.WORKSPACE_ROOT || process.env.WORKSPACE_ROOT;
+
+    if (chosen) {
+
+        try {
+            separation.assertSeparate(chosen, "The workspace");
+        } catch (error) {
+            fail(error.message);
+        }
+
+        return;
+    }
+
+    const overlap =
+        separation.overlapAllowed() ? null : separation.systemOverlap(process.cwd());
+
+    if (!overlap) {
+        return;
+    }
+
+    const fallback = separation.defaultWorkspace();
+
+    try {
+        fs.mkdirSync(fallback, { recursive: true });
+    } catch (error) {
+        fail(`could not create the workspace ${fallback}: ${error.code || error.message}`);
+    }
+
+    environment.WORKSPACE_ROOT = fallback;
+
+    if (!options.quiet) {
+        process.stderr.write(
+            `agent: the current directory ${separation.describeOverlap(process.cwd(), overlap)}; ` +
+            `working in ${fallback} instead (choose a folder with -w <dir>)\n`
+        );
+    }
+}
 
 
     return { validateNumericOptions, applyEnvironment };

@@ -16,7 +16,10 @@
 #   sudo mkdir -p /srv/projects && sudo chown structured-ai: /srv/projects
 #
 # Change User, WorkingDirectory, ExecStart and ReadWritePaths together if
-# yours differ.
+# yours differ. Keep the three apart: the code (/opt/structured-ai), the data
+# home (STRUCTURED_AI_DATA_HOME) and the projects (-w, PROJECTS_ROOT). A
+# workspace or project overlapping the code or the data home is refused
+# unless ALLOW_SYSTEM_WORKSPACE=true.
 
 [Unit]
 Description=Structured AI agent console

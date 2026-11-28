@@ -669,6 +669,53 @@ async function main() {
 
     });
 
+    await test("a project never overlaps Structured AI's own code or data home", async () => {
+
+        const separation = require(path.join(ROOT, "agent", "projects", "SystemOverlap.js"));
+        const registry = freshRegistry();
+
+        /* the code: itself, a folder inside it, a folder that contains it */
+        assert.deepEqual(
+            [ROOT, path.join(ROOT, "agent"), path.dirname(ROOT)].map(folder => (separation.systemOverlap(folder) || {}).relation),
+            ["same", "inside", "contains"]
+        );
+        assert.equal(separation.systemOverlap(ROOT).system, "runtime");
+
+        /* the data home, except the folders meant for work */
+        assert.equal(separation.systemOverlap(DATA_HOME).system, "data");
+        assert.equal(separation.systemOverlap(path.join(DATA_HOME, "projects")), null);
+        fs.mkdirSync(path.join(DATA_HOME, "workspace", "app"), { recursive: true });
+        assert.equal(separation.systemOverlap(path.join(DATA_HOME, "workspace", "app")), null);
+        assert.equal(separation.systemOverlap(path.join(DATA_HOME, "sessions")).relation, "inside");
+        assert.equal(separation.systemOverlap(OTHER_ROOT), null);
+        assert.equal(separation.defaultWorkspace(), path.join(DATA_HOME, "workspace"));
+
+        assert.throws(() => registry.register({ rootPath: path.join(ROOT, "agent") }), /inside Structured AI's own code/);
+        assert.throws(() => registry.register({ rootPath: DATA_HOME }), /is Structured AI's data home/);
+        assert.throws(
+            () => registry.register({ rootPath: path.join(DATA_HOME, "logs-x"), createIfMissing: true }),
+            error => error.code === "SYSTEM_FOLDER" && error.status === 400
+        );
+        assert.equal(fs.existsSync(path.join(DATA_HOME, "logs-x")), false, "a refused folder is not created");
+        assert.ok(registry.register({ rootPath: path.join(DATA_HOME, "workspace", "app") }).id);
+
+        process.env.ALLOW_SYSTEM_WORKSPACE = "true";
+
+        try {
+            assert.equal(registry.register({ rootPath: ROOT }).rootPath, canonicalizeRoot(ROOT), "the override is for developing Structured AI with itself");
+        } finally {
+            delete process.env.ALLOW_SYSTEM_WORKSPACE;
+        }
+
+        /* the doctor names what overlaps */
+        const doctor = require(path.join(ROOT, "agent", "cli", "ServerDoctor.js"));
+        assert.equal(doctor.separationCheck(OTHER_ROOT, () => []).status, "ok");
+        assert.equal(doctor.separationCheck(ROOT, () => []).status, "fail");
+        const projectOnly = doctor.separationCheck(OTHER_ROOT, () => [{ name: "self", rootPath: ROOT }]);
+        assert.equal(projectOnly.status, "warn", "an already registered project only warns");
+        assert.match(projectOnly.detail, /project self: .* is Structured AI's own code/);
+    });
+
     await runtime.eventstore.flush();
     await runtime.journal.flush();
     fs.rmSync(WORKSPACE, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

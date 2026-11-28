@@ -95,21 +95,26 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
         await settle();
     });
 
-    await test("the run's cost, its cap and the goal verdict are shown", async () => {
+    await test("the running cost is not shown; a stop at the cost cap and the goal verdict are", async () => {
 
         console_.send({ type: "run:start", run_id: "r-cost" });
-        console_.send({ type: "run:cost", cost_usd: 0.0123, max_cost_usd: 0.05, prompt_tokens: 2000, completion_tokens: 500, requests: 2, unpriced_models: [] });
+        console_.send({ type: "run:cost", cost_usd: 0.0123, max_cost_usd: 0.05, prompt_tokens: 2000, completion_tokens: 500, requests: 2, unpriced_models: ["auto-switch"] });
         await settle();
 
-        assert.match(byId("runCost").textContent, /\$0\.01 \/ \$0\.05/);
+        assert.equal(byId("runNote").textContent.trim(), "", "no cost figure");
+        assert.equal(byId("runCost"), null);
 
         console_.send({ type: "run:cost_cap", cost_usd: 0.051, max_cost_usd: 0.05 });
         console_.send({ type: "run:goal", goal: "tests pass", met: false, reason: "2 failing", outcome: "continue" });
         await settle();
 
-        assert.match(byId("runCost").textContent, /cap reached/);
-        assert.match(byId("runCost").textContent, /goal: not yet/);
-        assert.ok(byId("runCost").querySelector(".cap-reached"));
+        assert.match(byId("runNote").textContent, /stopped at the \$0\.05 cost cap/);
+        assert.match(byId("runNote").textContent, /goal: not yet/);
+        assert.doesNotMatch(byId("runNote").textContent, /0\.051/);
+
+        console_.send({ type: "run:start", run_id: "r-next" });
+        await settle();
+        assert.equal(byId("runNote").textContent.trim(), "", "a new run starts clean");
     });
 
     await test("Changes opens on the newest task and reviews it file by file: diff, accept, reject, conflict", async () => {

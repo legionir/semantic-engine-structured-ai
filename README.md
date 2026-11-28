@@ -114,6 +114,18 @@ node bin/agent.js --proxy-url http://proxy.example:3128 -w /path/to/project "...
 مقدار یک secret تنظیم‌شده، دکمهٔ **Clear** کنار آن را بزنید. خالی کردن فیلد به‌تنهایی
 چیزی ذخیره نمی‌کند.
 
+### جدا بودن سیستم از پروژه‌ها
+
+فایل‌های خود Structured AI دو جا هستند: **کد** (همین checkout یا `/opt/structured-ai`) و **data home** (رجیستری، نشست‌ها، secretها، لاگ‌ها؛ پیش‌فرض `~/.local/share/structured-ai`). ورک‌اسپیس و پروژه‌ها باید جای سومی باشند:
+
+| چه | پیشنهاد سرور | پیشنهاد استفادهٔ شخصی |
+|---|---|---|
+| کد | `/opt/structured-ai` | `~/structured-ai/app` |
+| داده (`STRUCTURED_AI_DATA_HOME`) | `/var/lib/structured-ai/data` | `~/structured-ai/data` |
+| ورک‌اسپیس و پروژه‌ها (`-w`، `PROJECTS_ROOT`) | `/srv/projects` | `~/structured-ai/workspace` |
+
+پوشه‌ای که همان کد یا data home باشد، داخل آن‌ها باشد، یا آن‌ها را در بر بگیرد (مثلاً `~`) به‌عنوان ورک‌اسپیس یا پروژهٔ جدید رد می‌شود؛ وگرنه agent می‌توانست کد، approvalها یا secretهای خودش را تغییر دهد و Changes، snapshot و `git_commit` روی مخزن خود سیستم کار می‌کردند. اگر سرور بدون `-w` از داخل کد اجرا شود (مثلاً `npm run serve` در checkout)، به‌جای cwd در `<data home>/workspace` کار می‌کند. `<data home>/workspace` و `<data home>/projects` (مقصد پیش‌فرض clone) مجازند. `doctor` هم ورک‌اسپیس و پروژه‌های ثبت‌شدهٔ قبلی را بررسی می‌کند. برای توسعهٔ خود Structured AI با خودش: `ALLOW_SYSTEM_WORKSPACE=true`.
+
 ### اجرای تست‌های ران‌تایم
 ```bash
 npm test
@@ -147,7 +159,7 @@ sudo chmod 600 /etc/structured-ai.env
 sudo nano /etc/structured-ai.env
 ```
 
-**۴. بررسی با `doctor`:** نسخهٔ Node، git، npx/uvx/python، آزاد بودن پورت، قابل نوشتن بودن پوشهٔ داده و ورک‌اسپیس و پروژه‌ها، مجوز فایل‌های secret، token کنسول، اندپوینت مدل، حافظه و دیسک و sandbox را بررسی می‌کند. هر مورد مشکل‌دار با راه‌حلش چاپ می‌شود و اگر چیزی مانع اجرا باشد، کد خروج 1 است.
+**۴. بررسی با `doctor`:** نسخهٔ Node، git، npx/uvx/python، آزاد بودن پورت، قابل نوشتن بودن پوشهٔ داده و ورک‌اسپیس و پروژه‌ها، جدا بودن ورک‌اسپیس و پروژه‌ها از کد و data home، مجوز فایل‌های secret، token کنسول، اندپوینت مدل، حافظه و دیسک و sandbox را بررسی می‌کند. هر مورد مشکل‌دار با راه‌حلش چاپ می‌شود و اگر چیزی مانع اجرا باشد، کد خروج 1 است.
 
 ```bash
 sudo bash -c 'set -a; . /etc/structured-ai.env; set +a; cd /opt/structured-ai &&
@@ -523,7 +535,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_OAUTH_TIMEOUT_MS` | number | `15000` | Time limit for one OAuth request to an MCP authorization server (metadata discovery, client registration, token exchange and refresh), in milliseconds. MAX_REQUEST_MS caps it when smaller. |
 | `MCP_OAUTH_MAX_RESPONSE_BYTES` | number | `262144` | Largest OAuth metadata or token response, in bytes, read from an MCP authorization server; a bigger one is refused. |
 | `PLAYWRIGHT_BROWSERS_PATH` | string | `""` | Where the headless Chromium for browser MCP servers is installed and looked for. Empty: Playwright's default cache (`~/.cache/ms-playwright` on Linux). |
-| `WORKSPACE_ROOT` | string · fixed at startup | `تنظیم‌نشده (fallback در مصرف‌کننده)` | Directory the agent may act in. Fixed at startup because every path check depends on it. اگر unset باشد، در runtime به `process.cwd()` برمی‌گردد. |
+| `WORKSPACE_ROOT` | string · fixed at startup | `تنظیم‌نشده (fallback در مصرف‌کننده)` | Directory the agent may act in. Fixed at startup because every path check depends on it. Unset: the current directory, or <data home>/workspace when that is part of Structured AI itself. اگر unset باشد، در runtime به `process.cwd()` برمی‌گردد، مگر اینکه cwd داخل کد یا data home خود سیستم باشد. |
 | `STRUCTURED_AI_DATA_HOME` | string | `تنظیم‌نشده (fallback در مصرف‌کننده)` | Data home for the project registry and per-project state. Empty means ~/.local/share/structured-ai. اگر unset باشد، مسیر پیش‌فرض کاربر (معمولاً `~/.local/share/structured-ai`) استفاده می‌شود. |
 | `STRUCTURED_AI_TRUST_FILE` | string | `تنظیم‌نشده (fallback در مصرف‌کننده)` | File that records which workspaces the operator trusted. Empty means ~/.config/structured-ai/trusted-workspaces.json (~\AppData\Roaming\structured-ai on Windows). Never taken from a project file. اگر unset باشد، مسیر پیش‌فرض trust store سیستم‌عامل استفاده می‌شود. |
 | `RUN_HISTORY_LIMIT` | number | `100` | How many settled runs the RunManager keeps queryable after they finish. |
@@ -538,6 +550,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `RESOURCE_MIN_FREE_MEMORY_MB` | number | `200` | Available memory in MB below which a warning goes to the global log and the System view. 0 disables the memory warning. |
 | `RESOURCE_MIN_FREE_DISK_MB` | number | `1024` | Free disk space in MB (where the data home and the workspace live) below which a warning goes to the global log and the System view. 0 disables the disk warning. |
 | `PROJECTS_ROOT` | string | `""` | Folder that projects cloned from a git URL are created in. Empty: `<data home>/projects`. A clone can never be placed outside it. |
+| `ALLOW_SYSTEM_WORKSPACE` | boolean | `false` | Allow a workspace or project that is, is inside or contains Structured AI's own code or its data home, for developing Structured AI with itself. Off: such a folder is refused, and started from inside the code the agent works in <data home>/workspace. |
 | `GIT_CLONE_TOKEN` | string · secret | `""` | Access token for cloning private repositories over https when no secret is named in the clone form. Read from the environment; prefer a secret in the secret store (`GITHUB_PAT` for github.com, `GITLAB_TOKEN` for gitlab.com are used automatically). |
 | `GIT_CLONE_TIMEOUT_MS` | number | `900000` | Longest a clone may run before it is stopped and its half-written folder removed. |
 | `LOG_LEVEL` | enum | `"info"` | Lowest level kept in the application log (Logs in the console): failed AI requests and retries, run, tool, hook and MCP failures, server errors and crashes. |
@@ -1134,6 +1147,10 @@ integration/e2e اجرا می‌شوند. برای وضعیت جاری، خرو�
   نیست. `` !`command` `` در متن skill هنگام `skill_get` با خروجی دستور جایگزین
   می‌شود، فقط برای دستورهای فقط‌خواندنی و skillهای خود سرور یا workspace
   مورد اعتماد (`SKILL_COMMANDS`).
+- **ساختن skill توسط agent:** پیام `available_skills` به agent می‌گوید وقتی کاربر
+  بخواهد روشی را به‌صورت skill نگه دارد (یا روشی در پروژه آشکارا تکرار می‌شود)،
+  `.agent/skills/<name>/SKILL.md` را با ابزارهای عادی فایل (و approval آن‌ها)
+  بنویسد. skill تازه از درخواست بعدی در index است. ابزار جداگانه‌ای لازم نیست.
 - **کتابخانهٔ skill:** هر پوشه در `agent/skill-library/<library>/` یک کتابخانه
   است (فعلاً `persona`، ۲۱۸ skill از
   [legionir/persona](https://github.com/legionir/persona) با مجوز Apache-2.0).
