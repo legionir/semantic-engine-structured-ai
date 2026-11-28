@@ -513,6 +513,12 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         const input = modal.querySelector(".files-toolbar input.files-upload-input");
         assert.ok(uploadButton, "Upload sits in the Files toolbar");
         assert.equal(uploadButton.textContent.trim(), "⇪ Upload");
+        /* the actions are the dialog's footer; the filter is fixed under the root */
+        const toolbar = modal.querySelector(".files-toolbar");
+        assert.ok(toolbar.closest(".modal-foot"), "New file, New folder, Upload and Refresh are the footer");
+        assert.equal(modal.querySelector(".modal-body .files-toolbar"), null);
+        assert.deepEqual([...toolbar.querySelectorAll("button")].map(button => button.textContent.trim()), ["+ File", "+ Folder", "⇪ Upload", "↻ Refresh"]);
+        assert.ok(modal.querySelector(".files-root-switch").nextElementSibling.classList.contains("files-filter"), "the filter is right under the workspace");
         assert.ok(input && input.hidden && input.multiple, "a hidden multi-file picker backs the button");
         let picked = 0;
         input.click = () => { picked++; };

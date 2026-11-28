@@ -148,8 +148,6 @@ el("clearButton").addEventListener("click", async () => {
             notifyError(await failureText(response, "The conversation was not cleared"));
             return;
         }
-        state.turnsText = "0 turns";
-        touch("header");
     } catch (error) {
         notifyError(`The conversation was not cleared: ${error.message || "network error"}`);
     }

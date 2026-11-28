@@ -4,10 +4,11 @@
 |--------------------------------------------------------------------------
 |
 | The file manager: the root (the workspace or a project) behind a Switch
-| button that opens a sheet of every root, then the folder (breadcrumb,
-| folders and files under their own headings, each with its size and when
-| it changed; new file / new folder, rename, delete, and @ which puts the
-| path into the message being written). A file opens in its own dialog,
+| button that opens a sheet of every root, the filter under it, then the
+| folder (breadcrumb, folders and files under their own headings, each
+| with its size and when it changed; rename, delete, and @ which puts the
+| path into the message being written). Only the list scrolls; the
+| dialog's footer holds New file, New folder, Upload and Refresh. A file opens in its own dialog,
 | read first (line numbers, no wrap) with Copy path and Add to message,
 | and edited in a plain-text editor with Save (Ctrl/Cmd+S), Revert and
 | Download. Files of any type can be uploaded into the current folder
@@ -226,7 +227,6 @@ function Browser({ files, projects, actions }) {
     const listing = files.listing;
     const filter = files.filter.trim().toLowerCase();
     const entries = (listing?.entries || []).filter(entry => !filter || entry.name.toLowerCase().includes(filter));
-    const busy = Boolean(files.upload?.active);
 
     return html`<section class=${`files-browser${files.dragging ? " drop-target" : ""}`} aria-label="Directory" ...${dropHandlers(actions)}>
         <button
@@ -243,31 +243,6 @@ function Browser({ files, projects, actions }) {
             </span>
             <span class="files-root-action">Switch</span>
         </button>
-        ${files.notice ? html`<p class="files-message files-notice" role="status">${files.notice}</p>` : null}
-        <div class="files-toolbar">
-            <button type="button" class="ghost" title="New file" onClick=${() => actions.create("file")}>+ File</button>
-            <button type="button" class="ghost" title="New folder" onClick=${() => actions.create("directory")}>+ Folder</button>
-            <button type="button" class="ghost files-upload-button" title="Upload files into this folder (or drop them here)" disabled=${busy} onClick=${event => event.currentTarget.nextElementSibling?.click()}>⇪ Upload</button>
-            <input
-                type="file"
-                multiple
-                hidden
-                class="files-upload-input"
-                aria-label="Upload files"
-                onChange=${event => {
-                    const picked = Array.from(event.currentTarget.files || []);
-                    event.currentTarget.value = "";
-                    actions.upload(picked);
-                }}
-            />
-            <button type="button" class="ghost" title="Refresh" aria-label="Refresh" onClick=${() => actions.refresh()}>↻</button>
-        </div>
-        <div class="files-crumbs-row">
-            <nav class="files-crumbs" aria-label="Path">
-                ${crumbs(listing?.path || files.path).map(crumb => html`<button type="button" class="files-crumb" key=${crumb.path} onClick=${() => actions.navigate(crumb.path)}>${crumb.label}</button>`)}
-            </nav>
-            ${files.loading && listing ? html`<span class="muted files-refreshing">Refreshing…</span>` : null}
-        </div>
         <input
             type="search"
             class="files-filter"
@@ -276,6 +251,13 @@ function Browser({ files, projects, actions }) {
             value=${files.filter}
             onInput=${event => actions.filter(event.currentTarget.value)}
         />
+        ${files.notice ? html`<p class="files-message files-notice" role="status">${files.notice}</p>` : null}
+        <div class="files-crumbs-row">
+            <nav class="files-crumbs" aria-label="Path">
+                ${crumbs(listing?.path || files.path).map(crumb => html`<button type="button" class="files-crumb" key=${crumb.path} onClick=${() => actions.navigate(crumb.path)}>${crumb.label}</button>`)}
+            </nav>
+            ${files.loading && listing ? html`<span class="muted files-refreshing">Refreshing…</span>` : null}
+        </div>
         <${UploadStatus} upload=${files.upload} />
         ${files.dragging ? html`<p class="files-drop-hint" aria-hidden="true">Drop to upload into ${listing?.path === "." || !listing ? "root" : listing.path}</p>` : null}
         ${files.error ? html`<p class="files-error" role="alert">${files.error}</p>` : null}
@@ -294,6 +276,32 @@ function Browser({ files, projects, actions }) {
             </ul>`}
         ${listing?.truncated ? html`<p class="muted files-truncated">Only the first 5000 entries are shown.</p>` : null}
     </section>`;
+}
+
+
+/* the Files dialog's footer: what makes or brings in a file, and Refresh */
+export function FilesFooter({ files, actions }) {
+
+    const busy = Boolean(files.upload?.active);
+
+    return html`<div class="files-toolbar">
+        <button type="button" class="ghost" title="New file" onClick=${() => actions.create("file")}>+ File</button>
+        <button type="button" class="ghost" title="New folder" onClick=${() => actions.create("directory")}>+ Folder</button>
+        <button type="button" class="ghost files-upload-button" title="Upload files into this folder (or drop them here)" disabled=${busy} onClick=${event => event.currentTarget.nextElementSibling?.click()}>⇪ Upload</button>
+        <input
+            type="file"
+            multiple
+            hidden
+            class="files-upload-input"
+            aria-label="Upload files"
+            onChange=${event => {
+                const picked = Array.from(event.currentTarget.files || []);
+                event.currentTarget.value = "";
+                actions.upload(picked);
+            }}
+        />
+        <button type="button" class="ghost files-refresh" title="Refresh" aria-label="Refresh" onClick=${() => actions.refresh()}>↻ Refresh</button>
+    </div>`;
 }
 
 

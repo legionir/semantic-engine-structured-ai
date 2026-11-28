@@ -6,8 +6,8 @@
 | conversation between the header and the bar. More opens the header menu
 | as a sheet above the bar; the project bar's controls move into that
 | sheet, so the page keeps one bar at the bottom. The composer's Options
-| opens a bottom sheet. From 640px up the header menu, the project bar and
-| the dialogs are back and the tab bar is gone.
+| dialog is a bottom sheet here. From 640px up the header menu, the project
+| bar and the dialogs are back and the tab bar is gone.
 */
 
 .mobile-tabs,
@@ -129,9 +129,6 @@
   .modal-backdrop.as-page .modal-close,
   .modal-backdrop.as-page .modal-dismiss { display: none; }
 
-  /* Discussion moved into the Options sheet */
-  .composer .actions #discussionButton { display: none; }
-
   .mobile-sheet-project {
     display: flex;
     flex-direction: column;
@@ -149,7 +146,7 @@
 }
 
 
-/* the composer's Options sheet: only phones reach it (the button is hidden from 640px up) */
+/* the composer's Options dialog (shell.css spaces its sections) */
 .options-sheet .modal-body { display: flex; flex-direction: column; gap: 14px; }
 .options-sheet-section { display: flex; flex-direction: column; gap: 8px; }
 .options-sheet-section > h3 {

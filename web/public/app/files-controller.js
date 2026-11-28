@@ -18,10 +18,9 @@
 */
 
 import { state, touch } from "./store.js";
-import { mount, mountInModal } from "./dom.js";
-import { createFilesState, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, filesSubtitle, isDirty } from "./files-view.js";
+import { createFilesState, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, FilesFooter, filesSubtitle, isDirty } from "./files-view.js";
 import { apiRequest, confirmDialog, promptDialog, query } from "./operator-api.js";
-import { copyText, insertMention, openRootSheet } from "./files-extras.js";
+import { copyText, insertMention, openRootSheet, openWithFooter } from "./files-extras.js";
 
 
 function files() {
@@ -422,38 +421,19 @@ function openFileEditorModal(filePath) {
         return state.fileEditorModal;
     }
 
-    let dispose = () => {};
-    let disposeFooter = () => {};
-
-    const footerHost = document.createElement("div");
-    footerHost.className = "modal-row files-editor-actions";
-
-    const handle = Modal.open({
+    const handle = openWithFooter({
         title: filePath.split("/").pop() || filePath,
         subtitle: fileEditorSubtitle(files()),
-        size: "large",
         className: "file-editor-modal",
-        footer: footerHost,
-        onClose: () => {
-            dispose();
-            disposeFooter();
-            state.fileEditorModal = null;
-        }
+        contentClass: "file-editor-modal-content",
+        footerClass: "files-editor-actions",
+        regions: ["files"],
+        Body: () => FileEditorBody({ files: state.files, actions }),
+        Footer: () => FileEditorFooter({ files: state.files, actions }),
+        onClose: () => { state.fileEditorModal = null; }
     });
 
     state.fileEditorModal = handle;
-    dispose = mountInModal(
-        handle,
-        () => FileEditorBody({ files: state.files, actions }),
-        ["files"],
-        {},
-        "file-editor-modal-content"
-    );
-    disposeFooter = mount(
-        footerHost,
-        () => FileEditorFooter({ files: state.files, actions }),
-        ["files"]
-    );
 
     return handle;
 }
@@ -466,28 +446,23 @@ export async function openFiles() {
     state.filesModal = null;
 
     const target = files();
-    let dispose = () => {};
 
-    const handle = Modal.open({
+    const handle = openWithFooter({
         title: "Files",
         subtitle: filesSubtitle(target),
-        size: "large",
         className: "files-modal",
+        contentClass: "files-modal-content",
+        footerClass: "files-foot",
+        regions: ["files", "projects"],
+        Body: () => FilesBody({ files: state.files, projects: state.projects, actions }),
+        Footer: () => FilesFooter({ files: state.files, actions }),
         onClose: () => {
             state.fileEditorModal?.close("parent");
-            dispose();
             state.filesModal = null;
         }
     });
 
     state.filesModal = handle;
-    dispose = mountInModal(
-        handle,
-        () => FilesBody({ files: state.files, projects: state.projects, actions }),
-        ["files", "projects"],
-        {},
-        "files-modal-content"
-    );
 
     await listDirectory(target.path);
 

@@ -445,3 +445,27 @@ button.turn-action.copied::after { content: " ✓"; color: var(--ok); }
   .file-tile { width: 30px; height: 30px; }
   .changes-stats strong { font-size: 22px; }
 }
+
+/* the Files dialog: the filter fixed under the root, the actions in the footer */
+.files-modal .files-filter {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  font-size: 14px;
+}
+.files-foot .files-toolbar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.files-foot .files-toolbar button { min-height: 42px; padding: 6px 8px; font-size: 13px; }
+
+@media (min-width: 640px) {
+  .files-modal .files-filter { min-height: 36px; font-size: 13px; }
+  .files-foot .files-toolbar { display: flex; justify-content: flex-end; width: auto; }
+  .files-foot .files-toolbar button { min-height: 34px; padding: 5px 14px; font-size: 12px; }
+  .modal-row.files-foot { justify-content: flex-end; }
+}

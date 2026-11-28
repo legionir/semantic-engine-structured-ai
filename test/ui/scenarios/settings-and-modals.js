@@ -459,6 +459,24 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         );
         assert.deepEqual([...approvalMode.options].map(option => option.value), ["auto", "prompt", "deny", "plan"]);
 
+        /* the box holds the attachments, the text and the tools row; Run,
+           Attach and Options are icons beside it, outside the box */
+        const box = document.querySelector(".composer-box");
+        assert.deepEqual([...box.children].map(child => child.id || child.className), ["attachmentList", "task", "mentionList", "composer-tools"]);
+        const send = document.querySelector(".composer-send");
+        assert.equal(send.parentElement, box.parentElement, "the icons are beside the box");
+        assert.deepEqual([...send.children].map(child => child.id), ["composerOptionsToggle", "attachFilesButton", "runButton"], "Run is last, at the bottom");
+        assert.ok([...send.children].every(child => child.classList.contains("icon-button")));
+        assert.equal(document.getElementById("composerOptionsToggle").getAttribute("aria-label"), "Options");
+
+        /* the header is one row: the name, then health and the run status */
+        const brand = document.querySelector(".brand");
+        assert.deepEqual([...brand.children].filter(child => child.tagName !== "BUTTON").map(child => child.id || child.tagName), ["STRONG", "gatewayHealth", "statusText"]);
+        for (const gone of ["model", "turns", "autoSwitchStatus", "statusDot"]) {
+            assert.equal(document.getElementById(gone), null, `#${gone} is no longer in the header`);
+        }
+        assert.equal(document.querySelector(".status-strip"), null);
+
         document.getElementById("settingsButton").dispatch("click");
 
         const dialog = backdrops().at(-1).children[0];

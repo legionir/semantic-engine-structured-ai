@@ -356,16 +356,6 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
             labelChatForProject(projectId);
         }
 
-        try {
-            const snapshot = await (await apiFetch("/api/state")).json();
-            if (snapshot && snapshot.turns !== undefined) {
-                state.turnsText = `${snapshot.turns} turns`;
-                touch("header");
-            }
-        } catch {
-            /* the next snapshot carries the count */
-        }
-
         return true;
     } finally {
         setSubmittingState(false);

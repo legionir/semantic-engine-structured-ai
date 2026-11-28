@@ -220,6 +220,7 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
             const models = [...sheet().querySelectorAll('.quick-settings [data-key="ENDPOINT_MAIN_MODEL"] option')].map(option => option.value);
             assert.equal(models[0], "main-model", "the main model is a list from the catalog, current model first");
             assert.ok(!labels.some(label => /_/.test(label)), "friendly names, not keys");
+            assert.equal(sheet().querySelector(".quick-settings .group-card"), null, "the quick rows are part of the sheet, not a card in it");
 
             const iterations = sheet().querySelector('.quick-settings [data-key="MAX_ITERATIONS"] input');
             iterations.value = "40";
@@ -255,8 +256,8 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
             global.fetch = realFetch;
         }
 
-        const css = fs.readFileSync(path.join(harness.PUBLIC_DIR, "styles", "mobile-tabs.css"), "utf8");
-        assert.match(css.split("@media (max-width: 639.98px)")[1], /\.composer \.actions #discussionButton \{ display: none; \}/, "Discussion lives in the sheet on phones only");
+        const css = fs.readFileSync(path.join(harness.PUBLIC_DIR, "styles", "shell.css"), "utf8");
+        assert.match(css, /\.composer \.actions #discussionButton \{ display: none; \}/, "Discussion lives in the Options dialog");
     });
 
     await test("More counts waiting approvals, or shows a dot for new log errors", async () => {

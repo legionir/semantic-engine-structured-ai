@@ -349,10 +349,6 @@ export function reduce(state, event) {
             tree();
             break;
 
-        case "run:auto_continue":
-            state.turnsText = `cycle ${event.cycle}`;
-            regions.add("header");
-            break;
 
         case "run:status":
             setRunStatus(state, event.status);
@@ -464,7 +460,6 @@ export function applySnapshot(state, snapshot) {
         state.settings = snapshot.settings;
     }
 
-    state.turnsText = `${snapshot.turns} turns${snapshot.cycles ? `, cycle ${snapshot.cycles}` : ""}`;
     state.messages = normalizeConversationMessages(snapshot.messages);
     state.session = snapshot.session || null;
     /* a reload mid-discussion resumes the transcript at the right round */

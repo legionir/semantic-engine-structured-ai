@@ -187,7 +187,6 @@ button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); b
 }
 
 /* the Options sheet's quick rows are the same rows */
-.quick-settings .group-card { padding: 0 12px; }
 .quick-settings .setting.kind-toggle { grid-template-columns: minmax(0, 1fr) auto; }
 .quick-settings .setting.kind-cards,
 .quick-settings .setting.kind-segmented { grid-template-columns: minmax(0, 1fr); }

@@ -10,9 +10,11 @@
 |   openRootSheet   the sheet the Files dialog's Switch opens: the
 |                   workspace and every project as cards, the current one
 |                   checked; choosing one closes the sheet
+|   openWithFooter  a dialog whose body and footer are both drawn from
+|                   the store (the Files dialog, the file dialog)
 */
 
-import { mountInModal } from "./dom.js";
+import { mount, mountInModal } from "./dom.js";
 import { RootSheet } from "./files-view.js";
 
 
@@ -93,3 +95,31 @@ export function openRootSheet({ files, projects, choose }) {
     return handle;
 }
 
+
+
+export function openWithFooter({ title, subtitle, className, contentClass, footerClass, regions, Body, Footer, onClose }) {
+
+    let dispose = () => {};
+    let disposeFooter = () => {};
+
+    const footer = document.createElement("div");
+    footer.className = `modal-row ${footerClass}`;
+
+    const handle = Modal.open({
+        title,
+        subtitle,
+        size: "large",
+        className,
+        footer,
+        onClose: () => {
+            onClose?.();
+            dispose();
+            disposeFooter();
+        }
+    });
+
+    dispose = mountInModal(handle, Body, regions, {}, contentClass);
+    disposeFooter = mount(footer, Footer, regions);
+
+    return handle;
+}

@@ -1,0 +1,133 @@
+/* The header row and the composer.
+   Part of the console stylesheet: index.html links app.css and then the
+   files in styles/ in a fixed order; this one follows workbench.css, so its
+   rules win over the older header and composer rules in app.css and
+   composition.css. */
+
+/* ================================================================ header */
+
+/* one row: the name on the left, health and the run status at the right end */
+.bar .brand { flex-wrap: nowrap; gap: 8px; min-width: 0; }
+.brand strong { margin-right: auto; }
+.brand #gatewayHealth {
+  min-width: 0;
+  max-width: 46vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brand #statusText { flex: 0 0 auto; }
+
+@media (min-width: 640px) {
+  /* the menu sits between the name and the status, still one row */
+  .bar { flex-wrap: nowrap; }
+  .bar .brand { display: contents; }
+  .brand strong { order: 0; margin-right: 0; }
+  .bar > .meta { order: 1; flex: 1 1 auto; justify-content: center; min-width: 0; }
+  .brand #gatewayHealth { order: 2; max-width: 240px; }
+  .brand #statusText { order: 3; }
+}
+
+/* ============================================================== composer */
+
+/* the box stretches to the icon column; a taller text keeps Run at the bottom */
+.composer-row { display: flex; align-items: stretch; gap: 8px; }
+
+/* the box: the text, and Mode / Changes / Review along its bottom edge */
+.composer-box {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel-2);
+  transition: border-color .18s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease);
+}
+.composer-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(109, 155, 255, .18);
+  background: var(--panel-3);
+}
+.composer-box textarea,
+.composer-box textarea:focus {
+  border: 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: transparent;
+  box-shadow: none;
+}
+.composer-box textarea { flex: 1 1 auto; min-height: 60px; padding: 10px 12px 4px; }
+.composer-box .composer-tools { margin: 0; padding: 4px 8px 8px; gap: 6px; }
+.composer-box .composer-tools .chip.button,
+.composer-box .composer-tools .composer-mode { background: var(--panel); }
+
+/* Options, Attach and Run: icons beside the box, Run at the bottom */
+.composer-send { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+.composer-send .icon-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 12px;
+  /* the label stays the accessible name (Run task, Stop, …); the icon shows */
+  font-size: 0;
+  line-height: 0;
+}
+.composer-send .icon-button::before {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  vertical-align: 0;
+}
+.composer-send #runButton.is-stop { border-radius: 12px; }
+/* the run's progress: a ring round the icon instead of after the label */
+.composer-send #runButton.has-progress::after {
+  position: absolute;
+  inset: 4px;
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+/* Effort, cap and Raw live in the Options dialog; Discussion too */
+.composer-advanced,
+.composer.options-open .composer-advanced { display: none; }
+.composer .actions #discussionButton { display: none; }
+.composer .actions { margin-top: 6px; }
+.composer .actions:not(:has(button:not([hidden]):not(#discussionButton), .run-cost:not(:empty), #runTimer:not(:empty))) { display: none; }
+
+@media (min-width: 640px) {
+  .composer-options-toggle { display: inline-flex; }
+  .composer-advanced { display: none; }
+  .composer-box textarea { min-height: 64px; padding: 11px 12px 4px; }
+  .composer-send .icon-button { width: 38px; min-width: 38px; height: 38px; }
+}
+
+/* ========================================================= options sheet */
+
+.options-sheet-body { display: flex; flex-direction: column; gap: 20px; }
+.options-sheet .run-options { flex-direction: column; align-items: stretch; gap: 12px; }
+.options-sheet .effort-control { justify-content: space-between; gap: 12px; width: 100%; }
+.options-sheet .effort-control > span:first-child { color: var(--text); font-size: 13px; font-weight: 600; }
+.options-sheet .effort-control .segmented-host { flex: 0 1 300px; }
+.options-sheet .effort-control input { max-width: 140px; }
+
+/* the quick settings are rows of the sheet, not a card inside it */
+.options-sheet .quick-settings { gap: 0; }
+.options-sheet .quick-settings .setting,
+.options-sheet .quick-settings .setting:hover {
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* attached files sit at the top of the box, above the text */
+.composer-box .attachment-list { margin: 0; padding: 8px 10px 0; }
+.composer-box .attachment-list:empty { display: none; }

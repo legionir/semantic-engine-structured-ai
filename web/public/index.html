@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/styles/operator.css">
 <link rel="stylesheet" href="/styles/controls.css">
 <link rel="stylesheet" href="/styles/workbench.css">
+<link rel="stylesheet" href="/styles/shell.css">
 <link rel="stylesheet" href="/styles/mobile-tabs.css">
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/console-login.css">
@@ -25,18 +26,12 @@
 <body>
 
 <header class="bar" id="consoleHeader">
+  <!-- one row: the name on the left, health and the run status at the right end -->
   <div class="brand">
-    <span class="dot" id="statusDot" title="runtime status"></span>
     <strong>structured-ai</strong>
-    <span class="status-pill" id="statusText">connecting</span>
     <a class="chip button status-chip" id="gatewayHealth" href="/api/health" title="Gateway health">—</a>
+    <span class="status-pill" id="statusText">connecting</span>
     <button type="button" id="mobileMenuToggle" class="mobile-menu-toggle" aria-label="Open console menu" aria-expanded="false">☰</button>
-  </div>
-
-  <div class="status-strip" aria-label="Runtime status">
-    <span class="chip status-chip" id="model" title="model"></span>
-    <span class="chip status-chip" id="autoSwitchStatus" title="automatic continuation">auto-switch · off</span>
-    <span class="chip status-chip" id="turns" title="turns in this session">0 turns</span>
   </div>
 
   <div class="meta" id="consoleMenu">
@@ -114,21 +109,32 @@
       <div id="messageQueue" class="message-queue-host"></div>
 
       <form id="taskForm" class="composer">
-        <div class="attachment-list" id="attachmentList" aria-live="polite"></div>
-        <textarea id="task" rows="3" placeholder="Describe a task, for example: find the slowest test and explain why. Type @ to point at a file; paste a screenshot to attach it" aria-autocomplete="list" aria-controls="mentionList" aria-expanded="false"></textarea>
-        <ul id="mentionList" class="mention-list" role="listbox" aria-label="Files matching the @ mention" hidden></ul>
-        <div class="composer-tools" aria-label="Task tools and mode">
-          <label class="chip select composer-mode" title="Tool approval policy (auto, prompt, or deny) or Plan mode">
-            <span>Mode</span>
-            <select id="approvalMode" aria-label="Approval or plan mode">
-              <option value="auto">auto</option>
-              <option value="prompt">prompt</option>
-              <option value="deny">deny</option>
-              <option value="plan">plan</option>
-            </select>
-          </label>
-          <button type="button" id="taskChangesButton" class="chip button" title="What each task changed in the workspace; revert a whole task" aria-label="Task changes"><span>Changes</span></button>
-          <button type="button" id="reviewButton" class="chip button" title="Review the current diff, a branch, a commit or a pull request" aria-label="Review"><span>Review</span></button>
+        <!-- the box: the text with Mode, Changes and Review along its bottom;
+             Run, Attach and Options are icons beside it, outside the box -->
+        <div class="composer-row">
+          <div class="composer-box">
+            <div class="attachment-list" id="attachmentList" aria-live="polite"></div>
+            <textarea id="task" rows="3" placeholder="Describe a task, for example: find the slowest test and explain why. Type @ to point at a file; paste a screenshot to attach it" aria-autocomplete="list" aria-controls="mentionList" aria-expanded="false"></textarea>
+            <ul id="mentionList" class="mention-list" role="listbox" aria-label="Files matching the @ mention" hidden></ul>
+            <div class="composer-tools" aria-label="Task tools and mode">
+              <label class="chip select composer-mode" title="Tool approval policy (auto, prompt, or deny) or Plan mode">
+                <span>Mode</span>
+                <select id="approvalMode" aria-label="Approval or plan mode">
+                  <option value="auto">auto</option>
+                  <option value="prompt">prompt</option>
+                  <option value="deny">deny</option>
+                  <option value="plan">plan</option>
+                </select>
+              </label>
+              <button type="button" id="taskChangesButton" class="chip button" title="What each task changed in the workspace; revert a whole task" aria-label="Task changes"><span>Changes</span></button>
+              <button type="button" id="reviewButton" class="chip button" title="Review the current diff, a branch, a commit or a pull request" aria-label="Review"><span>Review</span></button>
+            </div>
+          </div>
+          <div class="composer-send" aria-label="Run, attach and options">
+            <button type="button" id="composerOptionsToggle" class="ghost icon-button composer-options-toggle" title="Options: effort, dollar cap, Discussion and quick settings" aria-label="Options" aria-haspopup="dialog" aria-expanded="false"></button>
+            <button type="button" id="attachFilesButton" class="ghost icon-button" title="Attach files to the next task" aria-label="Attach files"></button>
+            <button type="submit" id="runButton" class="icon-button">Run task</button>
+          </div>
         </div>
         <div class="composer-advanced" id="composerAdvanced">
           <div class="run-options" id="runOptions">
@@ -153,14 +159,11 @@
           </div>
         </div>
         <div class="actions">
-          <button type="submit" id="runButton">Run task</button>
           <button type="button" id="queueButton" class="ghost" title="Add this message to the project's queue for the next turn" hidden>Queue message</button>
           <button type="button" id="correctButton" class="ghost" title="Send the text to the running turn: the agent reads it before its next step" hidden>Correct now</button>
           <button type="button" id="discussionButton" class="ghost" title="Multi-agent discussion: specialist personas deliberate in rounds and an observer writes the synthesis">
             Discussion
           </button>
-          <button type="button" id="composerOptionsToggle" class="ghost composer-options-toggle" aria-haspopup="dialog" aria-expanded="false">Options</button>
-          <button type="button" id="attachFilesButton" class="ghost icon-only" title="Attach files to the next task" aria-label="Attach files"></button>
           <input type="file" id="attachmentInput" multiple hidden>
           <span class="muted grow-right" id="runTimer"></span>
           <span class="run-cost" id="runCost" aria-live="polite"></span>

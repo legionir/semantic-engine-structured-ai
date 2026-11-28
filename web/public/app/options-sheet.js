@@ -1,22 +1,21 @@
 /*
 |--------------------------------------------------------------------------
-| Options sheet (phones)
+| Options sheet
 |--------------------------------------------------------------------------
 |
-| On phones the composer's Options button opens a bottom sheet (a modal,
-| which is a sheet under 640px) instead of unfolding a row under the box:
+| The composer's Options icon (beside the box, with Run and Attach) opens
+| this dialog, a bottom sheet under 640px:
 |
 |   This task        effort, dollar cap, raw responses — the composer's own
 |                    controls, moved into the sheet while it is open and
 |                    back when it closes, so their values and listeners stay
 |   Discussion       the multi-agent discussion (its composer button is
-|                    hidden on phones)
+|                    hidden)
 |   Quick settings   auto-continue and a few of the most changed settings
-|                    and LLM settings, saved like the full dialogs save them
+|                    and LLM settings, saved like the full dialogs save them;
+|                    plain rows of the sheet, not a card inside it
 |   All settings,    the full dialogs
 |   LLM settings
-|
-| From 640px up the Options button is not shown and the row stays inline.
 */
 
 import { state, touch } from "./store.js";
@@ -73,7 +72,7 @@ export function QuickSettings() {
     const byKey = new Map(state.settings.map(setting => [setting.key, setting]));
     const rows = QUICK_SETTINGS.filter(item => byKey.has(item.key));
 
-    return html`<div class="quick-settings settings"><div class="group-card">
+    return html`<div class="quick-settings settings">
         <${AutoContinueRow} />
         ${rows.map(item => html`<${Row}
             key=${item.key}
@@ -86,7 +85,6 @@ export function QuickSettings() {
             onReset=${resetSetting}
             onClear=${() => {}}
         />`)}
-        </div>
         ${rows.length === 0 && !state.settingsLoading
             ? html`<p class="muted quick-settings-note">The other settings need the admin token.</p>`
             : null}

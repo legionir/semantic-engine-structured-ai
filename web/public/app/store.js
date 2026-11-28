@@ -114,7 +114,6 @@ export function createState() {
         /* header */
         workspace: "",
         model: "",
-        turnsText: "",
         approvalMode: null,
         composerPlanMode: false,
         autoContinue: false,

@@ -188,10 +188,7 @@ export function mountViews() {
         };
 
         set("workspace", state.workspace ?? "");
-        set("model", state.model ?? "");
-        set("turns", state.turnsText);
         set("sessionTitle", state.session ? state.session.title || "new conversation" : "");
-        set("autoSwitchStatus", `auto-switch · ${state.autoContinue ? "on" : "off"}`);
 
         const formatToggle = el("chatFormatToggle");
         if (formatToggle) {
@@ -232,18 +229,16 @@ let runTimer = null;
 let waitingTimer = null;
 
 
-/* status dot, run/stop buttons and the run timer are derived from the store */
+/* status pill, run/stop buttons and the run timer are derived from the store */
 function bindRunControls() {
 
     bind(["run", "composer", "discussion", "plan", "queue", "tree"], () => {
 
-        const dot = el("statusDot");
         const text = el("statusText");
         const run = el("runButton");
         const queue = el("queueButton");
         const running = state.status === "running";
 
-        if (dot) dot.className = `dot ${state.status}`;
         if (text) {
             const label = state.reconnecting ? "reconnecting" : state.status;
             text.textContent = label;
