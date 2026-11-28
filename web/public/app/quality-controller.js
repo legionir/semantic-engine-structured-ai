@@ -9,10 +9,8 @@
 |                  revision (still in plan mode)
 |   cost / goal    what the run on screen has cost (and its cap), and the
 |                  goal verdict, next to the composer
-|   Changes        what each task changed in the workspace (git snapshots
-|                  under refs/structured-ai/runs) and a whole-task revert;
-|                  a file changed again since is a conflict, overwritten
-|                  only on request
+|   Changes        changes-controller.js: what each task changed, file by
+|                  file, accepted or rejected one at a time
 |   Review         a structured review of the diff, the staged changes, a
 |                  branch, a commit or a pull request; the selected
 |                  findings become the next task
@@ -24,7 +22,8 @@ import { el } from "./console-core.js";
 import { apiRequest } from "./operator-api.js";
 import { formatCost } from "./run-extras.js";
 import { submitTask } from "./composer-controller.js";
-import { SkeletonCards, SkeletonLines, SkeletonRows } from "./skeleton-view.js";
+import { SkeletonCards } from "./skeleton-view.js";
+import { openTaskChanges } from "./changes-controller.js";
 
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
@@ -35,7 +34,6 @@ function quality() {
         state.qualityView = {
             planBusy: false,
             revision: "",
-            snapshots: { runs: [], loading: false, diffLoading: false, error: null, selected: null, diff: null, conflicts: null, busy: false, notice: null },
             review: { target: "diff", ref: "", focus: "", loading: false, error: null, result: null, selected: new Set() }
         };
     }
@@ -156,140 +154,6 @@ export function RunCost({ state: view }) {
                 goal: ${goal.met ? "met" : goal.outcome === "stopped" ? "not met" : "not yet"}
             </span>` : null}
     `;
-}
-
-
-/* ---------------------------------------------------------------- Changes */
-
-function ChangesBody({ actions }) {
-
-    const view = quality().snapshots;
-
-    if (view.loading && view.runs.length === 0) return html`<${SkeletonRows} count=${4} label="Loading task changes…" />`;
-    if (view.error) return html`<p class="interrupted-error">${view.error}</p>`;
-    if (view.runs.length === 0) {
-        return html`<p class="muted">No task has been recorded yet. Each task in a git project gets a before and after snapshot (RUN_SNAPSHOTS).</p>`;
-    }
-
-    return html`
-        <div class="snapshot-list">
-            ${view.notice ? html`<p class="notice">${view.notice}</p>` : null}
-            ${view.runs.map(run => html`
-                <div class=${`snapshot-row${view.selected === run.run_id ? " selected" : ""}`} key=${run.run_id}>
-                    <button type="button" class="ghost" onClick=${() => actions.select(run.run_id)}>${run.run_id}</button>
-                    <span class="muted">${run.created_at ? new Date(run.created_at).toLocaleString() : ""}${run.after ? "" : " · running"}</span>
-                </div>
-            `)}
-        </div>
-        ${view.diffLoading && !view.diff ? html`<${SkeletonLines} rows=${6} label="Loading snapshot diff…" />` : null}
-        ${view.diff ? html`
-            <div class="snapshot-diff">
-                <ul class="snapshot-files">
-                    ${view.diff.files.length === 0 ? html`<li class="muted">This task changed no file.</li>` : null}
-                    ${view.diff.files.map(file => html`<li key=${file.path}><code>${file.status}</code> ${file.path}</li>`)}
-                </ul>
-                ${view.conflicts ? html`
-                    <p class="interrupted-error">
-                        Changed again after the task: ${view.conflicts.join(", ")}. Reverting anyway overwrites those edits.
-                    </p>` : null}
-                <div class="snapshot-actions">
-                    <button type="button" class="danger" disabled=${view.busy || view.diff.files.length === 0} onClick=${() => actions.revert(Boolean(view.conflicts))}>
-                        ${view.conflicts ? "Revert anyway" : "Revert this task"}
-                    </button>
-                </div>
-                <pre class="snapshot-patch">${view.diff.patch || ""}${view.diff.truncated ? "\n… (cut)" : ""}</pre>
-            </div>` : null}
-    `;
-}
-
-
-const changesActions = {
-
-    async refresh() {
-
-        const view = quality().snapshots;
-
-        view.loading = true;
-        view.error = null;
-        touch("quality");
-
-        const result = await apiRequest(`/api/snapshots${projectQuery()}`);
-
-        view.loading = false;
-        view.runs = result.ok ? result.payload.runs || [] : [];
-        view.error = result.ok ? null : result.error;
-        touch("quality");
-    },
-
-    async select(runId) {
-
-        const view = quality().snapshots;
-
-        view.selected = runId;
-        view.diff = null;
-        view.diffLoading = true;
-        view.conflicts = null;
-        view.notice = null;
-        touch("quality");
-
-        const result = await apiRequest(`/api/snapshots/${encodeURIComponent(runId)}${projectQuery()}`);
-
-        view.diffLoading = false;
-        view.diff = result.ok ? result.payload : null;
-        view.error = result.ok ? null : result.error;
-        touch("quality");
-    },
-
-    async revert(force) {
-
-        const view = quality().snapshots;
-
-        if (!view.selected) return;
-
-        view.busy = true;
-        touch("quality");
-
-        const result = await apiRequest(`/api/snapshots/${encodeURIComponent(view.selected)}/revert`, { json: { ...projectBody(), force } });
-
-        view.busy = false;
-
-        if (result.ok) {
-            view.notice = `Reverted ${view.selected}: ${result.payload.restored.length} restored, ${result.payload.removed.length} removed.`;
-            view.conflicts = null;
-            view.diff = null;
-        } else if (result.status === 409 && result.payload && Array.isArray(result.payload.conflicts)) {
-            view.conflicts = result.payload.conflicts;
-        } else {
-            view.error = result.error;
-        }
-
-        touch("quality");
-    }
-};
-
-
-export function openTaskChanges() {
-
-    let dispose = () => {};
-
-    const handle = Modal.open({
-        title: "Task changes",
-        subtitle: "What each task changed; revert a whole task",
-        size: "large",
-        onClose: () => dispose()
-    });
-
-    const view = quality().snapshots;
-    view.selected = null;
-    view.diff = null;
-    view.conflicts = null;
-    view.notice = null;
-
-    dispose = mountInModal(handle, () => ChangesBody({ actions: changesActions }), ["quality", "projects"], {}, "quality-modal");
-
-    void changesActions.refresh();
-
-    return handle;
 }
 
 
@@ -447,6 +311,6 @@ export function initQuality() {
     if (banner) mount(banner, () => PlanApproval({ state, actions: planActions }), ["quality", "projects"]);
     if (cost) mount(cost, () => RunCost({ state }), ["quality"]);
 
-    el("taskChangesButton")?.addEventListener("click", openTaskChanges);
+    el("taskChangesButton")?.addEventListener("click", () => openTaskChanges());
     el("reviewButton")?.addEventListener("click", openReview);
 }

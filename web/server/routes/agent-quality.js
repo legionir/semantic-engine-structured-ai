@@ -8,10 +8,17 @@
 |   GET  /api/snapshots?projectId=               runs with a snapshot,
 |                                                 newest first
 |   GET  /api/snapshots/:runId?projectId=        what that run changed
-|                                                 (files and patch)
+|                                                 (files with their line
+|                                                 counts and review decision,
+|                                                 and the patch)
 |   POST /api/snapshots/:runId/revert            put back every file the run
-|                                                 created, edited or deleted
-|                                                 {projectId?, force?}
+|                                                 created, edited or deleted,
+|                                                 or only `paths` (rejecting
+|                                                 them) {projectId?, force?,
+|                                                 paths?}
+|   POST /api/snapshots/:runId/decision          accept files of the run, or
+|                                                 make them pending again
+|                                                 {projectId?, paths, decision}
 |   POST /api/review                             one review {projectId?,
 |                                                 target, ref?, base?,
 |                                                 number?, focus?, post?}
@@ -64,7 +71,7 @@ function statusOf(error) {
 
     if (error.code === "NO_SNAPSHOT") return 404;
 
-    if (error.code === "INVALID_RUN" || error.code === "INVALID_PHASE") return 400;
+    if (["INVALID_RUN", "INVALID_PHASE", "INVALID_PATH", "INVALID_DECISION"].includes(error.code)) return 400;
 
     return 500;
 }
@@ -111,7 +118,15 @@ module.exports = async function AgentQualityRoutes(shared, request) {
 
             const body = await jsonBody(req);
             const root = rootFor(shared, body.projectId);
-            const result = await RunSnapshots.revert(root, decodeURIComponent(revert[1]), { force: body.force === true });
+            if (body.paths !== undefined && (!Array.isArray(body.paths) || body.paths.length === 0 || body.paths.some(item => typeof item !== "string"))) {
+                sendJson(res, 400, { error: "paths must be a non-empty list of file paths", code: "INVALID_PATH" });
+                return true;
+            }
+
+            const result = await RunSnapshots.revert(root, decodeURIComponent(revert[1]), {
+                force: body.force === true,
+                paths: body.paths || null
+            });
 
             if (result.reverted) {
                 shared.runtime.events.emit("run:snapshot", {
@@ -128,6 +143,17 @@ module.exports = async function AgentQualityRoutes(shared, request) {
                 error: `${result.conflicts.length} file(s) changed again after the run; revert with force to overwrite them`,
                 code: "SNAPSHOT_CONFLICT"
             });
+            return true;
+        }
+
+        const decision = /^\/api\/snapshots\/([^/]+)\/decision$/.exec(pathname);
+
+        if (decision && req.method === "POST") {
+
+            const body = await jsonBody(req);
+            const root = rootFor(shared, body.projectId);
+
+            sendJson(res, 200, await RunSnapshots.decide(root, decodeURIComponent(decision[1]), body.paths, body.decision));
             return true;
         }
 

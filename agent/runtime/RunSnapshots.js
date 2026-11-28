@@ -20,10 +20,15 @@
 |
 |   diff     what the task changed (git diff before after)
 |   revert   puts every file the task created, edited or deleted back as
-|            it was before the run. Files the task did not touch are left
-|            alone, and a file that was changed again since the run ended
-|            is reported as a conflict instead of being overwritten
-|            (unless force).
+|            it was before the run (or only the `paths` asked for: one file
+|            rejected in the console). Files the task did not touch are
+|            left alone, a file already back as it was is skipped, and a
+|            file that was changed again since the run ended is reported
+|            as a conflict instead of being overwritten (unless force).
+|   decide   the operator's review of each changed file: accepted, or back
+|            to pending. A reverted file is recorded as rejected. Kept in
+|            the git directory (structured-ai/reviews/<run>.json), outside
+|            the working tree and every snapshot.
 |
 | Ignored files (.gitignore) are not part of a snapshot, as in git itself,
 | and neither is .agent/, the runtime's own state (journal, plan, event
@@ -272,6 +277,74 @@ async function changedPaths(repository, from, to) {
 }
 
 
+/* path -> { added, removed } from `git diff --numstat`; a binary file counts 0 / 0 */
+async function lineCounts(repository, from, to) {
+
+    const output = await git(repository.top, ["diff", "--numstat", "--no-renames", "-z", from, to, "--", ...scope(repository)]);
+    const counts = new Map();
+
+    for (const record of output.split("\0").filter(Boolean)) {
+
+        const [added, removed, ...rest] = record.split("\t");
+        const repoPath = rest.join("\t");
+
+        counts.set(repoPath, {
+            added: Number(added) || 0,
+            removed: Number(removed) || 0,
+            binary: added === "-"
+        });
+    }
+
+    return counts;
+}
+
+
+async function reviewsFile(repository, runId) {
+
+    const relative = (await git(repository.top, ["rev-parse", "--git-path", `structured-ai/reviews/${runId}.json`])).trim();
+
+    return path.resolve(repository.top, relative);
+}
+
+
+/* { <workspace-relative path>: "accepted" | "rejected" } of one run */
+async function readReviews(repository, runId) {
+
+    try {
+        const parsed = JSON.parse(fs.readFileSync(await reviewsFile(repository, runId), "utf8"));
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+
+async function writeReviews(repository, runId, reviews) {
+
+    const file = await reviewsFile(repository, runId);
+    const temporary = `${file}.${process.pid}.tmp`;
+
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(temporary, `${JSON.stringify(reviews, null, 2)}\n`);
+    fs.renameSync(temporary, file);
+}
+
+
+async function recordDecision(repository, runId, paths, decision) {
+
+    const reviews = await readReviews(repository, runId);
+
+    for (const item of paths) {
+        if (decision === "pending") delete reviews[item];
+        else reviews[item] = decision;
+    }
+
+    await writeReviews(repository, runId, reviews);
+
+    return reviews;
+}
+
+
 async function runCommits(repository, runId) {
 
     assertRunId(runId);
@@ -303,13 +376,20 @@ async function diff(root, runId, { maxChars = 200000 } = {}) {
     }
 
     const files = await changedPaths(repository, before, target);
+    const counts = await lineCounts(repository, before, target);
+    const reviews = await readReviews(repository, runId);
     const patch = await git(repository.top, ["diff", "--no-color", "--no-renames", before, target, "--", ...scope(repository)]);
 
     return {
         run_id: runId,
         before,
         after: target,
-        files: files.map(file => ({ ...file, path: stripPrefix(repository, file.path) })),
+        finished: Boolean(after),
+        files: files.map(file => {
+            const relative = stripPrefix(repository, file.path);
+            const count = counts.get(file.path) || { added: 0, removed: 0, binary: false };
+            return { ...file, path: relative, ...count, decision: reviews[relative] || "pending" };
+        }),
         patch: patch.length > maxChars ? patch.slice(0, maxChars) : patch,
         truncated: patch.length > maxChars
     };
@@ -364,7 +444,7 @@ async function blobIn(repository, commit, repoPath) {
 | Puts the files the run changed back as they were before it. Returns
 | { run_id, restored: [], removed: [], conflicts: [] , reverted }.
 */
-async function revert(root, runId, { force = false } = {}) {
+async function revert(root, runId, { force = false, paths = null } = {}) {
 
     const repository = await repositoryOf(root);
     const { before, after } = await runCommits(repository, runId);
@@ -373,13 +453,30 @@ async function revert(root, runId, { force = false } = {}) {
         throw new SnapshotError("RUN_NOT_FINISHED", `run ${runId} has no after snapshot yet; revert it once it has finished`);
     }
 
-    const changes = await changedPaths(repository, before, after);
-    const conflicts = [];
+    const wanted = Array.isArray(paths) ? new Set(paths.map(String)) : null;
+    const all = (await changedPaths(repository, before, after))
+        .filter(change => !wanted || wanted.has(stripPrefix(repository, change.path)));
 
-    for (const change of changes) {
+    if (wanted && all.length === 0) {
+        throw new SnapshotError("INVALID_PATH", `run ${runId} did not change ${[...wanted].join(", ")}`);
+    }
+
+    const changes = [];
+    const conflicts = [];
+    const already = [];
+
+    for (const change of all) {
 
         const expected = await blobIn(repository, after, change.path);
         const current = await currentBlob(repository, change.path);
+
+        /* already back as it was before the run (rejected earlier) */
+        if (current === await blobIn(repository, before, change.path)) {
+            already.push(stripPrefix(repository, change.path));
+            continue;
+        }
+
+        changes.push(change);
 
         if (expected !== current) {
             conflicts.push(stripPrefix(repository, change.path));
@@ -409,12 +506,67 @@ async function revert(root, runId, { force = false } = {}) {
         removeEmptyParents(path.dirname(full), repository.top);
     }
 
+    const restored = restore.map(item => stripPrefix(repository, item));
+    const removed = remove.map(item => stripPrefix(repository, item));
+
+    await recordDecision(repository, runId, [...restored, ...removed, ...already], "rejected");
+
     return {
         run_id: runId,
         reverted: true,
-        restored: restore.map(item => stripPrefix(repository, item)),
-        removed: remove.map(item => stripPrefix(repository, item)),
+        restored,
+        removed,
         conflicts
+    };
+}
+
+
+/*
+| Records the operator's verdict on files the run changed: "accepted"
+| (keep it) or "pending" (undecided again). Rejecting is revert(), which
+| records "rejected" itself. Returns { run_id, reviews }.
+*/
+async function decide(root, runId, paths, decision) {
+
+    const repository = await repositoryOf(root);
+    const { before, after } = await runCommits(repository, runId);
+
+    if (decision !== "accepted" && decision !== "pending") {
+        throw new SnapshotError("INVALID_DECISION", `decision must be accepted or pending: ${decision}`);
+    }
+
+    if (!Array.isArray(paths) || paths.length === 0) {
+        throw new SnapshotError("INVALID_PATH", "paths must list at least one file of the run");
+    }
+
+    const changed = new Set(
+        (await changedPaths(repository, before, after || (await capture(root, runId, "after")).commit))
+            .map(change => stripPrefix(repository, change.path))
+    );
+    const unknown = paths.filter(item => !changed.has(String(item)));
+
+    if (unknown.length > 0) {
+        throw new SnapshotError("INVALID_PATH", `run ${runId} did not change ${unknown.join(", ")}`);
+    }
+
+    return { run_id: runId, reviews: await recordDecision(repository, runId, paths.map(String), decision) };
+}
+
+
+/* { files, added, removed } the run changed, for the after snapshot's event */
+async function summary(root, runId) {
+
+    const repository = await repositoryOf(root);
+    const { before, after } = await runCommits(repository, runId);
+
+    if (!after) return null;
+
+    const counts = [...(await lineCounts(repository, before, after)).values()];
+
+    return {
+        files: counts.length,
+        added: counts.reduce((sum, item) => sum + item.added, 0),
+        removed: counts.reduce((sum, item) => sum + item.removed, 0)
     };
 }
 
@@ -504,13 +656,17 @@ async function captureQuietly(root, runId, phase, { events = null, log = null, p
 
         const snapshot = await capture(root, runId, phase);
 
+        /* what the run changed travels with its end, for the console's chat */
+        const totals = phase === "after" ? await summary(root, runId).catch(() => null) : null;
+
         if (events) {
             events.emit("run:snapshot", {
                 run_id: runId,
                 project_id: projectId,
                 phase,
                 commit: snapshot.commit,
-                ref: snapshot.ref
+                ref: snapshot.ref,
+                ...(totals || {})
             });
         }
 
@@ -534,6 +690,8 @@ module.exports = {
     captureQuietly,
     diff,
     revert,
+    decide,
+    summary,
     list,
     remove,
     enabled

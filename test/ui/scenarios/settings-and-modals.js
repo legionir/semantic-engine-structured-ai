@@ -390,6 +390,58 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
     });
 
 
+    await test("settings read as sentences: a switch for a boolean, tabs for a short choice, cards for a longer one", async () => {
+
+        const original = (await (await fetch("/api/settings")).json()).settings;
+        const extra = [
+            { key: "PLAN_AUTOROUTE", group: "planning", type: "boolean", value: false, source: "default", description: "Route big tasks through a plan." },
+            { key: "HOOKS_ON_FAILURE", group: "hooks", type: "enum", values: ["report", "stop"], value: "report", source: "default", description: "What a failing hook does." },
+            { key: "MCP_EXPOSE_TOOLS", group: "mcp", type: "enum", values: ["namespaced", "gateway", "both"], value: "gateway", source: "default", description: "How MCP tools reach the model." },
+            { key: "GIT_TIMEOUT_MS", group: "tools", type: "number", value: 1000, source: "default", description: "Git timeout." }
+        ];
+        console_.reply("GET /api/settings", { settings: [...original, ...extra] });
+
+        try {
+            document.getElementById("settingsButton").dispatch("click");
+            await new Promise(resolve => setTimeout(resolve, 0));
+            const dialog = backdrops().at(-1).children[0];
+            const row = key => dialog.querySelector(`.setting[data-key="${key}"]`);
+
+            assert.equal(row("MAX_ITERATIONS").querySelector(".label").textContent, "Max iterations", "a readable title");
+            assert.equal(row("MAX_ITERATIONS").querySelector(".setting-key").textContent, "MAX_ITERATIONS", "the key stays under it");
+            assert.equal(row("GIT_TIMEOUT_MS").querySelector(".label").textContent, "Git timeout (ms)");
+            assert.ok(row("MAX_ITERATIONS").closest(".group-card"), "each group is one card");
+
+            const toggle = row("PLAN_AUTOROUTE").querySelector('button[role="switch"]');
+            assert.ok(toggle, "a boolean is a switch");
+            assert.equal(toggle.getAttribute("aria-checked"), "false");
+            assert.equal(row("PLAN_AUTOROUTE").querySelector("select"), null);
+            toggle.dispatch("click");
+            await new Promise(resolve => setTimeout(resolve, 0));
+            assert.ok(console_.posted.some(item => item.url === "/api/settings" && item.body?.key === "PLAN_AUTOROUTE" && item.body.value === "true"), "the switch saves true");
+
+            const segments = [...row("HOOKS_ON_FAILURE").querySelectorAll('.segmented [role="radio"]')];
+            assert.deepEqual(segments.map(item => item.textContent), ["report", "stop"], "a short choice is a row of tabs");
+            assert.equal(segments[0].getAttribute("aria-checked"), "true");
+            segments[1].dispatch("click");
+            await new Promise(resolve => setTimeout(resolve, 0));
+            assert.ok(console_.posted.some(item => item.body?.key === "HOOKS_ON_FAILURE" && item.body.value === "stop"));
+
+            const cards = [...row("MCP_EXPOSE_TOOLS").querySelectorAll('.radio-cards [role="radio"]')];
+            assert.equal(cards.length, 3, "a longer choice is radio cards");
+            assert.equal(cards.find(item => item.getAttribute("aria-checked") === "true").textContent.trim(), "gateway");
+
+            /* arrow keys move the choice, as in a native radio group */
+            cards[1].closest('[role="radiogroup"]').dispatch("keydown", { key: "ArrowDown", target: cards[1] });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            assert.ok(console_.posted.some(item => item.body?.key === "MCP_EXPOSE_TOOLS" && item.body.value === "both"));
+
+            Modal.closeTop("test");
+        } finally {
+            console_.reply("GET /api/settings", { settings: original });
+        }
+    });
+
     await test("Settings draws the runtime policy controls from the header's state", async () => {
 
         const home = document.getElementById("policyHome");
@@ -423,13 +475,13 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         const untilDoneRow = dialog.querySelector('.policy-row[data-key="UNTIL_DONE"]');
         assert.ok(untilDoneRow, "UNTIL_DONE row exists");
 
-        const untilDoneSelect = untilDoneRow.querySelector("select");
-        assert.equal(untilDoneSelect.value, autoContinue.checked ? "true" : "false");
+        const untilDoneSwitch = untilDoneRow.querySelector('button[role="switch"]');
+        assert.ok(untilDoneSwitch, "a boolean is a switch, not a true/false list");
+        assert.equal(untilDoneSwitch.getAttribute("aria-checked"), autoContinue.checked ? "true" : "false");
 
         /* a change in the modal is the same action as changing #autoContinue */
         const nextAuto = !autoContinue.checked;
-        untilDoneSelect.value = nextAuto ? "true" : "false";
-        untilDoneSelect.dispatch("change");
+        untilDoneSwitch.dispatch("click");
         await new Promise(resolve => setTimeout(resolve, 0));
 
         assert.ok(

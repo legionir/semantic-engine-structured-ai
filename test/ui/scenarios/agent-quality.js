@@ -112,35 +112,119 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
         assert.ok(byId("runCost").querySelector(".cap-reached"));
     });
 
-    await test("Changes shows what a task changed, reverts it, and asks before overwriting", async () => {
+    await test("Changes opens on the newest task and reviews it file by file: diff, accept, reject, conflict", async () => {
 
-        console_.reply("GET /api/snapshots", { enabled: true, runs: [{ run_id: "run-7", before: "a", after: "b", created_at: new Date().toISOString() }] });
-        console_.reply("GET /api/snapshots/run-7", { run_id: "run-7", files: [{ status: "M", path: "edit.txt" }, { status: "A", path: "new.txt" }], patch: "+after", truncated: false });
-        console_.reply("POST /api/snapshots/run-7/revert", { __status: 409, body: { reverted: false, conflicts: ["edit.txt"], code: "SNAPSHOT_CONFLICT", error: "1 file(s) changed again" } });
+        const patch = [
+            "diff --git a/edit.txt b/edit.txt",
+            "index 1..2 100644",
+            "--- a/edit.txt",
+            "+++ b/edit.txt",
+            "@@ -1,2 +1,2 @@",
+            " same",
+            "-before",
+            "+after",
+            "diff --git a/new.txt b/new.txt",
+            "new file mode 100644",
+            "--- /dev/null",
+            "+++ b/new.txt",
+            "@@ -0,0 +1 @@",
+            "+fresh",
+            ""
+        ].join("\n");
+        const files = decisions => [
+            { status: "M", path: "edit.txt", added: 1, removed: 1, decision: decisions["edit.txt"] || "pending" },
+            { status: "A", path: "new.txt", added: 1, removed: 0, decision: decisions["new.txt"] || "pending" }
+        ];
+
+        console_.reply("GET /api/snapshots", { enabled: true, runs: [
+            { run_id: "run-8", before: "c", after: "d", created_at: new Date().toISOString() },
+            { run_id: "run-7", before: "a", after: "b", created_at: new Date(Date.now() - 60000).toISOString() }
+        ] });
+        console_.reply("GET /api/snapshots/run-8", { run_id: "run-8", finished: true, files: [], patch: "", truncated: false });
+        console_.reply("GET /api/snapshots/run-7", { run_id: "run-7", finished: true, files: files({}), patch, truncated: false });
 
         byId("taskChangesButton").dispatch("click");
         await settle();
 
         const view = modal();
-        button(view, "run-7").dispatch("click");
+        const tabs = [...view.querySelectorAll(".changes-run")];
+        assert.equal(tabs.length, 2);
+        assert.equal(tabs[0].getAttribute("aria-selected"), "true", "the newest task is open at once");
+        assert.match(view.textContent, /This task changed no file/);
+
+        tabs[1].dispatch("click");
         await settle();
 
-        assert.match(view.textContent, /edit\.txt/);
-        assert.match(view.textContent, /new\.txt/);
+        const stats = [...view.querySelectorAll(".stat-card strong")].map(node => node.textContent);
+        assert.deepEqual(stats, ["2", "+2", "−1"], "files, lines added, lines removed");
+        const card = path => view.querySelector(`.change-card[data-path="${path}"]`);
+        assert.match(card("edit.txt").querySelector(".decision-pill").textContent, /pending/);
 
-        button(view, "Revert this task").dispatch("click");
+        button(card("edit.txt"), "Show diff").dispatch("click");
+        await settle();
+        const lines = [...card("edit.txt").querySelectorAll(".diff-line")].map(line => `${line.classList[1]}:${line.querySelector(".diff-text").textContent}`);
+        assert.deepEqual(lines, ["hunk:@@ -1,2 +1,2 @@", "ctx:same", "del:before", "add:after"], "only this file's diff");
+
+        console_.reply("POST /api/snapshots/run-7/decision", { run_id: "run-7", reviews: { "new.txt": "accepted" } });
+        button(card("new.txt"), "✓ Accept").dispatch("click");
+        await settle();
+        assert.deepEqual(posts(/\/decision$/).at(-1).body, { paths: ["new.txt"], decision: "accepted" });
+        assert.match(card("new.txt").querySelector(".decision-pill").textContent, /accepted/);
+
+        console_.reply("POST /api/snapshots/run-7/revert", { __status: 409, body: { reverted: false, conflicts: ["edit.txt"], code: "SNAPSHOT_CONFLICT", error: "1 file(s) changed again" } });
+        button(card("edit.txt"), "✕ Reject").dispatch("click");
+        await settle();
+        assert.deepEqual(posts(/\/revert$/).at(-1).body, { paths: ["edit.txt"], force: false }, "one file is rejected, not the task");
+        assert.match(card("edit.txt").textContent, /Changed again after the task/);
+
+        console_.reply("POST /api/snapshots/run-7/revert", { reverted: true, run_id: "run-7", restored: ["edit.txt"], removed: [], conflicts: [] });
+        console_.reply("GET /api/snapshots/run-7", { run_id: "run-7", finished: true, files: files({ "new.txt": "accepted", "edit.txt": "rejected" }), patch, truncated: false });
+        button(card("edit.txt"), "Reject anyway").dispatch("click");
+        await settle();
+        assert.deepEqual(posts(/\/revert$/).at(-1).body, { paths: ["edit.txt"], force: true });
+        assert.match(view.textContent, /Rejected: 1 restored, 0 removed/);
+        assert.match(card("edit.txt").querySelector(".decision-pill").textContent, /rejected/);
+
+        button(view, "Rejected").dispatch("click");
+        await settle();
+        assert.deepEqual([...view.querySelectorAll(".change-card")].map(node => node.dataset.path), ["edit.txt"], "the filter shows one decision");
+
+        await close();
+    });
+
+    await test("a turn's answer carries Copy, the files its task changed and Review; its tool calls are a timeline", async () => {
+
+        console_.send({ type: "tool:start", id: "t1", name: "fs_write", turn_id: "turn-chg", agent: "main_agent", arguments_preview: "{\"path\": \"src/app.js\", \"content\": \"x\"}" });
+        console_.send({ type: "tool:end", id: "t1", name: "fs_write", turn_id: "turn-chg", agent: "main_agent", success: true, duration_ms: 1200 });
+        console_.send({ type: "tool:start", id: "t2", name: "shell", turn_id: "turn-chg", agent: "main_agent", arguments_preview: "{\"command\": \"npm test\"}" });
+        console_.send({ type: "tool:end", id: "t2", name: "shell", turn_id: "turn-chg", agent: "main_agent", success: false, error: "exit 1", duration_ms: 300 });
+        console_.send({ type: "run:snapshot", phase: "after", run_id: "run-9", turn_id: "turn-chg", files: 3, added: 12, removed: 4 });
+        console_.send({ type: "session:message", message: { role: "user", kind: "message", content: "do it", turn_id: "turn-chg", at: Date.now() } });
+        console_.send({ type: "session:message", message: { role: "assistant", kind: "response", content: "Done.", turn_id: "turn-chg", at: Date.now() } });
         await settle();
 
-        assert.match(view.textContent, /Changed again after the task: edit\.txt/);
-        assert.equal(posts(/\/revert$/).at(-1).body.force, false);
+        const chat = byId("chat");
+        const block = [...chat.querySelectorAll(".turn-execution")].at(-1);
+        assert.match(block.querySelector("summary").textContent, /2 tool calls · 1\/2 done · 1 failed · 1\.5 s/);
+        const steps = [...block.querySelectorAll(".step")];
+        assert.deepEqual(steps.map(step => step.classList[1]), ["done", "failed"]);
+        assert.match(steps[0].querySelector(".step-detail").textContent, /src\/app\.js/, "what the call worked on");
+        assert.match(steps[1].querySelector(".step-detail").textContent, /npm test/);
+        assert.match(steps[1].querySelector(".step-error").textContent, /exit 1/);
+        assert.equal(steps[0].querySelector(".step-time").textContent, "1.2 s");
 
-        console_.reply("POST /api/snapshots/run-7/revert", { reverted: true, run_id: "run-7", restored: ["edit.txt"], removed: ["new.txt"], conflicts: [] });
-        button(view, "Revert anyway").dispatch("click");
+        const actions = [...chat.querySelectorAll(".turn-actions")].at(-1);
+        const changed = actions.querySelector(".turn-changes");
+        assert.match(changed.textContent, /3 files changed\s*\+12\s*−4/);
+        assert.ok(actions.querySelector(".turn-review"));
+        assert.ok(actions.querySelector(".turn-copy"));
+
+        console_.reply("GET /api/snapshots", { enabled: true, runs: [{ run_id: "run-1", before: "a", after: "b" }, { run_id: "run-9", before: "c", after: "d" }] });
+        console_.reply("GET /api/snapshots/run-9", { run_id: "run-9", finished: true, files: [], patch: "", truncated: false });
+        changed.dispatch("click");
         await settle();
-
-        assert.equal(posts(/\/revert$/).at(-1).body.force, true);
-        assert.match(view.textContent, /Reverted run-7: 1 restored, 1 removed/);
-
+        const selected = modal().querySelector('.changes-run[aria-selected="true"]');
+        assert.match(selected.textContent, /run-9/, "Changes opens on that turn's task");
         await close();
     });
 

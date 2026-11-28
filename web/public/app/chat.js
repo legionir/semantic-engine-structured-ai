@@ -2,6 +2,13 @@
 | Conversation view: message bubbles, the per-response execution blocks,
 | and the "thinking" bubble while a request is in flight.
 |
+| An execution block is a timeline of the tool calls: a mark per step
+| (running, done, failed), the tool, what it worked on (a path, a command,
+| a query) and how long it took, folded under "N tool calls · done ·
+| failed · time". Under a turn's answer sit its actions: Copy, the files
+| the task changed (+added −removed, opens Changes on that task) and
+| Review.
+|
 | Items are keyed by position (the conversation only grows or is replaced
 | wholesale) and execution blocks by their execution key, so an update
 | never recreates a bubble: a reasoning block the operator folded stays
@@ -9,10 +16,10 @@
 */
 
 import { html } from "./dom.js";
-import { clock, eventLabel, turnSummaryText, WHO } from "./formatters.js";
+import { clock, eventLabel, WHO } from "./formatters.js";
 import { directionOf } from "./direction.js";
 import { Markdown } from "./markdown.js";
-import { conversationItems, indexTurnEvents } from "./conversation-model.js";
+import { conversationItems, executionSteps, indexTurnEvents, stepsSummary, turnChanges } from "./conversation-model.js";
 
 
 function Stamp({ at }) {
@@ -79,42 +86,112 @@ export function Bubble({ message, rawMode = false }) {
 }
 
 
-function lineKind(event) {
+const STEP_MARK = { running: "", done: "✓", failed: "✕", retry: "↻" };
 
-    return event.type === "tool:end"
-        ? (event.success === false ? "tool-fail" : "tool-ok")
-        : event.type === "tool:start"
-            ? "tool-ok"
-            : event.type === "agent:action"
-                ? "action"
-                : event.type === "run:malformed" ? "malformed" : "";
+
+function seconds(ms) {
+
+    if (!Number.isFinite(ms)) return "";
+
+    return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`;
 }
 
 
-function ExecutionBlock({ executionKey, events, open, onToggle }) {
+function Step({ step, open }) {
+
+    const Body = open ? "button" : "span";
+
+    return html`<li class=${`step ${step.status}`}>
+        <span class="step-mark" aria-label=${step.status}>${STEP_MARK[step.status] ?? ""}</span>
+        <${Body}
+            class=${`step-body${open ? " step-open" : ""}`}
+            type=${open ? "button" : undefined}
+            title=${open ? "The full call: arguments and result" : undefined}
+            onClick=${open || undefined}
+        >
+            <span class="step-head">
+                <span class="tool-chip">${step.name}</span>
+                ${step.agent && step.agent !== "main_agent" ? html`<span class="step-agent">${step.agent}</span>` : null}
+                ${step.exitCode ? html`<span class="step-exit">exit ${step.exitCode}</span>` : null}
+            </span>
+            ${step.detail ? html`<span class="step-detail" title=${step.detail}>${step.detail}</span>` : null}
+            ${step.error ? html`<span class="step-error">${step.error}</span>` : null}
+        </${Body}>
+        <span class="step-time">${step.status === "running" ? "…" : seconds(step.duration)}</span>
+    </li>`;
+}
+
+
+function ExecutionBlock({ executionKey, events, open, onToggle, openCall }) {
 
     const turnId = executionKey.split("|")[0];
+    const steps = executionSteps(events);
+    const summary = stepsSummary(steps);
+    const phases = events
+        .filter(event => event.type === "agent:iteration" || event.type === "agent:action")
+        .map(eventLabel);
 
     return html`<details
-        class="turn-execution"
+        class=${`turn-execution${summary.failed ? " has-failures" : ""}${summary.running ? " is-running" : ""}`}
         data-execution-key=${executionKey}
         data-turn-id=${turnId || undefined}
         open=${open}
         onToggle=${event => onToggle(executionKey, event.currentTarget.open)}
     >
-        <summary>${turnSummaryText(events)}</summary>
+        <summary>
+            <span class="turn-execution-title">execution</span>
+            <span class="turn-execution-count">${summary.text}</span>
+        </summary>
         <div class="turn-execution-body">
-            ${events.map((event, index) => {
-                const kind = lineKind(event);
-                return html`<div class=${`turn-execution-line${kind ? ` ${kind}` : ""}`} key=${index}>
-                    ${event.type === "tool:start" || event.type === "tool:end"
-                        ? html`<span class="tool-chip">${event.name || ""}</span>`
-                        : null}
-                    <span class="turn-line-text">${eventLabel(event)}</span>
-                </div>`;
-            })}
+            ${phases.length ? html`<div class="turn-execution-phases">${phases.join(" · ")}</div>` : null}
+            <ol class="steps">
+                ${steps.map((step, index) => html`<${Step} key=${step.id || index} step=${step} open=${openCall(step.callKey)} />`)}
+            </ol>
         </div>
     </details>`;
+}
+
+
+/* Copy, what the task changed, and Review, under a turn's answer */
+function TurnActions({ message, changes, onOpenChanges, onReview }) {
+
+    const copy = event => {
+        const button = event.currentTarget;
+        navigator.clipboard?.writeText(String(message.content || "")).then(
+            () => {
+                button.classList.add("copied");
+                setTimeout(() => button.classList.remove("copied"), 1400);
+            },
+            () => {}
+        );
+    };
+
+    return html`<div class="turn-actions">
+        <button type="button" class="turn-action turn-copy" onClick=${copy}>Copy</button>
+        ${changes && changes.files > 0 ? html`<button
+            type="button"
+            class="turn-action turn-changes"
+            title="Review what this task changed, file by file"
+            onClick=${() => onOpenChanges?.(changes.run_id)}
+        >
+            ${`${changes.files} ${changes.files === 1 ? "file" : "files"} changed`}
+            <span class="plus">+${changes.added || 0}</span>
+            <span class="minus">−${changes.removed || 0}</span>
+        </button>` : null}
+        ${changes && changes.files > 0 ? html`<button
+            type="button"
+            class="turn-action turn-review"
+            title="A structured review of the uncommitted changes"
+            onClick=${() => onReview?.()}
+        >Review</button>` : null}
+    </div>`;
+}
+
+
+/* the agent's final answer of a turn (not its reasoning or an error) */
+function isAnswer(message) {
+
+    return message.role === "assistant" && message.kind === "response" && Boolean(message.turn_id);
 }
 
 
@@ -124,7 +201,7 @@ export function waitingText(waiting, now = Date.now()) {
 }
 
 
-export function Chat({ state, onToggleExecution }) {
+export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpenCall }) {
 
     const pending = state.waiting
         ? html`<div class="bubble assistant pending" key="pending">
@@ -139,6 +216,9 @@ export function Chat({ state, onToggleExecution }) {
 
     const items = conversationItems(state.messages, indexTurnEvents(state.events));
     const rawMode = Boolean(state.chatRawMode);
+    const changesOf = turnChanges(state.events);
+    /* only a call this page still holds can be opened in full */
+    const openCall = key => (key && onOpenCall && state.calls?.has(key) ? () => onOpenCall(key) : null);
 
     return html`${items.map(item => item.type === "execution"
         ? html`<${ExecutionBlock}
@@ -147,6 +227,17 @@ export function Chat({ state, onToggleExecution }) {
             events=${item.events}
             open=${state.openExecutionKeys.has(item.key)}
             onToggle=${onToggleExecution}
+            openCall=${openCall}
         />`
-        : html`<${Bubble} key=${item.key} message=${item.message} rawMode=${rawMode} />`)}${pending}`;
+        : isAnswer(item.message)
+            ? html`<div class="answer" key=${item.key}>
+                <${Bubble} message=${item.message} rawMode=${rawMode} />
+                <${TurnActions}
+                    message=${item.message}
+                    changes=${changesOf(item.message.turn_id)}
+                    onOpenChanges=${onOpenChanges}
+                    onReview=${onReview}
+                />
+            </div>`
+            : html`<${Bubble} key=${item.key} message=${item.message} rawMode=${rawMode} />`)}${pending}`;
 }

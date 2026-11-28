@@ -22,6 +22,8 @@ import { Chat, waitingText } from "./chat.js";
 import { EventsPanel } from "./event-view.js";
 import { approvals, el, openCallByKey, openCallDetail } from "./console-core.js";
 import { mountDiscussionComposer } from "./discussion-controller.js";
+import { openTaskChanges } from "./changes-controller.js";
+import { openReview } from "./quality-controller.js";
 
 
 export function openExecutionModal() {
@@ -163,7 +165,10 @@ export function mountViews() {
             onToggleExecution: (key, open) => {
                 if (open) state.openExecutionKeys.add(key);
                 else state.openExecutionKeys.delete(key);
-            }
+            },
+            onOpenChanges: runId => openTaskChanges(runId),
+            onReview: () => openReview(),
+            onOpenCall: openCallByKey
         }),
         ["chat"],
         {},

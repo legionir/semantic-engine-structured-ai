@@ -23,6 +23,7 @@ import { state, touch } from "./store.js";
 import { html, mount } from "./dom.js";
 import { el } from "./console-core.js";
 import { isModelSetting, Row } from "./settings-view.js";
+import { enhanceSelect, Toggle } from "./form-controls.js";
 import {
     changeAutoContinue,
     loadModelCatalog,
@@ -53,19 +54,16 @@ export function isOptionsSheetOpen() {
 
 function AutoContinueRow() {
 
-    return html`<div class="setting policy-row quick-auto-continue" data-key="AUTO_CONTINUE">
+    return html`<div class="setting policy-row kind-toggle quick-auto-continue" data-key="AUTO_CONTINUE">
         <div>
             <div class="setting-title"><span class="label">Auto-continue</span></div>
             <div class="hint">Keep starting cycles while the plan has open steps.</div>
         </div>
-        <select
-            aria-label="Auto-continue"
-            value=${state.autoContinue ? "true" : "false"}
-            onChange=${event => changeAutoContinue(event.currentTarget.value === "true")}
-        >
-            <option value="true">on</option>
-            <option value="false">off</option>
-        </select>
+        <${Toggle}
+            checked=${Boolean(state.autoContinue)}
+            label="Auto-continue"
+            onChange=${next => changeAutoContinue(next)}
+        />
     </div>`;
 }
 
@@ -75,7 +73,7 @@ export function QuickSettings() {
     const byKey = new Map(state.settings.map(setting => [setting.key, setting]));
     const rows = QUICK_SETTINGS.filter(item => byKey.has(item.key));
 
-    return html`<div class="quick-settings settings">
+    return html`<div class="quick-settings settings"><div class="group-card">
         <${AutoContinueRow} />
         ${rows.map(item => html`<${Row}
             key=${item.key}
@@ -88,6 +86,7 @@ export function QuickSettings() {
             onReset=${resetSetting}
             onClear=${() => {}}
         />`)}
+        </div>
         ${rows.length === 0 && !state.settingsLoading
             ? html`<p class="muted quick-settings-note">The other settings need the admin token.</p>`
             : null}
@@ -179,5 +178,7 @@ export function openOptionsSheet() {
 
 export function initOptionsSheet() {
 
+    /* the effort is a row of tabs, here and in the sheet (the select stays its value) */
+    enhanceSelect(el("taskEffort"), { label: "Reasoning effort", labels: { xhigh: "x-high" } });
     el("composerOptionsToggle")?.addEventListener("click", openOptionsSheet);
 }

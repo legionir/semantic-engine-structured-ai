@@ -391,6 +391,19 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(editorModal.querySelector(".modal-body .files-editor-actions"), null, "no editor actions in modal body");
         assert.ok(editorModal.querySelector(".files-editor-head .files-editor-path"));
         assert.ok(editorModal.querySelector(".files-editor-head .files-editor-meta"));
+
+        /* a file is read first: line numbers, Copy path and Add to message */
+        assert.equal(editorModal.querySelector(".files-textarea"), null, "a file opens to be read, not edited");
+        assert.equal(editorModal.querySelector(".code-view .code-text").textContent, "# Demo\n");
+        assert.equal(editorModal.querySelector(".code-view .code-gutter").textContent, "1", "one numbered line");
+        assert.equal(editorModal.querySelector(".lang-pill").textContent, "MD");
+        const viewFooter = [...editorModal.querySelectorAll(".files-editor-actions button")].map(button => button.textContent);
+        assert.deepEqual(viewFooter, ["Copy path", "Reload", "Add to message"]);
+
+        const modeButton = label => [...editorModal.querySelectorAll('.files-mode [role="radio"]')].find(button => button.textContent === label);
+        modeButton("Edit").dispatch("click");
+        await settle(10);
+        assert.equal(modeButton("Edit").getAttribute("aria-checked"), "true");
         const editor = editorModal.querySelector(".files-textarea");
         assert.equal(editor.value, "# Demo\n");
 
@@ -435,7 +448,44 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(dialog("file-editor"), null, "editor modal closed");
         assert.equal(dialog("files"), modal, "Files browser modal remains open");
 
-        modal.querySelector('button[aria-label="Rename README.md"]').dispatch("click");
+        /* @ on a row puts the path into the message being written */
+        const task = document.getElementById("task");
+        task.value = "explain";
+        modal.querySelector('button[aria-label="Add README.md to the message"]').dispatch("click");
+        await settle(10);
+        assert.equal(task.value, "explain @README.md ", "the path is added after the words, spaced");
+        assert.match(modal.querySelector(".files-notice").textContent, /Added @README\.md/);
+        assert.equal(dialog("files"), modal, "the row's @ keeps Files open for another file");
+
+        /* Add to message in the file dialog goes back to the message */
+        open("README.md").dispatch("click");
+        await settle(10);
+        [...dialog("file-editor").querySelectorAll(".files-editor-actions button")].find(button => button.textContent === "Add to message").dispatch("click");
+        await settle(10);
+        assert.equal(task.value, "explain @README.md @README.md ");
+        assert.equal(dialog("file-editor"), null, "the file dialog closed");
+        assert.equal(dialog("files"), null, "and Files too: the message is in front again");
+        task.value = "";
+        task.dispatch("input");
+
+        document.getElementById("filesButton").dispatch("click");
+        await settle(10);
+        const reopened = dialog("files");
+
+        /* Switch lists every root as a card and moves to the chosen one */
+        reopened.querySelector(".files-root-switch").dispatch("click");
+        await settle(10);
+        const sheet = document.querySelector(".modal.root-sheet-modal");
+        assert.ok(sheet, "Switch opens the workspaces sheet");
+        const cards = [...sheet.querySelectorAll(".root-card")];
+        assert.equal(cards[0].getAttribute("aria-checked"), "true", "the current root is checked");
+        assert.match(cards[0].textContent, /Workspace/);
+        sheet.querySelector(".modal-close").dispatch("click");
+        await settle(10);
+        assert.equal(document.querySelector(".modal.root-sheet-modal"), null);
+        assert.match(reopened.querySelector(".file-group-head").textContent, /Folders\s*1/, "folders and files under their own headings");
+
+        reopened.querySelector('button[aria-label="Rename README.md"]').dispatch("click");
         await settle(10);
         const promptModal = document.querySelector(".modal.prompt-modal");
         assert.ok(promptModal?.querySelector(".modal-prompt-input"), "Rename modal renders styled prompt input");

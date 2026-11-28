@@ -574,6 +574,7 @@ async function main() {
 
         const snapshots = seen.filter(event => event.type === "run:snapshot");
         assert.deepEqual(snapshots.map(event => event.phase), ["before", "after"]);
+        assert.deepEqual([snapshots[1].files, snapshots[1].added > 0, snapshots[1].removed > 0], [3, true, true], "the after event says what changed");
         snapshotRun = snapshots[0].run_id;
 
         assert.equal(git(["rev-parse", "HEAD"]), head);
@@ -615,6 +616,29 @@ async function main() {
         assert.equal(conflict.status, 409);
         assert.deepEqual(conflict.body.conflicts, ["edit.txt"]);
         assert.equal(read(path.join(WORKSPACE, "edit.txt")), "edited later\n");
+
+        /* one file at a time: accept one, reject another, the rest stays */
+        const counted = Object.fromEntries(diff.body.files.map(file => [file.path, file]));
+        assert.equal(counted["created.txt"].added > 0, true, "line counts per file");
+        assert.equal(counted["gone.txt"].removed > 0, true);
+        assert.ok(diff.body.files.every(file => file.decision === "pending"));
+
+        const accepted = await api("POST", `/api/snapshots/${encodeURIComponent(snapshotRun)}/decision`, { paths: ["created.txt"], decision: "accepted" });
+        assert.equal(accepted.status, 200);
+        assert.equal(accepted.body.reviews["created.txt"], "accepted");
+        const unknown = await api("POST", `/api/snapshots/${encodeURIComponent(snapshotRun)}/decision`, { paths: ["keep.txt"], decision: "accepted" });
+        assert.equal(unknown.status, 400, "a file the run did not change cannot be decided");
+
+        const rejected = await api("POST", `/api/snapshots/${encodeURIComponent(snapshotRun)}/revert`, { paths: ["gone.txt"] });
+        assert.equal(rejected.status, 200);
+        assert.deepEqual(rejected.body.restored, ["gone.txt"]);
+        assert.equal(read(path.join(WORKSPACE, "gone.txt")), "gone\n", "the rejected file is back");
+        assert.equal(fs.existsSync(path.join(WORKSPACE, "created.txt")), true, "the accepted file is untouched");
+
+        const reviewed = await api("GET", `/api/snapshots/${encodeURIComponent(snapshotRun)}`);
+        const decisions = Object.fromEntries(reviewed.body.files.map(file => [file.path, file.decision]));
+        assert.deepEqual(decisions, { "created.txt": "accepted", "edit.txt": "pending", "gone.txt": "rejected" });
+        assert.equal(git(["status", "--porcelain", "--", ".git"]), "", "the review lives in the git directory, not the tree");
 
         const reverted = await api("POST", `/api/snapshots/${encodeURIComponent(snapshotRun)}/revert`, { force: true });
         assert.equal(reverted.status, 200);

@@ -15,11 +15,18 @@
 | what the operator is typing, and a Persian IME composition is never cut.
 | The row structure (.setting > div, control, span.src) is what app.css
 | and the tests address.
+|
+| A row reads as a sentence: a readable title (MAX_ITERATIONS → "Max
+| iterations"), the key itself small under it, then the control. A
+| boolean is a switch, a short enum a row of tabs, a longer one (up to
+| ten values) radio cards; models and long lists stay a <select>. Each
+| group is one card under an uppercase section label.
 |--------------------------------------------------------------------------
 */
 
 import { html } from "./dom.js";
 import { SkeletonRows } from "./skeleton-view.js";
+import { pickControl, RadioCards, Segmented, Toggle } from "./form-controls.js";
 
 
 export const GROUP_ORDER = [
@@ -68,10 +75,40 @@ function modelRole(key) {
 }
 
 
+/* words that stay in capitals in a readable title */
+const ACRONYMS = new Set([
+    "AI", "API", "CLI", "CPU", "HTTP", "HTTPS", "ID", "IDS", "JSON", "LLM", "MCP", "MS", "PR", "SSE", "TLS",
+    "TTL", "UI", "URL", "URLS", "USD", "L1", "L2", "L3", "AWS", "TCP", "IO", "OS", "PTY"
+]);
+
+const UNITS = { MS: "(ms)", USD: "($)", BYTES: "(bytes)", CHARS: "(chars)", KB: "(KB)", MB: "(MB)", SECONDS: "(s)" };
+
+
+/* MAX_ITERATIONS → "Max iterations", GIT_TIMEOUT_MS → "Git timeout (ms)" */
+export function settingTitle(key) {
+
+    const words = String(key || "").split("_").filter(Boolean);
+
+    /* the group heading already says "agent" / "endpoint" */
+    if (words.length > 1 && (words[0] === "AGENT" || words[0] === "ENDPOINT")) words.shift();
+
+    const unit = words.length > 1 && UNITS[words.at(-1)] ? UNITS[words.pop()] : "";
+
+    const text = words.map((word, index) => {
+        if (ACRONYMS.has(word)) return word;
+        const lower = word.toLowerCase();
+        return index === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+    }).join(" ");
+
+    return unit ? `${text} ${unit}` : text;
+}
+
+
 export function settingMatches(setting, term) {
 
     return term === "" ||
         setting.key.toLowerCase().includes(term) ||
+        settingTitle(setting.key).toLowerCase().includes(term) ||
         String(setting.description || "").toLowerCase().includes(term);
 }
 
@@ -147,27 +184,57 @@ function SecretControl({ setting, onSave, onClear }) {
 }
 
 
-function Control({ setting, catalog, onSave, onClear }) {
+/* which control a setting gets: "toggle", "segmented", "cards", "select" or "input" */
+export function controlKind(setting) {
 
-    if (setting.secret && setting.type !== "boolean" && setting.type !== "enum") {
+    if (setting.secret && setting.type !== "boolean" && setting.type !== "enum") return "secret";
+    if (isModelSetting(setting)) return "select";
+    if (setting.type === "boolean") return "toggle";
+    if (setting.type === "enum") return pickControl(setting.values || []);
+
+    return "input";
+}
+
+
+function Control({ setting, catalog, label, onSave, onClear }) {
+
+    const kind = controlKind(setting);
+
+    if (kind === "secret") {
         return html`<${SecretControl} setting=${setting} onSave=${onSave} onClear=${onClear} />`;
     }
 
-
     const save = event => onSave(setting, event.currentTarget);
+    const choose = value => onSave(setting, { value: String(value) });
 
-    if (setting.type === "boolean" || setting.type === "enum" || isModelSetting(setting)) {
+    if (kind === "toggle") {
+        return html`<${Toggle}
+            checked=${setting.value === true || setting.value === "true"}
+            disabled=${setting.fixed}
+            label=${label}
+            onChange=${next => choose(next ? "true" : "false")}
+        />`;
+    }
 
-        const values =
-            isModelSetting(setting)
-                ? modelOptions(setting, catalog)
-                : setting.type === "boolean"
-                    ? ["true", "false"]
-                    : setting.values || [];
+    if (kind === "segmented" || kind === "cards") {
+        const View = kind === "segmented" ? Segmented : RadioCards;
+        return html`<${View}
+            value=${String(setting.value ?? "")}
+            options=${setting.values || []}
+            disabled=${setting.fixed}
+            label=${label}
+            onChange=${choose}
+        />`;
+    }
+
+    if (kind === "select") {
+
+        const values = isModelSetting(setting) ? modelOptions(setting, catalog) : setting.values || [];
 
         return html`<select
             value=${String(setting.value ?? "")}
             disabled=${Boolean(setting.fixed)}
+            aria-label=${label}
             title=${isModelSetting(setting) && catalog?.error ? catalog.error : undefined}
             onChange=${save}
         >
@@ -179,6 +246,7 @@ function Control({ setting, catalog, onSave, onClear }) {
         type=${setting.type === "number" ? "number" : "text"}
         min=${setting.min}
         max=${setting.max}
+        aria-label=${label}
         defaultValue=${setting.value === null || setting.value === undefined ? "" : String(setting.value)}
         disabled=${Boolean(setting.fixed)}
         onChange=${save}
@@ -195,11 +263,13 @@ export function Row({ setting, status, catalog, catalogLoading, term = "", label
 
     const classes = [
         "setting",
+        `kind-${controlKind(setting)}`,
         status?.kind || "",
         catalogTrouble ? "model-list-unavailable" : ""
     ].filter(Boolean).join(" ");
 
     const resettable = setting.source === "override" && !setting.fixed;
+    const title = label || settingTitle(setting.key);
 
     return html`<div
         class=${classes}
@@ -209,16 +279,17 @@ export function Row({ setting, status, catalog, catalogLoading, term = "", label
     >
         <div>
             <div class="setting-title">
-                <span class="label" title=${label ? setting.key : undefined}>${label || setting.key}</span>
+                <span class="label" title=${setting.key}>${title}</span>
                 <span
                     class=${`src ${setting.source}${resettable ? " resettable" : ""}`}
                     title=${setting.source === "override" ? "changed here, click to restore" : setting.source}
                     onClick=${resettable ? () => onReset(setting) : undefined}
                 >${setting.source}</span>
             </div>
+            <code class="setting-key">${setting.key}</code>
             <div class="hint">${hintText(setting, status, catalog, catalogLoading)}</div>
         </div>
-        <${Control} setting=${setting} catalog=${catalog} onSave=${onSave} onClear=${onClear} />
+        <${Control} setting=${setting} catalog=${catalog} label=${title} onSave=${onSave} onClear=${onClear} />
     </div>`;
 }
 
@@ -240,22 +311,22 @@ function PolicyRow({ policy, term }) {
 
     return html`<div class="group runtime-policy-settings" hidden=${!policy || !showUntilDone}>
         <h3>runtime policy</h3>
-        <div class="setting policy-row" data-key="UNTIL_DONE" hidden=${!showUntilDone}>
-            <div>
-                <div class="setting-title">
-                    <span class="label">UNTIL_DONE</span>
-                    <span class="src" title="runtime policy">runtime</span>
+        <div class="group-card">
+            <div class="setting policy-row kind-toggle" data-key="UNTIL_DONE" hidden=${!showUntilDone}>
+                <div>
+                    <div class="setting-title">
+                        <span class="label" title="UNTIL_DONE">Until done</span>
+                        <span class="src" title="runtime policy">runtime</span>
+                    </div>
+                    <code class="setting-key">UNTIL_DONE</code>
+                    <div class="hint">Keep starting cycles automatically while the plan has open steps.</div>
                 </div>
-                <div class="hint">Keep starting cycles automatically while the plan has open steps.</div>
+                <${Toggle}
+                    checked=${Boolean(policy.autoContinue)}
+                    label="until done"
+                    onChange=${next => policy.onAutoContinue(next)}
+                />
             </div>
-            <select
-                aria-label="until done"
-                value=${policy.autoContinue ? "true" : "false"}
-                onChange=${event => policy.onAutoContinue(event.currentTarget.value === "true")}
-            >
-                <option value="true">true</option>
-                <option value="false">false</option>
-            </select>
         </div>
     </div>`;
 }
@@ -285,8 +356,8 @@ export function SettingsBody({ list, ui, status, catalog, loading = false, catal
             key=${name}
             hidden=${!settings.some(setting => settingMatches(setting, term))}
         >
-            <h3>${name}</h3>
-            ${settings.map(setting => html`<${Row}
+            <h3>${String(name).replace(/\./g, " · ")}</h3>
+            <div class="group-card">${settings.map(setting => html`<${Row}
                 key=${setting.key}
                 setting=${setting}
                 status=${status.get(setting.key)}
@@ -296,7 +367,7 @@ export function SettingsBody({ list, ui, status, catalog, loading = false, catal
                 onSave=${onSave}
                 onReset=${onReset}
                 onClear=${onClear}
-            />`)}
+            />`)}</div>
         </div>`)}
     `;
 }

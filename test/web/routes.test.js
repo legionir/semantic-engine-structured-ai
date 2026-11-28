@@ -86,7 +86,7 @@ async function main() {
     await test("the complete route inventory is unique and method-aware", async () => {
 
         assert.equal(assertUnique(), true);
-        assert.equal(ROUTES.length, 101);
+        assert.equal(ROUTES.length, 102);
 
         const required = [
             "GET /auth/status",
@@ -186,6 +186,7 @@ async function main() {
             "GET /api/snapshots",
             "GET /api/snapshots/:runId",
             "POST /api/snapshots/:runId/revert",
+            "POST /api/snapshots/:runId/decision",
             "POST /api/review",
             "GET /",
             "GET /projects",
