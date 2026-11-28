@@ -84,6 +84,7 @@ export function QuickSettings() {
             onSave=${saveSetting}
             onReset=${resetSetting}
             onClear=${() => {}}
+            onModels=${() => loadModelCatalog().catch(() => {})}
         />`)}
         ${rows.length === 0 && !state.settingsLoading
             ? html`<p class="muted quick-settings-note">The other settings need the admin token.</p>`

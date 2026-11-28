@@ -207,7 +207,8 @@ function mountSettings(handle, kind) {
             onFilter: value => { ui.filter = value; touch("settings"); },
             onSave: saveSetting,
             onReset: resetSetting,
-            onClear: clearSecretSetting
+            onClear: clearSecretSetting,
+            onModels: () => loadModelCatalog().catch(() => {})
         }),
         ["settings", "header"],
         {},

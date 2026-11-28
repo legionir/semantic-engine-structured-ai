@@ -97,6 +97,9 @@ function gitStatusMap(root = WORKSPACE_ROOT) {
                     env: childEnvironment.build({ GIT_TERMINAL_PROMPT: "0" }),
                     encoding: "utf8",
                     timeout: settings.get("GIT_TIMEOUT_MS"),
+                    /* the 1 MiB default overflows on a workspace with many
+                       untracked files, and the change list came back empty */
+                    maxBuffer: 64 * 1024 * 1024,
                     windowsHide: true,
                     stdio: ["ignore", "pipe", "ignore"]
                 }

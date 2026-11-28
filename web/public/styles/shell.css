@@ -58,7 +58,11 @@
   box-shadow: none;
 }
 .composer-box textarea { flex: 1 1 auto; min-height: 60px; padding: 10px 12px 4px; }
-.composer-box .composer-tools { margin: 0; padding: 4px 8px 8px; gap: 6px; }
+.composer-box .composer-tools { margin: 0; padding: 4px 8px 8px; gap: 4px; }
+/* Mode, Changes and Review sit close: no label before the select, a tight icon gap */
+.composer-box .composer-tools .chip.button,
+.composer-box .composer-tools .composer-mode { gap: 4px; padding: 3px 9px; }
+.composer-box .composer-tools .chip.button::before { margin-right: 0; }
 .composer-box .composer-tools .chip.button,
 .composer-box .composer-tools .composer-mode { background: var(--panel); }
 

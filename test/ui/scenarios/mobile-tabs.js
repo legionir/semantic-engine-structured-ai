@@ -217,8 +217,16 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
             const labels = [...sheet().querySelectorAll(".quick-settings .setting .label")].map(item => item.textContent);
             assert.equal(labels[0], "Auto-continue");
             assert.deepEqual(labels, ["Auto-continue", "Provider", "Main model", "Max iterations"], `only the quick ones, in order: ${labels.join(", ")}`);
-            const models = [...sheet().querySelectorAll('.quick-settings [data-key="ENDPOINT_MAIN_MODEL"] option')].map(option => option.value);
-            assert.equal(models[0], "main-model", "the main model is a list from the catalog, current model first");
+            const modelTrigger = sheet().querySelector('.quick-settings [data-key="ENDPOINT_MAIN_MODEL"] .model-picker-trigger');
+            assert.equal(modelTrigger.textContent.trim(), "main-model", "the main model shows the current model");
+            modelTrigger.dispatch("click");
+            await sleep(0);
+            const picker = document.querySelector(".modal.model-picker-modal");
+            const models = [...picker.querySelectorAll(".model-option")].map(option => option.textContent.trim());
+            assert.equal(models[0], "main-model", "the picker lists the catalog, current model first");
+            assert.equal(picker.querySelector('.model-option[aria-selected="true"]').textContent.trim(), "main-model");
+            globalThis.Modal.closeTop("test");
+            assert.ok(sheet(), "closing the picker leaves the Options sheet open");
             assert.ok(!labels.some(label => /_/.test(label)), "friendly names, not keys");
             assert.equal(sheet().querySelector(".quick-settings .group-card"), null, "the quick rows are part of the sheet, not a card in it");
 
