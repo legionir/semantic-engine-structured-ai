@@ -500,6 +500,11 @@ async function main() {
             "user"
         ]);
 
+        /* the skill index tells the agent where a new skill goes */
+        const skillMessage = JSON.parse(scoped[4].content);
+        assert.match(skillMessage.adding_skills, /\.agent\/skills\/<name>\/SKILL\.md/);
+        assert.match(skillMessage.adding_skills, /front matter with name, description/);
+
         const projectMessage =
             JSON.parse(
                 scoped[3].content

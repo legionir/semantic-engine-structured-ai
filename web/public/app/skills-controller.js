@@ -14,7 +14,7 @@
 |                             prompt's skill index (PUT /api/skills/prompt).
 */
 
-import { state } from "./store.js";
+import { state, touch } from "./store.js";
 import { el, notifyError } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
 import { writeTaskDraft } from "./composer-controller.js";
@@ -112,6 +112,7 @@ function useSkill(name) {
     field.value = `/skill ${name} ${rest}`;
     field.setSelectionRange(field.value.length, field.value.length);
     writeTaskDraft(field.value);
+    touch("composer");
     field.focus();
 }
 

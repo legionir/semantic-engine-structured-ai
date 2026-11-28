@@ -255,7 +255,8 @@ async function main() {
     await test("PORT starts the web console automatically without --serve", async () => {
 
         const workspace = makeWorkspace();
-        const dataHome = path.join(workspace, "data-home");
+        /* beside the workspace, not in it: a workspace may not contain the data home */
+        const dataHome = fs.mkdtempSync(path.join(os.tmpdir(), "agent-cli-data-"));
         const probe = http.createServer();
         await new Promise(resolve => probe.listen(0, "127.0.0.1", resolve));
         const port = probe.address().port;
@@ -310,6 +311,7 @@ async function main() {
             child.kill("SIGTERM");
             await Promise.race([exited, new Promise(resolve => setTimeout(resolve, 3000))]);
             fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+            fs.rmSync(dataHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         }
     });
 
@@ -333,6 +335,41 @@ async function main() {
 
         assert.strictEqual(run.code, 0);
         assert.match(run.stdout, /Status: disabled/);
+    });
+
+    await test("the workspace is kept apart from Structured AI's own code", async () => {
+
+        const dataHome = fs.mkdtempSync(path.join(os.tmpdir(), "agent-cli-separate-"));
+
+        try {
+
+            /* started inside the checkout without a folder: <data home>/workspace */
+            const fallback = await runCli(["--list-policy"], {
+                env: { WORKSPACE_ROOT: "", STRUCTURED_AI_DATA_HOME: dataHome }
+            });
+
+            assert.strictEqual(fallback.code, 0, fallback.stderr);
+            assert.match(fallback.stderr, /the current directory .* is Structured AI's own code .*; working in .*workspace instead/);
+            assert.ok(fs.statSync(path.join(dataHome, "workspace")).isDirectory());
+
+            /* chosen on purpose: refused, unless developing Structured AI itself */
+            const chosen = await runCli(["--list-policy", "-w", path.join(REPO_ROOT, "agent")], {
+                env: { WORKSPACE_ROOT: "", STRUCTURED_AI_DATA_HOME: dataHome }
+            });
+
+            assert.strictEqual(chosen.code, 2);
+            assert.match(chosen.stderr, /The workspace .* is inside Structured AI's own code .*ALLOW_SYSTEM_WORKSPACE=true/);
+
+            const allowed = await runCli(["--list-policy", "-w", REPO_ROOT], {
+                env: { WORKSPACE_ROOT: "", STRUCTURED_AI_DATA_HOME: dataHome, ALLOW_SYSTEM_WORKSPACE: "true" }
+            });
+
+            assert.strictEqual(allowed.code, 0, allowed.stderr);
+            assert.doesNotMatch(allowed.stderr, /working in/);
+
+        } finally {
+            fs.rmSync(dataHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+        }
     });
 
     await test("doctor rejects an extra task argument", async () => {

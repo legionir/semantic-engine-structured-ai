@@ -64,7 +64,7 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
         assert.equal(console_.storage["structured-ai.taskDraft"], undefined, "draft clears after successful submit");
     });
 
-    await test("Run task and Queue message lock while submitting and failed Queue keeps running status", async () => {
+    await test("the one run button locks while submitting; a failed Queue keeps the run going", async () => {
         const { state } = await import("../../../web/public/app/store.js");
         const realFetch = global.fetch;
 
@@ -110,7 +110,10 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
         state.currentProjectId = "prj-q";
         console_.send({ type: "run:status", status: "running", project_id: "prj-q" });
         await settle();
-        assert.equal(byId("queueButton").hidden, false);
+        byId("task").value = "follow up";
+        byId("task").dispatch("input");
+        await settle();
+        assert.equal(byId("runButton").textContent, "Queue message", "a running project with text in the box queues");
 
         let releaseQueueFail = null;
         let queuedPosts = 0;
@@ -129,19 +132,18 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
         };
 
         try {
-            byId("task").value = "follow up";
-            byId("queueButton").dispatch("click");
+            byId("taskForm").dispatch("submit");
             await settle(2);
-            assert.equal(byId("queueButton").disabled, true, "Queue message is locked while submitting");
-            byId("queueButton").dispatch("click");
+            assert.equal(byId("runButton").disabled, true, "Queue message is locked while submitting");
+            byId("taskForm").dispatch("submit");
             await settle(2);
             assert.equal(queuedPosts, 1, "duplicate Queue message submission is ignored");
 
             releaseQueueFail();
             await settle();
             assert.equal(state.status, "running", "failed Queue request does not revert active run to idle");
-            assert.equal(byId("runButton").textContent, "Stop");
-            assert.equal(byId("queueButton").disabled, false);
+            assert.equal(byId("runButton").textContent, "Queue message", "the text is kept, so the button still queues");
+            assert.equal(byId("runButton").disabled, false);
         } finally {
             global.fetch = realFetch;
             state.currentProjectId = prevProject;
@@ -676,7 +678,13 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
         await new Promise(resolve => setTimeout(resolve, 1700));
         await settle();
         assert.equal(byId("runButton").textContent, "Run task", "the composer returns to Run task once prj-b is done");
-        assert.equal(byId("runButton").disabled, false);
+        assert.equal(byId("runButton").disabled, true, "with an empty box Run waits for text");
+        byId("task").value = "next";
+        byId("task").dispatch("input");
+        await settle();
+        assert.equal(byId("runButton").disabled, false, "text in the box enables it");
+        byId("task").value = "";
+        byId("task").dispatch("input");
         assert.equal(tasks().length, before + 2, "and nothing else was posted");
     });
 };

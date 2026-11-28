@@ -70,7 +70,12 @@ export function initTaskDraft() {
         field.value = saved;
     }
 
-    field.addEventListener("input", () => writeTaskDraft(field.value));
+    /* the run button follows the box: Run needs text, a busy run queues it */
+    field.addEventListener("input", () => {
+        writeTaskDraft(field.value);
+        touch("composer");
+    });
+    touch("composer");
 }
 
 
@@ -157,9 +162,7 @@ function setSubmittingState(submitting) {
     state.submitting = Boolean(submitting);
     const locked = Boolean(state.uploading || state.submitting);
     const run = el("runButton");
-    const queue = el("queueButton");
-    if (run && state.status !== "running") run.disabled = locked;
-    if (queue) queue.disabled = locked;
+    if (run && run.dataset.mode !== "stop") run.disabled = locked;
     touch("composer");
 }
 

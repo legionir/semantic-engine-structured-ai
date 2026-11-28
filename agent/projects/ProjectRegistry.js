@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 
 const ProjectStore = require("./ProjectStore");
+const { assertSeparate } = require("./SystemOverlap");
 
 /*
 |--------------------------------------------------------------------------
@@ -148,6 +149,7 @@ class ProjectRegistry {
             const requestedRoot = path.resolve(config.rootPath);
 
             if (!fs.existsSync(requestedRoot)) {
+                assertSeparate(requestedRoot, "The project folder");
                 try {
                     fs.mkdirSync(requestedRoot, { recursive: true });
                 } catch (error) {
@@ -168,6 +170,9 @@ class ProjectRegistry {
 
             }
         }
+
+        /* a new project never overlaps the system itself (SystemOverlap.js) */
+        assertSeparate(canonicalRoot, "The project folder");
 
         const name =
             typeof config.name === "string" && config.name.trim() !== ""

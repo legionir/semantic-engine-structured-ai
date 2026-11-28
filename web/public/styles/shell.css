@@ -62,29 +62,31 @@
 .composer-box .composer-tools .chip.button,
 .composer-box .composer-tools .composer-mode { background: var(--panel); }
 
-/* Options, Attach and Run: icons beside the box, centred both ways, Run last */
-.composer-send { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; }
+/* Commands, Options, Attach and Run: square icons beside the box, centred both ways, Run last */
+.composer-send { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; }
 .composer-send .icon-button {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  min-width: 42px;
-  height: 42px;
+  box-sizing: border-box;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
   padding: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   /* the label stays the accessible name (Run task, Stop, …); the icon shows */
   font-size: 0;
   line-height: 0;
 }
-.composer-send .icon-button::before {
-  width: 18px;
-  height: 18px;
+/* as specific as the shared #id::before icon rule, whose right margin pushed the icon off centre */
+.composer-send :is(#composerPaletteButton, #composerOptionsToggle, #attachFilesButton, #runButton)::before {
+  width: 16px;
+  height: 16px;
   margin: 0;
   vertical-align: 0;
 }
-.composer-send #runButton.is-stop { border-radius: 12px; }
+.composer-send #runButton.is-stop { border-radius: 10px; }
 /* the run's progress: a ring round the icon instead of after the label */
 .composer-send #runButton.has-progress::after {
   position: absolute;
@@ -99,13 +101,13 @@
 .composer.options-open .composer-advanced { display: none; }
 .composer .actions #discussionButton { display: none; }
 .composer .actions { margin-top: 6px; }
-.composer .actions:not(:has(button:not([hidden]):not(#discussionButton), .run-cost:not(:empty), #runTimer:not(:empty))) { display: none; }
+.composer .actions:not(:has(button:not([hidden]):not(#discussionButton), .run-note:not(:empty), #runTimer:not(:empty))) { display: none; }
 
 @media (min-width: 640px) {
   .composer-options-toggle { display: inline-flex; }
   .composer-advanced { display: none; }
   .composer-box textarea { min-height: 64px; padding: 11px 12px 4px; }
-  .composer-send .icon-button { width: 38px; min-width: 38px; height: 38px; }
+  .composer-send .icon-button { width: 34px; min-width: 34px; height: 34px; }
 }
 
 /* ========================================================= options sheet */

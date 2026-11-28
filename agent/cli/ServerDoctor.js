@@ -258,13 +258,69 @@ function sandboxCheck() {
 }
 
 
+/*
+| The workspace and the registered projects kept apart from the runtime's
+| code and its data home (agent/projects/SystemOverlap.js).
+*/
+function separationCheck(workspace, listProjects) {
+
+    const separation = require("../projects/SystemOverlap");
+    const allowed = separation.overlapAllowed();
+    const hint = "choose a folder outside them (-w <dir>, a separate PROJECTS_ROOT), or set ALLOW_SYSTEM_WORKSPACE=true to develop Structured AI with itself";
+
+    const found = [];
+    const overlap = separation.systemOverlap(workspace);
+
+    if (overlap) found.push(`the workspace ${separation.describeOverlap(workspace, overlap)}`);
+
+    let projects = [];
+
+    try {
+        projects = listProjects();
+    } catch {
+        projects = [];
+    }
+
+    for (const project of projects) {
+        const hit = project && separation.systemOverlap(project.rootPath);
+        if (hit) found.push(`project ${project.name || project.id}: ${separation.describeOverlap(project.rootPath, hit)}`);
+    }
+
+    if (found.length === 0) {
+        return check("system separation", "ok", "the workspace and the projects are apart from the code and the data home");
+    }
+
+    return check(
+        "system separation",
+        allowed || !overlap ? "warn" : "fail",
+        `${found.join("; ")}${allowed ? " (allowed by ALLOW_SYSTEM_WORKSPACE)" : ""}`,
+        allowed ? null : hint
+    );
+}
+
+
+/* The folder the server would work in: -w, WORKSPACE_ROOT, else cwd unless it is part of the system. */
+function effectiveWorkspace(options, settings) {
+
+    const chosen = options.workspace || settings.get("WORKSPACE_ROOT");
+
+    if (chosen) return path.resolve(chosen);
+
+    const separation = require("../projects/SystemOverlap");
+
+    return !separation.overlapAllowed() && separation.systemOverlap(process.cwd())
+        ? separation.defaultWorkspace()
+        : process.cwd();
+}
+
+
 async function diagnose(options = {}) {
 
     const settings = require("../config");
     const runner = options.runner || spawnSync;
     const host = options.host || "127.0.0.1";
     const port = Number(options.port) || 7777;
-    const workspace = path.resolve(options.workspace || process.cwd());
+    const workspace = effectiveWorkspace(options, settings);
 
     let engines = ">=20";
 
@@ -292,6 +348,7 @@ async function diagnose(options = {}) {
         writable("data home", dataHome, `make it writable for this user (chown -R $(whoami) ${dataHome}) or set STRUCTURED_AI_DATA_HOME`),
         writable("workspace", workspace, `make it writable for this user or start with -w <folder>`),
         ...(projectsRoot ? [writable("projects root", projectsRoot, "make it writable or set PROJECTS_ROOT")] : []),
+        separationCheck(workspace, options.listProjects || (() => require("../projects").registry().list())),
         secretFileCheck(dataHome),
         consoleTokenCheck(settings, host),
         endpointCheck(settings),
@@ -343,5 +400,6 @@ module.exports = {
     diagnose,
     formatReport,
     portCheck,
-    nodeCheck
+    nodeCheck,
+    separationCheck
 };

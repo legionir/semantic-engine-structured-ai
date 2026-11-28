@@ -130,7 +130,8 @@
               <button type="button" id="reviewButton" class="chip button" title="Review the current diff, a branch, a commit or a pull request" aria-label="Review"><span>Review</span></button>
             </div>
           </div>
-          <div class="composer-send" aria-label="Run, attach and options">
+          <div class="composer-send" aria-label="Commands, options, attach and run">
+            <button type="button" id="composerPaletteButton" class="ghost icon-button" title="Command palette: search commands and views (Ctrl+K)" aria-label="Command palette"></button>
             <button type="button" id="composerOptionsToggle" class="ghost icon-button composer-options-toggle" title="Options: effort, dollar cap, Discussion and quick settings" aria-label="Options" aria-haspopup="dialog" aria-expanded="false"></button>
             <button type="button" id="attachFilesButton" class="ghost icon-button" title="Attach files to the next task" aria-label="Attach files"></button>
             <button type="submit" id="runButton" class="icon-button">Run task</button>
@@ -159,14 +160,13 @@
           </div>
         </div>
         <div class="actions">
-          <button type="button" id="queueButton" class="ghost" title="Add this message to the project's queue for the next turn" hidden>Queue message</button>
           <button type="button" id="correctButton" class="ghost" title="Send the text to the running turn: the agent reads it before its next step" hidden>Correct now</button>
           <button type="button" id="discussionButton" class="ghost" title="Multi-agent discussion: specialist personas deliberate in rounds and an observer writes the synthesis">
             Discussion
           </button>
           <input type="file" id="attachmentInput" multiple hidden>
           <span class="muted grow-right" id="runTimer"></span>
-          <span class="run-cost" id="runCost" aria-live="polite"></span>
+          <span class="run-note" id="runNote" aria-live="polite"></span>
         </div>
       </form>
     </div>

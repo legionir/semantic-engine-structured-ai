@@ -229,14 +229,38 @@ let runTimer = null;
 let waitingTimer = null;
 
 
-/* status pill, run/stop buttons and the run timer are derived from the store */
+/*
+| One button runs, stops and queues, from the run and the box:
+|
+|   no task, box empty     Run task, disabled
+|   no task, box filled    Run task
+|   task, box empty        Stop
+|   task, box filled       Queue message (Stop where the run takes no queue)
+|
+| Attachments count as a filled box. Run and Queue submit the form; Stop
+| is a plain button (console.js cancels the run).
+*/
+export function runButtonMode({ running, filled, queueable }) {
+
+    if (!running) return "run";
+
+    return filled && queueable ? "queue" : "stop";
+}
+
+
+function composerFilled() {
+
+    return Boolean(String(el("task")?.value || "").trim()) || state.attachments.length > 0;
+}
+
+
+/* status pill, the run button and the run timer are derived from the store */
 function bindRunControls() {
 
-    bind(["run", "composer", "discussion", "plan", "queue", "tree"], () => {
+    bind(["run", "composer", "attachments", "discussion", "plan", "queue", "tree"], () => {
 
         const text = el("statusText");
         const run = el("runButton");
-        const queue = el("queueButton");
         const running = state.status === "running";
 
         if (text) {
@@ -252,15 +276,23 @@ function bindRunControls() {
             (state.taskScopeMode || "current") !== "multiple";
 
         if (run) {
-            if (running) {
-                run.type = "button";
-                run.classList.add("is-stop");
+            const filled = composerFilled();
+            const mode = runButtonMode({ running, filled, queueable });
+            const locked = state.uploading || state.submitting;
+
+            run.dataset.mode = mode;
+            run.type = mode === "stop" ? "button" : "submit";
+            run.classList.toggle("is-stop", mode === "stop");
+            run.classList.toggle("is-queue", mode === "queue");
+
+            if (mode === "stop") {
                 run.disabled = state.stopPending;
                 run.textContent = state.stopPending ? "Stopping…" : "Stop";
+            } else if (mode === "queue") {
+                run.disabled = locked;
+                run.textContent = "Queue message";
             } else {
-                run.type = "submit";
-                run.classList.remove("is-stop");
-                run.disabled = state.uploading || state.submitting;
+                run.disabled = locked || !filled;
                 run.textContent = state.uploading ? "Uploading files…" : "Run task";
             }
 
@@ -275,11 +307,6 @@ function bindRunControls() {
                 delete run.dataset.progress;
                 run.removeAttribute("title");
             }
-        }
-
-        if (queue) {
-            queue.hidden = !queueable;
-            queue.disabled = state.uploading || state.submitting;
         }
 
         const correct = el("correctButton");
