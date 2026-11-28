@@ -82,6 +82,15 @@ function plainDetails(details) {
 }
 
 
+/* what the q filter searches: everything but the timestamp, whose digits
+   would match a numeric search ("429") on whichever entry the clock hit */
+function searchText(entry) {
+    const { at, ...rest } = entry;
+    void at;
+    return JSON.stringify(rest).toLowerCase();
+}
+
+
 class LogStore extends EventEmitter {
 
     constructor(options = {}) {
@@ -176,7 +185,7 @@ class LogStore extends EventEmitter {
             entry.id > after &&
             LEVEL_RANK[entry.level] >= minimum &&
             (!source || entry.source === source) &&
-            (!query || JSON.stringify(entry).toLowerCase().includes(query))
+            (!query || searchText(entry).includes(query))
         );
 
         return matches.slice(-limit);

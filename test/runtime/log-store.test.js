@@ -119,6 +119,9 @@ async function main() {
         assert.deepEqual(store.list({ level: "error" }).map(entry => entry.message), ["AI request failed", "Tool failed"]);
         assert.deepEqual(store.list({ source: "AI" }).map(entry => entry.id), [2, 3]);
         assert.deepEqual(store.list({ q: "429" }).map(entry => entry.id), [3], "details are searched too");
+        const stamped = new LogStore({ clock: () => Date.parse("2026-01-01T04:29:00.429Z") });
+        stamped.info("run", "plain");
+        assert.deepEqual(stamped.list({ q: "429" }), [], "the timestamp is not searched");
         assert.deepEqual(store.list({ after: 2 }).map(entry => entry.id), [3, 4]);
         assert.deepEqual(store.list({ limit: 1 }).map(entry => entry.id), [4]);
 
