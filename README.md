@@ -685,7 +685,11 @@ method/path کامل در
 
 | روش | مسیر | پاسخ قراردادی |
 |---|---|---|
-| `POST` | `/api/tasks` | `202 {"accepted":true}` برای مسیر single-project تاریخی |
+| `POST` | `/api/tasks` | `202 {"accepted":true}` برای مسیر single-project تاریخی؛ اگر تسکی در حال اجرا باشد پیام در صف کنسول می‌ماند (`202 {"queued":true}`)، مگر با `queue:false` که `409` می‌دهد |
+| `GET/DELETE` | `/api/queue` | صف پیام‌های کنسول (بدون پروژه): خواندن و پاک‌کردن؛ افزودن با همان `POST /api/tasks` |
+| `PATCH/DELETE` | `/api/queue/:itemId` | ویرایش متن یا حذف یک پیام صف کنسول |
+| `POST` | `/api/queue/resume` | ادامهٔ صفی که با Stop متوقف شده |
+| `POST` | `/api/rewind` | ویرایش یا حذف پیام ارسال‌شده `{turn_id, text?}`: گفتگو از آن پیام به بعد حذف می‌شود؛ با `text` همان‌جا اجرای تازه شروع می‌شود (`202`)، بدون آن فقط حذف (`200`). هنگام اجرای تسک `409`. فایل‌هایی که نوبت‌های حذف‌شده تغییر داده‌اند دست نمی‌خورند |
 | `GET` | `/api/mentions?q=&projectId=` | تا ۳۰ فایل/پوشهٔ داخل پروژه برای تکمیل `@` در composer (دسترسی `project:read`) |
 | `GET` | `/api/events` | SSE event stream؛ با `projectId` قابل فیلتر است |
 | `GET` | `/api/state` | snapshot وضعیت، messages، events، approvals و run |
@@ -761,6 +765,8 @@ Esc، Tab، `^C`، `^D`، `^Z`، `^L`، جهت‌ها، Home/End و PgUp/PgDn. C
 | `GET/POST/DELETE` | `/api/files` | فهرست پوشه (`path`) / ساخت `{path, type: file\|directory}` / حذف (`recursive=1` برای پوشه) |
 | `GET/PUT` | `/api/files/content` | خواندن / ذخیرهٔ atomic `{path, content, expected_mtime_ms}`؛ اگر فایل در این فاصله تغییر کرده باشد `409` |
 | `POST` | `/api/files/rename` | تغییر نام یا جابه‌جایی `{from, to}` |
+| `POST` | `/api/files/copy` | کپی فایل یا پوشه `{from, to}`؛ مقصد موجود `409`، کپی پوشه در خودش `400` |
+| `POST` | `/api/files/extract` | باز کردن آرشیو `{path}` (`.zip`، `.tar`، `.tar.gz`/`.tgz`، `.gz`) در پوشهٔ تازه‌ای کنار آن (`name`، `name-2`، …)؛ مسیرهای خارج از پوشه (zip slip) `400`، عبور از سقف حجم/تعداد `413`؛ لینک‌ها نادیده گرفته می‌شوند و شکست چیزی باقی نمی‌گذارد |
 | `GET` | `/api/files/download` | دانلود فایل |
 | `PUT` | `/api/files/upload?path=&overwrite=1` | آپلود مستقیم: بدنهٔ خام درخواست (هر نوع فایل، متنی یا باینری) در `path` ذخیره می‌شود؛ streaming و atomic (فایل موقت + rename). اگر فایل وجود داشته باشد `409` با `exists: true`، مگر با `overwrite=1`. سقف حجم `CONSOLE_FILE_UPLOAD_MAX_BYTES` (پیش‌فرض ۵۰MB)؛ بیشتر از آن `413` و هیچ فایلی باقی نمی‌ماند |
 
@@ -852,6 +858,7 @@ Esc، Tab، `^C`، `^D`، `^Z`، `^L`، جهت‌ها، Home/End و PgUp/PgDn. C
 | `GET/POST/DELETE` | `/api/projects/:projectId/queue` | صف پیام‌های نوبت بعد: خواندن، افزودن (`text`، اختیاری `reasoning_effort`؛ پروژهٔ بیکار فوراً شروع می‌کند) و پاک‌کردن کامل |
 | `PATCH/DELETE` | `/api/projects/:projectId/queue/:itemId` | ویرایش متن یا حذف یک پیام صف |
 | `POST` | `/api/projects/:projectId/queue/resume` | ادامهٔ صفی که با Stop متوقف شده |
+| `POST` | `/api/projects/:projectId/rewind` | ویرایش یا حذف پیام ارسال‌شده در گفتگوی پروژه، مثل `/api/rewind` |
 | `POST` | `/api/projects/:projectId/correction` | پیام اصلاحی وسط اجرا: پیش از قدم بعدی مدل تزریق و در journal ثبت می‌شود (`run:correction`)؛ اگر run تمام شده باشد به صف یا اجرای جدید می‌رود |
 | `POST` | `/api/projects/:projectId/clear` | شروع دوبارهٔ گفتگوی همان پروژه (بدون اثر روی گفتگوهای دیگر) |
 | `GET` | `/api/conversations` | یک خط برای هر گفتگوی زنده (پیش‌فرض و هر پروژه): وضعیت، approvalهای منتظر، طول صف؛ همین خلاصه با پیام `{type:"conversations"}` روی هر event stream هم ارسال می‌شود |

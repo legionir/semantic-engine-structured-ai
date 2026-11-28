@@ -24,6 +24,7 @@ import { approvals, el, openCallByKey, openCallDetail } from "./console-core.js"
 import { mountDiscussionComposer } from "./discussion-controller.js";
 import { openTaskChanges } from "./changes-controller.js";
 import { openReview } from "./quality-controller.js";
+import { deleteMessage, editMessage, isRewindable } from "./message-actions.js";
 
 
 export function openExecutionModal() {
@@ -168,7 +169,10 @@ export function mountViews() {
             },
             onOpenChanges: runId => openTaskChanges(runId),
             onReview: () => openReview(),
-            onOpenCall: openCallByKey
+            onOpenCall: openCallByKey,
+            onEditMessage: editMessage,
+            onDeleteMessage: deleteMessage,
+            canRewind: isRewindable
         }),
         ["chat"],
         {},
@@ -269,11 +273,11 @@ function bindRunControls() {
             text.className = `status-pill ${label}`;
         }
 
-        /* a running project takes more messages: they wait in its queue
-           (P1-04), or reach the running turn with "Correct now" */
+        /* a running conversation takes more messages: they wait in its
+           queue (P1-04); a project's also reach the running turn with
+           "Correct now" */
         const queueable =
-            running && Boolean(state.currentProjectId) &&
-            (state.taskScopeMode || "current") !== "multiple";
+            running && (state.taskScopeMode || "current") !== "multiple";
 
         if (run) {
             const filled = composerFilled();
@@ -286,7 +290,8 @@ function bindRunControls() {
             run.classList.toggle("is-queue", mode === "queue");
 
             if (mode === "stop") {
-                run.disabled = state.stopPending;
+                /* a message being sent emptied the box: no Stop under the thumb */
+                run.disabled = state.stopPending || state.submitting;
                 run.textContent = state.stopPending ? "Stopping…" : "Stop";
             } else if (mode === "queue") {
                 run.disabled = locked;
@@ -309,9 +314,12 @@ function bindRunControls() {
             }
         }
 
+        /* a sent message is edited or deleted only between tasks */
+        el("chat")?.classList.toggle("is-running", running);
+
         const correct = el("correctButton");
 
-        if (correct) correct.hidden = !queueable;
+        if (correct) correct.hidden = !queueable || !state.currentProjectId;
 
         if (state.status === "running" && !runTimer) {
             runTimer = setInterval(() => {

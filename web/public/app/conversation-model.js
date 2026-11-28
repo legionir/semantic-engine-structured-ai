@@ -328,3 +328,25 @@ export function turnChanges(events) {
 
     return turnId => (turnId ? byTurn.get(turnId) || null : null);
 }
+
+
+/*
+| A sent message was edited or deleted: the conversation goes back to just
+| before it, and the removed turns' events go with it (an edit's new turn
+| then arrives as usual).
+*/
+export function rewindTranscript(state, event) {
+
+    const at = state.messages.findIndex(message =>
+        message && message.role === "user" && message.turn_id === event.turn_id && message.kind !== "correction");
+
+    if (at !== -1) {
+        state.messages = state.messages.slice(0, at);
+    }
+
+    const gone = new Set(event.removed_turns || []);
+
+    if (gone.size > 0) {
+        state.events = state.events.filter(item => !(item.turn_id && gone.has(item.turn_id)));
+    }
+}

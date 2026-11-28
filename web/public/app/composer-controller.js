@@ -215,6 +215,7 @@ export function clearComposer() {
 
     if (task) task.value = "";
     writeTaskDraft("");
+    touch("composer");
 
     /* plan mode belongs to one task; the dollar cap stays */
     if (state.composerPlanMode) {
@@ -225,6 +226,30 @@ export function clearComposer() {
     state.attachments = [];
     state.attachmentError = null;
     touch("attachments");
+}
+
+
+/*
+| A sent message leaves the box at once, whatever happens next; only a
+| send that failed puts the words back (when nothing new was typed), so
+| they are not lost.
+*/
+function takeComposerText() {
+
+    const field = el("task");
+    const typed = field ? field.value : "";
+
+    if (field) field.value = "";
+    writeTaskDraft("");
+    touch("composer");
+
+    return function restore() {
+        if (field && field.value === "" && typed !== "") {
+            field.value = typed;
+            writeTaskDraft(typed);
+            touch("composer");
+        }
+    };
 }
 
 
@@ -263,12 +288,14 @@ export async function submitCorrection() {
     }
 
     setSubmittingState(true);
+    const restore = takeComposerText();
 
     try {
         if (await sendCorrection(text)) {
             clearComposer();
             return true;
         }
+        restore();
         return false;
     } finally {
         setSubmittingState(false);
@@ -283,6 +310,7 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
     }
 
     setSubmittingState(true);
+    const restore = takeComposerText();
 
     try {
         const goal = runFlags?.plan_mode && !runFlags.goal
@@ -295,6 +323,7 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
         const files = new Map();
 
         if (!(await uploadFor(projectIds, files))) {
+            restore();
             return false;
         }
 
@@ -332,11 +361,13 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
                 })
             });
         } catch (error) {
+            restore();
             notifyError(`The task could not be sent: ${error.message || "network error"}`);
             return false;
         }
 
         if (!response.ok) {
+            restore();
             notifyError(await failureText(response, "The task was not started"));
             return false;
         }

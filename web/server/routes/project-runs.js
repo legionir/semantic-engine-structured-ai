@@ -63,9 +63,15 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
             typeof runtime.runManager.activeRuns === "function"
         ) {
 
-            for (const run of runtime.runManager.activeRuns()) {
+            /* a run still waiting for a slot is this turn too: Stop ends it before it starts */
+            const waiting =
+                typeof runtime.runManager.queuedRuns === "function"
+                    ? runtime.runManager.queuedRuns()
+                    : [];
 
-                if (run.projectId === projectId) {
+            for (const run of [...runtime.runManager.activeRuns(), ...waiting]) {
+
+                if (run.projectId === projectId && !cancelled.includes(run.runId)) {
 
                     runtime.cancelRunById(run.runId, "web console");
                     cancelled.push(run.runId);

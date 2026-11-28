@@ -189,12 +189,13 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
                     projectId,
                     reasoningEffort: next.reasoningEffort,
                     runFlags: next.runFlags,
-                    kind: next.kind
+                    kind: next.kind,
+                    fromQueue: true
                 });
 
             } else if (again) {
 
-                scheduleNext(continuationTask(), { ...runOptions, kind: "message" });
+                scheduleNext(continuationTask(), { ...runOptions, kind: "message", fromQueue: false });
             }
         }
     }

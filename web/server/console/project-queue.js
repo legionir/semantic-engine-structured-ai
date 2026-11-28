@@ -20,6 +20,9 @@
 | run's next iteration (agent/runtime/RunCorrections). One the run never
 | reached (it ended first) is not lost: it moves to the front of the queue.
 |
+| The console's own conversation (no project: the default workspace) has
+| the same queue, held on the foreground `state`; projectId null names it.
+|
 | Part of the console server's closure (ServerImplementation).
 */
 
@@ -31,8 +34,30 @@ module.exports = function createProjectQueue(shared) {
 
     const {
         conversations,
-        runtime
+        runtime,
+        state
     } = shared;
+
+
+    /* the conversation a queue belongs to: a project's, or the console's own */
+    function holderOf(projectId) {
+
+        if (projectId) {
+            return conversations.get(projectId);
+        }
+
+        if (!Array.isArray(state.queue)) {
+            Object.assign(state, { queue: [], queuePaused: false, queueSeq: 0 });
+        }
+
+        return state;
+    }
+
+
+    function ensureHolder(projectId) {
+
+        return projectId ? conversations.ensure(projectId) : holderOf(null);
+    }
 
 
     function limit() {
@@ -63,10 +88,10 @@ module.exports = function createProjectQueue(shared) {
 
     function view(projectId) {
 
-        const conv = conversations.get(projectId);
+        const conv = holderOf(projectId);
 
         return {
-            project_id: projectId,
+            project_id: projectId || null,
             paused: conv ? conv.queuePaused : false,
             limit: limit(),
             items: conv ? conv.queue.map(itemView) : []
@@ -76,10 +101,11 @@ module.exports = function createProjectQueue(shared) {
 
     function changed(conv) {
 
-        const current = view(conv.projectId);
+        const projectId = conv === state ? null : conv.projectId;
+        const current = view(projectId);
 
         runtime.events.emit("queue:changed", {
-            project_id: conv.projectId,
+            project_id: projectId,
             paused: current.paused,
             items: current.items
         });
@@ -95,13 +121,13 @@ module.exports = function createProjectQueue(shared) {
     function add(projectId, text, options = {}) {
 
         if (!enabled()) {
-            throw fail(409, `project ${projectId} already has a run in progress`);
+            throw fail(409, projectId ? `project ${projectId} already has a run in progress` : "a task is already running");
         }
 
-        const conv = conversations.ensure(projectId);
+        const conv = ensureHolder(projectId);
 
         if (conv.queue.length >= limit()) {
-            throw fail(429, `the queue of project ${projectId} is full (${limit()} messages)`);
+            throw fail(429, projectId ? `the queue of project ${projectId} is full (${limit()} messages)` : `the queue is full (${limit()} messages)`);
         }
 
         const now = Date.now();
@@ -130,7 +156,7 @@ module.exports = function createProjectQueue(shared) {
 
     function edit(projectId, id, text) {
 
-        const conv = conversations.get(projectId);
+        const conv = holderOf(projectId);
         const item = conv ? conv.queue.find(entry => entry.id === id) : null;
 
         if (!item) {
@@ -148,7 +174,7 @@ module.exports = function createProjectQueue(shared) {
 
     function remove(projectId, id) {
 
-        const conv = conversations.get(projectId);
+        const conv = holderOf(projectId);
         const index = conv ? conv.queue.findIndex(entry => entry.id === id) : -1;
 
         if (index === -1) {
@@ -164,7 +190,7 @@ module.exports = function createProjectQueue(shared) {
 
     function clear(projectId) {
 
-        const conv = conversations.get(projectId);
+        const conv = holderOf(projectId);
 
         if (!conv || (conv.queue.length === 0 && !conv.queuePaused)) {
             return 0;
@@ -182,7 +208,7 @@ module.exports = function createProjectQueue(shared) {
 
     function setPaused(projectId, paused) {
 
-        const conv = conversations.ensure(projectId);
+        const conv = ensureHolder(projectId);
 
         if (conv.queuePaused !== Boolean(paused)) {
             conv.queuePaused = Boolean(paused);
@@ -327,6 +353,7 @@ module.exports = function createProjectQueue(shared) {
 
     return {
         projectQueue: {
+            holderOf,
             add,
             clear,
             edit,

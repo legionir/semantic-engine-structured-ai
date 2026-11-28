@@ -17,7 +17,7 @@
 
 import { LIMITS } from "./store.js";
 import { agentNode, graphNode, archiveCurrentExecution, resetRun } from "./execution-model.js";
-import { normalizeConversationMessage, normalizeConversationMessages, TURN_REFRESH_TYPES } from "./conversation-model.js";
+import { normalizeConversationMessage, normalizeConversationMessages, rewindTranscript, TURN_REFRESH_TYPES } from "./conversation-model.js";
 import { reduceDiscussion } from "./discussion-model.js";
 import { reduceRunExtras } from "./run-extras.js";
 
@@ -375,6 +375,11 @@ export function reduce(state, event) {
             regions.add("chat");
             break;
 
+        case "session:rewound":
+            rewindTranscript(state, event);
+            regions.add("chat");
+            break;
+
         case "session:switched": {
             const same = state.session && event.session && state.session.id === event.session.id;
             state.session = event.session;
@@ -399,7 +404,7 @@ export function reduce(state, event) {
             break;
 
         case "queue:changed":
-            if (event.project_id && event.project_id === state.currentProjectId) {
+            if ((event.project_id || null) === (state.currentProjectId || null)) {
                 state.queue = { project_id: event.project_id, paused: Boolean(event.paused), items: event.items || [] };
                 syncQueuePeak(state);
                 regions.add("queue").add("run");

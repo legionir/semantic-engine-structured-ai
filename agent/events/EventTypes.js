@@ -81,6 +81,7 @@ const EVENT_TYPES = Object.freeze([
     "session:cleared",
     "session:interrupted",
     "session:message",
+    "session:rewound",
     "session:switched",
     "settings:changed",
     "skill:loaded",

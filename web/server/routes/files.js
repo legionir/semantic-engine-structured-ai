@@ -11,6 +11,9 @@
 |   GET    /api/files/content?path=         read a text file
 |   PUT    /api/files/content               save {path, content, expected_mtime_ms?}
 |   POST   /api/files/rename                rename / move {from, to}
+|   POST   /api/files/copy                  copy a file or folder {from, to}
+|   POST   /api/files/extract               extract an archive {path} into a
+|                                           new folder beside it
 |   GET    /api/files/download?path=        the raw file as an attachment
 |   PUT    /api/files/upload?path=&overwrite=1
 |                                           store the raw request body (any
@@ -158,6 +161,39 @@ module.exports = async function FileRoutes(shared, request) {
             const body = await jsonBody(req, 16 * 1024);
             const files = managerFor(shared, body.projectId);
             sendJson(res, 200, { entry: await files.rename(body.from, body.to) });
+            return true;
+        }
+
+        if (pathname === "/api/files/copy") {
+
+            if (req.method !== "POST") {
+                sendJson(res, 405, { error: "method not allowed" });
+                return true;
+            }
+
+            const body = await jsonBody(req, 16 * 1024);
+            const files = managerFor(shared, body.projectId);
+            sendJson(res, 201, { entry: await files.copy(body.from, body.to) });
+            return true;
+        }
+
+        /* an archive is extracted beside itself; what it expands to is
+           capped at a few times the largest upload */
+        if (pathname === "/api/files/extract") {
+
+            if (req.method !== "POST") {
+                sendJson(res, 405, { error: "method not allowed" });
+                return true;
+            }
+
+            const body = await jsonBody(req, 16 * 1024);
+            const files = managerFor(shared, body.projectId);
+            const uploadMax = Number(shared.runtime.settings.get("CONSOLE_FILE_UPLOAD_MAX_BYTES"));
+            const listMax = Number(shared.runtime.settings.get("CONSOLE_FILE_LIST_MAX"));
+            sendJson(res, 201, await files.extract(body.path, {
+                maxBytes: uploadMax * 4,
+                maxEntries: Math.max(listMax, 1000) * 10
+            }));
             return true;
         }
 

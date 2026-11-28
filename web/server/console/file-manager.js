@@ -5,7 +5,8 @@
 | Console file manager
 |--------------------------------------------------------------------------
 |
-| Browse, read, edit, create, rename and delete files for the web console.
+| Browse, read, edit, create, rename (move), copy, delete and extract
+| archives (archive-extract.js) for the web console.
 | Every path is relative to one root (the workspace, or a registered
 | project's root) and goes through WorkspaceBoundary.resolvePathInRoot, so
 | `..`, absolute paths and symlinks cannot reach outside it. Deleting or
@@ -25,6 +26,7 @@ const {
     realpath,
     assertNotSecretStoreOrAncestor
 } = require("../../../agent/context/WorkspaceBoundary");
+const { archiveKind, archiveStem, extractArchive } = require("./archive-extract");
 
 
 
@@ -343,6 +345,68 @@ class FileManager {
             return this.describe(destination, await fs.promises.lstat(destination));
         } catch (error) {
             throw translate(error, from);
+        }
+    }
+
+
+    /* a file or a whole folder; links are copied as links, never followed */
+    async copy(from, to) {
+        const source = this.resolve(from, { noFollow: true, mustExist: true });
+        const destination = this.resolve(to, { noFollow: true });
+        if (source === this.root) throw failure(400, "The root itself cannot be copied.");
+        if (destination === this.root || destination === source) throw failure(409, `Already exists: ${this.relative(destination)}`);
+        if (destination.startsWith(source + path.sep)) throw failure(400, "A folder cannot be copied into itself.");
+        try {
+            const sourceStats = await fs.promises.lstat(source);
+            if (!sourceStats.isSymbolicLink()) {
+                assertNotSecretStoreOrAncestor(source, from);
+            }
+            const exists = await fs.promises.lstat(destination).then(() => true, () => false);
+            if (exists) throw failure(409, `Already exists: ${this.relative(destination)}`);
+            await fs.promises.mkdir(path.dirname(destination), { recursive: true });
+            await fs.promises.cp(source, destination, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true, preserveTimestamps: true });
+            return this.describe(destination, await fs.promises.lstat(destination));
+        } catch (error) {
+            throw translate(error, from);
+        }
+    }
+
+
+    /* a free name beside `target`: "name", then "name-2", "name-3", ... */
+    async freeName(directory, name) {
+        const dot = name.lastIndexOf(".");
+        const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+        for (let index = 1; index < 1000; index++) {
+            const candidate = path.join(directory, index === 1 ? name : `${stem}-${index}${extension}`);
+            const taken = await fs.promises.lstat(candidate).then(() => true, () => false);
+            if (!taken) return candidate;
+        }
+        throw failure(409, `Already exists: ${this.relative(path.join(directory, name))}`);
+    }
+
+
+    /*
+    | Extracts a .zip / .tar / .tar.gz / .tgz into a new folder beside it
+    | (named after it), or a .gz into the file it holds. A failed extraction
+    | leaves nothing behind.
+    */
+    async extract(relative, { maxBytes, maxEntries }) {
+        const archive = this.resolve(relative, { mustExist: true });
+        const kind = archiveKind(archive);
+        if (!kind) throw failure(400, "Only .zip, .tar, .tar.gz, .tgz and .gz archives can be extracted.");
+        let destination = null;
+        try {
+            const stats = await fs.promises.stat(archive);
+            if (!stats.isFile()) throw failure(400, `Not a file: ${this.relative(archive)}`);
+            const directory = path.dirname(archive);
+            destination = await this.freeName(directory, archiveStem(archive));
+            this.resolve(this.relative(destination), { noFollow: true });
+            if (kind !== "gz") await fs.promises.mkdir(destination);
+            const written = await extractArchive(archive, destination, { kind, maxBytes, maxEntries });
+            return { entry: this.describe(destination, await fs.promises.lstat(destination)), ...written };
+        } catch (error) {
+            if (destination) await fs.promises.rm(destination, { recursive: true, force: true }).catch(() => {});
+            throw translate(error, relative);
         }
     }
 

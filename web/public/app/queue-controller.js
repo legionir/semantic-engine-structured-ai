@@ -198,15 +198,13 @@ export async function drainProjectTaskQueue() {
 
 async function queueRequest(path, method, body, failureLabel) {
 
+    /* the console's own conversation (no project) has the same queue */
     const projectId = state.currentProjectId;
-
-    if (!projectId) {
-        return null;
-    }
+    const base = projectId ? `/api/projects/${encodeURIComponent(projectId)}` : "/api";
 
     try {
 
-        const response = await apiFetch(`/api/projects/${encodeURIComponent(projectId)}${path}`, {
+        const response = await apiFetch(`${base}${path}`, {
             method,
             headers: body ? { "content-type": "application/json" } : {},
             ...(body ? { body: JSON.stringify(body) } : {})
@@ -265,6 +263,10 @@ export const messageQueueActions = Object.freeze({
 
 /* a message for the running turn: read before the model's next step */
 export async function sendCorrection(text) {
+
+    if (!state.currentProjectId) {
+        return null;
+    }
 
     return queueRequest("/correction", "POST", { text }, "The correction was not sent");
 }

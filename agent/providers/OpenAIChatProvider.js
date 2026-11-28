@@ -102,15 +102,16 @@ class OpenAIChatProvider extends LLMProvider {
             body.response_format = request.responseFormat;
         }
 
+        /* newer OpenAI models take max_completion_tokens (RequestCompatibility learns it) */
         if (request.maxTokens > 0) {
-            body.max_tokens = request.maxTokens;
+            body[request.maxTokensField === "max_completion_tokens" ? "max_completion_tokens" : "max_tokens"] = request.maxTokens;
         }
 
         if (stream) {
 
             body.stream = true;
 
-            if (this.streamUsage()) {
+            if (this.streamUsage() && request.streamUsage !== false) {
                 body.stream_options = { include_usage: true };
             }
         }

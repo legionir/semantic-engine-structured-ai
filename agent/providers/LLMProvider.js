@@ -13,8 +13,8 @@
 |   readStream(response, request, onDelta) -> chat.completion answer
 |
 | complete(request, { signal, onDelta, timeoutMs }) runs one request: it
-| never retries (the ProviderRouter does), it turns every failure into a
-| ProviderError, and with request.stream it reports deltas
+| does not retry failures (the ProviderRouter does), it turns every
+| failure into a ProviderError, and with request.stream it reports deltas
 | ({ type: "text", text } | { type: "tool_call", index, id, name,
 | arguments }) while it assembles the same final answer a non-streamed
 | call returns.
@@ -22,12 +22,18 @@
 | A spec is plain data: { provider, baseUrl, apiKey, model, temperature,
 | headers, promptCaching, timeoutMs, ...adapter options }. It comes from
 | settings (ProviderConfig), never from the environment directly.
+|
+| The one repeat complete() makes itself is for a refusal of an optional
+| parameter ("temperature is disabled for this model"): the request goes
+| again without it, and the model is remembered (RequestCompatibility).
+| Messages always go out with the chat format's fields only.
 |--------------------------------------------------------------------------
 */
 
 const { ProviderError } = require("./ProviderError");
 const { httpTransport } = require("./HttpTransport");
 const { estimateRequestTokens } = require("./TokenCounter");
+const compatibility = require("./RequestCompatibility");
 
 
 function trimSlash(value) {
@@ -110,6 +116,7 @@ class LLMProvider {
 
         return {
             ...request,
+            messages: compatibility.wireMessages(request.messages),
             model: request.model || this.model,
             temperature:
                 Number.isFinite(temperature) && temperature >= 0
@@ -136,7 +143,31 @@ class LLMProvider {
 
     async complete(request, options = {}) {
 
-        const prepared = this.prepare(request);
+        /* one repeat per optional parameter at most: there are six */
+        for (let attempt = 0; ; attempt++) {
+
+            const prepared = compatibility.applyLearned(this, this.prepare(request));
+
+            try {
+
+                return await this.completePrepared(prepared, options);
+
+            } catch (error) {
+
+                const adjustment =
+                    attempt < 6 && !(options.signal && options.signal.aborted)
+                        ? compatibility.adjustmentFor(error, prepared)
+                        : null;
+
+                if (!adjustment || !compatibility.learn(this, prepared, adjustment)) {
+                    throw error;
+                }
+            }
+        }
+    }
+
+
+    async completePrepared(prepared, options = {}) {
 
         const stream = prepared.stream === true;
 
