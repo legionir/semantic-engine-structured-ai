@@ -45,7 +45,7 @@ module.exports = [
         "type": "string",
         "default": "",
         "secret": true,
-        "description": "JSON map of extra console tokens to { allowedProjects, permissions } (Phase 9). The AGENT_CONSOLE_TOKEN itself remains a master token."
+        "description": "JSON map of extra console tokens to { allowedProjects, permissions }. The AGENT_CONSOLE_TOKEN itself remains a master token."
     },
     {
         "key": "AGENT_CONSOLE_PASSWORD_REQUIRED",
@@ -121,7 +121,7 @@ module.exports = [
             "openrouter"
         ],
         "default": "openai-compatible",
-        "description": "Which LLM API the endpoint speaks (roadmap P1-1). openai-compatible keeps AGENT_BASE_URL as is; for any other provider AGENT_BASE_URL is used only when set, otherwise the vendor endpoint applies."
+        "description": "Which LLM API the endpoint speaks. openai-compatible keeps AGENT_BASE_URL as is; for any other provider AGENT_BASE_URL is used only when set, otherwise the vendor endpoint applies."
     },
     {
         "key": "AGENT_PROVIDER_REGION",

@@ -30,7 +30,7 @@
 
 /* ============================================================== composer */
 
-/* the box stretches to the icon column; a taller text keeps Run at the bottom */
+/* the box stretches to the icon column; the icons stay centred beside it */
 .composer-row { display: flex; align-items: stretch; gap: 8px; }
 
 /* the box: the text, and Mode / Changes / Review along its bottom edge */
@@ -62,8 +62,8 @@
 .composer-box .composer-tools .chip.button,
 .composer-box .composer-tools .composer-mode { background: var(--panel); }
 
-/* Options, Attach and Run: icons beside the box, Run at the bottom */
-.composer-send { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+/* Options, Attach and Run: icons beside the box, centred both ways, Run last */
+.composer-send { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; }
 .composer-send .icon-button {
   position: relative;
   display: inline-flex;

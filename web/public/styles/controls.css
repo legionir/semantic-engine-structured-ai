@@ -190,3 +190,7 @@ button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); b
 .quick-settings .setting.kind-toggle { grid-template-columns: minmax(0, 1fr) auto; }
 .quick-settings .setting.kind-cards,
 .quick-settings .setting.kind-segmented { grid-template-columns: minmax(0, 1fr); }
+
+/* the key is the title's tooltip; the element stays in the row, hidden */
+.setting .setting-key { display: none; }
+.setting .label[title] { cursor: help; }

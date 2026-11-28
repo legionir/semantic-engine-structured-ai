@@ -56,7 +56,14 @@
 * { box-sizing: border-box; }
 
 html, body { height: 100%; height: 100dvh; }
-html { background: #0a0e17; }
+html {
+  background: #0a0e17;
+  /* phones must not enlarge long paragraphs on their own (font inflation /
+     text autosizing): every description keeps the size the CSS gives it */
+  -webkit-text-size-adjust: 100%;
+  -moz-text-size-adjust: none;
+  text-size-adjust: 100%;
+}
 
 body {
   margin: 0;

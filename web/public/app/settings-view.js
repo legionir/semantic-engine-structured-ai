@@ -84,13 +84,14 @@ const ACRONYMS = new Set([
 const UNITS = { MS: "(ms)", USD: "($)", BYTES: "(bytes)", CHARS: "(chars)", KB: "(KB)", MB: "(MB)", SECONDS: "(s)" };
 
 
-/* MAX_ITERATIONS → "Max iterations", GIT_TIMEOUT_MS → "Git timeout (ms)" */
+/*
+| MAX_ITERATIONS → "Max iterations", GIT_TIMEOUT_MS → "Git timeout (ms)",
+| AGENT_CONSOLE_TOKENS → "Agent console tokens". The key itself shows on
+| hover (the label's title) and stays in the row, hidden, for the filter.
+*/
 export function settingTitle(key) {
 
     const words = String(key || "").split("_").filter(Boolean);
-
-    /* the group heading already says "agent" / "endpoint" */
-    if (words.length > 1 && (words[0] === "AGENT" || words[0] === "ENDPOINT")) words.shift();
 
     const unit = words.length > 1 && UNITS[words.at(-1)] ? UNITS[words.pop()] : "";
 

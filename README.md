@@ -322,7 +322,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `AGENT_PROXY_URL` | string | `""` | Optional outbound proxy for all LLM provider requests. Supports http://, socks5:// and socks5h://. A password in the URL is shown as ****; saving with **** keeps it. Changes apply to the next request. |
 | `AGENT_MODEL` | string | `"auto-switch"` | Model requested when a profile does not name one. |
 | `AGENT_CONSOLE_TOKEN` | string · secret | `""` | Bearer token for the web console control plane. Empty generates a token at startup. |
-| `AGENT_CONSOLE_TOKENS` | string · secret | `""` | JSON map of extra console tokens to { allowedProjects, permissions } (Phase 9). The AGENT_CONSOLE_TOKEN itself remains a master token. |
+| `AGENT_CONSOLE_TOKENS` | string · secret | `""` | JSON map of extra console tokens to { allowedProjects, permissions }. The AGENT_CONSOLE_TOKEN itself remains a master token. |
 | `AGENT_CONSOLE_PASSWORD_REQUIRED` | boolean · fixed at startup | `false` | Require a password login before the web console UI is loaded. Configure AGENT_CONSOLE_PASSWORD and restart to change this. |
 | `AGENT_CONSOLE_PASSWORD` | string · secret, fixed at startup | `""` | Password used by the web console login when AGENT_CONSOLE_PASSWORD_REQUIRED=true. Set through the environment and restart to change it. |
 | `CONSOLE_PASSWORD_SESSION_TTL_MS` | number | `86400000` | How long one password sign-in stays valid when AGENT_CONSOLE_PASSWORD_REQUIRED is on, in milliseconds. Each sign-in gets its own session; a restart ends all of them. |
@@ -331,7 +331,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `AGENT_TEMPERATURE` | number | `0.2` | Sampling temperature used when a profile does not set one. |
 | `RESPONSE_FORMAT_MODE` | enum | `"auto"` | Whether to send response_format. auto stops sending it to an endpoint that rejected it, always keeps sending it, never leaves it out from the start. |
 | `AGENT_SCHEMA` | enum · fixed at startup | `"default"` | Which response schema file to send. Read once at startup. |
-| `AGENT_PROVIDER` | enum | `"openai-compatible"` | Which LLM API the endpoint speaks (roadmap P1-1). openai-compatible keeps AGENT_BASE_URL as is; for any other provider AGENT_BASE_URL is used only when set, otherwise the vendor endpoint applies. |
+| `AGENT_PROVIDER` | enum | `"openai-compatible"` | Which LLM API the endpoint speaks. openai-compatible keeps AGENT_BASE_URL as is; for any other provider AGENT_BASE_URL is used only when set, otherwise the vendor endpoint applies. |
 | `AGENT_PROVIDER_REGION` | string | `"us-east-1"` | AWS region of the bedrock provider (bedrock-runtime.<region>.amazonaws.com). |
 | `AZURE_OPENAI_API_VERSION` | string | `"2024-10-21"` | api-version sent to Azure OpenAI deployments. Not used with a /openai/v1 base URL. |
 | `BEDROCK_ACCESS_KEY_ID` | string · secret | `""` | IAM access key id for the bedrock provider (SigV4). Not needed with a Bedrock API key in AGENT_API_KEY. |
@@ -483,7 +483,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `SESSIONS_ENABLED` | boolean | `true` | Keep each conversation, with its events and tool calls, in .agent/sessions so it can be reopened. |
 | `SESSION_MAX_KEPT` | number | `50` | Conversations kept on disk before the oldest is removed. |
 | `SESSION_MAX_MESSAGES` | number | `400` | Chat entries kept per conversation. |
-| `SESSION_CHECKPOINT_MS` | number | `3000` | While a turn runs, its conversation (with the agent's progress so far) is saved at most this often, so a server restart loses at most this much and the turn can be continued (roadmap P1-06). 0 saves only when a turn ends. |
+| `SESSION_CHECKPOINT_MS` | number | `3000` | While a turn runs, its conversation (with the agent's progress so far) is saved at most this often, so a server restart loses at most this much and the turn can be continued. 0 saves only when a turn ends. |
 | `SESSION_MAX_EVENTS` | number | `2000` | Runtime events kept per conversation, so a reopened session redraws the same cards. |
 | `SESSION_MAX_CALLS` | number | `300` | Tool calls kept per conversation with their full arguments and results. |
 | `SESSION_HISTORY_SIZE` | number | `200` | Lines of input history kept by the interactive session. |
@@ -501,43 +501,43 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_MAX_MESSAGE_BYTES` | number | `16777216` | Largest single message accepted from an MCP server, so a server cannot exhaust memory with one frame. |
 | `MCP_ALLOW_RUNTIME_ADD` | boolean | `true` | Allow a server to be added or removed while the runtime is running, with mcp_add, mcp_remove or the console. |
 | `MCP_APPROVAL` | enum | `"inherit"` | Whether calling an MCP tool needs approval. inherit follows the policy rules and each server's trust setting, always asks every time, never asks at all. |
-| `MCP_GATEWAY_APPROVAL_TTL_MS` | number | `900000` | How long an approval answer for a global MCP server is reused before the next call asks again (P0-2). 0 asks every time. |
+| `MCP_GATEWAY_APPROVAL_TTL_MS` | number | `900000` | How long an approval answer for a global MCP server is reused before the next call asks again. 0 asks every time. |
 | `SECRET_STORE_KEY` | string | `""` | Passphrase that encrypts the secret store (`<data home>/secrets.enc`). Empty: a random key is kept in `<data home>/secrets.key`. Set through the environment and restart to change it. |
 | `MCP_RECONNECT_ENABLED` | boolean | `true` | Start an MCP server again on its own when it exits unexpectedly, waiting longer after each failed attempt. |
 | `MCP_RECONNECT_BASE_MS` | number | `1000` | Wait before the first reconnect attempt; each further attempt doubles it (±20% jitter), up to `MCP_RECONNECT_MAX_MS`. |
 | `MCP_RECONNECT_MAX_MS` | number | `60000` | Longest wait between two reconnect attempts. |
 | `MCP_RECONNECT_MAX_ATTEMPTS` | number | `10` | Reconnect attempts before a server is marked unreachable; the next tool call or Reconnect in the console tries again. |
-| `MCP_TOOL_LOADING` | enum | `auto` | How MCP tool definitions reach the model (roadmap P4-06). eager declares tools until MCP_TOOL_DEFINITIONS_BUDGET is spent; lazy declares none and lists each by name and one line, loaded on demand with mcp_search_tools and called with mcp_call; auto is eager while everything fits the budget and lazy once it does not. |
-| `MCP_TOOL_DEFINITIONS_BUDGET` | number | `24000` | Ceiling, in characters of JSON, on the MCP tool definitions declared in one model request (roadmap P4-06). The rest are listed by name and loaded with mcp_search_tools. |
-| `MCP_OAUTH_REDIRECT_BASE` | string | `""` | The console's public address (https://host:port) an OAuth provider redirects back to after an MCP sign-in, ending in /api/mcp/oauth/callback (roadmap P4-08). Empty: the address the panel was opened at. |
-| `MCP_SAMPLING_ENABLED` | boolean | `false` | Whether an MCP server whose definition says sampling: true may ask this runtime's model for a completion (sampling/createMessage, roadmap P4-10). Off: the capability is not advertised and every request is refused. |
-| `MCP_SAMPLING_MAX_TOKENS` | number | `1024` | Largest completion one sampling request may produce; a server asking for more gets this many (roadmap P4-10). |
-| `MCP_SAMPLING_BUDGET_TOKENS` | number | `20000` | Tokens (prompt plus completion) each MCP server may spend on sampling while this process runs; a request beyond it is refused (roadmap P4-10). 0 refuses every request. |
-| `MCP_ELICITATION_TIMEOUT_MS` | number | `300000` | How long a server's question to the user (elicitation/create) waits in the panel before it is answered with cancel (roadmap P4-10). |
-| `MCP_SERVE_ENABLED` | boolean | `true` | Whether this console answers MCP clients at /mcp (and agent mcp-serve over stdio), offering list_projects, run_task and task_status to a caller holding a console or project token (roadmap P4-11). |
-| `MCP_REGISTRY_URL` | string | `https://registry.modelcontextprotocol.io` | The MCP registry the console searches for servers that are not in the bundled catalogue (roadmap P4-12). Empty: registry search is off. |
-| `MCP_OAUTH_REFRESH_MARGIN_MS` | number | `60000` | How long before an MCP server's OAuth access token expires it is refreshed (roadmap P4-08); a refused call also refreshes it once. |
-| `MCP_OAUTH_FLOW_TTL_MS` | number | `600000` | How long an MCP OAuth sign-in started from the console may take before its one-time state expires (roadmap P4-08). |
-| `MCP_OPENAPI_MAX_OPERATIONS` | number | `64` | Most operations of an OpenAPI document mcp_build turns into tools of one generated MCP server (roadmap P4-09); the rest are left out. |
-| `MCP_DEFERRED_LINE_CHARS` | number | `120` | Length of the one-line description each deferred MCP tool gets in the model's index when tool definitions are loaded lazily (roadmap P4-06). |
+| `MCP_TOOL_LOADING` | enum | `auto` | How MCP tool definitions reach the model. eager declares tools until MCP_TOOL_DEFINITIONS_BUDGET is spent; lazy declares none and lists each by name and one line, loaded on demand with mcp_search_tools and called with mcp_call; auto is eager while everything fits the budget and lazy once it does not. |
+| `MCP_TOOL_DEFINITIONS_BUDGET` | number | `24000` | Ceiling, in characters of JSON, on the MCP tool definitions declared in one model request. The rest are listed by name and loaded with mcp_search_tools. |
+| `MCP_OAUTH_REDIRECT_BASE` | string | `""` | The console's public address (https://host:port) an OAuth provider redirects back to after an MCP sign-in, ending in /api/mcp/oauth/callback. Empty: the address the panel was opened at. |
+| `MCP_SAMPLING_ENABLED` | boolean | `false` | Whether an MCP server whose definition says sampling: true may ask this runtime's model for a completion (sampling/createMessage). Off: the capability is not advertised and every request is refused. |
+| `MCP_SAMPLING_MAX_TOKENS` | number | `1024` | Largest completion one sampling request may produce; a server asking for more gets this many. |
+| `MCP_SAMPLING_BUDGET_TOKENS` | number | `20000` | Tokens (prompt plus completion) each MCP server may spend on sampling while this process runs; a request beyond it is refused. 0 refuses every request. |
+| `MCP_ELICITATION_TIMEOUT_MS` | number | `300000` | How long a server's question to the user (elicitation/create) waits in the panel before it is answered with cancel. |
+| `MCP_SERVE_ENABLED` | boolean | `true` | Whether this console answers MCP clients at /mcp (and agent mcp-serve over stdio), offering list_projects, run_task and task_status to a caller holding a console or project token. |
+| `MCP_REGISTRY_URL` | string | `https://registry.modelcontextprotocol.io` | The MCP registry the console searches for servers that are not in the bundled catalogue. Empty: registry search is off. |
+| `MCP_OAUTH_REFRESH_MARGIN_MS` | number | `60000` | How long before an MCP server's OAuth access token expires it is refreshed; a refused call also refreshes it once. |
+| `MCP_OAUTH_FLOW_TTL_MS` | number | `600000` | How long an MCP OAuth sign-in started from the console may take before its one-time state expires. |
+| `MCP_OPENAPI_MAX_OPERATIONS` | number | `64` | Most operations of an OpenAPI document mcp_build turns into tools of one generated MCP server; the rest are left out. |
+| `MCP_DEFERRED_LINE_CHARS` | number | `120` | Length of the one-line description each deferred MCP tool gets in the model's index when tool definitions are loaded lazily. |
 | `MCP_OAUTH_TIMEOUT_MS` | number | `15000` | Time limit for one OAuth request to an MCP authorization server (metadata discovery, client registration, token exchange and refresh), in milliseconds. MAX_REQUEST_MS caps it when smaller. |
 | `MCP_OAUTH_MAX_RESPONSE_BYTES` | number | `262144` | Largest OAuth metadata or token response, in bytes, read from an MCP authorization server; a bigger one is refused. |
 | `PLAYWRIGHT_BROWSERS_PATH` | string | `""` | Where the headless Chromium for browser MCP servers is installed and looked for. Empty: Playwright's default cache (`~/.cache/ms-playwright` on Linux). |
 | `WORKSPACE_ROOT` | string · fixed at startup | `تنظیم‌نشده (fallback در مصرف‌کننده)` | Directory the agent may act in. Fixed at startup because every path check depends on it. اگر unset باشد، در runtime به `process.cwd()` برمی‌گردد. |
-| `STRUCTURED_AI_DATA_HOME` | string | `تنظیم‌نشده (fallback در مصرف‌کننده)` | Data home for the project registry and per-project state (Phase 2+). Empty means ~/.local/share/structured-ai. اگر unset باشد، مسیر پیش‌فرض کاربر (معمولاً `~/.local/share/structured-ai`) استفاده می‌شود. |
-| `STRUCTURED_AI_TRUST_FILE` | string | `تنظیم‌نشده (fallback در مصرف‌کننده)` | File that records which workspaces the operator trusted (roadmap P0-1). Empty means ~/.config/structured-ai/trusted-workspaces.json (~\AppData\Roaming\structured-ai on Windows). Never taken from a project file. اگر unset باشد، مسیر پیش‌فرض trust store سیستم‌عامل استفاده می‌شود. |
+| `STRUCTURED_AI_DATA_HOME` | string | `تنظیم‌نشده (fallback در مصرف‌کننده)` | Data home for the project registry and per-project state. Empty means ~/.local/share/structured-ai. اگر unset باشد، مسیر پیش‌فرض کاربر (معمولاً `~/.local/share/structured-ai`) استفاده می‌شود. |
+| `STRUCTURED_AI_TRUST_FILE` | string | `تنظیم‌نشده (fallback در مصرف‌کننده)` | File that records which workspaces the operator trusted. Empty means ~/.config/structured-ai/trusted-workspaces.json (~\AppData\Roaming\structured-ai on Windows). Never taken from a project file. اگر unset باشد، مسیر پیش‌فرض trust store سیستم‌عامل استفاده می‌شود. |
 | `RUN_HISTORY_LIMIT` | number | `100` | How many settled runs the RunManager keeps queryable after they finish. |
-| `APPROVAL_HISTORY_LIMIT` | number | `500` | How many settled approval decisions the ApprovalStore keeps in its bounded in-process history (POL-045). |
-| `MAX_CONCURRENT_PROJECT_RUNS` | number | `4` | How many distinct projects may have an active run at once (Phase 10). Extra projects wait on their own queue instead of being refused; their tab says "waiting for a slot" (`run:queued`). On a 1 vCPU / 2 GB server keep it at 4–5. |
-| `MAX_RUNS_PER_PROJECT` | number | `1` | Active runs allowed inside one project (Phase 10). Default 1 serializes a project's runs. |
-| `MAX_WORKERS_PER_USER` | number | `8` | Hard cap on total inflight runs for this process (Phase 10). |
-| `RUN_QUEUE_LIMIT` | number | `16` | Per-project waiting-run depth (Phase 10). Overflow is rejected with RUN_QUEUE_FULL rather than hanging. |
-| `PROJECT_MEMORY_LIMIT` | number | `0` | Bytes of recorded per-project memory after which new runs are refused (Phase 10). 0 disables the cap; the value is always exposed on /api/metrics. |
-| `PROJECT_CPU_LIMIT` | number | `0` | Observational CPU percent ceiling per project (Phase 10). 0 means unlimited; the live percent is reported on /api/metrics. |
-| `RESOURCE_MONITOR_INTERVAL_MS` | number | `30000` | How often the console samples CPU, memory and disk and checks the low-memory and low-disk limits (roadmap P1-07). 0 turns the warnings off; the System view still samples on demand. |
+| `APPROVAL_HISTORY_LIMIT` | number | `500` | How many settled approval decisions the ApprovalStore keeps in its bounded in-process history. |
+| `MAX_CONCURRENT_PROJECT_RUNS` | number | `4` | How many distinct projects may have an active run at once. Extra projects wait on their own queue instead of being refused; their tab says "waiting for a slot" (`run:queued`). On a 1 vCPU / 2 GB server keep it at 4–5. |
+| `MAX_RUNS_PER_PROJECT` | number | `1` | Active runs allowed inside one project. Default 1 serializes a project's runs. |
+| `MAX_WORKERS_PER_USER` | number | `8` | Hard cap on total inflight runs for this process. |
+| `RUN_QUEUE_LIMIT` | number | `16` | Per-project waiting-run depth. Overflow is rejected with RUN_QUEUE_FULL rather than hanging. |
+| `PROJECT_MEMORY_LIMIT` | number | `0` | Bytes of recorded per-project memory after which new runs are refused. 0 disables the cap; the value is always exposed on /api/metrics. |
+| `PROJECT_CPU_LIMIT` | number | `0` | Observational CPU percent ceiling per project. 0 means unlimited; the live percent is reported on /api/metrics. |
+| `RESOURCE_MONITOR_INTERVAL_MS` | number | `30000` | How often the console samples CPU, memory and disk and checks the low-memory and low-disk limits. 0 turns the warnings off; the System view still samples on demand. |
 | `RESOURCE_MIN_FREE_MEMORY_MB` | number | `200` | Available memory in MB below which a warning goes to the global log and the System view. 0 disables the memory warning. |
 | `RESOURCE_MIN_FREE_DISK_MB` | number | `1024` | Free disk space in MB (where the data home and the workspace live) below which a warning goes to the global log and the System view. 0 disables the disk warning. |
-| `PROJECTS_ROOT` | string | `""` | Folder that projects cloned from a git URL are created in (roadmap P1-02). Empty: `<data home>/projects`. A clone can never be placed outside it. |
+| `PROJECTS_ROOT` | string | `""` | Folder that projects cloned from a git URL are created in. Empty: `<data home>/projects`. A clone can never be placed outside it. |
 | `GIT_CLONE_TOKEN` | string · secret | `""` | Access token for cloning private repositories over https when no secret is named in the clone form. Read from the environment; prefer a secret in the secret store (`GITHUB_PAT` for github.com, `GITLAB_TOKEN` for gitlab.com are used automatically). |
 | `GIT_CLONE_TIMEOUT_MS` | number | `900000` | Longest a clone may run before it is stopped and its half-written folder removed. |
 | `LOG_LEVEL` | enum | `"info"` | Lowest level kept in the application log (Logs in the console): failed AI requests and retries, run, tool, hook and MCP failures, server errors and crashes. |
@@ -562,26 +562,26 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `UPLOAD_MAX_REQUEST_BYTES` | number | `41943040` | Maximum size of one multipart upload request in bytes. |
 | `UPLOAD_MAX_FILE_BYTES` | number | `20971520` | Maximum size of one uploaded file in bytes. |
 | `UPLOAD_MAX_FILES` | number | `8` | Maximum number of files accepted in one upload request. |
-| `PROJECT_INSTRUCTIONS_ENABLED` | boolean | `true` | Put the workspace's AGENTS.md / CLAUDE.md (AGENTS.override.md wins) into every prompt, and list the instruction files of sub-directories for the agent to read (roadmap P1-01). |
+| `PROJECT_INSTRUCTIONS_ENABLED` | boolean | `true` | Put the workspace's AGENTS.md / CLAUDE.md (AGENTS.override.md wins) into every prompt, and list the instruction files of sub-directories for the agent to read. |
 | `PROJECT_INSTRUCTIONS_MAX_CHARS` | number | `32768` | How many characters of the root instruction files reach the model; the rest is cut and the cut is reported once to the application log. |
 | `PROJECT_INSTRUCTIONS_SCAN_DEPTH` | number | `3` | How many directory levels below the workspace root are searched for AGENTS.md / CLAUDE.md files to list. 0 lists none. |
-| `CHILD_ENV_PASSTHROUGH` | string | `""` | Extra environment variable names (comma or space separated) passed to processes started for the model: terminal, background processes, git, stdio MCP servers. A name that looks like a credential (KEY, TOKEN, SECRET, PASSWORD, AUTH...) is never passed, even when listed (roadmap P2-02). |
-| `MODEL_IMAGE_INPUT` | enum | `"on"` | Whether pictures reach the model: screenshots and other images returned by MCP tools, and images attached to a message. off keeps a text placeholder, for a model that cannot read images (roadmap P3-01, P1-09). |
+| `CHILD_ENV_PASSTHROUGH` | string | `""` | Extra environment variable names (comma or space separated) passed to processes started for the model: terminal, background processes, git, stdio MCP servers. A name that looks like a credential (KEY, TOKEN, SECRET, PASSWORD, AUTH...) is never passed, even when listed. |
+| `MODEL_IMAGE_INPUT` | enum | `"on"` | Whether pictures reach the model: screenshots and other images returned by MCP tools, and images attached to a message. off keeps a text placeholder, for a model that cannot read images. |
 | `MODEL_IMAGE_MAX_BYTES` | number | `3932160` | Largest picture (decoded bytes) sent to the model; a larger one is replaced by a note saying why. |
 | `IMAGE_CONTEXT_CHARS` | number | `3000` | How many characters one image part counts as when the conversation size is measured for compaction; its base64 text is not counted. |
-| `SKILLS_MARKDOWN_ENABLED` | boolean | `true` | Load SKILL.md skills from .agent/skills and .claude/skills of the project, <data home>/skills and agent/skills, next to the registry skills (roadmap P3-02). |
-| `TASK_MENTION_MAX_CHARS` | number | `40000` | How many characters of the files named with @path in a message are read into it, for all mentions together; the rest is named but not inlined (roadmap P1-09). |
+| `SKILLS_MARKDOWN_ENABLED` | boolean | `true` | Load SKILL.md skills from .agent/skills and .claude/skills of the project, <data home>/skills and agent/skills, next to the registry skills. |
+| `TASK_MENTION_MAX_CHARS` | number | `40000` | How many characters of the files named with @path in a message are read into it, for all mentions together; the rest is named but not inlined. |
 | `SKILL_COMMANDS` | enum | `"read-only"` | Whether !`command` in a SKILL.md body is replaced by its output when the skill is loaded: read-only runs commands CommandRisk rates low, from shipped or operator skills and trusted workspaces only; off runs none. |
-| `PROJECT_QUEUE_MAX` | number | `20` | Messages a project's conversation keeps queued while its run is busy; each starts as the next turn when the run ends. 0 turns the queue off and a busy project answers 409 as before (roadmap P1-04). |
-| `GIT_ALLOW_FORCE_PUSH` | boolean | `false` | Whether git_push may be asked for force: true (sent as --force-with-lease). Off: every force push is refused, approved or not (roadmap P3-04). |
-| `GIT_WORKTREE_ROOTS` | string | `""` | Comma-separated absolute folders git_worktree may create worktrees in, besides the workspace itself (roadmap P3-04). A path outside both is refused. |
-| `RUN_SNAPSHOTS` | boolean | `true` | Before and after every run in a git workspace, record the whole working tree under refs/structured-ai/runs/<run> without touching the branch or the index, so a task can be diffed and reverted as a unit (roadmap P3-09). |
-| `MAX_RUN_COST_USD` | number | `0` | Dollar cap for one run, from the token usage the endpoint reports and the model's price (roadmap P3-05). 0: no cap; the cost is still counted and shown. |
+| `PROJECT_QUEUE_MAX` | number | `20` | Messages a project's conversation keeps queued while its run is busy; each starts as the next turn when the run ends. 0 turns the queue off and a busy project answers 409 as before. |
+| `GIT_ALLOW_FORCE_PUSH` | boolean | `false` | Whether git_push may be asked for force: true (sent as --force-with-lease). Off: every force push is refused, approved or not. |
+| `GIT_WORKTREE_ROOTS` | string | `""` | Comma-separated absolute folders git_worktree may create worktrees in, besides the workspace itself. A path outside both is refused. |
+| `RUN_SNAPSHOTS` | boolean | `true` | Before and after every run in a git workspace, record the whole working tree under refs/structured-ai/runs/<run> without touching the branch or the index, so a task can be diffed and reverted as a unit. |
+| `MAX_RUN_COST_USD` | number | `0` | Dollar cap for one run, from the token usage the endpoint reports and the model's price. 0: no cap; the cost is still counted and shown. |
 | `MODEL_PRICES` | string | `""` | JSON object of extra or corrected prices in dollars per million tokens, by model name or prefix: {"my-model": {"input": 0.5, "output": 1.5}}. Merged over the built-in table. |
-| `GOAL_MAX_CHECKS` | number | `3` | How many times a run with a goal is sent back to work when its final answer does not meet the goal (roadmap P3-05). 0 checks the goal but never sends it back. |
-| `PROJECT_RULES_ENABLED` | boolean | `true` | Read rule files from .agent/rules, .claude/rules and .cursor/rules (roadmap P3-06). A rule with globs front matter reaches the model only once the agent works on a matching file; one without globs always applies. |
+| `GOAL_MAX_CHECKS` | number | `3` | How many times a run with a goal is sent back to work when its final answer does not meet the goal. 0 checks the goal but never sends it back. |
+| `PROJECT_RULES_ENABLED` | boolean | `true` | Read rule files from .agent/rules, .claude/rules and .cursor/rules. A rule with globs front matter reaches the model only once the agent works on a matching file; one without globs always applies. |
 | `PROJECT_RULES_MAX_CHARS` | number | `12000` | Most characters of project rules placed in one request. |
-| `REVIEW_MAX_DIFF_CHARS` | number | `60000` | Longest diff the reviewer reads in one review (roadmap P3-08); a longer one is cut and the cut is reported. |
+| `REVIEW_MAX_DIFF_CHARS` | number | `60000` | Longest diff the reviewer reads in one review; a longer one is cut and the cut is reported. |
 
 این فهرست شامل تمام **تنظیمات قابل پیکربندی runtime (۲۶۵ مورد)** است. علاوه بر آن، کد به چند متغیر عملیاتی/سیستمی که settingهای runtime نیستند نیز مستقیم دسترسی دارد:
 

@@ -187,6 +187,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         const llmTitle = llmDialog.querySelector(".setting .setting-title");
         assert.ok(llmTitle && llmTitle.querySelector(".label") && llmTitle.querySelector(".src"), "LLM setting badge sits beside the title");
         const proxyInput = llmDialog.querySelector('.setting[data-key="AGENT_PROXY_URL"] input');
+        assert.equal(llmDialog.querySelector('.setting[data-key="AGENT_PROXY_URL"] .label').textContent, "Agent proxy URL", "the whole key, as words");
         assert.equal(proxyInput.type, "text", "the proxy URL is readable; only its password is masked");
         assert.equal(proxyInput.value, "socks5://proxy-user:****@proxy.local:1080");
 
@@ -408,7 +409,8 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
             const row = key => dialog.querySelector(`.setting[data-key="${key}"]`);
 
             assert.equal(row("MAX_ITERATIONS").querySelector(".label").textContent, "Max iterations", "a readable title");
-            assert.equal(row("MAX_ITERATIONS").querySelector(".setting-key").textContent, "MAX_ITERATIONS", "the key stays under it");
+            assert.equal(row("MAX_ITERATIONS").querySelector(".setting-key").textContent, "MAX_ITERATIONS", "the key stays in the row (hidden by CSS) for the filter");
+            assert.equal(row("MAX_ITERATIONS").querySelector(".label").getAttribute("title"), "MAX_ITERATIONS", "the key shows on hover");
             assert.equal(row("GIT_TIMEOUT_MS").querySelector(".label").textContent, "Git timeout (ms)");
             assert.ok(row("MAX_ITERATIONS").closest(".group-card"), "each group is one card");
 
