@@ -95,6 +95,7 @@ function mentionEntries(root, query) {
 module.exports = async function TasksRoutes(shared, request) {
 
     const {
+        projectQueue,
         requestReasoningEffort,
         requestRunFlags,
         runtime,
@@ -234,6 +235,40 @@ module.exports = async function TasksRoutes(shared, request) {
             sendJson(res, 400, {
                 error: "task is required"
             });
+
+            return true;
+        }
+
+        /*
+        | A busy console queues the message for its next turn, as a busy
+        | project does (P1-04); `queue: false` (or PROJECT_QUEUE_MAX=0)
+        | keeps the historical 409.
+        */
+        if (
+            state.status === "running" &&
+            !(state.discussion && state.discussion.status === "running") &&
+            body.queue !== false &&
+            projectQueue.enabled()
+        ) {
+
+            try {
+
+                const item = projectQueue.add(null, task, { reasoningEffort, runFlags });
+
+                sendJson(res, 202, {
+                    accepted: true,
+                    queued: true,
+                    queued_message: item,
+                    queue_length: projectQueue.view(null).items.length
+                });
+
+            } catch (error) {
+
+                sendJson(res, error.status || 400, {
+                    error: error.message,
+                    ...(error.status === 429 ? { code: "PROJECT_QUEUE_FULL" } : {})
+                });
+            }
 
             return true;
         }

@@ -77,6 +77,21 @@ module.exports = function createTaskRunner(shared) {
 
         setTimeout(
             () => startTask(task, runOptions).catch(error => {
+                /* a queued message that found its conversation taken again
+                   waits at the front of the queue instead of being lost */
+                if (error?.status === 409 && runOptions?.fromQueue) {
+                    try {
+                        projectQueue.add(runOptions.projectId || null, task, {
+                            reasoningEffort: runOptions.reasoningEffort,
+                            runFlags: runOptions.runFlags,
+                            kind: runOptions.kind,
+                            front: true
+                        });
+                        return;
+                    } catch {
+                        /* the queue is off or full: reported below */
+                    }
+                }
                 shared.logs?.error("task", error?.message || "scheduled next turn failed", {
                     project_id: runOptions?.projectId || null,
                     status: error?.status || 500
@@ -330,8 +345,15 @@ module.exports = function createTaskRunner(shared) {
 
             /* a message queued for this project is the operator's next
                turn; it goes before the next plan cycle */
-            const next =
+            let next =
                 conv ? projectQueue.takeNext(conv) : null;
+
+            /* the console's own conversation (no project) queues too */
+            let nextProjectId = projectId;
+
+            if (!next && !projectId) {
+                next = projectQueue.takeNext(projectQueue.holderOf(null));
+            }
 
             if (conv && state.stopRequested) {
                 conv.stopRequested = true;
@@ -345,7 +367,14 @@ module.exports = function createTaskRunner(shared) {
             */
             if (!next && shouldAutoContinue(state, runOptions)) {
 
-                scheduleNext(continuationTask(), { ...runOptions, kind: "message" });
+                scheduleNext(continuationTask(), { ...runOptions, kind: "message", fromQueue: false });
+
+            } else if (!next && projectId) {
+
+                /* a message queued in the console view while this project
+                   held the foreground runs once the foreground is free */
+                next = projectQueue.takeNext(projectQueue.holderOf(null), { turnEnded: false });
+                nextProjectId = null;
             }
 
             sweepApprovals(turn_id);
@@ -370,10 +399,11 @@ module.exports = function createTaskRunner(shared) {
             if (next) {
 
                 scheduleNext(next.text, {
-                    projectId,
+                    projectId: nextProjectId,
                     reasoningEffort: next.reasoningEffort,
                     runFlags: next.runFlags,
-                    kind: next.kind
+                    kind: next.kind,
+                    fromQueue: true
                 });
             }
         }

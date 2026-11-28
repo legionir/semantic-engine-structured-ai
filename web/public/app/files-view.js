@@ -154,6 +154,7 @@ function EntryRow({ entry, files, actions }) {
         <span class="file-entry-actions">
             <button type="button" class="ghost file-mention" title="Add @path to the message" aria-label=${`Add ${entry.path} to the message`} onClick=${() => actions.mention(entry.path)}>@</button>
             <button type="button" class="ghost" title="Rename or move" aria-label=${`Rename ${entry.name}`} onClick=${() => actions.rename(entry)}>✎</button>
+            <button type="button" class="ghost file-more" title="Move, copy or extract" aria-label=${`More actions for ${entry.name}`} onClick=${() => actions.more(entry)}>⋯</button>
             <button type="button" class="ghost danger" title="Delete" aria-label=${`Delete ${entry.name}`} onClick=${() => actions.remove(entry)}>✕</button>
         </span>
     </li>`;

@@ -60,6 +60,11 @@ class ProviderError extends Error {
         if (details.cause) {
             this.cause = details.cause;
         }
+
+        /* the parsed error body, for callers that read its fields (RequestCompatibility) */
+        if (details.body !== undefined && details.body !== null) {
+            Object.defineProperty(this, "body", { value: details.body, enumerable: false, writable: true });
+        }
     }
 
 
@@ -92,7 +97,8 @@ class ProviderError extends Error {
                 provider,
                 status,
                 code: type ? String(type).split(":")[0] : `http_${status}`,
-                retryAfterMs: retryAfter(read)
+                retryAfterMs: retryAfter(read),
+                body
             }
         );
     }
@@ -117,7 +123,8 @@ class ProviderError extends Error {
                 provider,
                 status: mapped,
                 code: type,
-                retryable: mapped ? isRetryableStatus(mapped) : false
+                retryable: mapped ? isRetryableStatus(mapped) : false,
+                body
             }
         );
     }
@@ -125,6 +132,19 @@ class ProviderError extends Error {
 
 
 function describeBody(body, text) {
+
+    /* FastAPI / pydantic: {"detail":[{"type","loc","msg"}]} or {"detail":"text"} */
+    if (body && typeof body === "object" && body.error === undefined && body.detail !== undefined) {
+
+        const items = Array.isArray(body.detail) ? body.detail : [body.detail];
+        const message = items
+            .map(item => item && typeof item === "object"
+                ? `${Array.isArray(item.loc) ? `${item.loc.join(".")}: ` : ""}${item.msg || item.message || item.type || ""}`
+                : String(item))
+            .join("; ");
+
+        return { message: cap(message), type: items.find(item => item && item.type)?.type || null };
+    }
 
     if (body && typeof body === "object") {
 

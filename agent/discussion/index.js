@@ -9,6 +9,7 @@ const DiscussionContext = require("./DiscussionContext");
 const { PersonaRunner } = require("./personaRunner");
 const { ObserverRunner } = require("./observerRunner");
 const { LoopDetector } = require("./loopDetector");
+const compatibility = require("../providers/RequestCompatibility");
 
 /**
  * Factory for an LLM caller that speaks the discussion protocol:
@@ -63,29 +64,54 @@ function createLlmCaller({ callAI, endpointFor, reasoningEffort } = {}) {
             const profile =
                 endpointFor(personaDef.model_role || "L1", null);
 
-            const response =
-                await fetch(profile.endpoint, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${profile.api_key}`
-                    },
-                    body: JSON.stringify({
-                        model: profile.model,
-                        messages,
-                        temperature: 0.2,
-                        ...((reasoningEffort || profile.reasoning_effort)
-                            ? { reasoning_effort: reasoningEffort || profile.reasoning_effort }
-                            : {})
-                    })
-                });
+            const target = { name: "openai-compatible", baseUrl: profile.endpoint };
 
-            const text = await response.text();
+            const request = {
+                model: profile.model,
+                messages,
+                temperature: 0.2,
+                ...((reasoningEffort || profile.reasoning_effort)
+                    ? { reasoning_effort: reasoningEffort || profile.reasoning_effort }
+                    : {})
+            };
 
-            if (!response.ok) {
-                throw new Error(
-                    `Model request failed (${response.status}): ${text.slice(0, 300)}`
-                );
+            let response;
+            let text;
+
+            /* an optional parameter the model refuses is dropped and remembered
+               (providers/RequestCompatibility), as on the runtime's path */
+            for (let attempt = 0; ; attempt++) {
+
+                const sent = compatibility.applyLearnedWire(target, request);
+
+                response =
+                    await fetch(profile.endpoint, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            ...(profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
+                        },
+                        body: JSON.stringify(sent)
+                    });
+
+                text = await response.text();
+
+                if (response.ok) {
+                    break;
+                }
+
+                let body;
+                try { body = JSON.parse(text); } catch { body = undefined; }
+
+                const failure = { status: response.status, message: text.slice(0, 2000), body };
+                const view = compatibility.wireView(sent);
+                const adjustment = attempt < 6 ? compatibility.adjustmentFor(failure, view) : null;
+
+                if (!adjustment || !compatibility.learn(target, view, adjustment)) {
+                    throw new Error(
+                        `Model request failed (${response.status}): ${text.slice(0, 300)}`
+                    );
+                }
             }
 
             const data = JSON.parse(text);

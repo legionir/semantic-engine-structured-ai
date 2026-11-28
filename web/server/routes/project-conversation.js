@@ -7,7 +7,8 @@
 |
 | One project's conversation beyond starting a run: the queue of messages
 | waiting for its next turn (read, add, edit, delete, clear, resume), a
-| course correction for the running turn, and starting the conversation
+| course correction for the running turn, editing or deleting a sent
+| message (the conversation rewinds to it), and starting the conversation
 | afresh.
 |
 | Called in order by the projects route group (routes/projects.js). It
@@ -17,6 +18,7 @@
 
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
+const { rewindAndRun } = require("./console-conversation");
 
 
 function messageText(body) {
@@ -276,6 +278,15 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
             run_id: offered.run_id
         });
         return true;
+    }
+
+    /* edit (new words run as the next turn) or delete a sent message */
+    if (suffix === "/rewind" && req.method === "POST") {
+
+        requireAccess(projectId, "project:write");
+        const record = requireRecord(projectId);
+
+        return rewindAndRun(shared, res, record.id, await readBody(req));
     }
 
     /* "New conversation" on a project */

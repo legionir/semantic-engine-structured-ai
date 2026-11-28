@@ -43,7 +43,7 @@ export function QueuePanel({ state, actions }) {
 
     const queue = state.queue;
 
-    if (!queue || queue.project_id !== state.currentProjectId) {
+    if (!queue || (queue.project_id || null) !== (state.currentProjectId || null)) {
         return null;
     }
 

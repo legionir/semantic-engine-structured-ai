@@ -86,7 +86,7 @@ async function main() {
     await test("the complete route inventory is unique and method-aware", async () => {
 
         assert.equal(assertUnique(), true);
-        assert.equal(ROUTES.length, 102);
+        assert.equal(ROUTES.length, 111);
 
         const required = [
             "GET /auth/status",
@@ -117,6 +117,12 @@ async function main() {
             "GET /api/calls/:key",
             "GET /api/models",
             "POST /api/tasks",
+            "GET /api/queue",
+            "DELETE /api/queue",
+            "PATCH /api/queue/:itemId",
+            "DELETE /api/queue/:itemId",
+            "POST /api/queue/resume",
+            "POST /api/rewind",
             "GET /api/projects",
             "POST /api/projects",
             "GET /api/projects/:projectId",
@@ -138,6 +144,7 @@ async function main() {
             "DELETE /api/projects/:projectId/queue/:itemId",
             "POST /api/projects/:projectId/queue/resume",
             "POST /api/projects/:projectId/correction",
+            "POST /api/projects/:projectId/rewind",
             "POST /api/projects/:projectId/clear",
             "GET /api/projects/:projectId/discussions",
             "POST /api/projects/:projectId/discussions",
@@ -178,6 +185,8 @@ async function main() {
             "GET /api/files/content",
             "PUT /api/files/content",
             "POST /api/files/rename",
+            "POST /api/files/copy",
+            "POST /api/files/extract",
             "GET /api/files/download",
             "PUT /api/files/upload",
             "GET /api/skills",

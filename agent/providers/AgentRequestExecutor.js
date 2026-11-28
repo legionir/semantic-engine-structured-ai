@@ -8,6 +8,8 @@ const { fromSettings, inherit } = require("./ProviderConfig");
 const { ProviderRouter } = require("./ProviderRouter");
 const { providerNames } = require("./ProviderRegistry");
 const { asProviderError } = require("./ProviderError");
+const compatibility = require("./RequestCompatibility");
+const { applyRoleProfileOverrides } = require("./RoleProfileOverrides");
 const { logs: defaultLogs, clip } = require("../runtime/LogStore");
 
 /* Where a request went, without credentials or query parameters. */
@@ -59,29 +61,6 @@ function createAgentRequestExecutor(deps) {
         return false;
     }
 
-    function applyRoleProfileOverrides(spec, profile, primaryProvider) {
-        const out = { ...spec, maxRetries: 0 };
-        const roleName = profile.role || "MAIN";
-        const hasRoleBase = Boolean(deps.settings.get(`ENDPOINT_${roleName}_BASE_URL`));
-        const hasRoleKey = Boolean(deps.settings.get(`ENDPOINT_${roleName}_API_KEY`));
-        const hasRoleModel = Boolean(deps.settings.get(`ENDPOINT_${roleName}_MODEL`));
-        const hasRoleTemp = Number(deps.settings.get(`ENDPOINT_${roleName}_TEMPERATURE`)) >= 0;
-
-        if (out.provider === primaryProvider) {
-            if (hasRoleBase) out.baseUrl = profile.base_url;
-            if (hasRoleKey) out.apiKey = profile.api_key;
-            if (hasRoleModel && !spec.origin) out.model = profile.model;
-            if (out.origin === "primary" || out.origin === "role") {
-                if (hasRoleModel) out.model = profile.model;
-                if (hasRoleTemp) out.temperature = profile.temperature;
-            }
-        }
-        if (Array.isArray(out.fallbacks)) {
-            out.fallbacks = out.fallbacks.map(fb => ({ ...fb, maxRetries: 0 }));
-        }
-        return out;
-    }
-
     async function sendAgentRequest(options) {
         const { agentDefinition, responseFormat, role } = options;
         const profile = deps.endpointFor(role, agentDefinition);
@@ -125,14 +104,14 @@ function createAgentRequestExecutor(deps) {
         const primaryProvider = baseConfig.primary.provider;
         const roles = {};
         for (const [k, v] of Object.entries(baseConfig.roles || {})) {
-            roles[k] = applyRoleProfileOverrides(v, profile, primaryProvider);
+            roles[k] = applyRoleProfileOverrides(deps.settings, v, profile, primaryProvider);
         }
         const config = {
             ...baseConfig,
-            primary: applyRoleProfileOverrides(baseConfig.primary, profile, primaryProvider),
+            primary: applyRoleProfileOverrides(deps.settings, baseConfig.primary, profile, primaryProvider),
             roles,
             fallbacks: (baseConfig.fallbacks || []).map(fb =>
-                applyRoleProfileOverrides(
+                applyRoleProfileOverrides(deps.settings, 
                     fb.origin ? fb : inherit(fb, baseConfig.primary, "fallback"),
                     profile,
                     primaryProvider
@@ -259,9 +238,8 @@ function createAgentRequestExecutor(deps) {
             ...extra
         });
 
-        const requestSignal = deps.createRequestSignal(timeoutMs);
-
         if (hasMultiProviderConfig()) {
+            const requestSignal = deps.createRequestSignal(timeoutMs);
             return performRoutedRequest({
                 request,
                 profile,
@@ -274,96 +252,121 @@ function createAgentRequestExecutor(deps) {
             });
         }
 
-        let response;
-        let text;
+        const compatTarget = { name: "openai-compatible", baseUrl: profile.endpoint };
 
-        try {
-            response = await transport.request({
-                url: profile.endpoint,
-                method: "POST",
-                /* a cleared key sends no Authorization at all, not "Bearer " */
-                headers: {
-                    "Content-Type": "application/json",
-                    ...(profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
-                },
-                body: JSON.stringify(request),
-                signal: requestSignal.signal
-            });
-            text = await response.text();
-        } catch (error) {
-            if (error.name === "AbortError") {
-                const aborted = new Error(`Model request aborted: ${requestSignal.reason || "unknown reason"}`);
-                aborted.retryable = !deps.isRunCancelled();
-                finishWaiting("aborted");
-                logs.record(
-                    deps.isRunCancelled() ? "info" : "warn",
+        for (let attempt = 0; ; attempt++) {
+
+            const sent = compatibility.applyLearnedWire(compatTarget, request);
+            const requestSignal = deps.createRequestSignal(timeoutMs);
+
+            let response;
+            let text;
+
+            try {
+                response = await transport.request({
+                    url: profile.endpoint,
+                    method: "POST",
+                    /* a cleared key sends no Authorization at all, not "Bearer " */
+                    headers: {
+                        "Content-Type": "application/json",
+                        ...(profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
+                    },
+                    body: JSON.stringify(sent),
+                    signal: requestSignal.signal
+                });
+                text = await response.text();
+            } catch (error) {
+                if (error.name === "AbortError") {
+                    const aborted = new Error(`Model request aborted: ${requestSignal.reason || "unknown reason"}`);
+                    aborted.retryable = !deps.isRunCancelled();
+                    finishWaiting("aborted");
+                    logs.record(
+                        deps.isRunCancelled() ? "info" : "warn",
+                        "ai",
+                        `AI request aborted (${profile.model}): ${requestSignal.reason || "unknown reason"}`,
+                        failureContext({ retryable: aborted.retryable })
+                    );
+                    throw aborted;
+                }
+
+                error.retryable = true;
+                finishWaiting("failed");
+                const cause = error.cause && (error.cause.message || error.cause.code);
+                logs.error(
                     "ai",
-                    `AI request aborted (${profile.model}): ${requestSignal.reason || "unknown reason"}`,
-                    failureContext({ retryable: aborted.retryable })
+                    `AI request to ${target.host} failed (${profile.model}): ${error.message}${cause && cause !== error.message ? ` — ${cause}` : ""}`,
+                    failureContext({ code: error.code || error.cause?.code, cause, retryable: true })
                 );
-                throw aborted;
+                throw error;
+            } finally {
+                requestSignal.release();
             }
 
-            error.retryable = true;
-            finishWaiting("failed");
-            const cause = error.cause && (error.cause.message || error.cause.code);
-            logs.error(
-                "ai",
-                `AI request to ${target.host} failed (${profile.model}): ${error.message}${cause && cause !== error.message ? ` — ${cause}` : ""}`,
-                failureContext({ code: error.code || error.cause?.code, cause, retryable: true })
-            );
-            throw error;
-        } finally {
-            requestSignal.release();
+            const responseOk = response.status >= 200 && response.status < 300;
+
+            if (responseOk) {
+                finishWaiting("answered");
+            }
+
+            let data;
+            let parsed = true;
+            try {
+                data = JSON.parse(text);
+            } catch {
+                parsed = false;
+                data = text;
+            }
+
+            if (!responseOk) {
+                const failure = new Error(`API Error ${response.status}: ${(parsed ? JSON.stringify(data) : data).slice(0, 300)}`);
+                failure.status = response.status;
+                failure.retryable = deps.isRetryableStatus(response.status);
+                failure.retryAfter = response.header("retry-after");
+                failure.schema_rejected = Boolean(sent.response_format) && mentionsSchemaRejection(text);
+                Object.defineProperty(failure, "body", { value: parsed ? data : undefined, enumerable: false });
+
+                /* an optional parameter the model refuses: sent again without it (RequestCompatibility) */
+                const adjustment = compatibility.retryWire(compatTarget, sent, failure, attempt);
+
+                if (adjustment) {
+                    logs.record("warn", "ai", `The endpoint refused ${adjustment.key || adjustment.field} for ${profile.model}; sending again without it`,
+                        failureContext({ status: response.status, adjustment, response: clip(text, 1000) }));
+                    /* one request on screen: the wait goes on until the repeat answers */
+                    continue;
+                }
+
+                finishWaiting(`http ${response.status}`);
+
+                logs.error(
+                    "ai",
+                    `AI request failed: HTTP ${response.status} from ${target.host} (${profile.model})`,
+                    failureContext({
+                        status: response.status,
+                        retryable: failure.retryable,
+                        retry_after: failure.retryAfter || undefined,
+                        schema_rejected: failure.schema_rejected || undefined,
+                        response: clip(text, 4000)
+                    })
+                );
+                throw failure;
+            }
+
+            if (!parsed) {
+                logs.error(
+                    "ai",
+                    `AI response from ${target.host} is not valid JSON (${profile.model})`,
+                    failureContext({ status: response.status, response: clip(text, 4000) })
+                );
+                throw new Error(`Invalid JSON response: ${text}`);
+            }
+
+            /* P3-05: what the response cost, against the run's cap */
+            if (typeof deps.recordUsage === "function" && data && data.usage) {
+                deps.recordUsage({ model: data.model || profile.model, usage: data.usage, agent, role: role || "MAIN" });
+            }
+
+            return data;
         }
-
-        const responseOk = response.status >= 200 && response.status < 300;
-        finishWaiting(responseOk ? "answered" : `http ${response.status}`);
-
-        let data;
-        let parsed = true;
-        try {
-            data = JSON.parse(text);
-        } catch {
-            parsed = false;
-            data = text;
-        }
-
-        if (!responseOk) {
-            const failure = new Error(`API Error ${response.status}: ${(parsed ? JSON.stringify(data) : data).slice(0, 300)}`);
-            failure.status = response.status;
-            failure.retryable = deps.isRetryableStatus(response.status);
-            failure.retryAfter = response.header("retry-after");
-            failure.schema_rejected = Boolean(request.response_format) && mentionsSchemaRejection(text);
-            logs.error(
-                "ai",
-                `AI request failed: HTTP ${response.status} from ${target.host} (${profile.model})`,
-                failureContext({
-                    status: response.status,
-                    retryable: failure.retryable,
-                    retry_after: failure.retryAfter || undefined,
-                    schema_rejected: failure.schema_rejected || undefined,
-                    response: clip(text, 4000)
-                })
-            );
-            throw failure;
-        }
-
-        if (!parsed) {
-            logs.error(
-                "ai",
-                `AI response from ${target.host} is not valid JSON (${profile.model})`,
-                failureContext({ status: response.status, response: clip(text, 4000) })
-            );
-            throw new Error(`Invalid JSON response: ${text}`);
-        }
-
-        /* P3-05: what the response cost, against the run's cap */
-        if (typeof deps.recordUsage === "function" && data && data.usage) {
-            deps.recordUsage({ model: data.model || profile.model, usage: data.usage, agent, role: role || "MAIN" });
-        }
-
-        return data;
     }
 
     return {

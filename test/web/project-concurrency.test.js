@@ -193,10 +193,16 @@ async function main() {
     await test("the legacy default-project route keeps its single-run gate", async () => {
 
         const one = await api("POST", "/api/tasks", { task: "default one" });
-        const two = await api("POST", "/api/tasks", { task: "default two" });
+        const two = await api("POST", "/api/tasks", { task: "default two", queue: false });
 
         assert.strictEqual(one.status, 202);
         assert.strictEqual(two.status, 409);
+
+        /* without queue:false a second message waits in the console's queue */
+        const queued = await api("POST", "/api/tasks", { task: "default three" });
+
+        assert.strictEqual(queued.status, 202);
+        assert.strictEqual(queued.body.queued, true);
 
         /* while the default run is in the foreground a project still starts */
         const project = await api("POST", "/api/projects/prj-b/tasks", { task: "in background" });

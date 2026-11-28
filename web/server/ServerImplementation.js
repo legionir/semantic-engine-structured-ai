@@ -49,6 +49,7 @@ const createTaskRunner = require("./console/task-runner");
 const createDiscussionRunner = require("./console/discussion-runner");
 const createOperatorTools = require("./console/operator-tools");
 const createInterruptedRuns = require("./console/interrupted-runs");
+const createConversationRewind = require("./console/conversation-rewind");
 const { wellEncodedPath, serveStatic } = require("./console/static-files");
 
 const ROUTE_GROUPS = [
@@ -60,6 +61,7 @@ const ROUTE_GROUPS = [
     require("./routes/sessions"),
     require("./routes/interrupted"),
     require("./routes/tasks"),
+    require("./routes/console-conversation"),
     require("./routes/projects"),
     require("./routes/discussion"),
     require("./routes/control"),
@@ -245,6 +247,7 @@ function createServer(runtime, options = {}) {
     Object.assign(shared, createConversations(shared));
     Object.assign(shared, createProjectQueue(shared));
     Object.assign(shared, createSessionLog(shared));
+    Object.assign(shared, createConversationRewind(shared));
     Object.assign(shared, createSnapshot(shared));
     Object.assign(shared, createLiveEvents(shared));
     Object.assign(shared, createTaskRunner(shared));
@@ -283,6 +286,7 @@ function createServer(runtime, options = {}) {
         approvalStore,
         calls,
         clearForeground: shared.clearForeground,
+        conversationRewind: shared.conversationRewind,
         conversations: shared.conversations,
         conversationsFor: shared.conversationsFor,
         consolePasswordRequired,

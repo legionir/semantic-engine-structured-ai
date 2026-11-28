@@ -7,7 +7,8 @@
 | a query) and how long it took, folded under "N tool calls · done ·
 | failed · time". Under a turn's answer sit its actions: Copy, the files
 | the task changed (+added −removed, opens Changes on that task) and
-| Review.
+| Review. Under a message the operator sent: Edit and Delete, which take
+| the conversation back to just before it (message-actions.js).
 |
 | Items are keyed by position (the conversation only grows or is replaced
 | wholesale) and execution blocks by their execution key, so an update
@@ -38,7 +39,17 @@ function AgentBody({ content, rawMode, className = "message-content" }) {
 }
 
 
-export function Bubble({ message, rawMode = false }) {
+/* Edit and Delete under a sent message; none while a task runs */
+function SentActions({ message, onEdit, onDelete }) {
+
+    return html`<span class="message-actions">
+        <button type="button" class="message-action message-edit" title="Edit this message and regenerate the answer" aria-label="Edit message" onClick=${() => onEdit(message)}></button>
+        <button type="button" class="message-action message-delete" title="Delete this message and everything after it" aria-label="Delete message" onClick=${() => onDelete(message)}></button>
+    </span>`;
+}
+
+
+export function Bubble({ message, rawMode = false, actions = null }) {
 
     const kind = message.kind || "message";
     const content = String(message.content || "");
@@ -82,6 +93,7 @@ export function Bubble({ message, rawMode = false }) {
         <span class="who">${`${WHO[message.role] || message.role}${kind === "error" ? " · failed" : ""}`}</span>
         <${AgentBody} content=${content} rawMode=${showRaw} />
         <${Stamp} at=${message.at} />
+        ${actions}
     </div>`;
 }
 
@@ -201,7 +213,7 @@ export function waitingText(waiting, now = Date.now()) {
 }
 
 
-export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpenCall }) {
+export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpenCall, onEditMessage, onDeleteMessage, canRewind }) {
 
     const pending = state.waiting
         ? html`<div class="bubble assistant pending" key="pending">
@@ -219,6 +231,9 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
     const changesOf = turnChanges(state.events);
     /* only a call this page still holds can be opened in full */
     const openCall = key => (key && onOpenCall && state.calls?.has(key) ? () => onOpenCall(key) : null);
+    const sentActions = message => (canRewind && onEditMessage && canRewind(message)
+        ? html`<${SentActions} message=${message} onEdit=${onEditMessage} onDelete=${onDeleteMessage} />`
+        : null);
 
     return html`${items.map(item => item.type === "execution"
         ? html`<${ExecutionBlock}
@@ -239,5 +254,5 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
                     onReview=${onReview}
                 />
             </div>`
-            : html`<${Bubble} key=${item.key} message=${item.message} rawMode=${rawMode} />`)}${pending}`;
+            : html`<${Bubble} key=${item.key} message=${item.message} rawMode=${rawMode} actions=${sentActions(item.message)} />`)}${pending}`;
 }

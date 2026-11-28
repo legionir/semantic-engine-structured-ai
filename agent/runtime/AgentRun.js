@@ -177,6 +177,14 @@ async function runAgentCore(options = {}) {
             ...h.createMainAgentMessages(prepared.task, { omitSkillIndex: Boolean(skillCommand) })
         );
 
+        /* the turn's own message is marked like every later one, so the
+           console can rewind the conversation to it (edit / delete) */
+        const opening = messages.map(message => message && message.role).lastIndexOf("user");
+
+        if (opening !== -1 && turn_id && !messages[opening].turn_id) {
+            messages[opening] = { ...messages[opening], turn_id };
+        }
+
     } else {
 
         /* the index of this turn: refreshed, or none beside a chosen skill */

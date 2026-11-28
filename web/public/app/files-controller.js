@@ -21,6 +21,7 @@ import { state, touch } from "./store.js";
 import { createFilesState, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, FilesFooter, filesSubtitle, isDirty } from "./files-view.js";
 import { apiRequest, confirmDialog, promptDialog, query } from "./operator-api.js";
 import { copyText, insertMention, openRootSheet, openWithFooter } from "./files-extras.js";
+import { openEntryMenu } from "./files-transfer.js";
 
 
 function files() {
@@ -359,10 +360,29 @@ const actions = {
     },
 
     async rename(entry) {
-        const target = files();
         const next = await ask(`Rename or move ${entry.path} to (relative to the root):`, entry.path, "Rename");
         if (!validName(next) || next.trim() === entry.path) return false;
-        const result = await apiRequest("/api/files/rename", { json: scoped({ from: entry.path, to: next.trim() }) });
+        return actions.moveTo(entry, next.trim());
+    },
+
+    /* ⋯ on a row: Move…, Copy…, Extract here (files-transfer.js) */
+    more(entry) {
+        const target = files();
+        return openEntryMenu(entry, {
+            dir: target.listing?.path || target.path,
+            scoped,
+            move: (item, to) => actions.moveTo(item, to),
+            refresh: () => listDirectory(target.path),
+            fail: message => {
+                target.error = message;
+                changed();
+            }
+        });
+    },
+
+    async moveTo(entry, to) {
+        const target = files();
+        const result = await apiRequest("/api/files/rename", { json: scoped({ from: entry.path, to }) });
         if (!result.ok) {
             target.error = result.error;
             changed();

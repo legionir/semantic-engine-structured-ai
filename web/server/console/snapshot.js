@@ -191,6 +191,9 @@ module.exports = function createSnapshot(shared) {
 
         const snap = snapshot();
 
+        /* the console's own conversation queues like a project's */
+        snap.queue = projectQueue.view(null);
+
         if (!claims || consoleAuth.allowsAllProjects(claims)) {
             return snap;
         }
@@ -214,6 +217,7 @@ module.exports = function createSnapshot(shared) {
             snap.session = null;
             snap.messages = [];
             snap.project = null;
+            snap.queue = null;
         } else if (
             snap.discussion &&
             snap.discussion.project_id &&
