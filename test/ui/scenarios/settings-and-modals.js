@@ -467,7 +467,8 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.deepEqual([...box.children].map(child => child.id || child.className), ["attachmentList", "task", "mentionList", "composer-tools"]);
         const send = document.querySelector(".composer-send");
         assert.equal(send.parentElement, box.parentElement, "the icons are beside the box");
-        assert.deepEqual([...send.children].map(child => child.id), ["composerOptionsToggle", "attachFilesButton", "runButton"], "Run is last, at the bottom");
+        assert.deepEqual([...send.children].map(child => child.id), ["composerPaletteButton", "composerOptionsToggle", "attachFilesButton", "runButton"], "Run is last, at the bottom");
+        assert.equal(document.getElementById("composerPaletteButton").getAttribute("aria-label"), "Command palette");
         assert.ok([...send.children].every(child => child.classList.contains("icon-button")));
         assert.equal(document.getElementById("composerOptionsToggle").getAttribute("aria-label"), "Options");
 
@@ -648,6 +649,13 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
 
         const paletteBtn = document.getElementById("commandPaletteButton");
         assert.ok(paletteBtn, "command palette button is present in bar-nav");
+
+        /* the composer's icon opens the same palette */
+        document.getElementById("composerPaletteButton").dispatch("click");
+        assert.equal(backdrops().length, 1);
+        assert.match(backdrops()[0].children[0].textContent, /Command Palette/);
+        Modal.closeTop("test");
+        assert.equal(backdrops().length, 0);
 
         paletteBtn.dispatch("click");
         let activeBackdrops = backdrops();

@@ -200,6 +200,7 @@ document.addEventListener("keydown", event => {
 initOptionsSheet();
 
 el("commandPaletteButton")?.addEventListener("click", openCommandPalette);
+el("composerPaletteButton")?.addEventListener("click", openCommandPalette);
 el("mcpButton").addEventListener("click", openMcp);
 el("logsButton").addEventListener("click", openLogs);
 el("systemButton").addEventListener("click", openSystem);
