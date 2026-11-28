@@ -104,6 +104,7 @@ const ROUTES = Object.freeze([
     ["GET", "/api/snapshots"],
     ["GET", "/api/snapshots/:runId"],
     ["POST", "/api/snapshots/:runId/revert"],
+    ["POST", "/api/snapshots/:runId/decision"],
     ["POST", "/api/review"],
     ["GET", "/"],
     ["GET", "/projects"],

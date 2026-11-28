@@ -186,12 +186,36 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.match(llmDialog.textContent, /LLM settings/);
         const llmTitle = llmDialog.querySelector(".setting .setting-title");
         assert.ok(llmTitle && llmTitle.querySelector(".label") && llmTitle.querySelector(".src"), "LLM setting badge sits beside the title");
-        const proxyInput = [...llmDialog.querySelectorAll(".setting")]
-            .flatMap(row => [...row.children])
-            .find(child => child.tagName === "INPUT" && child.type === "password");
-        assert.ok(proxyInput, "proxy credentials use a password input");
-        assert.equal(proxyInput.value, "", "masked credentials are never written back into the field");
-        assert.match(proxyInput.placeholder, /enter a replacement/);
+        const proxyInput = llmDialog.querySelector('.setting[data-key="AGENT_PROXY_URL"] input');
+        assert.equal(llmDialog.querySelector('.setting[data-key="AGENT_PROXY_URL"] .label').textContent, "Agent proxy URL", "the whole key, as words");
+        assert.equal(proxyInput.type, "text", "the proxy URL is readable; only its password is masked");
+        assert.equal(proxyInput.value, "socks5://proxy-user:****@proxy.local:1080");
+
+        const keyRow = llmDialog.querySelector('.setting[data-key="ENDPOINT_MAIN_API_KEY"]');
+        const keyInput = keyRow.querySelector('input[type="password"]');
+        assert.ok(keyInput, "a secret still uses a password input");
+        assert.equal(keyInput.value, "", "masked credentials are never written back into the field");
+        assert.match(keyInput.placeholder, /enter a replacement/);
+        const clearSecret = keyRow.querySelector(".secret-clear");
+        assert.ok(clearSecret, "a configured secret can be cleared: emptying the field alone saves nothing");
+        assert.equal(llmDialog.querySelector('.setting[data-key="AGENT_PROXY_URL"] .secret-clear'), null);
+
+        clearSecret.dispatch("click");
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const declineClear = document.querySelector(".modal.confirm-modal");
+        assert.ok(declineClear, "clearing a secret asks first");
+        [...declineClear.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Cancel").dispatch("click");
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const clearPosts = () => console_.posted.filter(item => item.url === "/api/settings" && item.body && item.body.key === "ENDPOINT_MAIN_API_KEY");
+        assert.equal(clearPosts().length, 0, "declined: nothing saved");
+
+        clearSecret.dispatch("click");
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const acceptClear = document.querySelector(".modal.confirm-modal");
+        [...acceptClear.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Clear").dispatch("click");
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.deepEqual(clearPosts().map(item => item.body.value), [""], "Clear saves the secret as empty");
+        assert.equal(document.querySelector(".modal.confirm-modal"), null);
 
         await new Promise(resolve => setTimeout(resolve, 0));
         const modelRequests = console_.posted
@@ -367,6 +391,59 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
     });
 
 
+    await test("settings read as sentences: a switch for a boolean, tabs for a short choice, cards for a longer one", async () => {
+
+        const original = (await (await fetch("/api/settings")).json()).settings;
+        const extra = [
+            { key: "PLAN_AUTOROUTE", group: "planning", type: "boolean", value: false, source: "default", description: "Route big tasks through a plan." },
+            { key: "HOOKS_ON_FAILURE", group: "hooks", type: "enum", values: ["report", "stop"], value: "report", source: "default", description: "What a failing hook does." },
+            { key: "MCP_EXPOSE_TOOLS", group: "mcp", type: "enum", values: ["namespaced", "gateway", "both"], value: "gateway", source: "default", description: "How MCP tools reach the model." },
+            { key: "GIT_TIMEOUT_MS", group: "tools", type: "number", value: 1000, source: "default", description: "Git timeout." }
+        ];
+        console_.reply("GET /api/settings", { settings: [...original, ...extra] });
+
+        try {
+            document.getElementById("settingsButton").dispatch("click");
+            await new Promise(resolve => setTimeout(resolve, 0));
+            const dialog = backdrops().at(-1).children[0];
+            const row = key => dialog.querySelector(`.setting[data-key="${key}"]`);
+
+            assert.equal(row("MAX_ITERATIONS").querySelector(".label").textContent, "Max iterations", "a readable title");
+            assert.equal(row("MAX_ITERATIONS").querySelector(".setting-key").textContent, "MAX_ITERATIONS", "the key stays in the row (hidden by CSS) for the filter");
+            assert.equal(row("MAX_ITERATIONS").querySelector(".label").getAttribute("title"), "MAX_ITERATIONS", "the key shows on hover");
+            assert.equal(row("GIT_TIMEOUT_MS").querySelector(".label").textContent, "Git timeout (ms)");
+            assert.ok(row("MAX_ITERATIONS").closest(".group-card"), "each group is one card");
+
+            const toggle = row("PLAN_AUTOROUTE").querySelector('button[role="switch"]');
+            assert.ok(toggle, "a boolean is a switch");
+            assert.equal(toggle.getAttribute("aria-checked"), "false");
+            assert.equal(row("PLAN_AUTOROUTE").querySelector("select"), null);
+            toggle.dispatch("click");
+            await new Promise(resolve => setTimeout(resolve, 0));
+            assert.ok(console_.posted.some(item => item.url === "/api/settings" && item.body?.key === "PLAN_AUTOROUTE" && item.body.value === "true"), "the switch saves true");
+
+            const segments = [...row("HOOKS_ON_FAILURE").querySelectorAll('.segmented [role="radio"]')];
+            assert.deepEqual(segments.map(item => item.textContent), ["report", "stop"], "a short choice is a row of tabs");
+            assert.equal(segments[0].getAttribute("aria-checked"), "true");
+            segments[1].dispatch("click");
+            await new Promise(resolve => setTimeout(resolve, 0));
+            assert.ok(console_.posted.some(item => item.body?.key === "HOOKS_ON_FAILURE" && item.body.value === "stop"));
+
+            const cards = [...row("MCP_EXPOSE_TOOLS").querySelectorAll('.radio-cards [role="radio"]')];
+            assert.equal(cards.length, 3, "a longer choice is radio cards");
+            assert.equal(cards.find(item => item.getAttribute("aria-checked") === "true").textContent.trim(), "gateway");
+
+            /* arrow keys move the choice, as in a native radio group */
+            cards[1].closest('[role="radiogroup"]').dispatch("keydown", { key: "ArrowDown", target: cards[1] });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            assert.ok(console_.posted.some(item => item.body?.key === "MCP_EXPOSE_TOOLS" && item.body.value === "both"));
+
+            Modal.closeTop("test");
+        } finally {
+            console_.reply("GET /api/settings", { settings: original });
+        }
+    });
+
     await test("Settings draws the runtime policy controls from the header's state", async () => {
 
         const home = document.getElementById("policyHome");
@@ -384,6 +461,24 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         );
         assert.deepEqual([...approvalMode.options].map(option => option.value), ["auto", "prompt", "deny", "plan"]);
 
+        /* the box holds the attachments, the text and the tools row; Run,
+           Attach and Options are icons beside it, outside the box */
+        const box = document.querySelector(".composer-box");
+        assert.deepEqual([...box.children].map(child => child.id || child.className), ["attachmentList", "task", "mentionList", "composer-tools"]);
+        const send = document.querySelector(".composer-send");
+        assert.equal(send.parentElement, box.parentElement, "the icons are beside the box");
+        assert.deepEqual([...send.children].map(child => child.id), ["composerOptionsToggle", "attachFilesButton", "runButton"], "Run is last, at the bottom");
+        assert.ok([...send.children].every(child => child.classList.contains("icon-button")));
+        assert.equal(document.getElementById("composerOptionsToggle").getAttribute("aria-label"), "Options");
+
+        /* the header is one row: the name, then health and the run status */
+        const brand = document.querySelector(".brand");
+        assert.deepEqual([...brand.children].filter(child => child.tagName !== "BUTTON").map(child => child.id || child.tagName), ["STRONG", "gatewayHealth", "statusText"]);
+        for (const gone of ["model", "turns", "autoSwitchStatus", "statusDot"]) {
+            assert.equal(document.getElementById(gone), null, `#${gone} is no longer in the header`);
+        }
+        assert.equal(document.querySelector(".status-strip"), null);
+
         document.getElementById("settingsButton").dispatch("click");
 
         const dialog = backdrops().at(-1).children[0];
@@ -400,13 +495,13 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         const untilDoneRow = dialog.querySelector('.policy-row[data-key="UNTIL_DONE"]');
         assert.ok(untilDoneRow, "UNTIL_DONE row exists");
 
-        const untilDoneSelect = untilDoneRow.querySelector("select");
-        assert.equal(untilDoneSelect.value, autoContinue.checked ? "true" : "false");
+        const untilDoneSwitch = untilDoneRow.querySelector('button[role="switch"]');
+        assert.ok(untilDoneSwitch, "a boolean is a switch, not a true/false list");
+        assert.equal(untilDoneSwitch.getAttribute("aria-checked"), autoContinue.checked ? "true" : "false");
 
         /* a change in the modal is the same action as changing #autoContinue */
         const nextAuto = !autoContinue.checked;
-        untilDoneSelect.value = nextAuto ? "true" : "false";
-        untilDoneSelect.dispatch("change");
+        untilDoneSwitch.dispatch("click");
         await new Promise(resolve => setTimeout(resolve, 0));
 
         assert.ok(

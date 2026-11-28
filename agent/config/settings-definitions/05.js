@@ -8,7 +8,7 @@ module.exports = [
         "default": 900000,
         "min": 0,
         "max": 86400000,
-        "description": "How long an approval answer for a global MCP server is reused before the next call asks again (P0-2). 0 asks every time."
+        "description": "How long an approval answer for a global MCP server is reused before the next call asks again. 0 asks every time."
     },
     {
         "key": "WORKSPACE_ROOT",
@@ -23,14 +23,14 @@ module.exports = [
         "group": "persistence",
         "type": "string",
         "default": null,
-        "description": "Data home for the project registry and per-project state (Phase 2+). Empty means ~/.local/share/structured-ai."
+        "description": "Data home for the project registry and per-project state. Empty means ~/.local/share/structured-ai."
     },
     {
         "key": "STRUCTURED_AI_TRUST_FILE",
         "group": "workspace",
         "type": "string",
         "default": null,
-        "description": "File that records which workspaces the operator trusted (roadmap P0-1). Empty means ~/.config/structured-ai/trusted-workspaces.json (~\\AppData\\Roaming\\structured-ai on Windows). Never taken from a project file."
+        "description": "File that records which workspaces the operator trusted. Empty means ~/.config/structured-ai/trusted-workspaces.json (~\\AppData\\Roaming\\structured-ai on Windows). Never taken from a project file."
     },
     {
         "key": "RUN_HISTORY_LIMIT",
@@ -46,7 +46,7 @@ module.exports = [
         "type": "number",
         "default": 500,
         "min": 1,
-        "description": "How many settled approval decisions the ApprovalStore keeps in its bounded in-process history (POL-045)."
+        "description": "How many settled approval decisions the ApprovalStore keeps in its bounded in-process history."
     },
     {
         "key": "MAX_CONCURRENT_PROJECT_RUNS",
@@ -55,7 +55,7 @@ module.exports = [
         "default": 4,
         "min": 1,
         "max": 64,
-        "description": "How many distinct projects may have an active run at once (Phase 10). Extra projects wait on their own queue."
+        "description": "How many distinct projects may have an active run at once. Extra projects wait on their own queue."
     },
     {
         "key": "MAX_RUNS_PER_PROJECT",
@@ -64,7 +64,7 @@ module.exports = [
         "default": 1,
         "min": 1,
         "max": 32,
-        "description": "Active runs allowed inside one project (Phase 10). Default 1 serializes a project's runs."
+        "description": "Active runs allowed inside one project. Default 1 serializes a project's runs."
     },
     {
         "key": "MAX_WORKERS_PER_USER",
@@ -73,7 +73,7 @@ module.exports = [
         "default": 8,
         "min": 1,
         "max": 128,
-        "description": "Hard cap on total inflight runs for this process (Phase 10)."
+        "description": "Hard cap on total inflight runs for this process."
     },
     {
         "key": "RUN_QUEUE_LIMIT",
@@ -82,7 +82,7 @@ module.exports = [
         "default": 16,
         "min": 0,
         "max": 1000,
-        "description": "Per-project waiting-run depth (Phase 10). Overflow is rejected with RUN_QUEUE_FULL rather than hanging."
+        "description": "Per-project waiting-run depth. Overflow is rejected with RUN_QUEUE_FULL rather than hanging."
     },
     {
         "key": "PROJECT_MEMORY_LIMIT",
@@ -90,7 +90,7 @@ module.exports = [
         "type": "number",
         "default": 0,
         "min": 0,
-        "description": "Bytes of recorded per-project memory after which new runs are refused (Phase 10). 0 disables the cap; the value is always exposed on /api/metrics."
+        "description": "Bytes of recorded per-project memory after which new runs are refused. 0 disables the cap; the value is always exposed on /api/metrics."
     },
     {
         "key": "PROJECT_CPU_LIMIT",
@@ -99,7 +99,7 @@ module.exports = [
         "default": 0,
         "min": 0,
         "max": 100,
-        "description": "Observational CPU percent ceiling per project (Phase 10). 0 means unlimited; the live percent is reported on /api/metrics."
+        "description": "Observational CPU percent ceiling per project. 0 means unlimited; the live percent is reported on /api/metrics."
     },
     {
         "key": "LOG_LEVEL",
@@ -249,7 +249,7 @@ module.exports = [
         "group": "context",
         "type": "boolean",
         "default": true,
-        "description": "Put the workspace's AGENTS.md / CLAUDE.md (AGENTS.override.md wins) into every prompt, and list the instruction files of sub-directories for the agent to read (roadmap P1-01)."
+        "description": "Put the workspace's AGENTS.md / CLAUDE.md (AGENTS.override.md wins) into every prompt, and list the instruction files of sub-directories for the agent to read."
     },
     {
         "key": "PROJECT_INSTRUCTIONS_MAX_CHARS",
@@ -274,7 +274,7 @@ module.exports = [
         "group": "policy",
         "type": "string",
         "default": "",
-        "description": "Extra environment variable names (comma or space separated) passed to processes started for the model: terminal, background processes, git, stdio MCP servers. A name that looks like a credential (KEY, TOKEN, SECRET, PASSWORD, AUTH...) is never passed, even when listed (roadmap P2-02)."
+        "description": "Extra environment variable names (comma or space separated) passed to processes started for the model: terminal, background processes, git, stdio MCP servers. A name that looks like a credential (KEY, TOKEN, SECRET, PASSWORD, AUTH...) is never passed, even when listed."
     },
     {
         "key": "MODEL_IMAGE_INPUT",
@@ -282,7 +282,7 @@ module.exports = [
         "type": "enum",
         "values": ["on", "off"],
         "default": "on",
-        "description": "Whether pictures reach the model: screenshots and other images returned by MCP tools, and images attached to a message. off keeps a text placeholder, for a model that cannot read images (roadmap P3-01, P1-09)."
+        "description": "Whether pictures reach the model: screenshots and other images returned by MCP tools, and images attached to a message. off keeps a text placeholder, for a model that cannot read images."
     },
     {
         "key": "MODEL_IMAGE_MAX_BYTES",
@@ -307,7 +307,7 @@ module.exports = [
         "group": "tools",
         "type": "boolean",
         "default": true,
-        "description": "Load SKILL.md skills from .agent/skills and .claude/skills of the project, <data home>/skills and agent/skills, next to the registry skills (roadmap P3-02)."
+        "description": "Load SKILL.md skills from .agent/skills and .claude/skills of the project, <data home>/skills and agent/skills, next to the registry skills."
     },
     {
         "key": "TASK_MENTION_MAX_CHARS",
@@ -316,7 +316,7 @@ module.exports = [
         "default": 40000,
         "min": 0,
         "max": 400000,
-        "description": "How many characters of the files named with @path in a message are read into it, for all mentions together; the rest is named but not inlined (roadmap P1-09)."
+        "description": "How many characters of the files named with @path in a message are read into it, for all mentions together; the rest is named but not inlined."
     },
     {
         "key": "SKILL_COMMANDS",
@@ -333,7 +333,7 @@ module.exports = [
         "default": 20,
         "min": 0,
         "max": 200,
-        "description": "Messages a project's conversation keeps queued while its run is busy; each starts as the next turn when the run ends. 0 turns the queue off and a busy project answers 409 as before (roadmap P1-04)."
+        "description": "Messages a project's conversation keeps queued while its run is busy; each starts as the next turn when the run ends. 0 turns the queue off and a busy project answers 409 as before."
     },
     {
         "key": "RESOURCE_MONITOR_INTERVAL_MS",
@@ -342,7 +342,7 @@ module.exports = [
         "default": 30000,
         "min": 0,
         "max": 3600000,
-        "description": "How often the console samples CPU, memory and disk and checks the low-memory and low-disk limits (roadmap P1-07). 0 turns the warnings off; the System view still samples on demand."
+        "description": "How often the console samples CPU, memory and disk and checks the low-memory and low-disk limits. 0 turns the warnings off; the System view still samples on demand."
     },
     {
         "key": "RESOURCE_MIN_FREE_MEMORY_MB",
@@ -372,7 +372,7 @@ module.exports = [
         "group": "workspace",
         "type": "string",
         "default": "",
-        "description": "Folder that projects cloned from a git URL are created in (roadmap P1-02). Empty: <data home>/projects. A clone can never be placed outside it."
+        "description": "Folder that projects cloned from a git URL are created in. Empty: <data home>/projects. A clone can never be placed outside it."
     },
     {
         "key": "GIT_CLONE_TOKEN",
@@ -397,6 +397,6 @@ module.exports = [
         "default": 3000,
         "min": 0,
         "max": 600000,
-        "description": "While a turn runs, its conversation (with the agent's progress so far) is saved at most this often, so a server restart loses at most this much and the turn can be continued (roadmap P1-06). 0 saves only when a turn ends."
+        "description": "While a turn runs, its conversation (with the agent's progress so far) is saved at most this often, so a server restart loses at most this much and the turn can be continued. 0 saves only when a turn ends."
     }
 ];

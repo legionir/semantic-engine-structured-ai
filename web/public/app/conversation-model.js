@@ -198,3 +198,133 @@ export function conversationItems(messages, eventsOf) {
 
     return items;
 }
+
+
+/* the argument that says what a call worked on, in the order tried */
+const DETAIL_KEYS = Object.freeze([
+    "path", "file_path", "file", "paths", "command", "cmd", "query", "pattern", "url",
+    "skill", "name", "target", "ref", "branch", "task", "message"
+]);
+
+
+function detailOf(event) {
+
+    let args = event.arguments;
+
+    if (args === undefined && typeof event.arguments_preview === "string") {
+        try {
+            args = JSON.parse(event.arguments_preview);
+        } catch {
+            /* cut preview: take the first "key": "value" of a known key */
+            for (const key of DETAIL_KEYS) {
+                const match = new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`).exec(event.arguments_preview);
+                if (match) return match[1];
+            }
+            return "";
+        }
+    }
+
+    if (typeof args === "string") return args;
+    if (!args || typeof args !== "object") return "";
+
+    for (const key of DETAIL_KEYS) {
+        const value = args[key];
+        if (typeof value === "string" && value.trim() !== "") return value;
+        if (Array.isArray(value) && value.length && value.every(item => typeof item === "string")) return value.join(", ");
+    }
+
+    const first = Object.values(args).find(value => typeof value === "string" && value.trim() !== "");
+
+    return first || "";
+}
+
+
+function oneLine(text, max = 160) {
+
+    const line = String(text || "").replace(/\s+/g, " ").trim();
+
+    return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+
+/*
+| The tool calls of one execution block as steps, in the order they
+| started: { id, name, agent, status: running|done|failed|retry, detail,
+| duration, error, exitCode, callKey }. A call is one step however many
+| lifecycle events it has; a result without its start (after a reconnect)
+| is still one step. A malformed answer the runtime retried is a step too.
+*/
+export function executionSteps(events) {
+
+    const steps = [];
+    const byId = new Map();
+
+    for (const event of events || []) {
+
+        if (event.type === "run:malformed") {
+            steps.push({ id: `retry-${steps.length}`, name: "retry", status: "retry", detail: oneLine(event.reason || "unreadable answer") });
+            continue;
+        }
+
+        if (event.type !== "tool:start" && event.type !== "tool:end") continue;
+
+        const id = event.id || `${event.name || "tool"}-${steps.length + 1}`;
+        let step = byId.get(id);
+
+        if (!step) {
+            step = { id, name: event.name || "tool", agent: event.agent || event.scope || "", status: "running", detail: "" };
+            byId.set(id, step);
+            steps.push(step);
+        }
+
+        if (!step.detail) step.detail = oneLine(detailOf(event));
+        if (event.call_key) step.callKey = event.call_key;
+
+        if (event.type === "tool:end") {
+            step.status = event.success === false ? "failed" : "done";
+            step.duration = Number.isFinite(event.duration_ms) ? event.duration_ms : undefined;
+            step.error = event.success === false ? oneLine(event.error || "failed", 200) : "";
+            step.exitCode = event.exit_code || 0;
+        }
+    }
+
+    return steps;
+}
+
+
+export function stepsSummary(steps) {
+
+    const calls = steps.filter(step => step.status !== "retry");
+    const done = calls.filter(step => step.status === "done").length;
+    const failed = calls.filter(step => step.status === "failed").length;
+    const running = calls.filter(step => step.status === "running").length;
+    const retried = steps.length - calls.length;
+    const time = calls.reduce((sum, step) => sum + (step.duration || 0), 0);
+    const parts = [
+        `${calls.length} tool call${calls.length === 1 ? "" : "s"}`,
+        running ? `${running} running` : `${done}/${calls.length} done`,
+        failed ? `${failed} failed` : "",
+        retried ? `${retried} retried` : "",
+        time ? (time < 1000 ? `${time} ms` : `${(time / 1000).toFixed(1)} s`) : ""
+    ].filter(Boolean);
+
+    return { calls: calls.length, done, failed, running, retried, time, text: parts.join(" · ") };
+}
+
+
+/*
+| What each turn's task changed, from the run:snapshot event of its end
+| (files, added, removed, run_id), by turn id.
+*/
+export function turnChanges(events) {
+
+    const byTurn = new Map();
+
+    for (const event of events || []) {
+        if (event.type === "run:snapshot" && event.phase === "after" && event.turn_id && Number.isFinite(event.files)) {
+            byTurn.set(event.turn_id, { run_id: event.run_id, files: event.files, added: event.added || 0, removed: event.removed || 0 });
+        }
+    }
+
+    return turnId => (turnId ? byTurn.get(turnId) || null : null);
+}

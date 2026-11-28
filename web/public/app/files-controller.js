@@ -11,12 +11,16 @@
 | without a confirmation. Uploads send each file's raw bytes to
 | PUT /api/files/upload one at a time; a name that already exists is
 | replaced only after the operator confirms.
+|
+| @ on a row, and Add to message in the file dialog, put "@path " into the
+| composer at its caret (the runtime reads every @path into the message);
+| Add to message also closes the dialogs, so a phone is back at the chat.
 */
 
 import { state, touch } from "./store.js";
-import { mount, mountInModal } from "./dom.js";
-import { createFilesState, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, filesSubtitle, isDirty } from "./files-view.js";
+import { createFilesState, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, FilesFooter, filesSubtitle, isDirty } from "./files-view.js";
 import { apiRequest, confirmDialog, promptDialog, query } from "./operator-api.js";
+import { copyText, insertMention, openRootSheet, openWithFooter } from "./files-extras.js";
 
 
 function files() {
@@ -68,6 +72,7 @@ export async function listDirectory(dirPath = files().path) {
 
     const target = files();
     target.loading = true;
+    target.notice = "";
     changed();
 
     const result = await apiRequest(`/api/files${query(scoped({ path: dirPath }))}`);
@@ -106,6 +111,7 @@ async function loadFile(filePath) {
     }
 
     const file = result.payload;
+    target.mode = "view";
     target.open = {
         ...file,
         draft: file.content ?? "",
@@ -122,6 +128,42 @@ async function loadFile(filePath) {
 
 
 const actions = {
+
+    mode(next) {
+        files().mode = next === "edit" ? "edit" : "view";
+        changed();
+    },
+
+    async copyPath(filePath) {
+        const copied = await copyText(filePath);
+        if (files().open) files().open.message = copied ? `Copied ${filePath}` : `Copy did not work here; the path is ${filePath}`;
+        changed();
+        return copied;
+    },
+
+    /* "@path " into the composer at its caret; `leave` closes the dialogs */
+    mention(filePath, { leave = false } = {}) {
+        const inserted = insertMention(filePath);
+        if (inserted && leave) {
+            state.fileEditorModal?.close("mention");
+            state.filesModal?.close("mention");
+            setTimeout(() => document.getElementById("task")?.focus?.(), 0);
+            return true;
+        }
+        files().notice = inserted ? `Added @${filePath} to the message.` : "There is no message box to add the path to.";
+        changed();
+        return inserted;
+    },
+
+    chooseRoot() {
+        openRootSheet({
+            files,
+            projects: () => state.projects || [],
+            choose: async projectId => {
+                if ((files().projectId || "") !== projectId) await actions.root(projectId);
+            }
+        });
+    },
 
     async navigate(dirPath) {
         files().filter = "";
@@ -152,7 +194,9 @@ const actions = {
     async openFile(filePath) {
         const target = files();
         if (target.open?.path === filePath) {
+            if (!isDirty(target)) target.mode = "view";
             openFileEditorModal(filePath);
+            changed();
             return true;
         }
         if (isDirty(target) && !(await confirmed(`Discard the unsaved changes to ${target.open.path}?`, "Discard"))) return false;
@@ -352,6 +396,23 @@ const actions = {
 };
 
 
+/* a file of a given root, from outside the Files dialog (Changes → Open) */
+export async function openFileIn(projectId, filePath) {
+
+    const target = files();
+
+    if ((target.projectId || "") !== (projectId || "")) {
+        if (isDirty(target) && !(await confirmed("Discard the unsaved changes?", "Discard"))) return false;
+        target.projectId = projectId || "";
+        target.open = null;
+        target.path = ".";
+        target.listing = null;
+    }
+
+    return actions.openFile(filePath);
+}
+
+
 function openFileEditorModal(filePath) {
 
     if (state.fileEditorModal && state.fileEditorModal.isOpen()) {
@@ -360,38 +421,19 @@ function openFileEditorModal(filePath) {
         return state.fileEditorModal;
     }
 
-    let dispose = () => {};
-    let disposeFooter = () => {};
-
-    const footerHost = document.createElement("div");
-    footerHost.className = "modal-row files-editor-actions";
-
-    const handle = Modal.open({
+    const handle = openWithFooter({
         title: filePath.split("/").pop() || filePath,
         subtitle: fileEditorSubtitle(files()),
-        size: "large",
         className: "file-editor-modal",
-        footer: footerHost,
-        onClose: () => {
-            dispose();
-            disposeFooter();
-            state.fileEditorModal = null;
-        }
+        contentClass: "file-editor-modal-content",
+        footerClass: "files-editor-actions",
+        regions: ["files"],
+        Body: () => FileEditorBody({ files: state.files, actions }),
+        Footer: () => FileEditorFooter({ files: state.files, actions }),
+        onClose: () => { state.fileEditorModal = null; }
     });
 
     state.fileEditorModal = handle;
-    dispose = mountInModal(
-        handle,
-        () => FileEditorBody({ files: state.files, actions }),
-        ["files"],
-        {},
-        "file-editor-modal-content"
-    );
-    disposeFooter = mount(
-        footerHost,
-        () => FileEditorFooter({ files: state.files, actions }),
-        ["files"]
-    );
 
     return handle;
 }
@@ -404,28 +446,23 @@ export async function openFiles() {
     state.filesModal = null;
 
     const target = files();
-    let dispose = () => {};
 
-    const handle = Modal.open({
+    const handle = openWithFooter({
         title: "Files",
         subtitle: filesSubtitle(target),
-        size: "large",
         className: "files-modal",
+        contentClass: "files-modal-content",
+        footerClass: "files-foot",
+        regions: ["files", "projects"],
+        Body: () => FilesBody({ files: state.files, projects: state.projects, actions }),
+        Footer: () => FilesFooter({ files: state.files, actions }),
         onClose: () => {
             state.fileEditorModal?.close("parent");
-            dispose();
             state.filesModal = null;
         }
     });
 
     state.filesModal = handle;
-    dispose = mountInModal(
-        handle,
-        () => FilesBody({ files: state.files, projects: state.projects, actions }),
-        ["files", "projects"],
-        {},
-        "files-modal-content"
-    );
 
     await listDirectory(target.path);
 

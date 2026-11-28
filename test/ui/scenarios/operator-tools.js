@@ -298,6 +298,52 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(backdrops().length, 0);
     });
 
+    await test("the key row sends what a phone keyboard lacks; Ctrl and Alt modify the next key once", async () => {
+        document.getElementById("terminalButton").dispatch("click");
+        await settle(10);
+        const modal = dialog("terminal");
+        const key = id => modal.querySelector(`.terminal-keys [data-key="${id}"]`);
+        assert.ok(key("ctrl-c"), "the row sits in the dialog");
+        assert.equal(key("ctrl-c").disabled, true, "nothing to send to before the stream connects");
+
+        const term = xterm.made.at(-1);
+        deliver(console_.streams.at(-1), { type: "snapshot", session: terminals.at(-1), data: "$ " });
+        await settle();
+        assert.equal(key("ctrl-c").disabled, false);
+
+        const press = new window.Event("pointerdown", { bubbles: true, cancelable: true });
+        key("ctrl-c").dispatchEvent(press);
+        assert.equal(press.defaultPrevented, true, "a tap keeps the focus (and the phone keyboard) in the terminal");
+
+        const before = server.calls.filter(call => call.url.endsWith("/input")).length;
+        const sent = async () => {
+            await new Promise(resolve => setTimeout(resolve, 30));
+            await settle();
+            return server.calls.filter(call => call.url.endsWith("/input")).slice(before).map(call => call.body.data).join("");
+        };
+
+        key("ctrl-c").dispatch("click");
+        assert.equal(await sent(), "\x03");
+
+        key("ctrl").dispatch("click");
+        await settle();
+        assert.equal(key("ctrl").getAttribute("aria-pressed"), "true");
+        assert.ok(key("ctrl").classList.contains("armed"));
+        term.type("d");
+        await settle();
+        assert.equal(key("ctrl").getAttribute("aria-pressed"), "false", "Ctrl is spent on one key");
+        term.type("d");
+        assert.equal(await sent(), "\x03\x04d");
+
+        key("alt").dispatch("click");
+        key("left").dispatch("click");
+        term.modes = { applicationCursorKeysMode: true };
+        key("up").dispatch("click");
+        key("tab").dispatch("click");
+        assert.equal(await sent(), "\x03\x04d\x1b\x1b[D\x1bOA\t", "Alt prefixes ESC; arrows follow the cursor-key mode");
+        close("terminal");
+    });
+
     await test("a disabled terminal shows the server's reason", async () => {
         server.on("GET", "/api/terminal", () => ({ __status: 403, body: { error: "The system terminal is disabled (CONSOLE_TERMINAL_ENABLED=false)." } }));
         document.getElementById("terminalButton").dispatch("click");
@@ -345,6 +391,19 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(editorModal.querySelector(".modal-body .files-editor-actions"), null, "no editor actions in modal body");
         assert.ok(editorModal.querySelector(".files-editor-head .files-editor-path"));
         assert.ok(editorModal.querySelector(".files-editor-head .files-editor-meta"));
+
+        /* a file is read first: line numbers, Copy path and Add to message */
+        assert.equal(editorModal.querySelector(".files-textarea"), null, "a file opens to be read, not edited");
+        assert.equal(editorModal.querySelector(".code-view .code-text").textContent, "# Demo\n");
+        assert.equal(editorModal.querySelector(".code-view .code-gutter").textContent, "1", "one numbered line");
+        assert.equal(editorModal.querySelector(".lang-pill").textContent, "MD");
+        const viewFooter = [...editorModal.querySelectorAll(".files-editor-actions button")].map(button => button.textContent);
+        assert.deepEqual(viewFooter, ["Copy path", "Reload", "Add to message"]);
+
+        const modeButton = label => [...editorModal.querySelectorAll('.files-mode [role="radio"]')].find(button => button.textContent === label);
+        modeButton("Edit").dispatch("click");
+        await settle(10);
+        assert.equal(modeButton("Edit").getAttribute("aria-checked"), "true");
         const editor = editorModal.querySelector(".files-textarea");
         assert.equal(editor.value, "# Demo\n");
 
@@ -389,7 +448,44 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(dialog("file-editor"), null, "editor modal closed");
         assert.equal(dialog("files"), modal, "Files browser modal remains open");
 
-        modal.querySelector('button[aria-label="Rename README.md"]').dispatch("click");
+        /* @ on a row puts the path into the message being written */
+        const task = document.getElementById("task");
+        task.value = "explain";
+        modal.querySelector('button[aria-label="Add README.md to the message"]').dispatch("click");
+        await settle(10);
+        assert.equal(task.value, "explain @README.md ", "the path is added after the words, spaced");
+        assert.match(modal.querySelector(".files-notice").textContent, /Added @README\.md/);
+        assert.equal(dialog("files"), modal, "the row's @ keeps Files open for another file");
+
+        /* Add to message in the file dialog goes back to the message */
+        open("README.md").dispatch("click");
+        await settle(10);
+        [...dialog("file-editor").querySelectorAll(".files-editor-actions button")].find(button => button.textContent === "Add to message").dispatch("click");
+        await settle(10);
+        assert.equal(task.value, "explain @README.md @README.md ");
+        assert.equal(dialog("file-editor"), null, "the file dialog closed");
+        assert.equal(dialog("files"), null, "and Files too: the message is in front again");
+        task.value = "";
+        task.dispatch("input");
+
+        document.getElementById("filesButton").dispatch("click");
+        await settle(10);
+        const reopened = dialog("files");
+
+        /* Switch lists every root as a card and moves to the chosen one */
+        reopened.querySelector(".files-root-switch").dispatch("click");
+        await settle(10);
+        const sheet = document.querySelector(".modal.root-sheet-modal");
+        assert.ok(sheet, "Switch opens the workspaces sheet");
+        const cards = [...sheet.querySelectorAll(".root-card")];
+        assert.equal(cards[0].getAttribute("aria-checked"), "true", "the current root is checked");
+        assert.match(cards[0].textContent, /Workspace/);
+        sheet.querySelector(".modal-close").dispatch("click");
+        await settle(10);
+        assert.equal(document.querySelector(".modal.root-sheet-modal"), null);
+        assert.match(reopened.querySelector(".file-group-head").textContent, /Folders\s*1/, "folders and files under their own headings");
+
+        reopened.querySelector('button[aria-label="Rename README.md"]').dispatch("click");
         await settle(10);
         const promptModal = document.querySelector(".modal.prompt-modal");
         assert.ok(promptModal?.querySelector(".modal-prompt-input"), "Rename modal renders styled prompt input");
@@ -417,6 +513,12 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         const input = modal.querySelector(".files-toolbar input.files-upload-input");
         assert.ok(uploadButton, "Upload sits in the Files toolbar");
         assert.equal(uploadButton.textContent.trim(), "⇪ Upload");
+        /* the actions are the dialog's footer; the filter is fixed under the root */
+        const toolbar = modal.querySelector(".files-toolbar");
+        assert.ok(toolbar.closest(".modal-foot"), "New file, New folder, Upload and Refresh are the footer");
+        assert.equal(modal.querySelector(".modal-body .files-toolbar"), null);
+        assert.deepEqual([...toolbar.querySelectorAll("button")].map(button => button.textContent.trim()), ["+ File", "+ Folder", "⇪ Upload", "↻ Refresh"]);
+        assert.ok(modal.querySelector(".files-root-switch").nextElementSibling.classList.contains("files-filter"), "the filter is right under the workspace");
         assert.ok(input && input.hidden && input.multiple, "a hidden multi-file picker backs the button");
         let picked = 0;
         input.click = () => { picked++; };

@@ -1,0 +1,196 @@
+/* Form controls and the card layout of the settings.
+   Part of the console stylesheet: index.html links app.css and then the
+   files in styles/ in a fixed order; this one comes after operator.css,
+   so its rules win over the older .setting rules in dialogs.css. */
+
+/* ---------------------------------------------------------------- toggle */
+
+button.toggle {
+  position: relative;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--panel-3);
+  box-shadow: inset 0 1px 2px rgba(3, 7, 18, .4);
+  transition: background .2s var(--ease), border-color .2s var(--ease);
+  justify-self: end;
+}
+button.toggle:hover { filter: none; border-color: var(--accent); }
+button.toggle:active { transform: none; }
+button.toggle .toggle-knob {
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #cfd6e8;
+  box-shadow: 0 1px 3px rgba(3, 7, 18, .5);
+  transition: transform .2s var(--ease), background .2s var(--ease);
+}
+button.toggle[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); background: #fff; }
+[dir="rtl"] button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(-20px); }
+
+/* ------------------------------------------------------------- segmented */
+
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-soft);
+  background: var(--bg);
+  min-width: 0;
+}
+.segmented .segment {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background .18s var(--ease), color .18s var(--ease);
+}
+.segmented .segment:hover { filter: none; color: var(--text); }
+.segmented .segment:active { transform: none; }
+.segmented .segment[aria-checked="true"] {
+  background: var(--panel-3);
+  color: var(--text);
+  font-weight: 650;
+  box-shadow: 0 1px 3px rgba(3, 7, 18, .45), inset 0 0 0 1px var(--line-soft);
+}
+
+/* the composer's Effort: the tabs stand in for the select */
+.segmented-source { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; }
+.segmented-host { min-width: 0; }
+.effort-control .segmented { min-width: 0; }
+.effort-control .segmented .segment { min-height: 28px; font-size: 12px; padding: 2px 7px; }
+
+/* ----------------------------------------------------------- radio cards */
+
+.radio-cards { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.radio-cards .radio-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  text-align: start;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+  transition: border-color .18s var(--ease), background .18s var(--ease);
+}
+.radio-cards .radio-card:hover { filter: none; border-color: rgba(109, 155, 255, .5); }
+.radio-cards .radio-card:active { transform: none; }
+.radio-cards .radio-card[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.radio-mark {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  display: grid;
+  place-items: center;
+}
+.radio-card[aria-checked="true"] .radio-mark { border-color: var(--accent); }
+.radio-card[aria-checked="true"] .radio-mark::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.radio-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.radio-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.radio-detail { font-size: 12px; color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
+.radio-pill {
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+/* -------------------------------------------------------- settings cards */
+
+.settings .group { margin-top: 14px; }
+.settings .group > h3 {
+  margin: 6px 4px 8px;
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+.group-card {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 14px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line-soft);
+  background: var(--panel);
+  box-shadow: var(--shadow-1);
+}
+.group-card > .setting {
+  padding: 13px 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.group-card > .setting:last-child { border-bottom: 0; }
+.group-card > .setting[hidden] + .setting:last-child { border-bottom: 0; }
+.group-card > .setting:hover { background: transparent; }
+.setting .label { font-family: var(--sans); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.setting .setting-key {
+  display: block;
+  margin-top: 1px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+  background: none;
+  padding: 0;
+}
+.setting .hint { line-height: 1.45; }
+.setting.kind-toggle { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
+.setting.kind-cards,
+.setting.kind-segmented { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.setting.saved .toggle,
+.setting.saved .segmented,
+.setting.saved .radio-cards { animation: flash .8s; border-radius: var(--r-md); }
+
+@media (min-width: 640px) {
+  .group-card { padding: 0 16px; }
+  .group-card > .setting { padding: 11px 0; }
+  .setting.kind-toggle { grid-template-columns: minmax(0, 1fr) auto; }
+  .setting.kind-segmented { grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); }
+  .setting.kind-cards { grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); align-items: start; }
+  .setting .label { font-size: 13px; }
+  .segmented .segment { min-height: 30px; font-size: 12px; }
+  .radio-cards .radio-card { min-height: 40px; padding: 8px 12px; }
+}
+
+/* the Options sheet's quick rows are the same rows */
+.quick-settings .setting.kind-toggle { grid-template-columns: minmax(0, 1fr) auto; }
+.quick-settings .setting.kind-cards,
+.quick-settings .setting.kind-segmented { grid-template-columns: minmax(0, 1fr); }
+
+/* the key is the title's tooltip; the element stays in the row, hidden */
+.setting .setting-key { display: none; }
+.setting .label[title] { cursor: help; }

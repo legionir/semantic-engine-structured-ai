@@ -48,6 +48,8 @@ import { listTemplates } from "./task-templates.js";
 import { seedSampleTemplates } from "./task-template-samples.js";
 import { applyTemplateToComposer, closeTemplatesModal, loadTemplateByName, openTemplatesModal } from "./templates-controller.js";
 import { openSkillsModal, skillSlashCommand } from "./skills-controller.js";
+import { initMobileTabs } from "./mobile-tabs.js";
+import { initOptionsSheet } from "./options-sheet.js";
 
 
 function clearComposerInput() {
@@ -146,8 +148,6 @@ el("clearButton").addEventListener("click", async () => {
             notifyError(await failureText(response, "The conversation was not cleared"));
             return;
         }
-        state.turnsText = "0 turns";
-        touch("header");
     } catch (error) {
         notifyError(`The conversation was not cleared: ${error.message || "network error"}`);
     }
@@ -191,20 +191,16 @@ el("consoleMenu").addEventListener("click", event => {
 });
 
 document.addEventListener("click", event => {
-    if (!event.target.closest("#consoleHeader")) closeMobileMenu();
+    /* the phone tab bar's More button opens this menu as a sheet */
+    if (!event.target.closest("#consoleHeader, #tabMore")) closeMobileMenu();
 });
 
 document.addEventListener("keydown", event => {
     if (event.key === "Escape") closeMobileMenu();
 });
 
-el("composerOptionsToggle")?.addEventListener("click", () => {
-    const toggle = el("composerOptionsToggle");
-    const composer = toggle?.closest(".composer");
-    if (!composer) return;
-    const open = composer.classList.toggle("options-open");
-    toggle.setAttribute("aria-expanded", String(open));
-});
+/* phones: Options opens a bottom sheet (options-sheet.js) */
+initOptionsSheet();
 
 el("commandPaletteButton")?.addEventListener("click", openCommandPalette);
 el("mcpButton").addEventListener("click", openMcp);
@@ -408,6 +404,7 @@ initTaskDraft();
 registerConsoleSlashCommands();
 
 initMentions();
+initMobileTabs();
 
 mount(el("messageQueue"), () => QueuePanel({ state, actions: messageQueueActions }), ["queue", "projects"]);
 
