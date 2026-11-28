@@ -7,6 +7,9 @@
 | the executor's, so each spec gets maxRetries 0.
 */
 
+const { fromSettings, inherit } = require("./ProviderConfig");
+
+
 function applyRoleProfileOverrides(settings, spec, profile, primaryProvider) {
     const out = { ...spec, maxRetries: 0 };
     const roleName = profile.role || "MAIN";
@@ -31,4 +34,25 @@ function applyRoleProfileOverrides(settings, spec, profile, primaryProvider) {
 }
 
 
-module.exports = { applyRoleProfileOverrides };
+/* the router's config for one request: retries stay with the executor */
+function routedConfig(settings, profile) {
+    const baseConfig = fromSettings(settings);
+    const primaryProvider = baseConfig.primary.provider;
+    const apply = spec => applyRoleProfileOverrides(settings, spec, profile, primaryProvider);
+    const roles = {};
+    for (const [k, v] of Object.entries(baseConfig.roles || {})) {
+        roles[k] = apply(v);
+    }
+    return {
+        ...baseConfig,
+        primary: apply(baseConfig.primary),
+        roles,
+        fallbacks: (baseConfig.fallbacks || []).map(fb =>
+            apply(fb.origin ? fb : inherit(fb, baseConfig.primary, "fallback"))
+        ),
+        retry: { ...baseConfig.retry, maxRetries: 0 }
+    };
+}
+
+
+module.exports = { applyRoleProfileOverrides, routedConfig };

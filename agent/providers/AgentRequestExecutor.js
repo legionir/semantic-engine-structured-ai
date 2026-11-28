@@ -4,12 +4,11 @@
    agent.js. Runtime-specific behavior is injected at construction. */
 
 const { httpTransport } = require("./HttpTransport");
-const { fromSettings, inherit } = require("./ProviderConfig");
 const { ProviderRouter } = require("./ProviderRouter");
 const { providerNames } = require("./ProviderRegistry");
 const { asProviderError } = require("./ProviderError");
 const compatibility = require("./RequestCompatibility");
-const { applyRoleProfileOverrides } = require("./RoleProfileOverrides");
+const { routedConfig } = require("./RoleProfileOverrides");
 const { logs: defaultLogs, clip } = require("../runtime/LogStore");
 
 /* Where a request went, without credentials or query parameters. */
@@ -100,25 +99,8 @@ function createAgentRequestExecutor(deps) {
         finishWaiting,
         failureContext
     }) {
-        const baseConfig = fromSettings(deps.settings);
-        const primaryProvider = baseConfig.primary.provider;
-        const roles = {};
-        for (const [k, v] of Object.entries(baseConfig.roles || {})) {
-            roles[k] = applyRoleProfileOverrides(deps.settings, v, profile, primaryProvider);
-        }
-        const config = {
-            ...baseConfig,
-            primary: applyRoleProfileOverrides(deps.settings, baseConfig.primary, profile, primaryProvider),
-            roles,
-            fallbacks: (baseConfig.fallbacks || []).map(fb =>
-                applyRoleProfileOverrides(deps.settings, 
-                    fb.origin ? fb : inherit(fb, baseConfig.primary, "fallback"),
-                    profile,
-                    primaryProvider
-                )
-            ),
-            retry: { ...baseConfig.retry, maxRetries: 0 }
-        };
+        const config = routedConfig(deps.settings, profile);
+        const primaryProvider = config.primary.provider;
 
         const router = new ProviderRouter({ config, transport });
         const roleKey = role || "MAIN";
