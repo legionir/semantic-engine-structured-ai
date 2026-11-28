@@ -341,3 +341,7 @@ export function changeApprovalMode(value) {
         label: "Approval mode"
     });
 }
+
+
+/* the Options sheet draws a few of the same rows */
+export { loadModelCatalog, resetSetting, saveSetting };

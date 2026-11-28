@@ -157,7 +157,7 @@
           <button type="button" id="discussionButton" class="ghost" title="Multi-agent discussion: specialist personas deliberate in rounds and an observer writes the synthesis">
             Discussion
           </button>
-          <button type="button" id="composerOptionsToggle" class="ghost composer-options-toggle" aria-expanded="false" aria-controls="composerAdvanced">Options</button>
+          <button type="button" id="composerOptionsToggle" class="ghost composer-options-toggle" aria-haspopup="dialog" aria-expanded="false">Options</button>
           <button type="button" id="attachFilesButton" class="ghost icon-only" title="Attach files to the next task" aria-label="Attach files"></button>
           <input type="file" id="attachmentInput" multiple hidden>
           <span class="muted grow-right" id="runTimer"></span>
@@ -191,11 +191,11 @@
   </div>
 </footer>
 
-<!-- phones only (under 640px): the everyday views, everything else under More -->
+<!-- phones only (under 640px): Chat in the middle, the three pages around it, everything else under More -->
 <nav class="mobile-tabs" id="mobileTabs" aria-label="Main views">
-  <button type="button" class="mobile-tab" id="tabChat" data-tab="chat" aria-current="page"><span>Chat</span></button>
-  <button type="button" class="mobile-tab" id="tabHistory" data-tab="history"><span>History</span></button>
+  <button type="button" class="mobile-tab" id="tabTerminal" data-tab="terminal"><span>Terminal</span></button>
   <button type="button" class="mobile-tab" id="tabFiles" data-tab="files"><span>Files</span></button>
+  <button type="button" class="mobile-tab" id="tabChat" data-tab="chat" aria-current="page"><span>Chat</span></button>
   <button type="button" class="mobile-tab" id="tabProjects" data-tab="projects"><span>Projects</span></button>
   <button type="button" class="mobile-tab" id="tabMore" data-tab="more" aria-expanded="false" aria-controls="consoleMenu"><span>More</span><span class="mobile-tab-badge" id="tabMoreBadge" hidden></span></button>
 </nav>

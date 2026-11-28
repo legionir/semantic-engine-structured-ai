@@ -49,6 +49,7 @@ import { seedSampleTemplates } from "./task-template-samples.js";
 import { applyTemplateToComposer, closeTemplatesModal, loadTemplateByName, openTemplatesModal } from "./templates-controller.js";
 import { openSkillsModal, skillSlashCommand } from "./skills-controller.js";
 import { initMobileTabs } from "./mobile-tabs.js";
+import { initOptionsSheet } from "./options-sheet.js";
 
 
 function clearComposerInput() {
@@ -200,13 +201,8 @@ document.addEventListener("keydown", event => {
     if (event.key === "Escape") closeMobileMenu();
 });
 
-el("composerOptionsToggle")?.addEventListener("click", () => {
-    const toggle = el("composerOptionsToggle");
-    const composer = toggle?.closest(".composer");
-    if (!composer) return;
-    const open = composer.classList.toggle("options-open");
-    toggle.setAttribute("aria-expanded", String(open));
-});
+/* phones: Options opens a bottom sheet (options-sheet.js) */
+initOptionsSheet();
 
 el("commandPaletteButton")?.addEventListener("click", openCommandPalette);
 el("mcpButton").addEventListener("click", openMcp);

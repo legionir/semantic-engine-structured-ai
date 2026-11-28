@@ -3,10 +3,11 @@
 /*
 | ui.test.js: the phone tab bar (web/public/app/mobile-tabs.js)
 |
-| Chat · History · Files · Projects · More, under 640px only. The tabs
-| open the same dialogs as the header buttons they stand for, More opens
+| Terminal · Files · Chat · Projects · More, under 640px only. Terminal,
+| Files and Projects are pages (their dialogs marked as-page), More opens
 | the header menu as a sheet with the project bar's controls, and its
-| badge counts waiting approvals (or shows a dot for new log errors).
+| badge counts waiting approvals (or shows a dot for new log errors). The
+| composer's Options opens a bottom sheet (options-sheet.js).
 */
 
 const assert = require("assert");
@@ -18,7 +19,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const byId = id => document.getElementById(id);
 
 
-module.exports = async function mobileTabsCases({ test, backdrops }) {
+module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
 
     const header = () => byId("consoleHeader");
     const tab = name => document.querySelector(`#mobileTabs [data-tab="${name}"]`);
@@ -26,10 +27,13 @@ module.exports = async function mobileTabsCases({ test, backdrops }) {
         for (let i = 0; i < 10 && globalThis.Modal.openCount > 0; i++) globalThis.Modal.closeTop("test");
     };
 
-    await test("the tab bar is Chat, History, Files, Projects, More, and only phones see it", async () => {
+    const current = () => [...byId("mobileTabs").querySelectorAll("[aria-current=page]")].map(item => item.dataset.tab);
+    const pages = () => backdrops().filter(item => item.classList.contains("as-page"));
+
+    await test("the tab bar is Terminal, Files, Chat, Projects, More, Chat in the middle, and only phones see it", async () => {
 
         const tabs = [...byId("mobileTabs").querySelectorAll("[data-tab]")];
-        assert.deepEqual(tabs.map(item => item.textContent.trim()), ["Chat", "History", "Files", "Projects", "More"]);
+        assert.deepEqual(tabs.map(item => item.textContent.trim()), ["Terminal", "Files", "Chat", "Projects", "More"]);
         assert.equal(byId("tabChat").getAttribute("aria-current"), "page");
         assert.equal(byId("tabMore").getAttribute("aria-controls"), "consoleMenu");
 
@@ -45,19 +49,69 @@ module.exports = async function mobileTabsCases({ test, backdrops }) {
         assert.match(inside, /\.mobile-menu-toggle \{ display: none; \}/);
     });
 
-    await test("History, Files and Projects open their dialogs; Chat closes them", async () => {
+    await test("Terminal, Files and Projects open as pages that take the conversation's place; Chat goes back", async () => {
 
-        for (const name of ["history", "files", "projects"]) {
+        for (const name of ["terminal", "files", "projects"]) {
             closeAll();
             tab(name).dispatch("click");
             await sleep(20);
-            assert.ok(backdrops().length > 0, `${name} opened a dialog`);
+            assert.deepEqual(pages().map(item => item.dataset.page), [name], `${name} is a page`);
+            assert.ok(document.body.classList.contains("page-open"), "the conversation makes room (CSS, phones only)");
+            assert.deepEqual(current(), [name], `the ${name} tab is the current one`);
 
             tab("chat").dispatch("click");
             await sleep(10);
-            assert.equal(backdrops().length, 0, `Chat closed the ${name} dialog`);
-            assert.equal(byId("tabChat").getAttribute("aria-current"), "page");
+            assert.equal(backdrops().length, 0, `Chat closed the ${name} page`);
+            assert.equal(document.body.classList.contains("page-open"), false);
+            assert.deepEqual(current(), ["chat"]);
         }
+
+        /* every rule that turns a dialog into a page is inside the phone query */
+        const css = fs.readFileSync(path.join(harness.PUBLIC_DIR, "styles", "mobile-tabs.css"), "utf8");
+        const [outside, inside = ""] = css.split("@media (max-width: 639.98px)");
+        assert.doesNotMatch(outside.replace(/\/\*[\s\S]*?\*\//g, ""), /as-page|page-open|#discussionButton/);
+        assert.match(inside, /\.modal-backdrop\.as-page \{[^}]*position: static;/);
+        assert.match(inside, /body\.page-open > #consoleMain/);
+        assert.match(inside, /\.bar-nav #terminalButton,\s*\.bar-nav #filesButton \{ display: none; \}/, "History stays in the More menu");
+    });
+
+    await test("switching tabs swaps pages; a dialog over a page closes and the page stays; a page opened over a page covers it", async () => {
+
+        closeAll();
+        tab("files").dispatch("click");
+        await sleep(20);
+        tab("terminal").dispatch("click");
+        await sleep(20);
+        assert.deepEqual(pages().map(item => item.dataset.page), ["terminal"], "one page at a time");
+
+        const over = globalThis.Modal.open({ title: "Over the page", body: "x" });
+        assert.equal(over.isOpen(), true);
+        tab("terminal").dispatch("click");
+        await sleep(10);
+        assert.equal(over.isOpen(), false, "the dialog opened over the page closed");
+        assert.deepEqual(pages().map(item => item.dataset.page), ["terminal"], "the page itself stayed");
+
+        /* the menu (or the palette) opens Files while Terminal is shown */
+        byId("filesButton").dispatch("click");
+        await sleep(20);
+        assert.deepEqual(pages().map(item => [item.dataset.page, item.classList.contains("page-behind")]), [["terminal", true], ["files", false]]);
+        assert.deepEqual(current(), ["files"]);
+        globalThis.Modal.closeTop("test");
+        await sleep(10);
+        assert.deepEqual(pages().map(item => [item.dataset.page, item.classList.contains("page-behind")]), [["terminal", false]]);
+        assert.deepEqual(current(), ["terminal"], "back on the page under it");
+
+        tab("chat").dispatch("click");
+        await sleep(10);
+
+        /* the project dashboard is a page too: Projects is current while it shows */
+        const dashboard = byId("projectDashboard");
+        dashboard.hidden = false;
+        await sleep(5);
+        assert.deepEqual(current(), ["projects"]);
+        dashboard.hidden = true;
+        await sleep(5);
+        assert.deepEqual(current(), ["chat"]);
     });
 
     await test("More opens the menu as a sheet with the project's controls, and closes again", async () => {
@@ -122,6 +176,87 @@ module.exports = async function mobileTabsCases({ test, backdrops }) {
             undo.forEach(fn => fn());
             closeAll();
         }
+    });
+
+    await test("Options opens a bottom sheet: this task's controls, Discussion, quick settings and the full dialogs", async () => {
+
+        closeAll();
+        const toggle = byId("composerOptionsToggle");
+        const runOptions = byId("runOptions");
+        const home = byId("composerAdvanced");
+        assert.equal(runOptions.parentElement, home);
+
+        const quick = { settings: [
+            { key: "AGENT_PROVIDER", group: "endpoint", type: "enum", values: ["openai-compatible", "anthropic"], value: "openai-compatible", source: "default", description: "Which provider API to speak." },
+            { key: "ENDPOINT_MAIN_MODEL", group: "endpoint.main", type: "string", value: "main-model", source: "default", description: "Main model." },
+            { key: "MAX_ITERATIONS", group: "budget", type: "number", value: 50, source: "default", description: "Iterations before the run stops." },
+            { key: "MAX_PARALLEL_TOOLS", group: "budget", type: "number", value: 4, source: "default", description: "Not a quick setting." }
+        ] };
+        const catalog = { models: ["main-model"], byRole: { MAIN: ["main-model", "big-model"] }, errors: {} };
+        /* earlier scenarios script these routes: this test answers them itself */
+        const realFetch = global.fetch;
+        global.fetch = async (url, options = {}) => {
+            const route = String(url).split("?")[0];
+            const method = String(options.method || "GET").toUpperCase();
+            if (method === "GET" && (route === "/api/settings" || route === "/api/models")) {
+                return new Response(JSON.stringify(route === "/api/settings" ? quick : catalog), { status: 200, headers: { "content-type": "application/json" } });
+            }
+            return realFetch(url, options);
+        };
+
+        try {
+            toggle.dispatch("click");
+            await sleep(30);
+            const sheet = () => document.querySelector(".modal.options-sheet");
+            assert.ok(sheet(), "the sheet is open");
+            assert.equal(toggle.getAttribute("aria-expanded"), "true");
+            assert.ok(sheet().contains(runOptions), "effort, cap and raw moved into the sheet");
+            assert.ok(sheet().contains(byId("taskEffort")), "the same controls, so their values carry over");
+            assert.ok(sheet().querySelector(".options-sheet-discussion"));
+
+            const labels = [...sheet().querySelectorAll(".quick-settings .setting .label")].map(item => item.textContent);
+            assert.equal(labels[0], "Auto-continue");
+            assert.deepEqual(labels, ["Auto-continue", "Provider", "Main model", "Max iterations"], `only the quick ones, in order: ${labels.join(", ")}`);
+            const models = [...sheet().querySelectorAll('.quick-settings [data-key="ENDPOINT_MAIN_MODEL"] option')].map(option => option.value);
+            assert.equal(models[0], "main-model", "the main model is a list from the catalog, current model first");
+            assert.ok(!labels.some(label => /_/.test(label)), "friendly names, not keys");
+
+            const iterations = sheet().querySelector('.quick-settings [data-key="MAX_ITERATIONS"] input');
+            iterations.value = "40";
+            iterations.dispatchEvent(new window.Event("change", { bubbles: true }));
+            await sleep(10);
+            assert.ok(console_.posted.some(item => item.url === "/api/settings" && item.body?.key === "MAX_ITERATIONS" && String(item.body.value) === "40"), "saved like the Settings dialog saves");
+
+            /* Discussion leaves the sheet first, then opens */
+            const clicked = [];
+            const spy = () => clicked.push("discussion");
+            byId("discussionButton").addEventListener("click", spy);
+            try {
+                sheet().querySelector(".options-sheet-discussion").dispatch("click");
+                await sleep(10);
+            } finally {
+                byId("discussionButton").removeEventListener("click", spy);
+            }
+            assert.deepEqual(clicked, ["discussion"]);
+            assert.equal(sheet(), null, "the sheet closed");
+            assert.equal(runOptions.parentElement, home, "the controls went back under the composer");
+            assert.equal(toggle.getAttribute("aria-expanded"), "false");
+            closeAll();
+
+            toggle.dispatch("click");
+            await sleep(10);
+            [...sheet().querySelectorAll(".modal-foot button")].find(button => button.textContent === "LLM settings").dispatch("click");
+            await sleep(10);
+            assert.equal(sheet(), null);
+            assert.ok(document.querySelector(".modal.settings-modal"), "LLM settings opened in its place");
+            closeAll();
+
+        } finally {
+            global.fetch = realFetch;
+        }
+
+        const css = fs.readFileSync(path.join(harness.PUBLIC_DIR, "styles", "mobile-tabs.css"), "utf8");
+        assert.match(css.split("@media (max-width: 639.98px)")[1], /\.composer \.actions #discussionButton \{ display: none; \}/, "Discussion lives in the sheet on phones only");
     });
 
     await test("More counts waiting approvals, or shows a dot for new log errors", async () => {

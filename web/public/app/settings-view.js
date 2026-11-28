@@ -186,7 +186,8 @@ function Control({ setting, catalog, onSave, onClear }) {
 }
 
 
-function Row({ setting, status, catalog, catalogLoading, term, onSave, onReset, onClear }) {
+/* `label` replaces the key as the title where a friendlier name reads better (the Options sheet) */
+export function Row({ setting, status, catalog, catalogLoading, term = "", label = null, onSave, onReset, onClear }) {
 
     const catalogTrouble =
         isModelSetting(setting) &&
@@ -208,7 +209,7 @@ function Row({ setting, status, catalog, catalogLoading, term, onSave, onReset, 
     >
         <div>
             <div class="setting-title">
-                <span class="label">${setting.key}</span>
+                <span class="label" title=${label ? setting.key : undefined}>${label || setting.key}</span>
                 <span
                     class=${`src ${setting.source}${resettable ? " resettable" : ""}`}
                     title=${setting.source === "override" ? "changed here, click to restore" : setting.source}

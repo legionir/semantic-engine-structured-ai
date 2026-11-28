@@ -282,13 +282,15 @@ function openProjectsManager() {
         title: "Projects",
         subtitle: subtitleText(),
         size: "medium",
+        /* a page on phones (mobile-tabs.js), a dialog from 640px up */
+        className: "projects-modal",
         footer: Modal.row(
             Modal.button("New Project", "ghost", () => {
                 handle.close("new");
                 openNewProjectModal();
             }),
             confirmButton,
-            Modal.button("Close", "ghost", () => handle.close("footer"))
+            Modal.button("Close", "ghost modal-dismiss", () => handle.close("footer"))
         ),
         onClose: () => {
             open = false;
