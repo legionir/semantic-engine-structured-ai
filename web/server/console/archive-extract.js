@@ -111,7 +111,14 @@ class Extraction {
     }
 
     async file(name, streams, mode = 0o644) {
-        const full = this.target(name);
+        let full;
+        try {
+            full = this.target(name);
+        } catch (error) {
+            /* a refused name: its source is closed now (Windows keeps an open file locked) */
+            for (const stream of streams) if (typeof stream.destroy === "function") stream.destroy();
+            throw error;
+        }
         if (!full) {
             /* drain what the caller would have written */
             await pipeline(...streams, new Transform({ transform: (chunk, encoding, done) => done() }));

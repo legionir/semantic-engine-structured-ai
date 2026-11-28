@@ -143,7 +143,7 @@ async function main() {
     await test("archive names: kinds, stems and entry paths", async () => {
         assert.deepEqual(["a.zip", "a.tar", "a.tar.gz", "a.TGZ", "a.gz", "a.txt"].map(archiveKind), ["zip", "tar", "tgz", "tgz", "gz", null]);
         assert.deepEqual(["site.zip", "pkg.tar.gz", "notes.txt.gz", ".zip"].map(archiveStem), ["site", "pkg", "notes.txt", ".zip-extracted"]);
-        assert.equal(safeEntryPath("./dir//x.txt"), path.join("dir", "x.txt"));
+        assert.equal(safeEntryPath("./dir//x.txt"), "dir/x.txt");
         assert.throws(() => safeEntryPath("../x"), error => error.status === 400);
         assert.throws(() => safeEntryPath("/etc/passwd"), error => error.status === 400);
         assert.throws(() => safeEntryPath("C:\\x"), error => error.status === 400);

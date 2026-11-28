@@ -311,7 +311,9 @@ async function main() {
 
         const after = await consoleState();
         assert.deepStrictEqual(userTexts(after), []);
-        assert.equal(after.messages.length, 0);
+        /* a notice from before the first message (a host warning) may stay; no turn does */
+        const left = after.messages.filter(message => message.role === "user" || message.role === "assistant" || message.turn_id);
+        assert.equal(left.length, 0, JSON.stringify(after.messages).slice(0, 600));
         assert.equal(requests.length, sent, "a delete runs nothing");
 
         assert.equal((await api("POST", "/api/tasks", { task: "fresh start" })).status, 202);
@@ -353,7 +355,7 @@ async function main() {
         const two = userMessages(before).find(message => message.content === "p-two");
 
         const edited = await api("POST", "/api/projects/prj-edit/rewind", { turn_id: two.turn_id, text: "p-two-edited" });
-        assert.equal(edited.status, 202);
+        assert.equal(edited.status, 202, JSON.stringify({ body: edited.body, transcript: before.messages }).slice(0, 1200));
         assert.equal(edited.body.project_id, "prj-edit");
 
         const after = await waitFor(async () => {
