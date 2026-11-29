@@ -497,4 +497,26 @@ module.exports = async function Conversation({ test, card, console_ }) {
         assert.equal(toggle.textContent, "Raw · off");
         assert.ok(chat.querySelector("table.md-table"), "Markdown preview returns when toggled back");
     });
+
+    await test("a sent message's time and Edit / Delete sit small under its bubble, not inside it", () => {
+
+        console_.send({
+            type: "session:message",
+            message: { role: "user", kind: "message", content: "rewindable", turn_id: "turn-ui-sent", at: Date.now() }
+        });
+
+        const sent = [...document.getElementById("chat").querySelectorAll(".sent")]
+            .find(node => node.textContent.includes("rewindable"));
+        assert.ok(sent, "the operator's message is wrapped with its footer");
+        const bubble = sent.querySelector(".bubble.user");
+        const foot = sent.querySelector(".sent-foot");
+        assert.ok(bubble && foot, "bubble and footer");
+        assert.equal(bubble.querySelector(".stamp"), null, "no time inside the bubble");
+        assert.equal(bubble.querySelector(".message-actions"), null, "no buttons inside the bubble");
+        assert.ok(foot.querySelector(".stamp"), "the time is under the bubble");
+        assert.deepEqual(
+            [...foot.querySelectorAll(".message-actions button")].map(button => button.getAttribute("aria-label")),
+            ["Edit message", "Delete message"]
+        );
+    });
 };

@@ -49,7 +49,7 @@ function SentActions({ message, onEdit, onDelete }) {
 }
 
 
-export function Bubble({ message, rawMode = false, actions = null }) {
+export function Bubble({ message, rawMode = false, stamp = true }) {
 
     const kind = message.kind || "message";
     const content = String(message.content || "");
@@ -92,8 +92,20 @@ export function Bubble({ message, rawMode = false, actions = null }) {
     return html`<div class=${className} dir=${direction}>
         <span class="who">${`${WHO[message.role] || message.role}${kind === "error" ? " · failed" : ""}`}</span>
         <${AgentBody} content=${content} rawMode=${showRaw} />
-        <${Stamp} at=${message.at} />
-        ${actions}
+        ${stamp ? html`<${Stamp} at=${message.at} />` : null}
+    </div>`;
+}
+
+
+/* the operator's message: its time and Edit / Delete sit small under the bubble */
+function SentMessage({ message, rawMode, actions }) {
+
+    return html`<div class="sent">
+        <${Bubble} message=${message} rawMode=${rawMode} stamp=${false} />
+        <div class="sent-foot">
+            <${Stamp} at=${message.at} />
+            ${actions}
+        </div>
     </div>`;
 }
 
@@ -254,5 +266,7 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
                     onReview=${onReview}
                 />
             </div>`
-            : html`<${Bubble} key=${item.key} message=${item.message} rawMode=${rawMode} actions=${sentActions(item.message)} />`)}${pending}`;
+            : item.message.role === "user"
+                ? html`<${SentMessage} key=${item.key} message=${item.message} rawMode=${rawMode} actions=${sentActions(item.message)} />`
+                : html`<${Bubble} key=${item.key} message=${item.message} rawMode=${rawMode} />`)}${pending}`;
 }
