@@ -527,6 +527,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_SAMPLING_BUDGET_TOKENS` | number | `20000` | Tokens (prompt plus completion) each MCP server may spend on sampling while this process runs; a request beyond it is refused. 0 refuses every request. |
 | `MCP_ELICITATION_TIMEOUT_MS` | number | `300000` | How long a server's question to the user (elicitation/create) waits in the panel before it is answered with cancel. |
 | `MCP_SERVE_ENABLED` | boolean | `true` | Whether this console answers MCP clients at /mcp (and agent mcp-serve over stdio), offering list_projects, run_task and task_status to a caller holding a console or project token. |
+| `MCP_SERVE_WORKSPACE_TOOLS` | enum | `"full"` | What an external agent connected at /mcp may do in a project directly, besides run_task: read (files, search, git status/diff/log), write (also edit, move, delete, git add/commit), full (also commands and background processes on the server, admin token only). A project token reaches only its own projects and permissions. |
 | `MCP_REGISTRY_URL` | string | `https://registry.modelcontextprotocol.io` | The MCP registry the console searches for servers that are not in the bundled catalogue. Empty: registry search is off. |
 | `MCP_OAUTH_REFRESH_MARGIN_MS` | number | `60000` | How long before an MCP server's OAuth access token expires it is refreshed; a refused call also refreshes it once. |
 | `MCP_OAUTH_FLOW_TTL_MS` | number | `600000` | How long an MCP OAuth sign-in started from the console may take before its one-time state expires. |
@@ -1076,6 +1077,11 @@ MCP_SERVERS                       متغیر محیطی، بالاترین او�
 * **ساخت سرور توسط agent:** `mcp_build` یک سرور Node یا Python بدون وابستگی در `.agent/mcp-servers/<name>/` می‌سازد (یا از یک سند OpenAPI)، ثبت و بی‌ری‌استارت بارگذاری می‌کند؛ پس از ویرایش `tools.js` با `action: reload` دوباره بالا می‌آید.
 * **پروتکل کامل:** resourceها و promptها هم ابزار agent‌اند (`mcp_resources`، `mcp_prompts`) و هم در پنل؛ promptها با تایپ `/` در کادر پیام دستورند. سؤال سرور (elicitation) در پنجره‌ای در کنسول پرسیده می‌شود (بدون کنسول فوراً cancel)، پیشرفت فراخوانی‌ها کنار سرور دیده می‌شود، و sampling فقط با `MCP_SAMPLING_ENABLED` و `sampling: true` سرور و در بودجهٔ `MCP_SAMPLING_BUDGET_TOKENS` مجاز است.
 * **structured-ai به‌عنوان سرور MCP:** `POST /mcp` روی کنسول، یا برای کلاینت‌های stdio: `AGENT_CONSOLE_TOKEN=<token> agent mcp-serve http://host:7777`. token پروژه فقط پروژهٔ خودش را می‌بیند. خاموش کردن: `MCP_SERVE_ENABLED=false`.
+* **اتصال ایجنت خارجی به فضای کاری:** Claude Code، Cursor، Codex یا هر کلاینت MCP دیگر علاوه بر `run_task` مستقیم در پروژه کار می‌کند: خواندن و نوشتن فایل (`fs_*`)، جستجو (`search_*`)، git (`git_status`، `git_diff`، `git_log`، `git_add`، `git_commit`) و اجرای دستور و پروسهٔ پس‌زمینه روی سرور (`terminal_exec`، `process_*`). همان ابزارهای ایجنت داخلی با همان مرز مسیر، sandbox و ماسک خروجی؛ آرگومان `project` پروژه را انتخاب می‌کند. خواندن `project:read`، تغییر فایل `project:write` و اجرای دستور فقط token ادمین می‌خواهد. تأیید با خود کلاینت است، قوانین deny سیاست همچنان اعمال می‌شوند و هر فراخوانی در Logs (منبع `mcp`) ثبت می‌شود. سقف دسترسی: `MCP_SERVE_WORKSPACE_TOOLS` (`off`/`read`/`write`/`full`). دستور آماده برای هر کلاینت در زبانهٔ **Connect** پنجرهٔ MCP:
+  ```bash
+  export STRUCTURED_AI_TOKEN=<console token>
+  claude mcp add --transport http structured-ai https://host/mcp --header "Authorization: Bearer $STRUCTURED_AI_TOKEN"
+  ```
 * **Registry:** زبانهٔ **Registry** در MCP registry رسمی جست‌وجو می‌کند؛ هشدار «بررسی‌نشده» پیش از نتایج می‌آید، افزودن تأیید صریح می‌خواهد و سرور با trust `restricted` (هر فراخوانی تأیید) اضافه می‌شود.
 
 ---

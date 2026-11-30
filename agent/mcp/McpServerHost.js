@@ -17,7 +17,10 @@
 | createHandler(adapter) answers JSON-RPC messages for one authenticated
 | caller; the adapter is the console's (web/server/routes/mcp-serve.js),
 | which checks every project against the caller's token (a project token
-| reaches only its projects). Two transports carry it:
+| reaches only its projects). With MCP_SERVE_WORKSPACE_TOOLS on, the
+| adapter also lends the project itself — files, search, git, commands —
+| through workspaceTools() / callWorkspaceTool() (McpWorkspaceTools.js).
+| Two transports carry it:
 |
 |   http   POST /mcp on the console (streamable HTTP, JSON answers)
 |   stdio  agent mcp-serve — a bridge from stdin/stdout to a running
@@ -90,9 +93,17 @@ function toolResult(value, isError = false) {
 |   runTask(projectId, task, options)    → {accepted, queued, ...}
 |   waitFor(projectId, ms)               → status once the run ends (or the wait does)
 |   status(projectId)                    → {status, task, answer, error, ...}
+|   workspaceTools()                     → extra MCP tool descriptors (optional)
+|   callWorkspaceTool(name, args)        → the tool's result (optional)
+|   isWorkspaceTool(name)                → a workspace tool, offered or not (optional)
 | }
 */
 function createHandler(adapter) {
+
+    const workspaceTools = () =>
+        typeof adapter.workspaceTools === "function" ? adapter.workspaceTools() : [];
+
+    const workspaceNames = () => new Set(workspaceTools().map(tool => tool.name));
 
     async function callTool(name, args = {}) {
 
@@ -121,6 +132,11 @@ function createHandler(adapter) {
         if (name === "task_status") {
             const projectId = await adapter.resolveProject(args.project);
             return toolResult(await adapter.status(projectId));
+        }
+
+        /* a workspace tool this caller is not offered still gets the reason from the adapter */
+        if (workspaceNames().has(name) || (typeof adapter.isWorkspaceTool === "function" && adapter.isWorkspaceTool(name))) {
+            return toolResult(await adapter.callWorkspaceTool(name, args));
         }
 
         throw Object.assign(new Error(`unknown tool: ${name}`), { code: -32602 });
@@ -159,7 +175,9 @@ function createHandler(adapter) {
                             protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
                             capabilities: { tools: { listChanged: false } },
                             serverInfo: SERVER_INFO,
-                            instructions: "structured-ai runs tasks in its projects. list_projects first, then run_task {project, task}; task_status follows a run."
+                            instructions: workspaceTools().length
+                                ? "structured-ai lends you its projects. list_projects first. Work in a project directly with its tools (fs_*, search_*, git_*, and terminal_exec / process_* when offered); paths are relative to the project root and `project` picks the project. Or hand a whole task to structured-ai's own agent with run_task {project, task}; task_status follows it."
+                                : "structured-ai runs tasks in its projects. list_projects first, then run_task {project, task}; task_status follows a run."
                         }
                     };
                 }
@@ -168,7 +186,7 @@ function createHandler(adapter) {
                     return { jsonrpc: "2.0", id, result: {} };
 
                 case "tools/list":
-                    return { jsonrpc: "2.0", id, result: { tools: TOOLS } };
+                    return { jsonrpc: "2.0", id, result: { tools: [...TOOLS, ...workspaceTools()] } };
 
                 case "tools/call": {
                     try {

@@ -73,6 +73,14 @@ module.exports = [
         "description": "Whether this console answers MCP clients at /mcp (and agent mcp-serve over stdio), offering list_projects, run_task and task_status to a caller holding a console or project token."
     },
     {
+        "key": "MCP_SERVE_WORKSPACE_TOOLS",
+        "group": "mcp",
+        "type": "enum",
+        "values": ["off", "read", "write", "full"],
+        "default": "full",
+        "description": "What an external agent connected at /mcp may do in a project directly, besides run_task: read (files, search, git status/diff/log), write (also edit, move, delete, git add/commit), full (also commands and background processes on the server, admin token only). A project token reaches only its own projects and permissions."
+    },
+    {
         "key": "MCP_REGISTRY_URL",
         "group": "mcp",
         "type": "string",
