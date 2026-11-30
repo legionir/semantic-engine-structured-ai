@@ -52,6 +52,7 @@ const createInterruptedRuns = require("./console/interrupted-runs");
 const createConversationRewind = require("./console/conversation-rewind");
 const { wellEncodedPath, serveStatic } = require("./console/static-files");
 const createDashboardWatch = require("./console/dashboard-watch");
+const { createPreview } = require("./preview/gateway");
 
 const ROUTE_GROUPS = [
     require("./routes/auth-and-state"),
@@ -72,6 +73,7 @@ const ROUTE_GROUPS = [
     require("./routes/files"),
     require("./routes/skills"),
     require("./routes/home"),
+    require("./routes/preview"),
     require("./routes/agent-quality")
 ];
 
@@ -283,6 +285,21 @@ function createServer(runtime, options = {}) {
     */
     const dashboardWatch = createDashboardWatch();
 
+    const trustedProxyRequest = req => isTrustedProxy(
+        req,
+        runtime.settings && typeof runtime.settings.get === "function"
+            ? runtime.settings.get("TRUSTED_PROXIES")
+            : ""
+    );
+
+    /* apps on local ports, opened by path, subdomain or tunnel (preview/gateway.js) */
+    const preview = createPreview({
+        settings: runtime.settings,
+        consolePort: () => (listeningServer || server).address()?.port,
+        trusted: trustedProxyRequest,
+        logs: shared.logs
+    });
+
     const ctx = {
         DISCUSSION_MODULE,
         activateSession,
@@ -297,6 +314,7 @@ function createServer(runtime, options = {}) {
         consolePasswordRequired,
         dashboardWatch,
         discussionService,
+        preview,
         eventForClient,
         interrupted: shared.interrupted,
         loginRateLimiter,
@@ -332,6 +350,32 @@ function createServer(runtime, options = {}) {
     };
 
 
+    /* who a request is: the password session, or the token it carries */
+    function claimsFor(req, url) {
+
+        const passwordSessionAuthenticated =
+            consolePasswordRequired && passwordSessionMatches(req, url);
+
+        if (consolePasswordRequired) {
+            const headerToken =
+                typeof req.headers.authorization === "string"
+                    ? /^Bearer\s+(.+)$/i.exec(req.headers.authorization)?.[1]
+                    : req.headers["x-console-token"];
+            return {
+                passwordSessionAuthenticated,
+                claims: passwordSessionAuthenticated
+                    ? consoleAuth.masterClaims()
+                    : consoleAuth.resolve(headerToken || null, consoleToken)
+            };
+        }
+
+        return {
+            passwordSessionAuthenticated,
+            claims: consoleAuth.resolve(requestToken(req, url), consoleToken)
+        };
+    }
+
+
     const handle =
         async (req, res) => {
 
@@ -352,6 +396,14 @@ function createServer(runtime, options = {}) {
                 return;
             }
 
+            /* <port>.<PREVIEW_DOMAIN> is an app, not the console */
+            if (preview.isPreviewHost(req)) {
+                await preview.serveHost(req, res).catch(error => {
+                    if (!res.headersSent) sendJson(res, 502, { error: error.message });
+                });
+                return;
+            }
+
             const { pathname } = url;
             const isApiRequest = pathname.startsWith("/api/");
 
@@ -363,12 +415,7 @@ function createServer(runtime, options = {}) {
             const authStatusRoute = pathname === "/auth/status" && req.method === "GET";
             const authLoginRoute = pathname === "/auth/login" && req.method === "POST";
             const authLogoutRoute = pathname === "/auth/logout" && req.method === "POST";
-            const trustedProxy = isTrustedProxy(
-                req,
-                runtime.settings && typeof runtime.settings.get === "function"
-                    ? runtime.settings.get("TRUSTED_PROXIES")
-                    : ""
-            );
+            const trustedProxy = trustedProxyRequest(req);
 
             if (
                 (isApiRequest || authLoginRoute || authLogoutRoute) &&
@@ -382,24 +429,7 @@ function createServer(runtime, options = {}) {
                 return;
             }
 
-            const passwordSessionAuthenticated =
-                consolePasswordRequired && passwordSessionMatches(req, url);
-            let suppliedToken;
-            let claims;
-
-            if (consolePasswordRequired) {
-                const headerToken =
-                    typeof req.headers.authorization === "string"
-                        ? /^Bearer\s+(.+)$/i.exec(req.headers.authorization)?.[1]
-                        : req.headers["x-console-token"];
-                suppliedToken = headerToken || null;
-                claims = passwordSessionAuthenticated
-                    ? consoleAuth.masterClaims()
-                    : consoleAuth.resolve(suppliedToken, consoleToken);
-            } else {
-                suppliedToken = requestToken(req, url);
-                claims = consoleAuth.resolve(suppliedToken, consoleToken);
-            }
+            const { claims, passwordSessionAuthenticated } = claimsFor(req, url);
             const authenticated = Boolean(claims);
 
             /*
@@ -469,6 +499,12 @@ function createServer(runtime, options = {}) {
                 trustedProxy,
                 url
             };
+
+            /* /preview/<port>/… is the app on that port, for the signed-in admin */
+            if (preview.PATH_PREFIX.test(pathname)) {
+                await preview.servePath(req, res, { admin: consoleAuth.authorizeAdmin(claims).ok });
+                return;
+            }
 
             try {
 
@@ -551,10 +587,51 @@ function createServer(runtime, options = {}) {
     const server =
         http.createServer(handle);
 
+    /* the server that actually listens (WebServer puts its own in front) */
+    let listeningServer = null;
+
+    /* WebSocket upgrades exist only for previews (a dev server's hot reload) */
+    function upgrade(req, socket, head) {
+
+        socket.on("error", () => socket.destroy());
+
+        let url;
+
+        try {
+            url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+        } catch {
+            socket.destroy();
+            return;
+        }
+
+        if (preview.isPreviewHost(req)) {
+            preview.upgradeHost(req, socket, head);
+            return;
+        }
+
+        if (preview.PATH_PREFIX.test(url.pathname)) {
+            preview.upgradePath(req, socket, head, { admin: consoleAuth.authorizeAdmin(claimsFor(req, url).claims).ok });
+            return;
+        }
+
+        socket.destroy();
+    }
+
+    server.on("upgrade", upgrade);
+
 
     return {
         server,
         handle,
+
+        /* the listening server in front of this one: its port is the console's, its upgrades are previews */
+        attach(front) {
+            listeningServer = front;
+            front.on("upgrade", upgrade);
+        },
+
+        /* a request for <port>.<PREVIEW_DOMAIN>, which no console route may answer */
+        isPreviewHost: req => preview.isPreviewHost(req),
 
         state,
         startTask,
@@ -591,6 +668,8 @@ function createServer(runtime, options = {}) {
             sseHub.close();
 
             dashboardWatch.close();
+
+            preview.close();
 
             if (!server.listening) {
                 return Promise.resolve();

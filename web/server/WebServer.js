@@ -188,13 +188,18 @@ class WebServer {
            guard so a request can never become an unhandled rejection. */
         this.server =
             http.createServer((req, res) => {
-                Promise.resolve(
-                    this.router.handle(req, res, {
+                /* a preview host is an app on a local port, never a console route */
+                const handled = this.implementation.isPreviewHost(req)
+                    ? this.implementation.handle(req, res)
+                    : this.router.handle(req, res, {
                         runtime,
                         webServer: this
-                    })
-                ).catch(error => sendError(res, error));
+                    });
+                Promise.resolve(handled).catch(error => sendError(res, error));
             });
+
+        /* the console's port, and WebSocket upgrades for previews */
+        this.implementation.attach(this.server);
     }
 
 

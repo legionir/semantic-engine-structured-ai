@@ -22,6 +22,7 @@ export const COMMANDS = [
     { id: "systemButton", title: "System", subtitle: "Inspect CPU, memory, processes, and runtime state", category: "System", keys: ["system", "cpu", "memory", "ram", "metrics", "resources"] },
     { id: "terminalButton", title: "Terminal", subtitle: "Open system terminal inside workspace", category: "Tools", keys: ["terminal", "shell", "bash", "console", "cli"] },
     { id: "processesButton", title: "Processes", subtitle: "Output, input and Kill for the agent's background programs", category: "Tools", keys: ["processes", "ps", "running", "dev server", "kill", "output", "stdin"] },
+    { id: "previewButton", title: "Preview", subtitle: "Open an app on a local port by path, subdomain or tunnel; test its API", category: "Tools", keys: ["preview", "open app", "port", "tunnel", "cloudflared", "ngrok", "subdomain", "api test", "http", "request"] },
     { id: "filesButton", title: "Files", subtitle: "Browse, view, and edit workspace files", category: "Tools", keys: ["files", "workspace", "code", "browser", "editor"] },
     { id: "themeButton", title: "Theme", subtitle: "Switch between System, Light and Dark", category: "Settings", keys: ["theme", "light", "dark", "appearance", "mode"] },
     { id: "notificationsButton", title: "Notifications", subtitle: "Toggle background browser notifications", category: "Settings", keys: ["notifications", "notify", "alert", "bell"] },

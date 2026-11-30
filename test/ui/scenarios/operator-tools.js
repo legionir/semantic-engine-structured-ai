@@ -1,7 +1,7 @@
 "use strict";
 
 /*
-| Console behaviour — the Logs, Terminal and Files dialogs
+| Console behaviour — the Logs, Terminal, Files, Processes and Preview dialogs
 |
 | Runs last inside ui.test.js. The three dialogs talk to their own routes
 | (with query strings), so this group answers those from a small scripted
@@ -695,5 +695,128 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(stream.closed, true);
         assert.equal(term.disposed, true);
         assert.equal(backdrops().length, 0);
+    });
+
+    /* ------------------------------------------------------------ Preview */
+
+    let tunnels = [];
+    const overview = () => ({
+        path: true,
+        subdomain: { domain: "preview.example.com", example: "<port>.preview.example.com" },
+        public_links: false,
+        provider: "cloudflared",
+        providers: ["cloudflared", "ngrok"],
+        ports_setting: "1024-65535",
+        detected: true,
+        ports: [
+            { port: 5173, addresses: ["::1"], allowed: true, reason: null },
+            { port: 7791, addresses: ["0.0.0.0"], allowed: false, reason: "port 7791 is the console itself" }
+        ],
+        tunnels
+    });
+    server.on("GET", "/api/preview", () => overview());
+    server.on("POST", "/api/preview/links", ({ body }) => ({ url: `https://${body.port}.preview.example.com/__preview/auth?ticket=t1`, public_url: `https://${body.port}.preview.example.com/` }));
+    server.on("POST", "/api/preview/tunnels", ({ body }) => {
+        tunnels = [{ id: "a1b2c3d4e5f6", port: body.port, provider: body.provider, status: "running", url: "https://quiet-river.trycloudflare.com", error: null, output: [] }];
+        return { __status: 202, body: { tunnel: tunnels[0] } };
+    });
+    server.on("DELETE", "/api/preview/tunnels/a1b2c3d4e5f6", () => {
+        tunnels = [];
+        return { stopped: "a1b2c3d4e5f6" };
+    });
+    server.on("POST", "/api/preview/request", ({ body }) => ({
+        status: 201, status_text: "Created", duration_ms: 12, size: 15, truncated: false, binary: false,
+        headers: [{ name: "content-type", value: "application/json" }],
+        body: JSON.stringify({ echo: body.path })
+    }));
+
+    await test("the Preview dialog lists the ports with their ways in; the rest are named in one line", async () => {
+        document.getElementById("previewButton").dispatch("click");
+        await settle(10);
+        const modal = dialog("preview");
+        assert.ok(modal, "the dialog opened");
+        assert.deepEqual([...modal.querySelectorAll(".mcp-tab")].map(tab => tab.textContent), ["Ports", "API test"]);
+        assert.deepEqual([...modal.querySelectorAll(".preview-mode b")].map(node => node.textContent), ["Path", "Subdomain", "Links"]);
+        const rows = [...modal.querySelectorAll(".preview-port")];
+        assert.deepEqual(rows.map(row => row.querySelector(".preview-port-number").textContent), [":5173"], "only ports that can be opened get a row");
+        assert.deepEqual([...rows[0].querySelectorAll(".preview-port-actions button")].map(button => button.textContent), ["Open", "Subdomain", "Tunnel", "Test API"]);
+        const refused = modal.querySelector(".preview-refused");
+        assert.match(refused.textContent, /Not openable: :7791/);
+        assert.match(refused.getAttribute("title"), /the console itself/);
+    });
+
+    await test("Open uses the path; Subdomain opens the one-time link in a tab opened inside the click", async () => {
+        const opened = [];
+        const original = window.open;
+        window.open = (url, target, features) => {
+            const tab = { url, features, location: { href: "" }, opener: "console", close() { this.closed = true; } };
+            opened.push(tab);
+            return tab;
+        };
+        try {
+            const modal = dialog("preview");
+            const buttons = () => [...modal.querySelector(".preview-port").querySelectorAll(".preview-port-actions button")];
+            buttons()[0].dispatch("click");
+            assert.deepEqual([opened[0].url, opened[0].features], ["/preview/5173/", "noopener"]);
+
+            buttons()[1].dispatch("click");
+            assert.equal(opened[1].url, "", "the tab exists before the link does");
+            await settle(10);
+            assert.equal(opened[1].location.href, "https://5173.preview.example.com/__preview/auth?ticket=t1");
+            assert.equal(opened[1].opener, null);
+        } finally {
+            window.open = original;
+        }
+    });
+
+    await test("a tunnel is started with the chosen provider, shows its address, and stops", async () => {
+        const modal = dialog("preview");
+        const ngrok = [...modal.querySelectorAll(".preview-provider .segment")].find(button => button.textContent === "ngrok");
+        ngrok.dispatch("click");
+        await settle();
+        [...modal.querySelectorAll(".preview-port-actions button")].find(button => button.textContent === "Tunnel").dispatch("click");
+        await settle(10);
+        assert.deepEqual(server.calls.filter(call => call.url === "/api/preview/tunnels").map(call => call.body), [{ port: 5173, provider: "ngrok" }]);
+        const line = modal.querySelector(".preview-tunnel");
+        assert.ok(line.classList.contains("running"));
+        assert.equal(line.querySelector(".preview-tunnel-url").textContent, "https://quiet-river.trycloudflare.com");
+        [...line.querySelectorAll("button")].find(button => button.textContent === "Stop").dispatch("click");
+        await settle(10);
+        assert.equal(modal.querySelector(".preview-tunnel"), null);
+    });
+
+    await test("Test API fills in the port; the request goes out with the headers and the answer is shown", async () => {
+        const modal = dialog("preview");
+        [...modal.querySelectorAll(".preview-port-actions button")].find(button => button.textContent === "Test API").dispatch("click");
+        await settle();
+        assert.equal(modal.querySelector(".mcp-tab.active").textContent, "API test");
+        assert.equal(modal.querySelector(".preview-request-port").value, "5173");
+
+        const method = modal.querySelector(".preview-request-line select");
+        method.value = "POST";
+        method.dispatch("change");
+        await settle();
+        const path = modal.querySelector(".preview-request-path");
+        path.value = "/api/items";
+        path.dispatch("input");
+        const [headers, body] = modal.querySelectorAll(".preview-field textarea");
+        headers.value = "Authorization: Bearer abc\nX-Trace: 1";
+        headers.dispatch("input");
+        body.value = "{\"a\":1}";
+        body.dispatch("input");
+        modal.querySelector(".preview-request").dispatch("submit");
+        await settle(10);
+
+        assert.deepEqual(server.calls.filter(call => call.url === "/api/preview/request").map(call => call.body), [{
+            port: 5173, method: "POST", path: "/api/items", body: "{\"a\":1}",
+            headers: [{ name: "Authorization", value: "Bearer abc" }, { name: "X-Trace", value: "1" }]
+        }]);
+        assert.match(modal.querySelector(".preview-status").textContent, /201 Created/);
+        assert.ok(modal.querySelector(".preview-status").classList.contains("good"));
+        assert.equal(modal.querySelector(".preview-result-body").textContent, JSON.stringify({ echo: "/api/items" }, null, 2), "JSON is indented");
+
+        close("preview");
+        assert.equal(backdrops().length, 0);
+        assert.equal(state.previewModal, null);
     });
 };

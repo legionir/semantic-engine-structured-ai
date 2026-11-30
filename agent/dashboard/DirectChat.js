@@ -219,10 +219,37 @@ function answerText(response) {
 
     const content = response?.choices?.[0]?.message?.content;
 
-    if (typeof content === "string") return content;
-    if (Array.isArray(content)) return content.map(part => part?.text || "").join("");
+    if (typeof content === "string") return unwrapEnvelope(content);
+    if (Array.isArray(content)) return unwrapEnvelope(content.map(part => part?.text || "").join(""));
 
     return "";
+}
+
+
+/*
+| A model (or gateway) used to the agent contract sometimes answers the
+| plain chat with the structured envelope anyway — {"action":"final",
+| "response":{"content":"…"}}. Show the answer inside it, not the JSON.
+| Anything else, including JSON the user asked for, is left as written.
+*/
+function unwrapEnvelope(text) {
+
+    const trimmed = text.trim();
+
+    if (!trimmed.startsWith("{") || !trimmed.includes("\"action\"")) return text;
+
+    try {
+
+        const envelope = JSON.parse(trimmed);
+        const answer = envelope?.response?.content;
+
+        if (envelope?.action === "final" && typeof answer === "string" && answer.trim()) return answer;
+
+    } catch {
+        /* not JSON after all */
+    }
+
+    return text;
 }
 
 
@@ -328,5 +355,6 @@ module.exports = {
     get,
     remove,
     send,
+    unwrapEnvelope,
     modelContent
 };

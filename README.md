@@ -301,6 +301,27 @@ Content-Security-Policy سخت‌گیر سرو می‌شود: اسکریپت، �
 * **Home (ویجت‌ها):** هر ویجت یک فایل JSON در `<data home>/dashboard/widgets/<id>.json` است (منبع JSON عمومی با `source.url` و `refresh`، فیلدها با `path` و `format`، نمایش `block` یا `list`، یا فقط `text`) و بر اساس `section` گروه‌بندی می‌شود. ویجت کد ندارد؛ سرور داده را می‌گیرد و فقط مقدارهای فیلدها را به مرورگر می‌دهد (CSP دست نمی‌خورد)، آدرس خصوصی/loopback بدون `DASHBOARD_PRIVATE_SOURCES` و redirect رد می‌شوند. افزودن، ویرایش یا حذف فایل بدون restart و بدون reload صفحه اعمال می‌شود (`/api/dashboard/stream`). بار اول دو نمونهٔ **Weather** (Open-Meteo) و **Bitcoin** (CoinGecko) ساخته می‌شوند. agent با ابزارهای `dashboard_widgets`، `dashboard_widget_save` و `dashboard_widget_remove` (skill `home_dashboard`) به درخواست کاربر ویجت می‌سازد و در بخش دلخواه می‌گذارد؛ تغییر ویجت از API فقط با token ادمین است.
 * **Chat:** گفتگوی مستقیم با مدل (MAIN): فقط پیام و فایل، بدون ابزار، بدون پروژه و بدون دسترسی به فایل‌های سیستم. تصویر به‌صورت تصویر و فایل متنی به‌صورت متن فرستاده می‌شود (سقف هر فایل `CHAT_MAX_ATTACHMENT_BYTES`)؛ گفتگوها در `<data home>/chats/` می‌مانند. نیاز به tokenی دارد که روی همهٔ پروژه‌ها حق نوشتن دارد.
 
+**Preview (پیش‌نمایش اپ روی سرور):** دکمهٔ «Preview» در منوی کنسول پورت‌هایی را که روی این سرور گوش می‌دهند (از `/proc/net/tcp`؛ روی سیستم‌های دیگر پورت دستی وارد می‌شود) نشان می‌دهد و هر کدام را به سه روش باز می‌کند. همه فقط برای token ادمین‌اند، فقط به `127.0.0.1`/`::1` وصل می‌شوند، فقط پورت‌های `PREVIEW_PORTS` را باز می‌کنند و پورت خود کنسول هیچ‌وقت هدف نیست. WebSocket (مثل hot reload) هم رد می‌شود. کوکی‌ها و هدرهای کنسول به اپ نمی‌رسند؛ اپ `Host: localhost:<port>` و `X-Forwarded-Host/Proto` (و در حالت path `X-Forwarded-Prefix`) می‌گیرد.
+
+* **Path — `/preview/<port>/`:** بدون هیچ تنظیمی و برای ادمینی که در همین مرورگر وارد کنسول شده. پیشوند پیش از رسیدن به اپ حذف می‌شود. redirect به `localhost:<port>` یا مسیر مطلق و `Path=/` کوکی‌ها داخل پیشوند می‌مانند. اپی که آدرس مطلق (`/assets/…`) می‌سازد باید base path را `/preview/<port>/` بگذارد (مثلاً `base` در Vite). چون این حالت روی همان origin کنسول است، برای کدی که به آن اعتماد ندارید subdomain یا tunnel بهتر است.
+* **Subdomain — `<port>.<PREVIEW_DOMAIN>`:** اپ در ریشهٔ origin خودش، مثل توسعهٔ محلی. نیاز به DNS wildcard (`*.preview.example.com` به این سرور) و برای HTTPS گواهی wildcard در reverse proxy دارد. روی همین ماشین `PREVIEW_DOMAIN=localhost:7791` بدون تنظیم کار می‌کند، چون مرورگرها `*.localhost` را به خود ماشین می‌برند.
+* **Tunnel — cloudflared یا ngrok:** یک آدرس عمومی https. tunnel هیچ‌وقت مستقیم به اپ یا کنسول وصل نمی‌شود: هر tunnel یک gateway جدا روی `127.0.0.1` دارد که ورود و `PREVIEW_PORTS` را چک می‌کند. برنامهٔ provider باید روی سرور نصب و در PATH باشد. quick tunnel در cloudflared حساب لازم ندارد؛ ngrok به authtoken نیاز دارد (`PREVIEW_NGROK_AUTHTOKEN` یا فایل تنظیمات خود ngrok). حداکثر ۵ tunnel هم‌زمان مجاز است.
+* **ورود به subdomain و tunnel:** لینکی که کنسول می‌دهد یک ticket امضاشده، یک‌بارمصرف و یک‌دقیقه‌ای دارد. مرورگر آن را در `/__preview/auth` با یک کوکی HttpOnly همان host عوض می‌کند که ۱۲ ساعت معتبر است و فقط برای همان پورت یا tunnel کار می‌کند. با restart سرور همهٔ این ورودها باطل می‌شوند. با `PREVIEW_PUBLIC_LINKS=true` این دو حالت برای هر کسی که آدرس را دارد باز می‌شوند.
+* **API test:** یک درخواست (method، path، headers، body) به پورت انتخاب‌شده می‌فرستد و status، زمان، اندازه، headers و body (JSON مرتب‌شده، حداکثر 512KB) را نشان می‌دهد.
+
+نمونهٔ reverse proxy برای subdomain با Caddy (گواهی wildcard به DNS challenge نیاز دارد):
+
+```caddy
+console.example.com, *.preview.example.com {
+    tls {
+        dns cloudflare {env.CF_API_TOKEN}
+    }
+    reverse_proxy 127.0.0.1:7791
+}
+```
+
+و در تنظیمات: `PREVIEW_DOMAIN=https://preview.example.com` (و `TRUSTED_PROXIES=127.0.0.1` تا `X-Forwarded-Proto` پذیرفته شود).
+
 ---
 
 ### حالت ۴: بحث چندجانبه با پرسوناهای متخصص (Multi-Agent Discussion)
@@ -350,6 +371,11 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `TRUSTED_PROXIES` | string · fixed at startup | `""` | Comma-separated list of trusted reverse proxy IP addresses (for example 127.0.0.1,::1). Empty ignores X-Forwarded-Host and X-Forwarded-Proto headers. |
 | `DASHBOARD_PRIVATE_SOURCES` | boolean | `false` | Whether a home-page widget may read its data from a loopback, private or link-local address (a service on this machine or its network). Off: only public addresses. |
 | `CHAT_MAX_ATTACHMENT_BYTES` | number | `5000000` | Largest file, in bytes, that can be sent with one message in the home page's direct chat. Images go to the model as images, text files as text. |
+| `PREVIEW_DOMAIN` | string | `""` | Base domain for subdomain previews: an app on port 3000 opens at 3000.<domain>, e.g. preview.example.com or https://preview.example.com:8443. Needs wildcard DNS to this server and, for HTTPS, a wildcard certificate at your reverse proxy. localhost:<console port> works on this machine with no setup. Empty: subdomain previews are off (path previews and tunnels still work). |
+| `PREVIEW_PORTS` | string | `"1024-65535"` | Local ports a preview may open: ports and ranges separated by commas, e.g. 3000,5173,8000-8999. The console's own port is never opened. |
+| `PREVIEW_PUBLIC_LINKS` | boolean | `false` | Whether subdomain and tunnel previews open for anyone who has the address. Off: they open only from a one-time link the console gives the admin, which signs that browser in for 12 hours. |
+| `PREVIEW_TUNNEL_PROVIDER` | enum | `"cloudflared"` | Tunnel used for a public preview address when none is chosen. cloudflared's quick tunnels need no account; ngrok needs an authtoken. The program must be installed on this server. |
+| `PREVIEW_NGROK_AUTHTOKEN` | string · secret | `""` | ngrok authtoken for preview tunnels. Empty: ngrok uses its own configuration file. |
 | `AGENT_TEMPERATURE` | number | `0.2` | Sampling temperature used when a profile does not set one. |
 | `RESPONSE_FORMAT_MODE` | enum | `"auto"` | Whether to send response_format. auto stops sending it to an endpoint that rejected it, always keeps sending it, never leaves it out from the start. |
 | `AGENT_SCHEMA` | enum · fixed at startup | `"default"` | Which response schema file to send. Read once at startup. |
@@ -745,6 +771,11 @@ method/path کامل در
 | `GET/POST` | `/api/chats` | فهرست گفتگوهای مستقیم یا شروع یکی (token با نوشتن روی همهٔ پروژه‌ها) |
 | `GET/DELETE` | `/api/chats/:id` | یک گفتگو (بدون بدنهٔ پیوست‌ها) یا حذف آن |
 | `POST` | `/api/chats/:id/messages` | `{content, attachments:[{name,type,data}]}`: پیام کاربر و پاسخ مدل، بدون ابزار |
+| `GET` | `/api/preview` | پورت‌های در حال گوش‌دادن، حالت‌های فعال و tunnelها (ادمین) |
+| `POST` | `/api/preview/links` | `{port, kind: path\|subdomain\|tunnel, tunnel_id}` → `{url, public_url}`؛ url یک ticket یک‌بارمصرف دارد |
+| `POST` | `/api/preview/tunnels` | `{port, provider: cloudflared\|ngrok}`: شروع tunnel (پاسخ 202) |
+| `DELETE` | `/api/preview/tunnels/:id` | توقف tunnel یا پاک کردن tunnel ناموفق |
+| `POST` | `/api/preview/request` | پنل تست API: `{port, method, path, headers:[{name,value}], body}` → status، headers، body، زمان |
 | `POST` | `/api/skills/prompt/reset` | بازگشت به پیش‌فرض: skillهای پیشنهادی کتابخانه‌ها و بقیه روشن (ادمین) |
 
 ### لاگ، ترمینال و مدیریت فایل (فقط token ادمین)

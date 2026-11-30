@@ -13,7 +13,9 @@
 |   an open page hears "dashboard:changed" when a widget is saved
 |   the agent's dashboard tools use the same store
 |   the direct chat: no tools, text files as text, images as images,
-|   other binaries refused, a scoped token refused
+|   other binaries refused, a scoped token refused; an agent envelope in
+|   the answer is unwrapped
+|   only the orchestrator (tools "*") has the dashboard tools
 */
 
 const assert = require("assert");
@@ -315,6 +317,37 @@ async function main() {
             assert.strictEqual((await call("GET", "/api/chats/../../etc")).status, 404);
         } finally {
             runtime.callAI = original;
+        }
+    });
+
+    await test("a model that answers the plain chat with the agent envelope shows the answer, not the JSON", () => {
+
+        const DirectChat = require(path.join(REPO, "agent", "dashboard", "DirectChat"));
+        const envelope = JSON.stringify({ version: "1.0", action: "final", tool_calls: null, response: { type: "text", content: "سلام! چطور کمک کنم؟" } });
+
+        assert.strictEqual(DirectChat.unwrapEnvelope(envelope), "سلام! چطور کمک کنم؟");
+        assert.strictEqual(DirectChat.unwrapEnvelope(`  ${envelope}\n`), "سلام! چطور کمک کنم؟");
+
+        /* anything else is left as written, including JSON the user asked for */
+        const asked = JSON.stringify({ action: "tool_call", response: null });
+        assert.strictEqual(DirectChat.unwrapEnvelope(asked), asked);
+        assert.strictEqual(DirectChat.unwrapEnvelope("{\"name\": \"x\"}"), "{\"name\": \"x\"}");
+        assert.strictEqual(DirectChat.unwrapEnvelope("{\"action\": broken"), "{\"action\": broken");
+        assert.strictEqual(DirectChat.unwrapEnvelope("plain answer"), "plain answer");
+    });
+
+    await test("the orchestrator can use the dashboard tools; the specialists stay narrow", () => {
+
+        const agents = JSON.parse(fs.readFileSync(path.join(REPO, "agent", "registry", "agents.json"), "utf8"));
+        const skills = JSON.parse(fs.readFileSync(path.join(REPO, "agent", "registry", "skills.json"), "utf8"));
+        const main = agents.find(agent => agent.name === "main_agent");
+        const skill = skills.find(item => item.name === "home_dashboard");
+
+        assert.strictEqual(main.tools, "*", "main_agent is granted every registered tool, the dashboard ones included");
+        assert.ok(skill, "the home_dashboard skill is in the index the orchestrator reads");
+
+        for (const agent of agents.filter(item => Array.isArray(item.tools))) {
+            assert.ok(!agent.tools.some(tool => tool.startsWith("dashboard_")), `${agent.name} has no business changing the home page`);
         }
     });
 

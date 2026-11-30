@@ -18,6 +18,7 @@
 
 import { openSystem, refreshSystemWarnings } from "./system-view.js";
 import { openProcesses } from "./processes-controller.js";
+import { openPreview } from "./preview-controller.js";
 import { initInterrupted } from "./interrupted-controller.js";
 import { initQuality } from "./quality-controller.js";
 import { state, touch } from "./store.js";
@@ -215,6 +216,7 @@ el("logsButton").addEventListener("click", openLogs);
 el("systemButton").addEventListener("click", openSystem);
 el("terminalButton").addEventListener("click", openTerminal);
 el("processesButton").addEventListener("click", () => openProcesses());
+el("previewButton").addEventListener("click", () => openPreview());
 el("filesButton").addEventListener("click", openFiles);
 el("historyButton").addEventListener("click", openHistory);
 el("executionButton").addEventListener("click", openExecutionModal);
@@ -286,6 +288,7 @@ function registerConsoleSlashCommands() {
         { name: "terminal", aliases: ["term", "sh"], description: "Open system terminal", category: "Tools", execute: () => openTerminal() },
         { name: "files", description: "Browse and edit workspace files", category: "Tools", execute: () => openFiles() },
         { name: "processes", aliases: ["ps"], description: "Watch, type into and kill the agent's background processes", category: "Tools", execute: () => openProcesses() },
+        { name: "preview", aliases: ["open", "tunnel"], description: "Open an app running on this server (path, subdomain or tunnel) and test its API", category: "Tools", execute: () => openPreview() },
         { name: "discussion", description: "Open multi-agent discussion", category: "Actions", execute: () => openDiscussion() },
         { name: "changes", description: "Open workspace task changes", category: "Actions", execute: () => el("taskChangesButton")?.click() },
         { name: "review", description: "Open code review dialog", category: "Actions", execute: () => el("reviewButton")?.click() },
