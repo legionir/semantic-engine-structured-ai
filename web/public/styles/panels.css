@@ -5,7 +5,7 @@
 /* ------------------------------------------------------------------ panels */
 
 .panel {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .02), transparent 46%), var(--panel);
+  background: linear-gradient(180deg, rgba(var(--tint), .02), transparent 46%), var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   overflow: hidden;
@@ -24,7 +24,7 @@
   gap: 10px;
   padding: 11px 15px;
   border-bottom: 1px solid var(--line-soft);
-  background: rgba(255, 255, 255, .015);
+  background: rgba(var(--tint), .015);
 }
 .panel-head h2 {
   margin: 0;
@@ -48,7 +48,7 @@
   margin: 0 0 8px;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
-  background: rgba(255, 255, 255, .02);
+  background: rgba(var(--tint), .02);
   overflow: hidden;
   transition: border-color .18s var(--ease);
 }
@@ -75,7 +75,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   margin-bottom: 8px;
-  background: rgba(255, 255, 255, .02);
+  background: rgba(var(--tint), .02);
   overflow: hidden;
   transition: border-color .18s var(--ease), box-shadow .18s var(--ease);
 }
@@ -99,7 +99,7 @@
 .plan-step-head { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 .plan-step-id { color: var(--muted); font-family: var(--mono); font-size: 10.5px; }
 .plan-step-title { color: var(--text); flex: 1 1 120px; }
-.plan-step-agent { color: #8fd3ff; font-size: 10.5px; }
+.plan-step-agent { color: var(--info); font-size: 10.5px; }
 .plan-evidence { color: var(--muted); font-size: 10.5px; margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .plan-routine { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 7px; color: var(--muted); font-size: 10.5px; }
 
@@ -412,7 +412,7 @@
   max-height: 360px;
   overflow: auto;
   white-space: pre;
-  background: #0c111d;
+  background: var(--code-bg);
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   font-family: var(--mono);
@@ -424,9 +424,9 @@
   unicode-bidi: plaintext;
   padding: 1px 5.5px;
   border-radius: 5px;
-  background: #0c111d;
+  background: var(--code-bg);
   border: 1px solid var(--line);
-  color: #9db8ff;
+  color: var(--code-ink);
   font-family: var(--mono);
   font-size: .9em;
 }
@@ -435,7 +435,7 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.bubble .message-content a:hover { color: #9db8ff; }
+.bubble .message-content a:hover { color: var(--code-ink); }
 .bubble .message-content hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
 .bubble.thinking .thinking-content { max-height: 320px; overflow: auto; }
 .bubble .raw-message-content {
@@ -503,7 +503,7 @@
   font-size: 11.5px;
   border-left: 3px solid transparent;
 }
-.turn-execution-line:nth-child(odd) { background: rgba(255, 255, 255, .018); }
+.turn-execution-line:nth-child(odd) { background: rgba(var(--tint), .018); }
 .turn-execution-line.tool-ok { border-left-color: var(--ok); color: var(--ok); }
 .turn-execution-line.tool-fail { border-left-color: var(--bad); color: var(--bad); }
 .turn-execution-line.action { border-left-color: var(--accent); color: var(--accent); }
@@ -546,7 +546,7 @@
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--line-soft);
-  background: rgba(255, 255, 255, .015);
+  background: rgba(var(--tint), .015);
 }
 .log-controls > .filter { flex: 0 1 auto; min-height: 38px; }
 .log-controls > .log-filter { flex: 1 1 140px; min-width: 120px; }
@@ -566,8 +566,8 @@ select.log-type {
 .log-count { font-size: 11px; white-space: nowrap; }
 
 .log { list-style: none; margin: 0; padding: 8px 11px; overflow: auto; font-family: var(--mono); font-size: 12px; }
-.log li { display: flex; gap: 8px; padding: 2.5px 4px; border-radius: 5px; border-bottom: 1px solid rgba(255, 255, 255, .03); }
-.log li:hover { background: rgba(255, 255, 255, .03); }
+.log li { display: flex; gap: 8px; padding: 2.5px 4px; border-radius: 5px; border-bottom: 1px solid rgba(var(--tint), .03); }
+.log li:hover { background: rgba(var(--tint), .03); }
 .log .t { color: var(--faint); flex: 0 0 auto; }
 .log .k { color: var(--accent); flex: 0 0 auto; }
 .log .v { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

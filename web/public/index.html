@@ -8,6 +8,7 @@
 <meta property="og:title" content="Structured-ai v5">
 <meta property="og:description" content="Autonomous coding agent runtime with multi-layer delegation, sandboxed tool execution, MCP integration, and real-time web console.">
 <script>document.documentElement.classList.add("auth-pending");</script>
+<script src="/theme.js"></script>
 <title>structured-ai console</title>
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/styles/panels.css">
@@ -20,6 +21,7 @@
 <link rel="stylesheet" href="/styles/workbench.css">
 <link rel="stylesheet" href="/styles/shell.css">
 <link rel="stylesheet" href="/styles/mobile-tabs.css">
+<link rel="stylesheet" href="/styles/theme-light.css">
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/console-login.css">
 </head>
@@ -82,6 +84,7 @@
       <button type="button" id="llmSettingsButton" class="chip button" title="LLM providers, layers, and proxy">LLM settings</button>
       <button type="button" id="mcpButton" class="chip button" title="connect and inspect MCP servers">MCP</button>
       <button type="button" id="skillsButton" class="chip button" title="choose which skills are sent to the AI; /skill &lt;name&gt; attaches one to a message">Skills</button>
+      <button type="button" id="themeButton" class="chip button" title="colour theme: System follows your device; click to switch">Theme · System</button>
       <button type="button" id="notificationsButton" class="chip button" title="browser notifications when a conversation in the background finishes, fails or needs an approval" aria-pressed="false">Notify · off</button>
       <span class="bar-nav-sep" role="separator" aria-label="Account" data-label="Account"></span>
       <button type="button" id="logoutButton" class="chip button logout-button" title="sign out of the console on this browser">Sign out</button>

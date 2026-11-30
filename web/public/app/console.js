@@ -222,6 +222,21 @@ el("eventsButton").addEventListener("click", openEventsModal);
 el("discussionButton").addEventListener("click", openDiscussion);
 el("approvalsButton").addEventListener("click", () => approvals.open());
 el("notificationsButton").addEventListener("click", toggleNotifications);
+
+/* Theme · System / Light / Dark (theme.js applies it before the page paints) */
+function syncThemeButton() {
+    const button = el("themeButton");
+    const theme = typeof window !== "undefined" ? window.StructuredAiTheme : null;
+    if (!button || !theme) return;
+    const choice = theme.get();
+    button.textContent = `Theme · ${choice.charAt(0).toUpperCase()}${choice.slice(1)}`;
+    button.setAttribute("aria-label", `Theme: ${choice}. Click to switch`);
+}
+el("themeButton")?.addEventListener("click", () => {
+    window.StructuredAiTheme?.cycle();
+    syncThemeButton();
+});
+syncThemeButton();
 el("correctButton").addEventListener("click", submitCorrection);
 el("chatFormatToggle")?.addEventListener("click", toggleChatRawMode);
 el("templatesButton")?.addEventListener("click", openTemplatesModal);

@@ -213,7 +213,7 @@ button.log-entry-head:hover { background: var(--panel-2); transform: none; filte
   color: var(--muted);
   overflow: hidden;
 }
-.terminal-tab:hover { background: rgba(255, 255, 255, .04); }
+.terminal-tab:hover { background: rgba(var(--tint), .04); }
 .terminal-tab.active {
   color: var(--text);
   background: var(--panel-2);
@@ -248,7 +248,7 @@ button.terminal-new {
   padding: 6px 12px;
 }
 button.terminal-new:hover:not(:disabled) {
-  background: rgba(255, 255, 255, .04);
+  background: rgba(var(--tint), .04);
   color: var(--text);
   transform: none;
   filter: none;

@@ -278,7 +278,7 @@ button.model-option {
   text-align: start;
   overflow-wrap: anywhere;
 }
-button.model-option:hover { filter: none; transform: none; background: rgba(255, 255, 255, .04); }
+button.model-option:hover { filter: none; transform: none; background: rgba(var(--tint), .04); }
 button.model-option[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
 button.model-option[aria-selected="true"]::after {
   content: "";

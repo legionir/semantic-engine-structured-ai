@@ -39,9 +39,9 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 6px; align-items: center;
   padding: 10px 4px; border-radius: 6px;
-  border-bottom: 1px solid rgba(255, 255, 255, .04);
+  border-bottom: 1px solid rgba(var(--tint), .04);
 }
-.setting:hover { background: rgba(255, 255, 255, .02); }
+.setting:hover { background: rgba(var(--tint), .02); }
 .setting-title {
   display: flex;
   align-items: center;
@@ -97,7 +97,7 @@
   flex: 0 0 auto; white-space: nowrap; min-height: 42px;
   background: transparent; border: 0; border-radius: 7px 7px 0 0; color: var(--muted); box-shadow: none; padding: 8px 12px;
 }
-.mcp-tab:hover { color: var(--text); background: rgba(255, 255, 255, .04); filter: none; }
+.mcp-tab:hover { color: var(--text); background: rgba(var(--tint), .04); filter: none; }
 .mcp-tab.active { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px var(--accent); }
 .mcp-tab-panel { min-width: 0; max-height: 58vh; overflow: auto; }
 @media (min-width: 640px) {
@@ -280,7 +280,7 @@
 }
 .mcp-tool {
   display: flex; gap: 10px; align-items: baseline;
-  padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, .04);
+  padding: 4px 0; border-bottom: 1px solid rgba(var(--tint), .04);
 }
 .mcp-tool .name { font-family: var(--mono); font-size: 11px; white-space: nowrap; }
 .mcp-tool .facts {
