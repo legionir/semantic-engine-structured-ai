@@ -12,7 +12,9 @@
     const label = login?.querySelector("label");
     let mode = "password";
 
-    const enterConsole = () => import("/app/main.js");
+    /* the page names its own entry module (the home page loads /home/home.js) */
+    const entry = document.currentScript?.dataset?.entry || null;
+    const enterConsole = () => (entry ? import(entry) : import("/app/main.js"));
 
     function readQueryToken() {
         try {
@@ -40,6 +42,8 @@
         if (header) header.hidden = false;
         if (main) main.hidden = false;
         if (bar) bar.hidden = false;
+        const home = document.getElementById("homeMain");
+        if (home) home.hidden = false;
         const tabs = document.getElementById("mobileTabs");
         if (tabs) tabs.hidden = false;
     }
@@ -66,6 +70,8 @@
         if (main) main.hidden = true;
         if (bar) bar.hidden = true;
         if (dashboard) dashboard.hidden = true;
+        const home = document.getElementById("homeMain");
+        if (home) home.hidden = true;
         const tabs = document.getElementById("mobileTabs");
         if (tabs) tabs.hidden = true;
         if (login) login.hidden = false;

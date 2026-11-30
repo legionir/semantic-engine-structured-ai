@@ -23,6 +23,7 @@ export const COMMANDS = [
     { id: "terminalButton", title: "Terminal", subtitle: "Open system terminal inside workspace", category: "Tools", keys: ["terminal", "shell", "bash", "console", "cli"] },
     { id: "processesButton", title: "Processes", subtitle: "Output, input and Kill for the agent's background programs", category: "Tools", keys: ["processes", "ps", "running", "dev server", "kill", "output", "stdin"] },
     { id: "filesButton", title: "Files", subtitle: "Browse, view, and edit workspace files", category: "Tools", keys: ["files", "workspace", "code", "browser", "editor"] },
+    { id: "themeButton", title: "Theme", subtitle: "Switch between System, Light and Dark", category: "Settings", keys: ["theme", "light", "dark", "appearance", "mode"] },
     { id: "notificationsButton", title: "Notifications", subtitle: "Toggle background browser notifications", category: "Settings", keys: ["notifications", "notify", "alert", "bell"] },
     { id: "logoutButton", title: "Sign Out", subtitle: "Sign out of the console on this browser", category: "Account", keys: ["sign out", "logout", "log out", "exit", "leave"] },
     { id: "settingsButton", title: "Settings", subtitle: "Open runtime and agent configuration", category: "Settings", keys: ["settings", "config", "preferences", "options"] },

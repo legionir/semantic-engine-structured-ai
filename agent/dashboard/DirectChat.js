@@ -1,0 +1,332 @@
+"use strict";
+
+/*
+|--------------------------------------------------------------------------
+| Direct chat
+|--------------------------------------------------------------------------
+|
+| The home page's plain conversation with the model: text and attached
+| files in, an answer out. No tools, no project, no workspace — the model
+| cannot read or change anything on the server, so it is a chat, not a
+| run. Each conversation is one JSON file in <dataHome>/chats/<id>.json.
+|
+| An image is sent to the model as an image (unless MODEL_IMAGE_INPUT is
+| off); a text file is placed in the message as text. Attachments stay
+| in the file so later turns still see them, and are left out of what the
+| browser reads back, which needs only their names and sizes.
+*/
+
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
+const ID_PATTERN = /^chat-[a-z0-9]{6,32}$/;
+/* fixed by the chat format: characters per message, files per message, turns sent back */
+const LIMITS = Object.freeze({ text: 100000, attachments: 8, history: 40 });
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+const SYSTEM_PROMPT = [
+    "You are a helpful, accurate assistant in a direct chat.",
+    "You have no tools and no access to the user's files or projects beyond what they attach to a message.",
+    "Answer in the language the user writes in. Use Markdown when it helps (lists, code blocks), and keep answers as short as the question allows."
+].join(" ");
+
+const pending = new Set();
+
+
+function chatsDir(dataHome) {
+
+    const home =
+        dataHome ||
+        require("../projects/ProjectStore").resolveDataHome();
+
+    return path.join(home, "chats");
+}
+
+
+function fail(status, message) {
+
+    return Object.assign(new Error(message), { status });
+}
+
+
+function fileFor(id, dataHome) {
+
+    if (typeof id !== "string" || !ID_PATTERN.test(id)) {
+        throw fail(404, "unknown chat");
+    }
+
+    return path.join(chatsDir(dataHome), `${id}.json`);
+}
+
+
+async function read(id, dataHome) {
+
+    try {
+        return JSON.parse(await fs.promises.readFile(fileFor(id, dataHome), "utf8"));
+    } catch (error) {
+        if (error.code === "ENOENT") throw fail(404, "unknown chat");
+        throw error;
+    }
+}
+
+
+async function write(chat, dataHome) {
+
+    const file = fileFor(chat.id, dataHome);
+
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+
+    const temp = `${file}.${process.pid}.tmp`;
+
+    await fs.promises.writeFile(temp, JSON.stringify(chat), "utf8");
+    await fs.promises.rename(temp, file);
+}
+
+
+/* what the browser reads: attachments by name and size only */
+function view(chat) {
+
+    return {
+        id: chat.id,
+        title: chat.title,
+        created_at: chat.created_at,
+        updated_at: chat.updated_at,
+        pending: pending.has(chat.id),
+        messages: chat.messages.map(message => ({
+            ...message,
+            attachments: (message.attachments || []).map(({ name, type, size, kind }) => ({ name, type, size, kind }))
+        }))
+    };
+}
+
+
+async function list(options = {}) {
+
+    const dir = chatsDir(options.dataHome);
+    let names;
+
+    try {
+        names = await fs.promises.readdir(dir);
+    } catch (error) {
+        if (error.code === "ENOENT") return [];
+        throw error;
+    }
+
+    const chats = [];
+
+    for (const name of names) {
+
+        if (!name.endsWith(".json")) continue;
+
+        try {
+            const chat = JSON.parse(await fs.promises.readFile(path.join(dir, name), "utf8"));
+            chats.push({ id: chat.id, title: chat.title, updated_at: chat.updated_at, messages: chat.messages.length });
+        } catch {
+            /* a damaged file is skipped, not fatal */
+        }
+    }
+
+    return chats.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+}
+
+
+async function create(options = {}) {
+
+    const now = new Date().toISOString();
+    const chat = {
+        id: `chat-${crypto.randomBytes(6).toString("hex")}`,
+        title: "New chat",
+        created_at: now,
+        updated_at: now,
+        messages: []
+    };
+
+    await write(chat, options.dataHome);
+
+    return view(chat);
+}
+
+
+async function get(id, options = {}) {
+
+    return view(await read(id, options.dataHome));
+}
+
+
+async function remove(id, options = {}) {
+
+    if (pending.has(id)) throw fail(409, "the chat is waiting for an answer");
+
+    try {
+        await fs.promises.unlink(fileFor(id, options.dataHome));
+    } catch (error) {
+        if (error.code === "ENOENT") throw fail(404, "unknown chat");
+        throw error;
+    }
+}
+
+
+/* {name, type, data: base64 or data: URL} → a stored attachment */
+function attachment(raw, maxBytes) {
+
+    if (!raw || typeof raw !== "object") throw fail(400, "an attachment must be an object");
+
+    const name = String(raw.name || "file").replace(/[\r\n]/g, " ").slice(0, 120);
+    const data = String(raw.data || "").replace(/^data:[^,]*;base64,/, "");
+    const bytes = Buffer.from(data, "base64");
+
+    if (bytes.length === 0) throw fail(400, `${name} is empty`);
+    if (bytes.length > maxBytes) throw fail(413, `${name} is larger than ${Math.round(maxBytes / 1000)} KB`);
+
+    const type = String(raw.type || "").toLowerCase();
+
+    if (IMAGE_TYPES.includes(type)) {
+        return { name, type, size: bytes.length, kind: "image", data: bytes.toString("base64") };
+    }
+
+    /* anything else must be text: UTF-8 without NUL bytes */
+    const content = bytes.toString("utf8");
+
+    if (content.includes("\u0000") || content.includes("\uFFFD")) {
+        throw fail(415, `${name} is neither an image (PNG, JPEG, WebP, GIF) nor a text file`);
+    }
+
+    return { name, type: type || "text/plain", size: bytes.length, kind: "text", data: content };
+}
+
+
+function modelContent(message, imagesAllowed) {
+
+    const parts = [{ type: "text", text: message.content || "" }];
+
+    for (const file of message.attachments || []) {
+
+        if (file.kind === "text") {
+            parts.push({ type: "text", text: `\n\nAttached file ${file.name}:\n\`\`\`\n${file.data}\n\`\`\`` });
+        } else if (imagesAllowed) {
+            parts.push({ type: "image_url", image_url: { url: `data:${file.type};base64,${file.data}` } });
+        } else {
+            parts.push({ type: "text", text: `\n\n[image ${file.name} not sent: image input is off for this model]` });
+        }
+    }
+
+    return parts.length === 1 ? parts[0].text : parts;
+}
+
+
+function answerText(response) {
+
+    const content = response?.choices?.[0]?.message?.content;
+
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) return content.map(part => part?.text || "").join("");
+
+    return "";
+}
+
+
+/*
+| Adds the user's message, asks the model and adds its answer. While the
+| model is answering the chat is marked pending; a second message is
+| refused until the first is answered.
+*/
+async function send(id, input, deps) {
+
+    const { callAI, settings, endpointFor, dataHome } = deps;
+    const content = typeof input.content === "string" ? input.content.trim() : "";
+    const files = Array.isArray(input.attachments) ? input.attachments : [];
+
+    if (!content && files.length === 0) throw fail(400, "write a message or attach a file");
+    if (content.length > LIMITS.text) throw fail(413, `a message is at most ${LIMITS.text} characters`);
+    if (files.length > LIMITS.attachments) throw fail(400, `at most ${LIMITS.attachments} files per message`);
+    if (typeof callAI !== "function") throw fail(503, "no model is configured");
+    if (pending.has(id)) throw fail(409, "the chat is still waiting for an answer");
+
+    const maxBytes = Number(settings?.get?.("CHAT_MAX_ATTACHMENT_BYTES")) || 5000000;
+    const attachments = files.map(file => attachment(file, maxBytes));
+    const chat = await read(id, dataHome);
+    const now = new Date().toISOString();
+
+    chat.messages.push({
+        id: `m-${crypto.randomBytes(4).toString("hex")}`,
+        role: "user",
+        content,
+        attachments,
+        at: now
+    });
+
+    if (chat.title === "New chat") {
+        const first = content || attachments[0].name;
+        chat.title = first.replace(/\s+/g, " ").slice(0, 60);
+    }
+
+    chat.updated_at = now;
+    pending.add(id);
+
+    try {
+
+        await write(chat, dataHome);
+
+        const imagesAllowed = settings?.get?.("MODEL_IMAGE_INPUT") !== "off";
+        const history = chat.messages.filter(message => message.role !== "error").slice(-LIMITS.history);
+        let model = null;
+
+        try {
+            model = typeof endpointFor === "function" ? endpointFor("MAIN", null)?.model || null : null;
+        } catch {
+            model = null;
+        }
+
+        let reply;
+
+        try {
+
+            const response = await callAI({
+                messages: [
+                    { role: "system", content: SYSTEM_PROMPT },
+                    ...history.map(message => ({ role: message.role, content: modelContent(message, imagesAllowed) }))
+                ],
+                agentDefinition: { name: "direct_chat" },
+                tools: undefined,
+                responseFormat: null,
+                role: "MAIN",
+                scope: "chat"
+            });
+
+            reply = {
+                role: "assistant",
+                content: answerText(response) || "(the model returned an empty answer)",
+                model: response?.model || model
+            };
+
+        } catch (error) {
+
+            reply = { role: "error", content: `The model request failed: ${String(error.message || error).slice(0, 500)}`, model };
+        }
+
+        chat.messages.push({ id: `m-${crypto.randomBytes(4).toString("hex")}`, ...reply, at: new Date().toISOString() });
+        chat.updated_at = new Date().toISOString();
+
+        await write(chat, dataHome);
+
+    } finally {
+        pending.delete(id);
+    }
+
+    return view(chat);
+}
+
+
+module.exports = {
+    ID_PATTERN,
+    IMAGE_TYPES,
+    SYSTEM_PROMPT,
+    chatsDir,
+    list,
+    create,
+    get,
+    remove,
+    send,
+    modelContent
+};

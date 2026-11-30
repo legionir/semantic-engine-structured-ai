@@ -32,6 +32,14 @@
       "reason": "the run's own plan, memory, skills and deliberation; nothing outside the run changes"
     },
     {
+      "id": "home_widgets_are_free",
+      "groups": [
+        "dashboard"
+      ],
+      "action": "allow",
+      "reason": "changes only the cards on the home page; a widget is data, and its source must be a public address"
+    },
+    {
       "id": "file_deletion",
       "tools": [
         "fs_delete"

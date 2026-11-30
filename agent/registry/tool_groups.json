@@ -164,5 +164,16 @@
     "tools": [
       "discussion_start"
     ]
+  },
+  "dashboard": {
+    "description": "Add, change and remove the widgets on the console's home page.",
+    "note": "A widget is data (a public JSON URL and the fields to show), never code; the server fetches it with private addresses refused.",
+    "sensitive": false,
+    "default_policy": "allow",
+    "tools": [
+      "dashboard_widgets",
+      "dashboard_widget_save",
+      "dashboard_widget_remove"
+    ]
   }
 }

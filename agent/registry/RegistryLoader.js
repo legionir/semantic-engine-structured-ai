@@ -32,7 +32,8 @@ const TOOL_SCHEMA_FILES = [
     "memory.json",
     "knowledge.json",
     "mcp.json",
-    "discussion.json"
+    "discussion.json",
+    "dashboard.json"
 ];
 
 

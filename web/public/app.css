@@ -133,6 +133,9 @@ input:focus-visible, textarea:focus-visible, summary:focus-visible,
   color: transparent;
 }
 
+/* the name leads back to the home page */
+.brand .brand-home { color: inherit; text-decoration: none; }
+
 .brand .status-pill { padding: 2px 7px; font-size: 9.5px; flex: 0 0 auto; }
 .brand #gatewayHealth { padding: 2px 8px; font-size: 10.5px; flex: 0 0 auto; }
 

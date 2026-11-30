@@ -51,6 +51,7 @@ const createOperatorTools = require("./console/operator-tools");
 const createInterruptedRuns = require("./console/interrupted-runs");
 const createConversationRewind = require("./console/conversation-rewind");
 const { wellEncodedPath, serveStatic } = require("./console/static-files");
+const createDashboardWatch = require("./console/dashboard-watch");
 
 const ROUTE_GROUPS = [
     require("./routes/auth-and-state"),
@@ -70,6 +71,7 @@ const ROUTE_GROUPS = [
     require("./routes/terminal"),
     require("./routes/files"),
     require("./routes/skills"),
+    require("./routes/home"),
     require("./routes/agent-quality")
 ];
 
@@ -279,6 +281,8 @@ function createServer(runtime, options = {}) {
     | What the route groups (routes/*.js) share with this closure. Built once
     | the closure is complete; the groups read it per request.
     */
+    const dashboardWatch = createDashboardWatch();
+
     const ctx = {
         DISCUSSION_MODULE,
         activateSession,
@@ -291,6 +295,7 @@ function createServer(runtime, options = {}) {
         conversations: shared.conversations,
         conversationsFor: shared.conversationsFor,
         consolePasswordRequired,
+        dashboardWatch,
         discussionService,
         eventForClient,
         interrupted: shared.interrupted,
@@ -497,6 +502,20 @@ function createServer(runtime, options = {}) {
                     return;
                 }
 
+                /* the home page opens first; the console lives at /console
+                   (an old /?project= link still opens the console) */
+                if (isStaticRead && (pathname === "/console" || pathname === "/console/")) {
+
+                    await serveStatic(req, res, "/");
+                    return;
+                }
+
+                if (isStaticRead && pathname === "/" && !url.searchParams.has("project")) {
+
+                    await serveStatic(req, res, "/home.html");
+                    return;
+                }
+
                 if (isStaticRead) {
 
                     await serveStatic(req, res, pathname);
@@ -570,6 +589,8 @@ function createServer(runtime, options = {}) {
             toolRuntime.shutdown();
 
             sseHub.close();
+
+            dashboardWatch.close();
 
             if (!server.listening) {
                 return Promise.resolve();

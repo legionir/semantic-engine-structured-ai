@@ -72,5 +72,21 @@ module.exports = [
         "min": 2000,
         "max": 1000000,
         "description": "Longest diff the reviewer reads in one review; a longer one is cut and the cut is reported."
+    },
+    {
+        "key": "DASHBOARD_PRIVATE_SOURCES",
+        "group": "console",
+        "type": "boolean",
+        "default": false,
+        "description": "Whether a home-page widget may read its data from a loopback, private or link-local address (a service on this machine or its network). Off: only public addresses."
+    },
+    {
+        "key": "CHAT_MAX_ATTACHMENT_BYTES",
+        "group": "console",
+        "type": "number",
+        "default": 5000000,
+        "min": 10000,
+        "max": 20000000,
+        "description": "Largest file, in bytes, that can be sent with one message in the home page's direct chat. Images go to the model as images, text files as text."
     }
 ];

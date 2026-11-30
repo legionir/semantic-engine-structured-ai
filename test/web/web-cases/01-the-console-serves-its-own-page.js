@@ -33,8 +33,13 @@ module.exports = async function theConsoleServesItsOwnPageCases(ctx) {
 
     await test("the console serves its own page and assets", async () => {
 
+        /* / is the home page; the console lives at /console */
+        const home = await fetch(`${baseUrl}/`);
+        assert.equal(home.status, 200);
+        assert.match(await home.text(), /data-entry="\/home\/home\.js"/);
+
         const page =
-            await fetch(`${baseUrl}/`);
+            await fetch(`${baseUrl}/console`);
 
         const html =
             await page.text();
@@ -46,7 +51,7 @@ module.exports = async function theConsoleServesItsOwnPageCases(ctx) {
             /text\/html/
         );
 
-        for (const asset of ["/app.css", "/console-login.css", "/app/main.js", "/modal.js", "/auth-gate.js"]) {
+        for (const asset of ["/app.css", "/console-login.css", "/app/main.js", "/modal.js", "/auth-gate.js", "/home/home.js", "/styles/home.css", "/theme.js"]) {
 
             const response =
                 await fetch(`${baseUrl}${asset}`);
@@ -73,7 +78,7 @@ module.exports = async function theConsoleServesItsOwnPageCases(ctx) {
 
         /* walk the import graph from the entry the auth gate loads */
         const seen = new Set();
-        const queue = ["/app/main.js"];
+        const queue = ["/app/main.js", "/home/home.js"];
 
         while (queue.length > 0) {
 
@@ -96,6 +101,7 @@ module.exports = async function theConsoleServesItsOwnPageCases(ctx) {
 
         assert.ok(seen.has("/vendor/preact.module.js"), "the vendored renderer is reachable");
         assert.ok(seen.has("/app/console.js"), "the controller is reachable");
+        assert.ok(seen.has("/home/chat.js") && seen.has("/home/widgets.js"), "the home page's modules are reachable");
     });
 
     await test("static serving cannot escape the public directory", async () => {

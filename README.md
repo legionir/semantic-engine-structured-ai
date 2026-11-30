@@ -293,6 +293,14 @@ Content-Security-Policy سخت‌گیر سرو می‌شود: اسکریپت، �
 اسکریپت inline خود صفحه با sha256 مجاز می‌شود که سرور هنگام سرو کردن حساب می‌کند. تست‌های UI روی happy-dom با
 `index.html` واقعی اجرا می‌شوند: `npm run test:ui`.
 
+**صفحهٔ خانه (`/`):** با باز کردن سایت اول صفحهٔ خانه می‌آید و کنسول در `/console` است
+(لینک قدیمی `/?project=…` همچنان کنسول را باز می‌کند؛ نام structured-ai در هدر کنسول به خانه برمی‌گردد).
+سه بخش دارد:
+
+* **Projects:** گزینهٔ اول «structured-ai console» همان کنسول فعلی است و کلیک روی هر پروژه کنسول را روی همان پروژه (`/console?project=<id>`) باز می‌کند.
+* **ویجت‌ها:** هر ویجت یک فایل JSON در `<data home>/dashboard/widgets/<id>.json` است (منبع JSON عمومی با `source.url` و `refresh`، فیلدها با `path` و `format`، نمایش `block` یا `list`، یا فقط `text`) و بر اساس `section` گروه‌بندی می‌شود. ویجت کد ندارد؛ سرور داده را می‌گیرد و فقط مقدارهای فیلدها را به مرورگر می‌دهد (CSP دست نمی‌خورد)، آدرس خصوصی/loopback بدون `DASHBOARD_PRIVATE_SOURCES` و redirect رد می‌شوند. افزودن، ویرایش یا حذف فایل بدون restart و بدون reload صفحه اعمال می‌شود (`/api/dashboard/stream`). بار اول دو نمونهٔ **Weather** (Open-Meteo) و **Bitcoin** (CoinGecko) ساخته می‌شوند. agent با ابزارهای `dashboard_widgets`، `dashboard_widget_save` و `dashboard_widget_remove` (skill `home_dashboard`) به درخواست کاربر ویجت می‌سازد و در بخش دلخواه می‌گذارد؛ تغییر ویجت از API فقط با token ادمین است.
+* **Chat:** گفتگوی مستقیم با مدل (MAIN): فقط پیام و فایل، بدون ابزار، بدون پروژه و بدون دسترسی به فایل‌های سیستم. تصویر به‌صورت تصویر و فایل متنی به‌صورت متن فرستاده می‌شود (سقف هر فایل `CHAT_MAX_ATTACHMENT_BYTES`)؛ گفتگوها در `<data home>/chats/` می‌مانند. نیاز به tokenی دارد که روی همهٔ پروژه‌ها حق نوشتن دارد.
+
 ---
 
 ### حالت ۴: بحث چندجانبه با پرسوناهای متخصص (Multi-Agent Discussion)
@@ -340,6 +348,8 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `CONSOLE_PASSWORD_SESSION_TTL_MS` | number | `86400000` | How long one password sign-in stays valid when AGENT_CONSOLE_PASSWORD_REQUIRED is on, in milliseconds. Each sign-in gets its own session; a restart ends all of them. |
 | `CONSOLE_PASSWORD_SESSIONS_MAX` | number | `500` | Most password sign-in sessions kept at once. Expired sessions go first, then the oldest is dropped to make room for a new sign-in. |
 | `TRUSTED_PROXIES` | string · fixed at startup | `""` | Comma-separated list of trusted reverse proxy IP addresses (for example 127.0.0.1,::1). Empty ignores X-Forwarded-Host and X-Forwarded-Proto headers. |
+| `DASHBOARD_PRIVATE_SOURCES` | boolean | `false` | Whether a home-page widget may read its data from a loopback, private or link-local address (a service on this machine or its network). Off: only public addresses. |
+| `CHAT_MAX_ATTACHMENT_BYTES` | number | `5000000` | Largest file, in bytes, that can be sent with one message in the home page's direct chat. Images go to the model as images, text files as text. |
 | `AGENT_TEMPERATURE` | number | `0.2` | Sampling temperature used when a profile does not set one. |
 | `RESPONSE_FORMAT_MODE` | enum | `"auto"` | Whether to send response_format. auto stops sending it to an endpoint that rejected it, always keeps sending it, never leaves it out from the start. |
 | `AGENT_SCHEMA` | enum · fixed at startup | `"default"` | Which response schema file to send. Read once at startup. |
@@ -728,6 +738,13 @@ method/path کامل در
 | `GET` | `/api/calls/:key` | نتیجهٔ کامل یک tool call |
 | `GET` | `/api/skills?projectId=` | همهٔ skillها (registry، داخلی، کاربر، پروژه و کتابخانه‌ها) با `prompt_enabled`، کتابخانه‌ها و اندازهٔ index (دسترسی `project:read`) |
 | `PUT` | `/api/skills/prompt` | `{name, enabled}`: ارسال یا عدم ارسال یک skill به AI در index پرامپت (ادمین) |
+| `GET` | `/api/dashboard` | ویجت‌های صفحهٔ خانه به تفکیک section، فایل‌های خراب با علت، و `can_edit` |
+| `GET` | `/api/dashboard/stream` | SSE؛ با هر تغییر ویجت `dashboard:changed` |
+| `GET` | `/api/dashboard/widgets/:id/data[?force=1]` | مقدار فیلدهای یک ویجت که سرور از منبع گرفته (cache به اندازهٔ `refresh`) |
+| `PUT/DELETE` | `/api/dashboard/widgets/:id` | ذخیره (با اعتبارسنجی) یا حذف یک ویجت (ادمین) |
+| `GET/POST` | `/api/chats` | فهرست گفتگوهای مستقیم یا شروع یکی (token با نوشتن روی همهٔ پروژه‌ها) |
+| `GET/DELETE` | `/api/chats/:id` | یک گفتگو (بدون بدنهٔ پیوست‌ها) یا حذف آن |
+| `POST` | `/api/chats/:id/messages` | `{content, attachments:[{name,type,data}]}`: پیام کاربر و پاسخ مدل، بدون ابزار |
 | `POST` | `/api/skills/prompt/reset` | بازگشت به پیش‌فرض: skillهای پیشنهادی کتابخانه‌ها و بقیه روشن (ادمین) |
 
 ### لاگ، ترمینال و مدیریت فایل (فقط token ادمین)
@@ -925,6 +942,9 @@ global در stream پروژه‌ای صرفاً metadata aggregate هستند. t
 │ mcp.call         │ mcp_call, و هر ابزار کشف‌شده با نام mcp__<server>__<tool>    │
 ├──────────────────┼─────────────────────────────────────────────────────────────┤
 │ mcp.manage       │ mcp_add, mcp_remove                                         │
+├──────────────────┼─────────────────────────────────────────────────────────────┤
+│ dashboard        │ dashboard_widgets, dashboard_widget_save,                   │
+│                  │ dashboard_widget_remove                                     │
 └──────────────────┴─────────────────────────────────────────────────────────────┘
 ```
 

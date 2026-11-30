@@ -1947,5 +1947,180 @@
         "additionalProperties": false
       }
     }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "dashboard_widgets",
+      "description": "List the widgets on the console's home page (one JSON definition each), by section, plus any widget file that could not be read and why. Read this before changing a widget.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "dashboard_widget_save",
+      "description": "Create or replace a widget on the home page; it appears at once in every open browser. A widget reads JSON from a public http(s) API on the server (no API key, no code) and shows the values its fields name, or shows a text. Example: {\"id\":\"eur-usd\",\"title\":\"EUR → USD\",\"section\":\"Markets\",\"source\":{\"url\":\"https://api.frankfurter.app/latest?from=EUR&to=USD\",\"refresh\":3600},\"fields\":[{\"label\":\"Rate\",\"path\":\"rates.USD\",\"format\":\"number\",\"decimals\":4},{\"label\":\"Date\",\"path\":\"date\",\"format\":\"date\"}]}. Check the API's real response shape first (for example with net_fetch) so every path exists.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "widget": {
+            "type": "object",
+            "description": "The widget definition.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "File name: 1-40 of a-z, 0-9 and -. An existing id is replaced."
+              },
+              "title": {
+                "type": "string",
+                "description": "Shown on the card."
+              },
+              "section": {
+                "type": "string",
+                "description": "The heading it is grouped under; a new name makes a new section. Default Widgets."
+              },
+              "order": {
+                "type": "integer",
+                "description": "Smaller first; a section is placed by its first widget. Default 100."
+              },
+              "source": {
+                "type": "object",
+                "description": "Where the values come from.",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "A public http(s) URL answering JSON, without redirects."
+                  },
+                  "refresh": {
+                    "type": "integer",
+                    "description": "Seconds between refreshes, 15 to 86400. Default 300."
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              },
+              "display": {
+                "type": "string",
+                "enum": [
+                  "block",
+                  "list"
+                ],
+                "description": "block: the fields as tiles, the first one large. list: one row per item of the array named by items."
+              },
+              "items": {
+                "type": "string",
+                "description": "list only: path of the array in the response, such as data.coins."
+              },
+              "limit": {
+                "type": "integer",
+                "description": "list only: most rows shown, 1 to 50. Default 10."
+              },
+              "fields": {
+                "type": "array",
+                "description": "Up to 12 values to show. In a list a path is relative to one item.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string",
+                      "description": "Dot path into the JSON: current.temp or list[0].name."
+                    },
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "number",
+                        "currency",
+                        "percent",
+                        "date",
+                        "time",
+                        "datetime",
+                        "relative"
+                      ],
+                      "description": "percent expects a value already in percent (2.5 → 2.5%). date/time/relative accept ISO text or Unix seconds/milliseconds."
+                    },
+                    "decimals": {
+                      "type": "integer"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "description": "currency format: ISO code such as USD or EUR."
+                    },
+                    "prefix": {
+                      "type": "string"
+                    },
+                    "suffix": {
+                      "type": "string",
+                      "description": "Such as °C or  km/h."
+                    },
+                    "signed": {
+                      "type": "boolean",
+                      "description": "Show + for a positive number and colour it green/red."
+                    },
+                    "map": {
+                      "type": "object",
+                      "description": "Value → text, such as weather codes {\"0\":\"Clear\"}.",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "path"
+                  ]
+                }
+              },
+              "text": {
+                "type": "string",
+                "description": "A note shown on the card; a widget may have only a text."
+              },
+              "link": {
+                "type": "string",
+                "description": "http(s) page opened from the title."
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ]
+          }
+        },
+        "required": [
+          "widget"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "dashboard_widget_remove",
+      "description": "Delete a widget from the home page by id.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The widget id, as listed by dashboard_widgets."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    }
   }
 ]
