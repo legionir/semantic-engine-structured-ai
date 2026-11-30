@@ -444,6 +444,17 @@ async function main() {
         assert.ok(!ran.error, JSON.stringify(ran.value));
         assert.strictEqual(path.basename(ran.value.stdout.trim()).toLowerCase(), path.basename(ROOT_B).toLowerCase());
 
+        /* the plan: replace it, add a step, change a status, read it back */
+        const planned = await tool("plan_set", { project: "prj-a", objective: "Ship it", phases: [{ id: "p1", title: "Build", steps: [{ id: "s1", title: "Write code" }, { id: "s2", title: "Drop me" }] }] });
+        assert.ok(!planned.error, JSON.stringify(planned.value));
+        const added = await tool("plan_update", { project: "prj-a", add_steps: [{ phase_id: "p1", steps: [{ id: "s3", title: "Test it" }] }], updates: [{ id: "s1", status: "in_progress" }, { id: "s2", status: "skipped" }] });
+        assert.ok(!added.error, JSON.stringify(added.value));
+        const plan = await tool("plan_get", { project: "prj-a" }, READER);
+        const text = JSON.stringify(plan.value);
+        assert.ok(text.includes("Test it") && text.includes("in_progress") && text.includes("skipped"), text.slice(0, 600));
+        const readerPlan = await tool("plan_set", { project: "prj-a", objective: "x", phases: [] }, READER);
+        assert.ok(readerPlan.error, "a read-only token cannot replace the plan");
+
         /* every call is a line in the console's log */
         const logged = await call("GET", "/api/logs?source=mcp");
         const messages = logged.body.entries.map(entry => entry.message).join("\n");

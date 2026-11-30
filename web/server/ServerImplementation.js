@@ -283,6 +283,7 @@ function createServer(runtime, options = {}) {
         DISCUSSION_MODULE,
         activateSession,
         addMessage: shared.addMessage,
+        announcePlan: shared.announcePlan,
         approvalStore,
         calls,
         clearForeground: shared.clearForeground,

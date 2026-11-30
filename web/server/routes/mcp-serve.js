@@ -55,7 +55,8 @@ function createAdapter(shared, claims) {
         slotView,
         startTask,
         toolRuntime,
-        logs
+        logs,
+        announcePlan
     } = shared;
 
     const registry = () => runtime.projects.registry();
@@ -213,6 +214,7 @@ function createAdapter(shared, claims) {
             /* the project: named, the token's only one, or the default */
             let projectId = null;
             let projectContext = null;
+            let isDefault = false;
 
             if (project !== undefined && project !== null && String(project).trim()) {
                 projectId = await adapter.resolveProject(project);
@@ -225,6 +227,7 @@ function createAdapter(shared, claims) {
                 } else if (claims.master) {
                     projectContext = runtime.resolveRunProjectContext({});
                     projectId = projectContext ? projectContext.projectId || projectContext.id || null : null;
+                    isDefault = true;
                 } else {
                     throw httpError(400, "name the project (project); list_projects shows the ones this token may use");
                 }
@@ -251,6 +254,9 @@ function createAdapter(shared, claims) {
             try {
                 const result = await toolRuntime.executeTool(name, args, context);
                 log("info", `external agent: ${summary}`, { tool: name, project_id: projectId });
+                if ((name === "plan_set" || name === "plan_update") && typeof announcePlan === "function") {
+                    announcePlan(projectId, { isDefault });
+                }
                 return maskDeep(result);
             } catch (error) {
                 log("warn", `external agent failed: ${summary}: ${error.message}`, { tool: name, project_id: projectId });

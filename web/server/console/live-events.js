@@ -317,7 +317,29 @@ module.exports = function createLiveEvents(shared) {
         return true;
     }
 
+    /*
+    | A plan changed outside a run (an external agent over MCP): the
+    | browsers showing that project redraw it. Not a recorded event; the
+    | next snapshot reads the same plan from disk.
+    */
+    function announcePlan(projectId, { isDefault = false } = {}) {
+
+        let plan = null;
+
+        try {
+            plan = planViewFor(projectId);
+        } catch {
+            return;
+        }
+
+        sseHub.broadcast(
+            { type: "plan:changed", project_id: projectId || null, default_project: isDefault === true, plan },
+            (value, client) => eventForClient(value, client)
+        );
+    }
+
     return {
+        announcePlan,
         broadcastProcessOutput,
         resolveApproval
     };

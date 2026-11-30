@@ -12,8 +12,10 @@
 | boundary, sandbox and output masking the built-in agent gets — under the
 | same names and schemas, each with an optional `project` argument.
 |
-|   read    files, search, git status / diff / log          project:read
-|   write   write, edit, patch, move, delete, git add/commit project:write
+|   read    files, search, git status / diff / log, the plan  project:read
+|   write   write, edit, patch, move, delete, git add/commit,
+|           the plan: replace it (plan_set), add steps and change
+|           statuses (plan_update)                            project:write
 |   exec    commands and background processes on the server admin token
 |
 | MCP_SERVE_WORKSPACE_TOOLS caps what is offered (off, read, write, full).
@@ -31,11 +33,13 @@ const GROUPS = Object.freeze({
     read: [
         "fs_read", "fs_read_many", "fs_list", "fs_tree", "fs_stat",
         "search_start", "search_get",
-        "git_status", "git_diff", "git_log"
+        "git_status", "git_diff", "git_log",
+        "plan_get"
     ],
     write: [
         "fs_write", "fs_edit", "apply_patch", "fs_mkdir", "fs_move", "fs_delete",
-        "git_add", "git_commit"
+        "git_add", "git_commit",
+        "plan_set", "plan_update"
     ],
     exec: [
         "terminal_exec",

@@ -153,6 +153,19 @@ export function connect() {
             return;
         }
 
+        /* a plan changed outside a run (an external agent over MCP) */
+        if (payload.type === "plan:changed") {
+            const mine = state.currentProjectId
+                ? payload.project_id === state.currentProjectId
+                : payload.default_project === true || !payload.project_id;
+            if (mine) {
+                state.plan = payload.plan || null;
+                touch("plan");
+                touch("run");
+            }
+            return;
+        }
+
         if (payload.type === "conversations") {
             if (Array.isArray(payload.conversations)) applySummary(payload.conversations);
             return;

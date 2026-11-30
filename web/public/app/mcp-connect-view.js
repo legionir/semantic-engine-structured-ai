@@ -24,8 +24,8 @@ const GROUP_TITLES = {
 };
 
 const GROUP_NOTES = {
-    read: "files, search, git status / diff / log",
-    write: "write, edit, patch, move, delete, git add / commit",
+    read: "files, search, git status / diff / log, the plan",
+    write: "write, edit, patch, move, delete, git add / commit, plan changes",
     exec: "commands and background processes; admin token only"
 };
 
