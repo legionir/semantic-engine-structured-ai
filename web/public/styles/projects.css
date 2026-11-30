@@ -55,6 +55,11 @@
 .chip.health-ok { color: var(--ok); border-color: rgba(62, 207, 154, .55); background: rgba(62, 207, 154, .09); }
 .chip.health-degraded { color: var(--warn); border-color: rgba(240, 184, 76, .55); background: rgba(240, 184, 76, .09); }
 .chip.health-down { color: var(--bad); border-color: rgba(255, 107, 125, .55); background: rgba(255, 107, 125, .09); }
+/* the browser lost its link to the server: the chip says so, whatever the last health was */
+.chip.link-down,
+.chip.link-down.health-ok,
+.chip.link-down.health-degraded,
+.chip.link-down.health-down { color: var(--warn); border-color: rgba(240, 184, 76, .55); background: rgba(240, 184, 76, .09); }
 
 .project-dashboard {
   display: flex;

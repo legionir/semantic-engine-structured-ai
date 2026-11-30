@@ -417,7 +417,7 @@ module.exports = async function Conversation({ test, card, console_ }) {
         const chat =
             document.getElementById("chat");
 
-        assert.match(chat.textContent, /main_agent · thinking/);
+        assert.match(chat.textContent, /gpt-oss-20b · thinking/, "the model being asked, not the agent");
 
         const pending =
             [...chat.querySelectorAll(".pending")];
@@ -518,5 +518,109 @@ module.exports = async function Conversation({ test, card, console_ }) {
             [...foot.querySelectorAll(".message-actions button")].map(button => button.getAttribute("aria-label")),
             ["Edit message", "Delete message"]
         );
+    });
+
+    await test("a bubble is right-to-left only when most of its letters are, and the message box follows what is typed", async () => {
+
+        const chat = document.getElementById("chat");
+        const say = content => {
+            console_.send({ type: "session:message", message: { role: "assistant", kind: "response", content, at: Date.now() } });
+            return [...chat.querySelectorAll(".bubble")].at(-1);
+        };
+
+        assert.equal(say("Fix the login bug in the قسمت settings page").dir, "ltr", "one Persian word in English stays LTR");
+        assert.equal(say("لطفا فایل README.md را بخوان و خلاصه کن").dir, "rtl", "a file name in Persian stays RTL");
+        assert.equal(say("```js\nconst answer = computeTheValue(input, options);\n```\nاین کد را توضیح بده").dir, "rtl", "code does not vote");
+
+        const { directionOf } = await import(require("url").pathToFileURL(require("path").join(__dirname, "..", "..", "..", "web", "public", "app", "direction.js")).href);
+        assert.equal(directionOf("۱۲۳۴ test"), "ltr", "digits are not letters");
+        assert.equal(directionOf(""), "ltr");
+
+        const box = document.getElementById("task");
+        box.value = "سلام، این پروژه را بررسی کن";
+        box.dispatch("input");
+        assert.equal(box.getAttribute("dir"), "rtl", "Persian typed in the box turns it RTL");
+        box.value = "check the build";
+        box.dispatch("input");
+        assert.equal(box.getAttribute("dir"), "ltr");
+        box.value = "";
+        box.dispatch("input");
+    });
+
+    await test("an agent's bubble names the model that wrote it; only the newest reasoning is open", async () => {
+
+        const chat = document.getElementById("chat");
+        const send = message => console_.send({ type: "session:message", message: { at: Date.now(), ...message } });
+
+        send({ role: "user", kind: "message", content: "label me", turn_id: "turn-model" });
+        send({ role: "assistant", kind: "thinking", agent: "main_agent", iteration: 1, turn_id: "turn-model", model: "gpt-5-mini", content: "step one" });
+        send({ role: "assistant", kind: "model", agent: "main_agent", iteration: 1, turn_id: "turn-model", model: "gpt-5-mini", content: "{}" });
+        let thinking = [...chat.querySelectorAll(".bubble.thinking details")];
+        assert.equal(thinking.at(-1).open, true, "the newest reasoning is open");
+        assert.match(thinking.at(-1).querySelector("summary").textContent, /thinking · gpt-5-mini · iteration 1/);
+
+        send({ role: "assistant", kind: "thinking", agent: "reviewer", iteration: 2, turn_id: "turn-model", model: "claude-x", content: "step two" });
+        thinking = [...chat.querySelectorAll(".bubble.thinking details")];
+        assert.equal(thinking.at(-2).open, false, "the earlier one folds when a new one arrives");
+        assert.equal(thinking.at(-1).open, true);
+        assert.match(thinking.at(-1).querySelector("summary").textContent, /claude-x · reviewer/, "a sub-agent's name follows its model");
+
+        thinking.at(-2).open = true;
+        send({ role: "assistant", kind: "response", turn_id: "turn-model", content: "all done" });
+        assert.equal(thinking.at(-2).open, true, "one the operator opened again stays open");
+
+        const answer = [...chat.querySelectorAll(".answer .bubble")].at(-1);
+        assert.equal(answer.querySelector(".who").textContent, "gpt-5-mini", "the answer names the model that ran the turn");
+
+        send({ role: "assistant", kind: "response", content: "no model known" });
+        assert.equal([...chat.querySelectorAll(".bubble")].at(-1).querySelector(".who").textContent, "agent", "unknown model: agent");
+    });
+
+    await test("an execution block is open while a call runs and folds when every call has finished", async () => {
+
+        const chat = document.getElementById("chat");
+        const turn = "turn-fold";
+        const block = () => chat.querySelector(`.turn-execution[data-turn-id="${turn}"]`);
+
+        console_.send({ type: "session:message", message: { role: "user", kind: "message", content: "fold", turn_id: turn, at: Date.now() } });
+        console_.send({ type: "tool:start", id: "f1", name: "shell", agent: "main_agent", turn_id: turn, arguments_preview: "{\"command\": \"npm test\"}" });
+        assert.equal(block().open, true, "a running call opens its block");
+        console_.send({ type: "tool:start", id: "f2", name: "fs_read", agent: "main_agent", turn_id: turn });
+        console_.send({ type: "tool:end", id: "f1", name: "shell", agent: "main_agent", turn_id: turn, success: true });
+        assert.equal(block().open, true, "still open while one call runs");
+        console_.send({ type: "tool:end", id: "f2", name: "fs_read", agent: "main_agent", turn_id: turn, success: true });
+        assert.equal(block().open, false, "every call finished: folded");
+
+        /* the operator's own choice outlives the automatic one */
+        const element = block();
+        element.open = true;
+        element.dispatchEvent(new window.Event("toggle"));
+        console_.send({ type: "tool:start", id: "f3", name: "shell", agent: "main_agent", turn_id: turn });
+        console_.send({ type: "tool:end", id: "f3", name: "shell", agent: "main_agent", turn_id: turn, success: true });
+        assert.equal(block().open, true, "a block the operator opened stays open");
+    });
+
+    await test("the header keeps the agent's state and the link to the server apart", async () => {
+
+        const pill = document.getElementById("statusText");
+        const chip = document.getElementById("gatewayHealth");
+
+        console_.send({ type: "run:status", status: "failed" });
+        assert.equal(pill.textContent, "task failed", "a failed task reads as the task, not the connection");
+        assert.match(pill.title, /^Agent: /);
+        assert.equal(chip.classList.contains("link-down"), false);
+
+        console_.streams.at(-1).onerror();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(pill.textContent, "task failed", "the agent pill never says reconnecting");
+        assert.ok(pill.classList.contains("stale"), "it is the last known state");
+        assert.equal(chip.textContent, "reconnecting", "the connection is the health chip's");
+        assert.ok(chip.classList.contains("link-down"));
+
+        console_.send({ type: "run:status", status: "idle" });
+        assert.equal(chip.classList.contains("link-down"), false, "an event arrived: connected again");
+        assert.notEqual(chip.textContent, "reconnecting");
+        assert.equal(pill.textContent, "idle");
+        assert.equal(pill.classList.contains("stale"), false);
     });
 };

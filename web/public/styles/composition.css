@@ -114,7 +114,9 @@
   pointer-events: none;
 }
 .status-pill.done { color: var(--ok); border-color: rgba(62, 207, 154, .45); background: rgba(62, 207, 154, .09); }
-.status-pill.reconnecting { color: var(--warn); border-color: rgba(240, 184, 76, .45); background: rgba(240, 184, 76, .09); }
+/* the last known state while the link to the server is down */
+.status-pill.stale { opacity: .55; animation: none; }
+.status-pill.stale::before { display: none; }
 .status-pill.failed,
 .status-pill.cancelled { color: var(--bad); border-color: rgba(255, 107, 125, .45); background: rgba(255, 107, 125, .09); }
 
@@ -294,6 +296,7 @@
 #projectsButton::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E"); }
 #newProjectButton::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3Cpath d='M12 11v6M9 14h6'/%3E%3C/svg%3E"); }
 #gatewayHealth::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.5S4.5 15.8 2.6 11A5.4 5.4 0 0 1 12 6.6 5.4 5.4 0 0 1 21.4 11c-1.9 4.8-9.4 9.5-9.4 9.5z'/%3E%3Cpath d='M2.6 12.5h5l1.5-2.5 2.5 5 1.5-2.5h8'/%3E%3C/svg%3E"); }
+#gatewayHealth.link-down::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3l18 18'/%3E%3Cpath d='M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 4.2-2.6M14.8 10.3A10 10 0 0 1 19 12.9M1.5 9.3a15 15 0 0 1 4.4-2.8M11 5.1a15 15 0 0 1 11.5 4.2'/%3E%3Ccircle cx='12' cy='20' r='.8'/%3E%3C/svg%3E"); }
 #approvalsButton::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5L21.5 20h-19z'/%3E%3Cpath d='M12 10v4'/%3E%3Ccircle cx='12' cy='16.8' r='.4' fill='%23fff'/%3E%3C/svg%3E"); }
 
 /* -- panel head icons (replace the accent tick) */

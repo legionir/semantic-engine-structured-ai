@@ -54,7 +54,7 @@ function createResponseReporter({ settings, events }) {
         return "";
     }
 
-    function reportThinking(message, scope, agent, depth, iteration) {
+    function reportThinking(message, scope, agent, depth, iteration, model = null) {
         const text = reasoningText(message);
         if (text === "") return null;
         const limit = settings.get("THINKING_MAX_CHARS");
@@ -64,7 +64,8 @@ function createResponseReporter({ settings, events }) {
             depth: depth || 0,
             iteration: iteration || null,
             content: text.length > limit ? `${text.slice(0, limit)}…` : text,
-            chars: text.length
+            chars: text.length,
+            model: model || null
         });
     }
 
@@ -72,7 +73,7 @@ function createResponseReporter({ settings, events }) {
         const message = data?.choices?.[0]?.message;
         if (!message) return null;
 
-        const thinking = reportThinking(message, scope, agent, depth, iteration);
+        const thinking = reportThinking(message, scope, agent, depth, iteration, data?.model);
         const raw = modelMessageText(message);
         const maxChars = Math.max(settings.get("THINKING_MAX_CHARS"), 4000);
         const content = raw.length > maxChars ? `${raw.slice(0, maxChars)}…` : raw;

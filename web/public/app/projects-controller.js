@@ -32,8 +32,21 @@ function paintGatewayHealth() {
 
     const chip = el("gatewayHealth");
 
+    if (!chip) return;
+
+    /* the browser's link to the server: lost, the chip says so (the agent's
+       own state stays in the status pill) */
+    chip.classList.toggle("link-down", Boolean(state.reconnecting));
+    if (state.reconnecting) {
+        chip.textContent = "reconnecting";
+        chip.title = "Lost the connection to the server; reconnecting…";
+        return;
+    }
+    chip.title = "Server health; this browser is connected";
+
     /* until the first answer the chip keeps the page's placeholder */
-    if (!chip || !state.gatewayHealth) {
+    if (!state.gatewayHealth) {
+        if (chip.textContent === "reconnecting") chip.textContent = "—";
         return;
     }
 

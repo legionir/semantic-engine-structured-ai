@@ -87,6 +87,7 @@ export function createState() {
         messages: [],
         waiting: null,
         openExecutionKeys: new Set(),
+        closedExecutionKeys: new Set(),
         chatRawMode: false,
 
         /* eventState */

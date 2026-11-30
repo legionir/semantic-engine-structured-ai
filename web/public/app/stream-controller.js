@@ -74,7 +74,7 @@ function apply(event) {
 
         if (state.reconnecting) {
             state.reconnecting = false;
-            touch("run");
+            touch("run", "header");
         }
 
         result = reduce(state, event);
@@ -174,6 +174,6 @@ export function connect() {
         }
 
         state.reconnecting = true;
-        touch("run");
+        touch("run", "header");
     };
 }

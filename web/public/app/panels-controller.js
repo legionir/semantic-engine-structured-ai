@@ -25,6 +25,7 @@ import { mountDiscussionComposer } from "./discussion-controller.js";
 import { openTaskChanges } from "./changes-controller.js";
 import { openReview } from "./quality-controller.js";
 import { deleteMessage, editMessage, isRewindable } from "./message-actions.js";
+import { syncDirection } from "./direction.js";
 
 
 export function openExecutionModal() {
@@ -163,9 +164,10 @@ export function mountViews() {
         el("chat"),
         () => Chat({
             state,
+            /* the operator's own choice for a block: it outlives the automatic one */
             onToggleExecution: (key, open) => {
-                if (open) state.openExecutionKeys.add(key);
-                else state.openExecutionKeys.delete(key);
+                (open ? state.openExecutionKeys : state.closedExecutionKeys).add(key);
+                (open ? state.closedExecutionKeys : state.openExecutionKeys).delete(key);
             },
             onOpenChanges: runId => openTaskChanges(runId),
             onReview: () => openReview(),
@@ -230,6 +232,16 @@ export function mountViews() {
 let runTimer = null;
 
 
+/* what the agent is doing, worded so it never reads as the connection */
+const AGENT_STATUS = Object.freeze({
+    idle: "idle",
+    running: "running",
+    done: "done",
+    failed: "task failed",
+    cancelled: "stopped"
+});
+
+
 let waitingTimer = null;
 
 
@@ -267,11 +279,18 @@ function bindRunControls() {
         const run = el("runButton");
         const running = state.status === "running";
 
+        /* the agent's state only: the link to the server is the health chip's */
         if (text) {
-            const label = state.reconnecting ? "reconnecting" : state.status;
+            const status = state.status || "idle";
+            const label = AGENT_STATUS[status] || status;
             text.textContent = label;
-            text.className = `status-pill ${label}`;
+            text.className = `status-pill ${status}${state.reconnecting ? " stale" : ""}`;
+            text.title = `Agent: ${label}${state.reconnecting ? " (last known, reconnecting to the server)" : ""}`;
+            text.setAttribute("aria-label", text.title);
         }
+
+        /* a sent message emptied the box: back to left-to-right */
+        syncDirection(el("task"));
 
         /* a running conversation takes more messages: they wait in its
            queue (P1-04); a project's also reach the running turn with

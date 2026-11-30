@@ -10,17 +10,23 @@
 | Review. Under a message the operator sent: Edit and Delete, which take
 | the conversation back to just before it (message-actions.js).
 |
+| An agent's bubble is labelled with the model that wrote it (a sub-agent's
+| name follows). Only the newest reasoning block is open: when another one
+| arrives the earlier ones fold. An execution block is open while one of
+| its calls runs and folds when they have all finished, unless the
+| operator opened or closed it themselves.
+|
 | Items are keyed by position (the conversation only grows or is replaced
 | wholesale) and execution blocks by their execution key, so an update
-| never recreates a bubble: a reasoning block the operator folded stays
-| folded, a selection survives, and an execution block keeps its state.
+| never recreates a bubble: a reasoning block the operator opened again
+| stays open, a selection survives, and an execution block keeps its state.
 */
 
 import { html } from "./dom.js";
 import { clock, eventLabel, WHO } from "./formatters.js";
 import { directionOf } from "./direction.js";
 import { Markdown } from "./markdown.js";
-import { conversationItems, executionSteps, indexTurnEvents, stepsSummary, turnChanges } from "./conversation-model.js";
+import { conversationItems, executionSteps, indexTurnEvents, modelsOf, stepsSummary, turnChanges } from "./conversation-model.js";
 
 
 function Stamp({ at }) {
@@ -49,7 +55,16 @@ function SentActions({ message, onEdit, onDelete }) {
 }
 
 
-export function Bubble({ message, rawMode = false, stamp = true }) {
+/* who wrote an agent's message: the model, then a sub-agent's name */
+export function authorOf(message, model) {
+
+    const name = model || WHO.assistant;
+
+    return message.agent && message.agent !== "main_agent" ? `${name} · ${message.agent}` : name;
+}
+
+
+export function Bubble({ message, rawMode = false, stamp = true, model = null, open = true }) {
 
     const kind = message.kind || "message";
     const content = String(message.content || "");
@@ -59,10 +74,10 @@ export function Bubble({ message, rawMode = false, stamp = true }) {
 
     if (kind === "thinking") {
 
-        /* open by default so the agent's visible text is not hidden */
+        /* the newest is open; earlier ones fold when it arrives */
         return html`<div class=${className} dir=${direction}>
-            <details open=${true}>
-                <summary>${`thinking${message.agent ? ` · ${message.agent}` : ""}${
+            <details open=${open}>
+                <summary dir="ltr">${`thinking · ${authorOf(message, model)}${
                     message.iteration ? ` · iteration ${message.iteration}` : ""}`}</summary>
                 <${AgentBody} content=${content} rawMode=${showRaw} className="thinking-content message-content" />
             </details>
@@ -72,7 +87,7 @@ export function Bubble({ message, rawMode = false, stamp = true }) {
     if (kind === "model") {
 
         return html`<div class=${className} dir=${direction}>
-            <span class="who">${`${message.agent || "agent"} · response${
+            <span class="who">${`${authorOf(message, model)} · response${
                 message.iteration ? ` · iteration ${message.iteration}` : ""}`}</span>
             <${AgentBody} content=${content} rawMode=${showRaw} />
             ${message.truncated ? html`<span class="truncated">response preview truncated</span>` : null}
@@ -90,7 +105,7 @@ export function Bubble({ message, rawMode = false, stamp = true }) {
     }
 
     return html`<div class=${className} dir=${direction}>
-        <span class="who">${`${WHO[message.role] || message.role}${kind === "error" ? " · failed" : ""}`}</span>
+        <span class="who">${`${message.role === "assistant" ? authorOf(message, model) : WHO[message.role] || message.role}${kind === "error" ? " · failed" : ""}`}</span>
         <${AgentBody} content=${content} rawMode=${showRaw} />
         ${stamp ? html`<${Stamp} at=${message.at} />` : null}
     </div>`;
@@ -146,11 +161,19 @@ function Step({ step, open }) {
 }
 
 
-function ExecutionBlock({ executionKey, events, open, onToggle, openCall }) {
+/* open while a call runs, folded once all have finished; the operator's own choice wins */
+export function executionOpen(summary, opened, closed) {
+
+    return !closed && (summary.running > 0 || opened);
+}
+
+
+function ExecutionBlock({ executionKey, events, opened, closed, onToggle, openCall }) {
 
     const turnId = executionKey.split("|")[0];
     const steps = executionSteps(events);
     const summary = stepsSummary(steps);
+    const open = executionOpen(summary, opened, closed);
     const phases = events
         .filter(event => event.type === "agent:iteration" || event.type === "agent:action")
         .map(eventLabel);
@@ -160,7 +183,10 @@ function ExecutionBlock({ executionKey, events, open, onToggle, openCall }) {
         data-execution-key=${executionKey}
         data-turn-id=${turnId || undefined}
         open=${open}
-        onToggle=${event => onToggle(executionKey, event.currentTarget.open)}
+        onToggle=${event => {
+            /* a fold the view made itself is not the operator's choice */
+            if (event.currentTarget.open !== open) onToggle(executionKey, event.currentTarget.open);
+        }}
     >
         <summary>
             <span class="turn-execution-title">execution</span>
@@ -229,7 +255,7 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
 
     const pending = state.waiting
         ? html`<div class="bubble assistant pending" key="pending">
-            <span class="who">${`${state.waiting.agent} · thinking`}</span>
+            <span class="who">${`${state.waiting.model || state.waiting.agent} · thinking`}</span>
             <span class="text">${waitingText(state.waiting)}</span>
         </div>`
         : null;
@@ -241,24 +267,27 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
     const items = conversationItems(state.messages, indexTurnEvents(state.events));
     const rawMode = Boolean(state.chatRawMode);
     const changesOf = turnChanges(state.events);
+    const modelOf = modelsOf(state.messages);
+    const lastThinking = items.findLastIndex(item => item.type === "message" && item.message.kind === "thinking");
     /* only a call this page still holds can be opened in full */
     const openCall = key => (key && onOpenCall && state.calls?.has(key) ? () => onOpenCall(key) : null);
     const sentActions = message => (canRewind && onEditMessage && canRewind(message)
         ? html`<${SentActions} message=${message} onEdit=${onEditMessage} onDelete=${onDeleteMessage} />`
         : null);
 
-    return html`${items.map(item => item.type === "execution"
+    return html`${items.map((item, index) => item.type === "execution"
         ? html`<${ExecutionBlock}
             key=${`x${item.key}`}
             executionKey=${item.key}
             events=${item.events}
-            open=${state.openExecutionKeys.has(item.key)}
+            opened=${state.openExecutionKeys.has(item.key)}
+            closed=${state.closedExecutionKeys.has(item.key)}
             onToggle=${onToggleExecution}
             openCall=${openCall}
         />`
         : isAnswer(item.message)
             ? html`<div class="answer" key=${item.key}>
-                <${Bubble} message=${item.message} rawMode=${rawMode} />
+                <${Bubble} message=${item.message} rawMode=${rawMode} model=${modelOf(item.message)} />
                 <${TurnActions}
                     message=${item.message}
                     changes=${changesOf(item.message.turn_id)}
@@ -268,5 +297,5 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
             </div>`
             : item.message.role === "user"
                 ? html`<${SentMessage} key=${item.key} message=${item.message} rawMode=${rawMode} actions=${sentActions(item.message)} />`
-                : html`<${Bubble} key=${item.key} message=${item.message} rawMode=${rawMode} />`)}${pending}`;
+                : html`<${Bubble} key=${item.key} message=${item.message} rawMode=${rawMode} model=${modelOf(item.message)} open=${index === lastThinking} />`)}${pending}`;
 }
