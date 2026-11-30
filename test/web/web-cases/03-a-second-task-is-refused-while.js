@@ -216,18 +216,14 @@ module.exports = async function aSecondTaskIsRefusedWhileCases(ctx) {
 
                 const state = await request("GET", "/api/state");
 
-                /* `done` is published before the asynchronous git report
-                   in the server's finally block. Wait for the artifacts
-                   this test asserts, not just the model's terminal state. */
-                return state.body.status === "done" &&
-                    state.body.messages.some(
-                        message => message.kind === "git-report"
-                    ) &&
-                    state.body.events.some(
-                        event => event.type === "git:report"
-                    );
+                return state.body.status === "done";
             }
         );
+
+        /* `done` is published only once the turn has unwound: its git
+           report is already in the conversation and the event stream, so a
+           client acting on `done` (edit, clear, next message) never sees
+           part of this turn land afterwards */
 
         const state =
             await request("GET", "/api/state");
