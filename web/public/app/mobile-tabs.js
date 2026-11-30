@@ -20,7 +20,8 @@
 |              History lives there
 |
 | More carries a badge: the number of approvals waiting, or a dot when the
-| log has new errors.
+| log has new errors. On a desktop the header's More button carries the
+| dot, and the waiting approvals get their own button in the header row.
 */
 
 import { el } from "./console-core.js";
@@ -157,6 +158,18 @@ export function syncMoreBadge() {
     badge.hidden = count === 0 && !logErrors;
 
     el("tabMore")?.setAttribute("aria-label", count > 0 ? `More, ${count} approval${count === 1 ? "" : "s"} waiting` : logErrors ? "More, new log errors" : "More");
+
+    /* the desktop header: approvals beside the main views, the dot on More */
+    const headerApprovals = el("headerApprovals");
+    if (headerApprovals) {
+        headerApprovals.hidden = count === 0;
+        const label = el("headerApprovalsCount");
+        if (label) label.textContent = String(count);
+    }
+
+    const moreBadge = el("moreBadge");
+    if (moreBadge) moreBadge.hidden = !logErrors;
+    el("mobileMenuToggle")?.setAttribute("aria-label", logErrors ? "More, new log errors" : "More");
 }
 
 

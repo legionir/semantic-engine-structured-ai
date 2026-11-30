@@ -305,7 +305,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         const backdrop = [...document.body.children].find(child => child.classList.contains("modal-backdrop"));
         const dialog = backdrop.children[0];
         const tabs = [...dialog.querySelectorAll(".mcp-tab")];
-        assert.deepEqual(tabs.map(tab => tab.textContent.trim()), ["Servers", "Catalogue", "Registry", "Import", "Secrets", "Raw JSON"]);
+        assert.deepEqual(tabs.map(tab => tab.textContent.trim()), ["Servers", "Catalogue", "Registry", "Import", "Secrets", "Raw JSON", "Connect"]);
         tabs[5].dispatch("click");
 
         const textarea = [...dialog.querySelectorAll(".mcp-raw-json")][0];
@@ -321,6 +321,43 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
             item.body &&
             item.body.text.includes('"local"')
         ));
+        Modal.closeTop("test");
+    });
+
+
+    await test("MCP Connect tab: the address, a ready setup per client and what an external agent may do", async () => {
+
+        const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+        console_.reply("/api/mcp", {
+            enabled: true, servers: [], tools: [], problems: [], tool_count: 0,
+            serve: { enabled: true, path: "/mcp", workspace: "write", groups: { read: ["fs_read", "git_diff"], write: ["fs_write"], exec: [] } }
+        });
+        console_.reply("/api/mcp/config", { text: '{\n  "mcpServers": {}\n}\n', path: "/workspace/.agent/mcp.json" });
+        document.getElementById("mcpButton").dispatch("click");
+        await tick();
+        await tick();
+
+        const dialog = backdrops().at(-1).children[0];
+        [...dialog.querySelectorAll(".mcp-tab")].find(tab => tab.textContent.trim() === "Connect").dispatch("click");
+        await tick();
+
+        const panel = dialog.querySelector(".mcp-connect");
+        assert.ok(panel, "the Connect panel is drawn");
+        assert.match(panel.querySelector(".mcp-connect-endpoint").textContent, /\/mcp$/);
+        assert.match(panel.querySelector(".mcp-connect-snippet pre").textContent, /claude mcp add --transport http structured-ai .*\/mcp/);
+        assert.match(panel.querySelector(".mcp-connect-snippet pre").textContent, /\$STRUCTURED_AI_TOKEN/, "the token stays in the environment");
+
+        const clients = [...panel.querySelectorAll(".mcp-connect-clients .chip")];
+        assert.deepEqual(clients.map(chip => chip.textContent.trim()), ["Claude Code", "Codex", "Cursor", "Other (stdio)"]);
+        clients[1].dispatch("click");
+        await tick();
+        assert.match(dialog.querySelector(".mcp-connect-snippet pre").textContent, /bearer_token_env_var = "STRUCTURED_AI_TOKEN"/);
+
+        const groups = [...dialog.querySelectorAll(".mcp-connect-groups li[data-group]")].map(item => item.getAttribute("data-group"));
+        assert.deepEqual(groups, ["read", "write"], "only the groups offered at this access level");
+        assert.ok(dialog.querySelector(".mcp-connect").textContent.includes("write"));
+        assert.equal(dialog.querySelector(".mcp-connect-off"), null);
+
         Modal.closeTop("test");
     });
 
@@ -609,9 +646,9 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         const nav = document.querySelector("#consoleMenu .bar-nav");
         const layout = [...nav.children].map(child => child.classList.contains("bar-nav-sep") ? `— ${child.dataset.label}` : child.id);
         assert.deepEqual(layout, [
-            "— Work", "commandPaletteButton", "historyButton", "templatesButton", "filesButton", "terminalButton",
+            "— Work", "commandPaletteButton", "historyButton", "discussionButton", "templatesButton", "filesButton", "terminalButton", "processesButton", "previewButton",
             "— Monitor", "planButton", "executionButton", "eventsButton", "logsButton", "systemButton",
-            "— Configure", "settingsButton", "llmSettingsButton", "mcpButton", "skillsButton", "notificationsButton",
+            "— Configure", "settingsButton", "llmSettingsButton", "mcpButton", "skillsButton", "themeButton", "notificationsButton",
             "— Account", "logoutButton"
         ]);
         for (const sep of nav.querySelectorAll(".bar-nav-sep")) {

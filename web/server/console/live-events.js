@@ -178,7 +178,21 @@ module.exports = function createLiveEvents(shared) {
     }
 
 
+    /*
+    | Which model an agent asked last: a reply that does not name its model
+    | (some providers leave it out) is labelled with the one requested.
+    */
+    const requested = new Map();
+    const modelOf = event => event.model || requested.get(event.scope || event.agent) || null;
+
+    runtime.events.bus.on("request:start", event => {
+        if (event.model) requested.set(event.scope || event.agent, event.model);
+    });
+
+
     runtime.events.bus.on("agent:response", event => {
+
+        const model = modelOf(event);
 
         messageFor(event, {
             role: "assistant",
@@ -189,6 +203,7 @@ module.exports = function createLiveEvents(shared) {
             execution_key: executionMessageKey(event),
             finish_reason: event.finish_reason,
             truncated: event.truncated,
+            ...(model ? { model } : {}),
             content: event.content
         });
     });
@@ -201,6 +216,8 @@ module.exports = function createLiveEvents(shared) {
     */
     runtime.events.bus.on("agent:thinking", event => {
 
+        const model = modelOf(event);
+
         messageFor(event, {
             role: "assistant",
             kind: "thinking",
@@ -208,6 +225,7 @@ module.exports = function createLiveEvents(shared) {
             iteration: event.iteration,
             turn_id: event.turn_id,
             execution_key: executionMessageKey(event),
+            ...(model ? { model } : {}),
             content: event.content
         });
     });
@@ -217,7 +235,7 @@ module.exports = function createLiveEvents(shared) {
 
     const broadcastProcessOutput = output => {
         sseHub.broadcast(
-            { type: "process:output", ...output },
+            { type: "process:output", ...output, text: String(output.text || "").slice(0, 4000) },
             (event, client) => eventForClient(event, client)
         );
     };
@@ -299,7 +317,29 @@ module.exports = function createLiveEvents(shared) {
         return true;
     }
 
+    /*
+    | A plan changed outside a run (an external agent over MCP): the
+    | browsers showing that project redraw it. Not a recorded event; the
+    | next snapshot reads the same plan from disk.
+    */
+    function announcePlan(projectId, { isDefault = false } = {}) {
+
+        let plan = null;
+
+        try {
+            plan = planViewFor(projectId);
+        } catch {
+            return;
+        }
+
+        sseHub.broadcast(
+            { type: "plan:changed", project_id: projectId || null, default_project: isDefault === true, plan },
+            (value, client) => eventForClient(value, client)
+        );
+    }
+
     return {
+        announcePlan,
         broadcastProcessOutput,
         resolveApproval
     };

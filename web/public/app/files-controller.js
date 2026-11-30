@@ -18,7 +18,7 @@
 */
 
 import { state, touch } from "./store.js";
-import { createFilesState, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, FilesFooter, filesSubtitle, isDirty } from "./files-view.js";
+import { createFilesState, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, FilesFooter, FilesHead, isDirty } from "./files-view.js";
 import { apiRequest, confirmDialog, promptDialog, query } from "./operator-api.js";
 import { copyText, insertMention, openRootSheet, openWithFooter } from "./files-extras.js";
 import { openEntryMenu } from "./files-transfer.js";
@@ -34,7 +34,6 @@ function files() {
 
 function changed() {
     const target = files();
-    state.filesModal?.setSubtitle(filesSubtitle(target));
     if (state.fileEditorModal && state.fileEditorModal.isOpen()) {
         if (target.open) state.fileEditorModal.setTitle(fileEditorTitle(target));
         state.fileEditorModal.setSubtitle(fileEditorSubtitle(target));
@@ -365,12 +364,16 @@ const actions = {
         return actions.moveTo(entry, next.trim());
     },
 
-    /* ⋯ on a row: Move…, Copy…, Extract here (files-transfer.js) */
+    /* ⋯ on a row: rename, move, copy, extract, absolute path, delete (files-transfer.js) */
     more(entry) {
         const target = files();
         return openEntryMenu(entry, {
             dir: target.listing?.path || target.path,
             scoped,
+            rename: () => actions.rename(entry),
+            remove: () => actions.remove(entry),
+            root: target.listing?.root || "",
+            copied: (full, ok) => { target.notice = ok ? `Copied ${full}` : `Copy did not work here; the path is ${full}`; changed(); },
             move: (item, to) => actions.moveTo(item, to),
             refresh: () => listDirectory(target.path),
             fail: message => {
@@ -469,13 +472,13 @@ export async function openFiles() {
 
     const handle = openWithFooter({
         title: "Files",
-        subtitle: filesSubtitle(target),
         className: "files-modal",
         contentClass: "files-modal-content",
         footerClass: "files-foot",
         regions: ["files", "projects"],
         Body: () => FilesBody({ files: state.files, projects: state.projects, actions }),
         Footer: () => FilesFooter({ files: state.files, actions }),
+        Head: () => FilesHead({ files: state.files, projects: state.projects, actions }),
         onClose: () => {
             state.fileEditorModal?.close("parent");
             state.filesModal = null;

@@ -18,6 +18,13 @@
 |
 | The tools themselves are agent/mcp/McpServerHost.js; this file is the
 | adapter onto the console's projects, task runner and conversations.
+|
+| Workspace tools (McpWorkspaceTools.js): the runtime's own file, search,
+| git and process tools run for the caller in the project it names, with
+| that project's boundary. Reading needs project:read, changing files
+| project:write, commands the admin token (a shell reaches past any
+| project); MCP_SERVE_WORKSPACE_TOOLS caps the set, the policy's deny
+| rules still apply, and every call is a line in the console's log.
 */
 
 const crypto = require("crypto");
@@ -27,6 +34,10 @@ const { readBody } = require("../RequestBody");
 const { sameOrigin } = require("../Middleware");
 const consoleAuth = require("../../../agent/config/ConsoleAuth");
 const { createHandler } = require("../../../agent/mcp/McpServerHost");
+const workspaceTools = require("../../../agent/mcp/McpWorkspaceTools");
+const { maskDeep } = require("../../../agent/events/EventRedactor");
+
+const EXTERNAL_AGENT = "external_mcp";
 
 
 function httpError(status, message) {
@@ -42,7 +53,10 @@ function createAdapter(shared, claims) {
         projectSlotBusy,
         runtime,
         slotView,
-        startTask
+        startTask,
+        toolRuntime,
+        logs,
+        announcePlan
     } = shared;
 
     const registry = () => runtime.projects.registry();
@@ -57,7 +71,26 @@ function createAdapter(shared, claims) {
         }
     }
 
-    return {
+    const accessLevel = () => workspaceTools.level(runtime.settings.get("MCP_SERVE_WORKSPACE_TOOLS"));
+    const isAdmin = () => consoleAuth.authorizeAdmin(claims).ok;
+    const canWrite = () => (claims.permissions || []).includes("project:write");
+
+    /* what this token could use at all: commands only for the admin token */
+    function usableGroup(group) {
+        if (group === "exec") return isAdmin();
+        if (group === "write") return canWrite();
+        return group === "read";
+    }
+
+    function log(level, message, details) {
+        try {
+            logs && logs.record(level, "mcp", message, details);
+        } catch {
+            /* the log is a courtesy, never the call's outcome */
+        }
+    }
+
+    const adapter = {
 
         async listProjects() {
 
@@ -149,8 +182,90 @@ function createAdapter(shared, claims) {
             allow(projectId, "project:read");
 
             return slotView(projectId);
+        },
+
+        isWorkspaceTool(name) {
+
+            return Boolean(toolRuntime && workspaceTools.groupOf(name));
+        },
+
+        workspaceTools() {
+
+            if (!toolRuntime || typeof toolRuntime.executeTool !== "function") return [];
+
+            return workspaceTools
+                .descriptors(accessLevel())
+                .filter(tool => usableGroup(workspaceTools.groupOf(tool.name)));
+        },
+
+        async callWorkspaceTool(name, rawArgs = {}) {
+
+            const { project, ...args } = rawArgs && typeof rawArgs === "object" ? rawArgs : {};
+            const group = workspaceTools.groupOf(name);
+
+            if (!group || !workspaceTools.offered(accessLevel()).includes(name)) {
+                throw httpError(403, `${name} is not offered (MCP_SERVE_WORKSPACE_TOOLS=${accessLevel()})`);
+            }
+
+            if (group === "exec" && !isAdmin()) {
+                throw httpError(403, `${name} runs commands on the server and needs the admin (console) token`);
+            }
+
+            /* the project: named, the token's only one, or the default */
+            let projectId = null;
+            let projectContext = null;
+            let isDefault = false;
+
+            if (project !== undefined && project !== null && String(project).trim()) {
+                projectId = await adapter.resolveProject(project);
+                projectContext = runtime.resolveRunProjectContext({ projectId });
+            } else {
+                const visible = await adapter.listProjects();
+                if (visible.length === 1) {
+                    projectId = visible[0].id;
+                    projectContext = runtime.resolveRunProjectContext({ projectId });
+                } else if (claims.master) {
+                    projectContext = runtime.resolveRunProjectContext({});
+                    projectId = projectContext ? projectContext.projectId || projectContext.id || null : null;
+                    isDefault = true;
+                } else {
+                    throw httpError(400, "name the project (project); list_projects shows the ones this token may use");
+                }
+            }
+
+            if (projectId) allow(projectId, group === "read" ? "project:read" : "project:write");
+
+            const evaluation =
+                runtime.policyEngine && typeof runtime.policyEngine.evaluate === "function"
+                    ? runtime.policyEngine.evaluate(name, args, EXTERNAL_AGENT)
+                    : null;
+
+            const summary = workspaceTools.describeCall(name, args);
+
+            if (evaluation && evaluation.decision === "deny") {
+                log("warn", `external agent refused by policy: ${summary}`, { tool: name, project_id: projectId, reason: evaluation.reason });
+                throw httpError(403, `policy refused ${name}: ${evaluation.reason || "denied"}`);
+            }
+
+            const context = projectContext
+                ? { agent: EXTERNAL_AGENT, projectId: projectId || undefined, projectContext }
+                : { agent: EXTERNAL_AGENT };
+
+            try {
+                const result = await toolRuntime.executeTool(name, args, context);
+                log("info", `external agent: ${summary}`, { tool: name, project_id: projectId });
+                if ((name === "plan_set" || name === "plan_update") && typeof announcePlan === "function") {
+                    announcePlan(projectId, { isDefault });
+                }
+                return maskDeep(result);
+            } catch (error) {
+                log("warn", `external agent failed: ${summary}: ${error.message}`, { tool: name, project_id: projectId });
+                throw httpError(error.status || 400, error.message);
+            }
         }
     };
+
+    return adapter;
 }
 
 

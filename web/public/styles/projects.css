@@ -55,6 +55,11 @@
 .chip.health-ok { color: var(--ok); border-color: rgba(62, 207, 154, .55); background: rgba(62, 207, 154, .09); }
 .chip.health-degraded { color: var(--warn); border-color: rgba(240, 184, 76, .55); background: rgba(240, 184, 76, .09); }
 .chip.health-down { color: var(--bad); border-color: rgba(255, 107, 125, .55); background: rgba(255, 107, 125, .09); }
+/* the browser lost its link to the server: the chip says so, whatever the last health was */
+.chip.link-down,
+.chip.link-down.health-ok,
+.chip.link-down.health-degraded,
+.chip.link-down.health-down { color: var(--warn); border-color: rgba(240, 184, 76, .55); background: rgba(240, 184, 76, .09); }
 
 .project-dashboard {
   display: flex;
@@ -62,7 +67,7 @@
   flex: 1;
   min-height: 0;
   margin: 8px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, .02), transparent 46%), var(--panel);
+  background: linear-gradient(180deg, rgba(var(--tint), .02), transparent 46%), var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   overflow: hidden;
@@ -84,7 +89,7 @@
   gap: 6px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--line-soft);
-  background: rgba(255, 255, 255, .015);
+  background: rgba(var(--tint), .015);
 }
 .dashboard-tabs::-webkit-scrollbar { display: none; }
 
@@ -150,10 +155,10 @@
   align-items: center;
   padding: 10px 6px;
   border-radius: 6px;
-  border-bottom: 1px solid rgba(255, 255, 255, .04);
+  border-bottom: 1px solid rgba(var(--tint), .04);
 }
 .project-row button { min-height: 40px; }
-.project-row:hover { background: rgba(255, 255, 255, .025); }
+.project-row:hover { background: rgba(var(--tint), .025); }
 .project-row input[type="checkbox"],
 .project-choice-row input[type="radio"] { accent-color: var(--accent); flex: 0 0 auto; }
 .project-row .name { flex: 1 1 140px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }

@@ -360,7 +360,7 @@ export function reduce(state, event) {
             break;
 
         case "request:start":
-            state.waiting = { agent: event.agent, role: event.role, since: Date.now() };
+            state.waiting = { agent: event.agent, role: event.role, model: event.model || null, since: Date.now() };
             regions.add("chat");
             break;
 

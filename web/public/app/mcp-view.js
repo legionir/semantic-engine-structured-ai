@@ -20,6 +20,7 @@ import { Catalog, Secrets } from "./mcp-catalog-view.js";
 import { createMcpExtrasState } from "./mcp-extras.js";
 import { ImportPanel, RegistryPanel, ServerControls } from "./mcp-extras-view.js";
 import { SkeletonCards, SkeletonLines } from "./skeleton-view.js";
+import { ConnectPanel } from "./mcp-connect-view.js";
 
 
 const DEFAULT_CONFIG = '{\n  "mcpServers": {}\n}\n';
@@ -39,6 +40,9 @@ export function createMcpState() {
         loading: false,
         error: null,
         tab: "servers",
+        /* Connect: the client whose setup is shown, and the last copy */
+        connectClient: "claude",
+        connectCopied: null,
         transport: "stdio",
         formKey: 0,
         formMessage: "",
@@ -462,6 +466,7 @@ export function McpBody({ mcp, actions, project = null }) {
             ${tab("import", "Import")}
             ${tab("secrets", "Secrets")}
             ${tab("json", "Raw JSON")}
+            ${tab("connect", "Connect")}
         </div>
         <div class="mcp-tab-panel" hidden=${mcp.tab !== "servers"}>
             <${Servers} mcp=${mcp} actions=${actions} />
@@ -479,5 +484,8 @@ export function McpBody({ mcp, actions, project = null }) {
             ${mcp.tab === "secrets" ? html`<${Secrets} mcp=${mcp} actions=${actions} />` : null}
         </div>
         <${JsonEditor} mcp=${mcp} actions=${actions} />
+        <div class="mcp-tab-panel" hidden=${mcp.tab !== "connect"}>
+            ${mcp.tab === "connect" ? html`<${ConnectPanel} mcp=${mcp} />` : null}
+        </div>
     </div>`;
 }

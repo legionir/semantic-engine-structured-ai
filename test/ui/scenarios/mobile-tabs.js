@@ -178,7 +178,7 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
         }
     });
 
-    await test("Options opens a bottom sheet: this task's controls, Discussion, quick settings and the full dialogs", async () => {
+    await test("Options opens a bottom sheet: this task's controls, quick settings and the full dialogs; Discussion is in the menu", async () => {
 
         closeAll();
         const toggle = byId("composerOptionsToggle");
@@ -212,11 +212,12 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
             assert.equal(toggle.getAttribute("aria-expanded"), "true");
             assert.ok(sheet().contains(runOptions), "effort, cap and raw moved into the sheet");
             assert.ok(sheet().contains(byId("taskEffort")), "the same controls, so their values carry over");
-            assert.ok(sheet().querySelector(".options-sheet-discussion"));
+            assert.equal(sheet().querySelector(".options-sheet-discussion"), null, "Discussion is not in the sheet");
+            assert.ok(byId("discussionButton").closest("#consoleMenu .bar-nav"), "Discussion is in the More menu");
 
             const labels = [...sheet().querySelectorAll(".quick-settings .setting .label")].map(item => item.textContent);
             assert.equal(labels[0], "Auto-continue");
-            assert.deepEqual(labels, ["Auto-continue", "Provider", "Main model", "Max iterations"], `only the quick ones, in order: ${labels.join(", ")}`);
+            assert.deepEqual(labels, ["Auto-continue", "Main model", "Max iterations"], `only the quick ones, in order, no Provider: ${labels.join(", ")}`);
             const modelTrigger = sheet().querySelector('.quick-settings [data-key="ENDPOINT_MAIN_MODEL"] .model-picker-trigger');
             assert.equal(modelTrigger.textContent.trim(), "main-model", "the main model shows the current model");
             modelTrigger.dispatch("click");
@@ -236,17 +237,8 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
             await sleep(10);
             assert.ok(console_.posted.some(item => item.url === "/api/settings" && item.body?.key === "MAX_ITERATIONS" && String(item.body.value) === "40"), "saved like the Settings dialog saves");
 
-            /* Discussion leaves the sheet first, then opens */
-            const clicked = [];
-            const spy = () => clicked.push("discussion");
-            byId("discussionButton").addEventListener("click", spy);
-            try {
-                sheet().querySelector(".options-sheet-discussion").dispatch("click");
-                await sleep(10);
-            } finally {
-                byId("discussionButton").removeEventListener("click", spy);
-            }
-            assert.deepEqual(clicked, ["discussion"]);
+            globalThis.Modal.closeTop("test");
+            await sleep(10);
             assert.equal(sheet(), null, "the sheet closed");
             assert.equal(runOptions.parentElement, home, "the controls went back under the composer");
             assert.equal(toggle.getAttribute("aria-expanded"), "false");
@@ -264,8 +256,7 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
             global.fetch = realFetch;
         }
 
-        const css = fs.readFileSync(path.join(harness.PUBLIC_DIR, "styles", "shell.css"), "utf8");
-        assert.match(css, /\.composer \.actions #discussionButton \{ display: none; \}/, "Discussion lives in the Options dialog");
+        assert.equal(document.querySelector(".composer #discussionButton"), null, "Discussion is not under the composer");
     });
 
     await test("More counts waiting approvals, or shows a dot for new log errors", async () => {

@@ -464,4 +464,29 @@ export async function openTerminal() {
 }
 
 
+/* an xterm.js screen in the console's look, for other views (Processes) */
+export async function createScreen(options = {}) {
+
+    const modules = await loader();
+
+    installCspStyleBridge();
+
+    const term = new modules.Terminal({
+        cursorBlink: false,
+        fontFamily: monoFont(),
+        fontSize: fontSize(),
+        scrollback: 5000,
+        scrollSensitivity: 3,
+        fastScrollSensitivity: 6,
+        overviewRuler: { width: 16 },
+        theme: THEME,
+        ...options
+    });
+    const fit = new modules.FitAddon();
+    term.loadAddon(fit);
+
+    return { term, fit };
+}
+
+
 export const terminalInternals = { actionsFor, detach, refreshSessions, current: () => screen };

@@ -8,6 +8,7 @@
 <meta property="og:title" content="Structured-ai v5">
 <meta property="og:description" content="Autonomous coding agent runtime with multi-layer delegation, sandboxed tool execution, MCP integration, and real-time web console.">
 <script>document.documentElement.classList.add("auth-pending");</script>
+<script src="/theme.js"></script>
 <title>structured-ai console</title>
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/styles/panels.css">
@@ -16,10 +17,12 @@
 <link rel="stylesheet" href="/styles/projects.css">
 <link rel="stylesheet" href="/styles/composition.css">
 <link rel="stylesheet" href="/styles/operator.css">
+<link rel="stylesheet" href="/styles/preview.css">
 <link rel="stylesheet" href="/styles/controls.css">
 <link rel="stylesheet" href="/styles/workbench.css">
 <link rel="stylesheet" href="/styles/shell.css">
 <link rel="stylesheet" href="/styles/mobile-tabs.css">
+<link rel="stylesheet" href="/styles/theme-light.css">
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/console-login.css">
 </head>
@@ -28,11 +31,21 @@
 <header class="bar" id="consoleHeader">
   <!-- one row: the name on the left, health and the run status at the right end -->
   <div class="brand">
-    <strong>structured-ai</strong>
+    <strong><a class="brand-home" href="/" title="Home">structured-ai</a></strong>
     <a class="chip button status-chip" id="gatewayHealth" href="/api/health" title="Gateway health">—</a>
-    <span class="status-pill" id="statusText">connecting</span>
-    <button type="button" id="mobileMenuToggle" class="mobile-menu-toggle" aria-label="Open console menu" aria-expanded="false">☰</button>
+    <span class="status-pill idle" id="statusText" title="Agent: idle">idle</span>
+    <button type="button" id="mobileMenuToggle" class="mobile-menu-toggle" aria-label="More" aria-controls="consoleMenu" aria-expanded="false"><span class="more-label">More</span><span class="more-badge" id="moreBadge" hidden></span></button>
   </div>
+
+  <!-- desktop: the views used most, beside More (phones have the tab bar);
+       each stands for the menu's own button, which does the work -->
+  <nav class="bar-primary" id="headerPrimary" aria-label="Main views">
+    <button type="button" class="chip button" data-target="historyButton" title="open saved conversations" aria-label="History"><span class="lbl">History</span></button>
+    <button type="button" class="chip button" data-target="filesButton" title="browse and edit workspace files" aria-label="Files"><span class="lbl">Files</span></button>
+    <button type="button" class="chip button" data-target="terminalButton" title="open a system terminal in the workspace" aria-label="Terminal"><span class="lbl">Terminal</span></button>
+    <button type="button" class="chip button" data-target="processesButton" title="programs the agent started in the background" aria-label="Processes"><span class="lbl">Processes</span></button>
+    <button type="button" class="chip alert" data-target="approvalsButton" id="headerApprovals" hidden aria-label="pending approvals"><span class="lbl">approvals </span><span id="headerApprovalsCount">0</span></button>
+  </nav>
 
   <div class="meta" id="consoleMenu">
     <!-- phones: this menu is the More tab's sheet; the project bar's
@@ -56,9 +69,12 @@
       <span class="bar-nav-sep first" role="separator" aria-label="Work" data-label="Work"></span>
       <button type="button" id="commandPaletteButton" class="chip button" title="search commands and views (Ctrl+K)">Commands</button>
       <button type="button" id="historyButton" class="chip button" title="open saved conversations">History</button>
+      <button type="button" id="discussionButton" class="chip button" title="Multi-agent discussion: specialist personas deliberate in rounds and an observer writes the synthesis">Discussion</button>
       <button type="button" id="templatesButton" class="chip button" title="save and load reusable task templates" aria-label="Task templates">Templates</button>
       <button type="button" id="filesButton" class="chip button" title="browse and edit workspace files">Files</button>
       <button type="button" id="terminalButton" class="chip button" title="open a system terminal in the workspace">Terminal</button>
+      <button type="button" id="processesButton" class="chip button" title="programs the agent started in the background: their output, input, Ctrl+C and Kill">Processes</button>
+      <button type="button" id="previewButton" class="chip button" title="open an app running on this server by path, subdomain or tunnel, and test its API">Preview</button>
       <span class="bar-nav-sep" role="separator" aria-label="Monitor" data-label="Monitor"></span>
       <button type="button" id="planButton" class="chip button" title="open the plan">Plan</button>
       <button type="button" id="executionButton" class="chip button" title="open the agent execution tree">Execution</button>
@@ -70,6 +86,7 @@
       <button type="button" id="llmSettingsButton" class="chip button" title="LLM providers, layers, and proxy">LLM settings</button>
       <button type="button" id="mcpButton" class="chip button" title="connect and inspect MCP servers">MCP</button>
       <button type="button" id="skillsButton" class="chip button" title="choose which skills are sent to the AI; /skill &lt;name&gt; attaches one to a message">Skills</button>
+      <button type="button" id="themeButton" class="chip button" title="colour theme: System follows your device; click to switch">Theme · System</button>
       <button type="button" id="notificationsButton" class="chip button" title="browser notifications when a conversation in the background finishes, fails or needs an approval" aria-pressed="false">Notify · off</button>
       <span class="bar-nav-sep" role="separator" aria-label="Account" data-label="Account"></span>
       <button type="button" id="logoutButton" class="chip button logout-button" title="sign out of the console on this browser">Sign out</button>
@@ -93,10 +110,9 @@
         <h2>Conversation</h2>
         <div class="head-tools">
           <span class="muted" id="sessionTitle"></span>
+          <div id="conversationTabs" class="conversation-tabs-host"></div>
         </div>
       </div>
-
-      <div id="conversationTabs" class="conversation-tabs-host"></div>
 
       <div id="interruptedBanner" class="interrupted-host"></div>
 
@@ -160,9 +176,6 @@
         </div>
         <div class="actions">
           <button type="button" id="correctButton" class="ghost" title="Send the text to the running turn: the agent reads it before its next step" hidden>Correct now</button>
-          <button type="button" id="discussionButton" class="ghost" title="Multi-agent discussion: specialist personas deliberate in rounds and an observer writes the synthesis">
-            Discussion
-          </button>
           <input type="file" id="attachmentInput" multiple hidden>
           <span class="muted grow-right" id="runTimer"></span>
           <span class="run-note" id="runNote" aria-live="polite"></span>

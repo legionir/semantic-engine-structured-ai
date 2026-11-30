@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e17">
+<meta name="description" content="structured-ai home: your projects, widgets and a direct chat with the model.">
+<script>document.documentElement.classList.add("auth-pending");</script>
+<script src="/theme.js"></script>
+<title>structured-ai</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/styles/panels.css">
+<link rel="stylesheet" href="/styles/home.css">
+<link rel="stylesheet" href="/styles/theme-light.css">
+<link rel="stylesheet" href="/console-login.css">
+</head>
+<body class="home-page">
+
+<header class="home-bar" id="homeHeader">
+  <strong class="home-brand">structured-ai</strong>
+  <!-- three pages: Home (the widgets, default), Chat and Projects; at the bottom on phones -->
+  <nav class="home-tabs" id="homeTabs" role="tablist" aria-label="Pages">
+    <button type="button" role="tab" class="home-tab" id="homeTabChat" data-tab="chat" aria-controls="homePanelChat" aria-selected="false" tabindex="-1"><span>Chat</span></button>
+    <button type="button" role="tab" class="home-tab" id="homeTabHome" data-tab="home" aria-controls="homePanelHome" aria-selected="true"><span>Home</span></button>
+    <button type="button" role="tab" class="home-tab" id="homeTabProjects" data-tab="projects" aria-controls="homePanelProjects" aria-selected="false" tabindex="-1"><span>Projects</span></button>
+  </nav>
+  <div class="home-bar-tools">
+    <button type="button" id="homeThemeButton" class="home-tool">Theme · System</button>
+    <a class="home-tool home-tool-primary" id="homeConsoleLink" href="/console">Open console</a>
+  </div>
+</header>
+
+<main id="homeMain" class="home">
+  <section class="home-panel" id="homePanelHome" role="tabpanel" aria-labelledby="homeTabHome">
+    <div id="homeWidgets" class="home-widgets" aria-live="polite"></div>
+  </section>
+  <section class="home-panel home-panel-chat" id="homePanelChat" role="tabpanel" aria-labelledby="homeTabChat" hidden>
+    <div class="home-chat" id="homeChat"></div>
+  </section>
+  <section class="home-panel" id="homePanelProjects" role="tabpanel" aria-labelledby="homeTabProjects" hidden>
+    <div id="homeProjects"></div>
+  </section>
+</main>
+
+<section id="consoleLogin" class="console-login" hidden>
+  <form id="consoleLoginForm" class="console-login-card">
+    <h1>Sign in</h1>
+    <p>Enter the web console password to continue.</p>
+    <label for="consolePassword">Password</label>
+    <input id="consolePassword" name="password" type="password" autocomplete="current-password" required autofocus>
+    <p id="consoleLoginError" class="console-login-error" role="alert" hidden></p>
+    <button id="consoleLoginButton" type="submit">Continue</button>
+  </form>
+</section>
+
+<script src="/auth-gate.js" data-entry="/home/home.js"></script>
+</body>
+</html>

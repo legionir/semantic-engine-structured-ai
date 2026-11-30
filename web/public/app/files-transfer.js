@@ -3,8 +3,9 @@
 | Files: move, copy and extract
 |--------------------------------------------------------------------------
 |
-| ⋯ on a row opens its actions: Move…, Copy… and, for an archive (.zip,
-| .tar, .tar.gz, .tgz, .gz), Extract here. Move and Copy open a folder
+| ⋯ on a row opens its actions: Rename…, Move…, Copy…, for an archive
+| (.zip, .tar, .tar.gz, .tgz, .gz) Extract here, Copy absolute path, and
+| Delete last. Move and Copy open a folder
 | picker: walk into a folder or back up, keep or change the name, then
 | Move here / Copy here. Extract unpacks into a new folder beside the
 | archive (the server picks a free name and leaves nothing behind when it
@@ -16,6 +17,7 @@
 */
 
 import { apiRequest, query } from "./operator-api.js";
+import { copyText } from "./files-extras.js";
 
 
 const ARCHIVE = /\.(zip|tar|tar\.gz|tgz|gz)$/i;
@@ -24,6 +26,17 @@ const ARCHIVE = /\.(zip|tar|tar\.gz|tgz|gz)$/i;
 export function isArchive(entry) {
 
     return entry && entry.type === "file" && ARCHIVE.test(entry.name || "");
+}
+
+
+/* the full path on the server, in the root's own separator (a Windows root gives a Windows path) */
+export function absolutePath(root, relative) {
+
+    if (!root) return relative;
+    if (!relative || relative === ".") return root;
+    const sep = /^[A-Za-z]:\\|^\\\\/.test(root) ? "\\" : "/";
+    const base = root.endsWith("/") || root.endsWith("\\") ? root.slice(0, -1) : root;
+    return `${base}${sep}${relative.split("/").join(sep)}`;
 }
 
 
@@ -158,8 +171,8 @@ function pickDestination({ entry, verb, startDir, scoped }) {
 }
 
 
-/* move, copy or extract one entry; the controller's callbacks do the rest */
-export function openEntryMenu(entry, { dir, scoped, move, refresh, fail }) {
+/* every action on one entry; the controller's callbacks do the rest */
+export function openEntryMenu(entry, { dir, root, scoped, rename, remove, copied, move, refresh, fail }) {
 
     const body = element("div", "entry-menu");
 
@@ -172,6 +185,8 @@ export function openEntryMenu(entry, { dir, scoped, move, refresh, fail }) {
         });
         body.append(button);
     };
+
+    action("Rename…", rename, "rename");
 
     action("Move…", async () => {
         const to = await pickDestination({ entry, verb: "Move", startDir: dir, scoped });
@@ -193,6 +208,13 @@ export function openEntryMenu(entry, { dir, scoped, move, refresh, fail }) {
             await refresh();
         }, "extract");
     }
+
+    action("Copy absolute path", async () => {
+        const full = absolutePath(root, entry.path);
+        copied(full, await copyText(full));
+    }, "copy-path");
+
+    action(entry.type === "directory" ? "Delete folder" : "Delete file", remove, "danger delete");
 
     const handle = Modal.open({
         title: entry.name,

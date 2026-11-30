@@ -293,6 +293,35 @@ Content-Security-Policy سخت‌گیر سرو می‌شود: اسکریپت، �
 اسکریپت inline خود صفحه با sha256 مجاز می‌شود که سرور هنگام سرو کردن حساب می‌کند. تست‌های UI روی happy-dom با
 `index.html` واقعی اجرا می‌شوند: `npm run test:ui`.
 
+**صفحهٔ خانه (`/`):** با باز کردن سایت اول صفحهٔ خانه می‌آید و کنسول در `/console` است
+(لینک قدیمی `/?project=…` همچنان کنسول را باز می‌کند؛ نام structured-ai در هدر کنسول به خانه برمی‌گردد).
+سه تب جدا دارد — **Chat · Home · Projects** — که Home (ویجت‌ها) پیش‌فرض است؛ هر تب آدرس خودش را دارد (`/`، `/?tab=chat`، `/?tab=projects`) و دکمهٔ Back مرورگر بین تب‌ها برمی‌گردد. روی دسکتاپ تب‌ها وسط هدر و روی گوشی نوار پایین صفحه‌اند؛ Chat کل صفحه را می‌گیرد و از عرض 900px فهرست گفتگوها کنارش است.
+
+* **Projects:** گزینهٔ اول «structured-ai console» همان کنسول فعلی است و کلیک روی هر پروژه کنسول را روی همان پروژه (`/console?project=<id>`) باز می‌کند.
+* **Home (ویجت‌ها):** هر ویجت یک فایل JSON در `<data home>/dashboard/widgets/<id>.json` است (منبع JSON عمومی با `source.url` و `refresh`، فیلدها با `path` و `format`، نمایش `block` یا `list`، یا فقط `text`) و بر اساس `section` گروه‌بندی می‌شود. ویجت کد ندارد؛ سرور داده را می‌گیرد و فقط مقدارهای فیلدها را به مرورگر می‌دهد (CSP دست نمی‌خورد)، آدرس خصوصی/loopback بدون `DASHBOARD_PRIVATE_SOURCES` و redirect رد می‌شوند. افزودن، ویرایش یا حذف فایل بدون restart و بدون reload صفحه اعمال می‌شود (`/api/dashboard/stream`). بار اول دو نمونهٔ **Weather** (Open-Meteo) و **Bitcoin** (CoinGecko) ساخته می‌شوند. agent با ابزارهای `dashboard_widgets`، `dashboard_widget_save` و `dashboard_widget_remove` (skill `home_dashboard`) به درخواست کاربر ویجت می‌سازد و در بخش دلخواه می‌گذارد؛ تغییر ویجت از API فقط با token ادمین است.
+* **Chat:** گفتگوی مستقیم با مدل (MAIN): فقط پیام و فایل، بدون ابزار، بدون پروژه و بدون دسترسی به فایل‌های سیستم. تصویر به‌صورت تصویر و فایل متنی به‌صورت متن فرستاده می‌شود (سقف هر فایل `CHAT_MAX_ATTACHMENT_BYTES`)؛ گفتگوها در `<data home>/chats/` می‌مانند. نیاز به tokenی دارد که روی همهٔ پروژه‌ها حق نوشتن دارد.
+
+**Preview (پیش‌نمایش اپ روی سرور):** دکمهٔ «Preview» در منوی کنسول پورت‌هایی را که روی این سرور گوش می‌دهند (از `/proc/net/tcp`؛ روی سیستم‌های دیگر پورت دستی وارد می‌شود) نشان می‌دهد و هر کدام را به سه روش باز می‌کند. همه فقط برای token ادمین‌اند، فقط به `127.0.0.1`/`::1` وصل می‌شوند، فقط پورت‌های `PREVIEW_PORTS` را باز می‌کنند و پورت خود کنسول هیچ‌وقت هدف نیست. WebSocket (مثل hot reload) هم رد می‌شود. کوکی‌ها و هدرهای کنسول به اپ نمی‌رسند؛ اپ `Host: localhost:<port>` و `X-Forwarded-Host/Proto` (و در حالت path `X-Forwarded-Prefix`) می‌گیرد.
+
+* **Path — `/preview/<port>/`:** بدون هیچ تنظیمی و برای ادمینی که در همین مرورگر وارد کنسول شده. پیشوند پیش از رسیدن به اپ حذف می‌شود. redirect به `localhost:<port>` یا مسیر مطلق و `Path=/` کوکی‌ها داخل پیشوند می‌مانند. اپی که آدرس مطلق (`/assets/…`) می‌سازد باید base path را `/preview/<port>/` بگذارد (مثلاً `base` در Vite). چون این حالت روی همان origin کنسول است، برای کدی که به آن اعتماد ندارید subdomain یا tunnel بهتر است.
+* **Subdomain — `<port>.<PREVIEW_DOMAIN>`:** اپ در ریشهٔ origin خودش، مثل توسعهٔ محلی. نیاز به DNS wildcard (`*.preview.example.com` به این سرور) و برای HTTPS گواهی wildcard در reverse proxy دارد. روی همین ماشین `PREVIEW_DOMAIN=localhost:7791` بدون تنظیم کار می‌کند، چون مرورگرها `*.localhost` را به خود ماشین می‌برند.
+* **Tunnel — cloudflared یا ngrok:** یک آدرس عمومی https. tunnel هیچ‌وقت مستقیم به اپ یا کنسول وصل نمی‌شود: هر tunnel یک gateway جدا روی `127.0.0.1` دارد که ورود و `PREVIEW_PORTS` را چک می‌کند. برنامهٔ provider باید روی سرور نصب و در PATH باشد. quick tunnel در cloudflared حساب لازم ندارد؛ ngrok به authtoken نیاز دارد (`PREVIEW_NGROK_AUTHTOKEN` یا فایل تنظیمات خود ngrok). حداکثر ۵ tunnel هم‌زمان مجاز است.
+* **ورود به subdomain و tunnel:** لینکی که کنسول می‌دهد یک ticket امضاشده، یک‌بارمصرف و یک‌دقیقه‌ای دارد. مرورگر آن را در `/__preview/auth` با یک کوکی HttpOnly همان host عوض می‌کند که ۱۲ ساعت معتبر است و فقط برای همان پورت یا tunnel کار می‌کند. با restart سرور همهٔ این ورودها باطل می‌شوند. با `PREVIEW_PUBLIC_LINKS=true` این دو حالت برای هر کسی که آدرس را دارد باز می‌شوند.
+* **API test:** یک درخواست (method، path، headers، body) به پورت انتخاب‌شده می‌فرستد و status، زمان، اندازه، headers و body (JSON مرتب‌شده، حداکثر 512KB) را نشان می‌دهد.
+
+نمونهٔ reverse proxy برای subdomain با Caddy (گواهی wildcard به DNS challenge نیاز دارد):
+
+```caddy
+console.example.com, *.preview.example.com {
+    tls {
+        dns cloudflare {env.CF_API_TOKEN}
+    }
+    reverse_proxy 127.0.0.1:7791
+}
+```
+
+و در تنظیمات: `PREVIEW_DOMAIN=https://preview.example.com` (و `TRUSTED_PROXIES=127.0.0.1` تا `X-Forwarded-Proto` پذیرفته شود).
+
 ---
 
 ### حالت ۴: بحث چندجانبه با پرسوناهای متخصص (Multi-Agent Discussion)
@@ -340,6 +369,13 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `CONSOLE_PASSWORD_SESSION_TTL_MS` | number | `86400000` | How long one password sign-in stays valid when AGENT_CONSOLE_PASSWORD_REQUIRED is on, in milliseconds. Each sign-in gets its own session; a restart ends all of them. |
 | `CONSOLE_PASSWORD_SESSIONS_MAX` | number | `500` | Most password sign-in sessions kept at once. Expired sessions go first, then the oldest is dropped to make room for a new sign-in. |
 | `TRUSTED_PROXIES` | string · fixed at startup | `""` | Comma-separated list of trusted reverse proxy IP addresses (for example 127.0.0.1,::1). Empty ignores X-Forwarded-Host and X-Forwarded-Proto headers. |
+| `DASHBOARD_PRIVATE_SOURCES` | boolean | `false` | Whether a home-page widget may read its data from a loopback, private or link-local address (a service on this machine or its network). Off: only public addresses. |
+| `CHAT_MAX_ATTACHMENT_BYTES` | number | `5000000` | Largest file, in bytes, that can be sent with one message in the home page's direct chat. Images go to the model as images, text files as text. |
+| `PREVIEW_DOMAIN` | string | `""` | Base domain for subdomain previews: an app on port 3000 opens at 3000.<domain>, e.g. preview.example.com or https://preview.example.com:8443. Needs wildcard DNS to this server and, for HTTPS, a wildcard certificate at your reverse proxy. localhost:<console port> works on this machine with no setup. Empty: subdomain previews are off (path previews and tunnels still work). |
+| `PREVIEW_PORTS` | string | `"1024-65535"` | Local ports a preview may open: ports and ranges separated by commas, e.g. 3000,5173,8000-8999. The console's own port is never opened. |
+| `PREVIEW_PUBLIC_LINKS` | boolean | `false` | Whether subdomain and tunnel previews open for anyone who has the address. Off: they open only from a one-time link the console gives the admin, which signs that browser in for 12 hours. |
+| `PREVIEW_TUNNEL_PROVIDER` | enum | `"cloudflared"` | Tunnel used for a public preview address when none is chosen. cloudflared's quick tunnels need no account; ngrok needs an authtoken. The program must be installed on this server. |
+| `PREVIEW_NGROK_AUTHTOKEN` | string · secret | `""` | ngrok authtoken for preview tunnels. Empty: ngrok uses its own configuration file. |
 | `AGENT_TEMPERATURE` | number | `0.2` | Sampling temperature used when a profile does not set one. |
 | `RESPONSE_FORMAT_MODE` | enum | `"auto"` | Whether to send response_format. auto stops sending it to an endpoint that rejected it, always keeps sending it, never leaves it out from the start. |
 | `AGENT_SCHEMA` | enum · fixed at startup | `"default"` | Which response schema file to send. Read once at startup. |
@@ -527,6 +563,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_SAMPLING_BUDGET_TOKENS` | number | `20000` | Tokens (prompt plus completion) each MCP server may spend on sampling while this process runs; a request beyond it is refused. 0 refuses every request. |
 | `MCP_ELICITATION_TIMEOUT_MS` | number | `300000` | How long a server's question to the user (elicitation/create) waits in the panel before it is answered with cancel. |
 | `MCP_SERVE_ENABLED` | boolean | `true` | Whether this console answers MCP clients at /mcp (and agent mcp-serve over stdio), offering list_projects, run_task and task_status to a caller holding a console or project token. |
+| `MCP_SERVE_WORKSPACE_TOOLS` | enum | `"full"` | What an external agent connected at /mcp may do in a project directly, besides run_task: read (files, search, git status/diff/log), write (also edit, move, delete, git add/commit), full (also commands and background processes on the server, admin token only). A project token reaches only its own projects and permissions. |
 | `MCP_REGISTRY_URL` | string | `https://registry.modelcontextprotocol.io` | The MCP registry the console searches for servers that are not in the bundled catalogue. Empty: registry search is off. |
 | `MCP_OAUTH_REFRESH_MARGIN_MS` | number | `60000` | How long before an MCP server's OAuth access token expires it is refreshed; a refused call also refreshes it once. |
 | `MCP_OAUTH_FLOW_TTL_MS` | number | `600000` | How long an MCP OAuth sign-in started from the console may take before its one-time state expires. |
@@ -727,6 +764,18 @@ method/path کامل در
 | `GET` | `/api/calls/:key` | نتیجهٔ کامل یک tool call |
 | `GET` | `/api/skills?projectId=` | همهٔ skillها (registry، داخلی، کاربر، پروژه و کتابخانه‌ها) با `prompt_enabled`، کتابخانه‌ها و اندازهٔ index (دسترسی `project:read`) |
 | `PUT` | `/api/skills/prompt` | `{name, enabled}`: ارسال یا عدم ارسال یک skill به AI در index پرامپت (ادمین) |
+| `GET` | `/api/dashboard` | ویجت‌های صفحهٔ خانه به تفکیک section، فایل‌های خراب با علت، و `can_edit` |
+| `GET` | `/api/dashboard/stream` | SSE؛ با هر تغییر ویجت `dashboard:changed` |
+| `GET` | `/api/dashboard/widgets/:id/data[?force=1]` | مقدار فیلدهای یک ویجت که سرور از منبع گرفته (cache به اندازهٔ `refresh`) |
+| `PUT/DELETE` | `/api/dashboard/widgets/:id` | ذخیره (با اعتبارسنجی) یا حذف یک ویجت (ادمین) |
+| `GET/POST` | `/api/chats` | فهرست گفتگوهای مستقیم یا شروع یکی (token با نوشتن روی همهٔ پروژه‌ها) |
+| `GET/DELETE` | `/api/chats/:id` | یک گفتگو (بدون بدنهٔ پیوست‌ها) یا حذف آن |
+| `POST` | `/api/chats/:id/messages` | `{content, attachments:[{name,type,data}]}`: پیام کاربر و پاسخ مدل، بدون ابزار |
+| `GET` | `/api/preview` | پورت‌های در حال گوش‌دادن، حالت‌های فعال و tunnelها (ادمین) |
+| `POST` | `/api/preview/links` | `{port, kind: path\|subdomain\|tunnel, tunnel_id}` → `{url, public_url}`؛ url یک ticket یک‌بارمصرف دارد |
+| `POST` | `/api/preview/tunnels` | `{port, provider: cloudflared\|ngrok}`: شروع tunnel (پاسخ 202) |
+| `DELETE` | `/api/preview/tunnels/:id` | توقف tunnel یا پاک کردن tunnel ناموفق |
+| `POST` | `/api/preview/request` | پنل تست API: `{port, method, path, headers:[{name,value}], body}` → status، headers، body، زمان |
 | `POST` | `/api/skills/prompt/reset` | بازگشت به پیش‌فرض: skillهای پیشنهادی کتابخانه‌ها و بقیه روشن (ادمین) |
 
 ### لاگ، ترمینال و مدیریت فایل (فقط token ادمین)
@@ -924,6 +973,9 @@ global در stream پروژه‌ای صرفاً metadata aggregate هستند. t
 │ mcp.call         │ mcp_call, و هر ابزار کشف‌شده با نام mcp__<server>__<tool>    │
 ├──────────────────┼─────────────────────────────────────────────────────────────┤
 │ mcp.manage       │ mcp_add, mcp_remove                                         │
+├──────────────────┼─────────────────────────────────────────────────────────────┤
+│ dashboard        │ dashboard_widgets, dashboard_widget_save,                   │
+│                  │ dashboard_widget_remove                                     │
 └──────────────────┴─────────────────────────────────────────────────────────────┘
 ```
 
@@ -1076,6 +1128,11 @@ MCP_SERVERS                       متغیر محیطی، بالاترین او�
 * **ساخت سرور توسط agent:** `mcp_build` یک سرور Node یا Python بدون وابستگی در `.agent/mcp-servers/<name>/` می‌سازد (یا از یک سند OpenAPI)، ثبت و بی‌ری‌استارت بارگذاری می‌کند؛ پس از ویرایش `tools.js` با `action: reload` دوباره بالا می‌آید.
 * **پروتکل کامل:** resourceها و promptها هم ابزار agent‌اند (`mcp_resources`، `mcp_prompts`) و هم در پنل؛ promptها با تایپ `/` در کادر پیام دستورند. سؤال سرور (elicitation) در پنجره‌ای در کنسول پرسیده می‌شود (بدون کنسول فوراً cancel)، پیشرفت فراخوانی‌ها کنار سرور دیده می‌شود، و sampling فقط با `MCP_SAMPLING_ENABLED` و `sampling: true` سرور و در بودجهٔ `MCP_SAMPLING_BUDGET_TOKENS` مجاز است.
 * **structured-ai به‌عنوان سرور MCP:** `POST /mcp` روی کنسول، یا برای کلاینت‌های stdio: `AGENT_CONSOLE_TOKEN=<token> agent mcp-serve http://host:7777`. token پروژه فقط پروژهٔ خودش را می‌بیند. خاموش کردن: `MCP_SERVE_ENABLED=false`.
+* **اتصال ایجنت خارجی به فضای کاری:** Claude Code، Cursor، Codex یا هر کلاینت MCP دیگر علاوه بر `run_task` مستقیم در پروژه کار می‌کند: خواندن و نوشتن فایل (`fs_*`)، جستجو (`search_*`)، git (`git_status`، `git_diff`، `git_log`، `git_add`، `git_commit`)، plan (`plan_get`، جایگزینی با `plan_set`، افزودن مرحله و تغییر وضعیت با `plan_update`؛ پنل Plan همان لحظه به‌روز می‌شود) و اجرای دستور و پروسهٔ پس‌زمینه روی سرور (`terminal_exec`، `process_*`). همان ابزارهای ایجنت داخلی با همان مرز مسیر، sandbox و ماسک خروجی؛ آرگومان `project` پروژه را انتخاب می‌کند. خواندن `project:read`، تغییر فایل `project:write` و اجرای دستور فقط token ادمین می‌خواهد. تأیید با خود کلاینت است، قوانین deny سیاست همچنان اعمال می‌شوند و هر فراخوانی در Logs (منبع `mcp`) ثبت می‌شود. سقف دسترسی: `MCP_SERVE_WORKSPACE_TOOLS` (`off`/`read`/`write`/`full`). دستور آماده برای هر کلاینت در زبانهٔ **Connect** پنجرهٔ MCP:
+  ```bash
+  export STRUCTURED_AI_TOKEN=<console token>
+  claude mcp add --transport http structured-ai https://host/mcp --header "Authorization: Bearer $STRUCTURED_AI_TOKEN"
+  ```
 * **Registry:** زبانهٔ **Registry** در MCP registry رسمی جست‌وجو می‌کند؛ هشدار «بررسی‌نشده» پیش از نتایج می‌آید، افزودن تأیید صریح می‌خواهد و سرور با trust `restricted` (هر فراخوانی تأیید) اضافه می‌شود.
 
 ---

@@ -30,15 +30,19 @@ const DATA_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-completion-routes-d
 const ROOT_A = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-completion-prj-a-"));
 const ROOT_B = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-completion-prj-b-"));
 const SCOPED = "scoped-token-mcp-completion";
+const READER = "reader-token-mcp-completion";
 
 process.env.WORKSPACE_ROOT = WORKSPACE;
 process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.STRUCTURED_AI_TRUST_FILE = path.join(DATA_HOME, "trusted-workspaces.json");
 process.env.AGENT_APPROVAL = "auto";
+/* the workspace-tools check runs a command; the harness has no OS sandbox */
+process.env.PROCESS_SANDBOX_MODE = "test";
 process.env.AGENT_VERBOSE = "0";
 process.env.AGENT_PRINT_FINAL = "0";
 process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({
-    [SCOPED]: { allowedProjects: ["prj-a"], permissions: ["project:read", "project:write"] }
+    [SCOPED]: { allowedProjects: ["prj-a"], permissions: ["project:read", "project:write"] },
+    [READER]: { allowedProjects: ["prj-a"], permissions: ["project:read"] }
 });
 
 const REPO = path.resolve(__dirname, "..", "..");
@@ -385,6 +389,92 @@ async function main() {
 
         const stream = await call("GET", "/mcp");
         assert.strictEqual(stream.status, 405);
+    });
+
+    await test("/mcp workspace tools: an external agent reads, writes and runs commands in a project, within its token", async () => {
+
+        let id = 100;
+        const rpc = (message, options = {}) => call("POST", "/mcp", { jsonrpc: "2.0", id: ++id, ...message }, options);
+        const names = async token => (await rpc({ method: "tools/list" }, { token })).body.result.tools.map(tool => tool.name);
+        const tool = async (name, args, token) => {
+            const answer = (await rpc({ method: "tools/call", params: { name, arguments: args } }, { token })).body.result;
+            return { error: answer.isError === true, value: JSON.parse(answer.content[0].text) };
+        };
+
+        /* what each token is offered: commands only to the admin token */
+        const admin = await names();
+        for (const name of ["fs_read", "fs_write", "fs_edit", "search_start", "git_status", "terminal_exec", "process_start"]) {
+            assert.ok(admin.includes(name), `${name} offered to the admin token`);
+        }
+        const described = (await rpc({ method: "tools/list" })).body.result.tools.find(item => item.name === "fs_read");
+        assert.ok(described.inputSchema.properties.project && described.inputSchema.properties.path, "the registry schema plus project");
+        assert.strictEqual(described.annotations.readOnlyHint, true);
+
+        const scopedNames = await names(SCOPED);
+        assert.ok(scopedNames.includes("fs_write") && !scopedNames.includes("terminal_exec"), scopedNames.join(","));
+        const readerNames = await names(READER);
+        assert.ok(readerNames.includes("fs_read") && !readerNames.includes("fs_write"), readerNames.join(","));
+
+        /* write, then read back, in a named project */
+        const written = await tool("fs_write", { project: "Alpha", path: "notes/from-agent.txt", content: "hello from outside\n", create_parents: true });
+        assert.ok(!written.error, JSON.stringify(written.value));
+        assert.strictEqual(fs.readFileSync(path.join(ROOT_A, "notes", "from-agent.txt"), "utf8"), "hello from outside\n");
+        const read = await tool("fs_read", { project: "prj-a", path: "notes/from-agent.txt" });
+        assert.match(JSON.stringify(read.value), /hello from outside/);
+
+        /* a project token: its only project by default, never another one, no shell */
+        const own = await tool("fs_read", { path: "notes/from-agent.txt" }, SCOPED);
+        assert.ok(!own.error, JSON.stringify(own.value));
+        const other = await tool("fs_list", { project: "prj-b", path: "." }, SCOPED);
+        assert.ok(other.error, JSON.stringify(other.value));
+        const shell = await tool("terminal_exec", { project: "prj-a", command: "node -v" }, SCOPED);
+        assert.ok(shell.error && /admin/.test(shell.value.error), JSON.stringify(shell.value));
+        const readOnly = await tool("fs_write", { path: "x.txt", content: "x" }, READER);
+        assert.ok(readOnly.error && /project:write/.test(readOnly.value.error), JSON.stringify(readOnly.value));
+        assert.ok(!fs.existsSync(path.join(ROOT_A, "x.txt")));
+
+        /* the project boundary and the policy's deny rules hold */
+        const escape = await tool("fs_read", { project: "prj-a", path: "../outside.txt" });
+        assert.ok(escape.error, JSON.stringify(escape.value));
+        const gitWrite = await tool("fs_write", { project: "prj-a", path: ".git/config", content: "x" });
+        assert.ok(gitWrite.error && /policy/.test(gitWrite.value.error), JSON.stringify(gitWrite.value));
+
+        /* a command runs in the project directory on the server */
+        const ran = await tool("terminal_exec", { project: "Beta", command: "node -e \"process.stdout.write(process.cwd())\"" });
+        assert.ok(!ran.error, JSON.stringify(ran.value));
+        assert.strictEqual(path.basename(ran.value.stdout.trim()).toLowerCase(), path.basename(ROOT_B).toLowerCase());
+
+        /* the plan: replace it, add a step, change a status, read it back */
+        const planned = await tool("plan_set", { project: "prj-a", objective: "Ship it", phases: [{ id: "p1", title: "Build", steps: [{ id: "s1", title: "Write code" }, { id: "s2", title: "Drop me" }] }] });
+        assert.ok(!planned.error, JSON.stringify(planned.value));
+        const added = await tool("plan_update", { project: "prj-a", add_steps: [{ phase_id: "p1", steps: [{ id: "s3", title: "Test it" }] }], updates: [{ id: "s1", status: "in_progress" }, { id: "s2", status: "skipped" }] });
+        assert.ok(!added.error, JSON.stringify(added.value));
+        const plan = await tool("plan_get", { project: "prj-a" }, READER);
+        const text = JSON.stringify(plan.value);
+        assert.ok(text.includes("Test it") && text.includes("in_progress") && text.includes("skipped"), text.slice(0, 600));
+        const readerPlan = await tool("plan_set", { project: "prj-a", objective: "x", phases: [] }, READER);
+        assert.ok(readerPlan.error, "a read-only token cannot replace the plan");
+
+        /* every call is a line in the console's log */
+        const logged = await call("GET", "/api/logs?source=mcp");
+        const messages = logged.body.entries.map(entry => entry.message).join("\n");
+        assert.match(messages, /external agent: fs_write notes\/from-agent\.txt/);
+        assert.match(messages, /refused by policy: fs_write \.git\/config/);
+
+        /* the access level caps the set, and the Connect tab reads it */
+        runtime.settings.set("MCP_SERVE_WORKSPACE_TOOLS", "read");
+        try {
+            const capped = await names();
+            assert.ok(capped.includes("fs_read") && !capped.includes("fs_write") && !capped.includes("terminal_exec"), capped.join(","));
+            const refused = await tool("fs_write", { project: "prj-a", path: "y.txt", content: "y" });
+            assert.ok(refused.error && /not offered/.test(refused.value.error), JSON.stringify(refused.value));
+            const status = await call("GET", "/api/mcp");
+            assert.strictEqual(status.body.serve.workspace, "read");
+            assert.deepStrictEqual(status.body.serve.groups.write, []);
+            assert.ok(status.body.serve.groups.read.includes("fs_read"));
+        } finally {
+            runtime.settings.set("MCP_SERVE_WORKSPACE_TOOLS", "full");
+        }
     });
 
     await test("P4-11 agent mcp-serve: the stdio bridge carries JSON-RPC to /mcp in order", async () => {

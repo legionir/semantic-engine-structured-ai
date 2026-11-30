@@ -428,6 +428,79 @@ async function main() {
         }
     });
 
+    await test("the Processes view: list, live output over SSE, input with Enter, signals", async () => {
+
+        const ProcessManager = require(path.join(REPO, "agent", "tools", "process", "ProcessManager.js"));
+        const child = spawn(process.execPath, ["-e", "console.log('ready'); process.stdin.on('data', d => console.log('echo:' + String(d).trim()));"], {
+            detached: process.platform !== "win32"
+        });
+        const session = { id: "p-echo", pid: child.pid, child, status: "running", command: "node echo.js", cwd: REPO, output: [], buffered_chars: 0, dropped_chunks: 0, read_cursor: 0, started_at: Date.now(), finished_at: null, exit_code: null, signal: null };
+        child.stdout.on("data", chunk => ProcessManager.appendOutput(session, "stdout", chunk.toString()));
+        child.on("close", (code, signal) => Object.assign(session, { status: "exited", exit_code: code, signal, finished_at: Date.now() }));
+        ProcessManager.SESSIONS.set(session.id, session);
+
+        const messages = [];
+        let request = null;
+
+        try {
+
+            await waitFor(() => session.output.length > 0, "the first output");
+
+            const listed = await api("GET", "/api/system/processes");
+            assert.equal(listed.status, 200);
+            const item = listed.body.processes.find(entry => entry.id === "p-echo");
+            assert.equal(item.status, "running");
+            assert.equal(item.accepts_input, true);
+            assert.equal((await api("GET", "/api/system/processes", undefined, "scoped-token-0123456789")).status, 403);
+
+            await new Promise((resolve, reject) => {
+                request = http.get(`${base}/api/system/processes/p-echo/stream`, { headers: { authorization: `Bearer ${web.token}` } }, res => {
+                    assert.equal(res.statusCode, 200);
+                    let buffer = "";
+                    res.setEncoding("utf8");
+                    res.on("data", text => {
+                        buffer += text;
+                        let index;
+                        while ((index = buffer.indexOf("\n\n")) >= 0) {
+                            const block = buffer.slice(0, index);
+                            buffer = buffer.slice(index + 2);
+                            const line = block.split("\n").find(entry => entry.startsWith("data: "));
+                            if (line) messages.push(JSON.parse(line.slice(6)));
+                        }
+                    });
+                    resolve();
+                });
+                request.on("error", reject);
+            });
+
+            const snapshot = await waitFor(() => messages.find(entry => entry.type === "snapshot"), "the snapshot");
+            assert.match(snapshot.chunks.map(chunk => chunk.text).join(""), /ready/);
+            assert.equal(snapshot.process.id, "p-echo");
+
+            const sent = await api("POST", "/api/system/processes/p-echo/input", { data: "hello", line: true });
+            assert.equal(sent.status, 200);
+            await waitFor(() => messages.some(entry => entry.type === "output" && /echo:hello/.test(entry.data)), "the echoed line");
+
+            assert.equal((await api("POST", "/api/system/processes/p-echo/signal", { signal: "SIGHUP" })).status, 400);
+            assert.equal((await api("POST", "/api/system/processes/p-nope/signal", { signal: "SIGTERM" })).status, 404);
+            assert.equal((await api("POST", "/api/system/processes/p-echo/input", { data: 5 })).status, 400);
+
+            const stopped = await api("POST", "/api/system/processes/p-echo/signal", { signal: "SIGTERM" });
+            assert.equal(stopped.status, 200);
+            const exit = await waitFor(() => messages.find(entry => entry.type === "exit"), "the exit event", 10000);
+            assert.notEqual(exit.process.status, "running");
+
+            assert.equal((await api("POST", "/api/system/processes/p-echo/input", { data: "late", line: true })).status, 409);
+            const again = await api("GET", "/api/system/processes");
+            assert.notEqual(again.body.processes.find(entry => entry.id === "p-echo").status, "running", "listed among the finished");
+
+        } finally {
+            request?.destroy();
+            ProcessManager.SESSIONS.delete("p-echo");
+            try { child.kill("SIGKILL"); } catch { /* gone */ }
+        }
+    });
+
     /* ------------------------------------------------------------ P1-08 */
 
     await test("doctor: Node.js version, a busy port, writable folders", async () => {

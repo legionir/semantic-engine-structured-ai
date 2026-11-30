@@ -145,6 +145,28 @@ export function indexTurnEvents(events) {
 
 
 /*
+| Which model wrote an assistant message: its own record, else the model
+| response of the same step, else the last main-agent response of its turn
+| (a turn's final answer is written by the model that ran the turn).
+*/
+export function modelsOf(messages) {
+
+    const byKey = new Map();
+    const byTurn = new Map();
+
+    for (const message of messages) {
+        if (message.role !== "assistant" || !message.model) continue;
+        if (message.execution_key) byKey.set(message.execution_key, message.model);
+        if (message.turn_id && (!message.agent || message.agent === "main_agent")) byTurn.set(message.turn_id, message.model);
+    }
+
+    return message => (message.role === "assistant"
+        ? message.model || byKey.get(message.execution_key) || byTurn.get(message.turn_id) || null
+        : null);
+}
+
+
+/*
 | The conversation as a list of items to draw: one execution block per
 | model response, placed before the reasoning that produced it; every
 | message except raw model envelopes; and, for old sessions, a turn-wide

@@ -1,7 +1,7 @@
 "use strict";
 
 /*
-| Console behaviour — the Logs, Terminal and Files dialogs
+| Console behaviour — the Logs, Terminal, Files, Processes and Preview dialogs
 |
 | Runs last inside ui.test.js. The three dialogs talk to their own routes
 | (with query strings), so this group answers those from a small scripted
@@ -486,7 +486,44 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(document.querySelector(".modal.root-sheet-modal"), null);
         assert.match(reopened.querySelector(".file-group-head").textContent, /Folders\s*1/, "folders and files under their own headings");
 
-        reopened.querySelector('button[aria-label="Rename README.md"]').dispatch("click");
+        /* the header carries the root, its path and size and Switch; no card in the body */
+        const head = reopened.querySelector(".modal-head .modal-title .modal-head-extra");
+        assert.ok(head?.querySelector(".files-root-switch"), "Switch is in the dialog's header");
+        assert.match(head.querySelector(".files-head-meta").textContent, /Workspace · .+ · 2 entries/);
+        assert.equal(reopened.querySelector(".modal-body .files-root-switch"), null);
+
+        /* a row has @ and ⋯; rename, delete and the absolute path are in ⋯ */
+        const row = reopened.querySelector('button[aria-label="More actions for README.md"]').closest(".file-entry");
+        assert.deepEqual([...row.querySelectorAll(".file-entry-actions button")].map(button => button.textContent), ["@", "⋯"]);
+        const menuFor = async name => {
+            reopened.querySelector(`button[aria-label="More actions for ${name}"]`).dispatch("click");
+            await settle(10);
+            return document.querySelector(".modal.entry-menu-modal");
+        };
+        let menu = await menuFor("src");
+        assert.deepEqual([...menu.querySelectorAll(".entry-menu-action")].map(button => button.textContent),
+            ["Rename…", "Move…", "Copy…", "Copy absolute path", "Delete folder"]);
+        let copiedText = null;
+        const realClipboard = Object.getOwnPropertyDescriptor(window.navigator, "clipboard");
+        Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async text => { copiedText = text; } }, configurable: true });
+        try {
+            [...menu.querySelectorAll(".entry-menu-action")].find(button => button.textContent === "Copy absolute path").dispatch("click");
+            await settle(10);
+        } finally {
+            if (realClipboard) Object.defineProperty(window.navigator, "clipboard", realClipboard);
+            else delete window.navigator.clipboard;
+        }
+        const listedRoot = reopened.querySelector(".files-head-meta").textContent.split(" · ")[1];
+        assert.equal(listedRoot, "/work");
+        assert.equal(copiedText, "/work/src", "the root plus the folder's path");
+        assert.match(reopened.querySelector(".files-notice").textContent, /Copied .*\/src/);
+        const { absolutePath } = await import(pathToFileURL(path.join(__dirname, "..", "..", "..", "web", "public", "app", "files-transfer.js")).href);
+        assert.equal(absolutePath("C:\\work", "src/a.js"), "C:\\work\\src\\a.js", "a Windows root gives a Windows path");
+        assert.equal(absolutePath("/work/", "."), "/work/");
+
+        menu = await menuFor("README.md");
+        assert.equal(menu.querySelector(".entry-menu-action.danger").textContent, "Delete file", "Delete is last and marked");
+        [...menu.querySelectorAll(".entry-menu-action")].find(button => button.textContent === "Rename…").dispatch("click");
         await settle(10);
         const promptModal = document.querySelector(".modal.prompt-modal");
         assert.ok(promptModal?.querySelector(".modal-prompt-input"), "Rename modal renders styled prompt input");
@@ -519,7 +556,8 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.ok(toolbar.closest(".modal-foot"), "New file, New folder, Upload and Refresh are the footer");
         assert.equal(modal.querySelector(".modal-body .files-toolbar"), null);
         assert.deepEqual([...toolbar.querySelectorAll("button")].map(button => button.textContent.trim()), ["+ File", "+ Folder", "⇪ Upload", "↻ Refresh"]);
-        assert.ok(modal.querySelector(".files-root-switch").nextElementSibling.classList.contains("files-filter"), "the filter is right under the workspace");
+        assert.ok(modal.querySelector(".modal-body .files-filter"), "the filter is fixed at the top of the body");
+        assert.ok(modal.querySelector(".modal-head .files-root-switch"), "the workspace is in the header");
         assert.ok(input && input.hidden && input.multiple, "a hidden multi-file picker backs the button");
         let picked = 0;
         input.click = () => { picked++; };
@@ -567,5 +605,218 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
 
         close("files");
         assert.equal(backdrops().length, 0);
+    });
+
+    let processes = [
+        { id: "process_2", pid: 4242, command: "npm run dev", cwd: "/work/site", project_id: "prj-site", status: "running", interactive: false, accepts_input: true, started_at: Date.now() - 125000, exit_code: null, signal: null },
+        { id: "process_3", pid: 4250, command: "node repl.js", cwd: "/work", project_id: null, status: "running", interactive: true, accepts_input: true, started_at: Date.now() - 5000, exit_code: null, signal: null },
+        { id: "process_1", pid: 4100, command: "npm test", cwd: "/work", project_id: null, status: "exited", interactive: false, accepts_input: false, started_at: Date.now() - 600000, finished_at: Date.now() - 590000, exit_code: 1, signal: null }
+    ];
+    server.on("GET", "/api/system/processes", () => ({ processes }));
+    server.on("POST", /^\/api\/system\/processes\/process_\d+\/input$/, ({ body }) => ({ ok: true, bytes: body.data.length }));
+    server.on("POST", /^\/api\/system\/processes\/process_\d+\/signal$/, ({ url, body }) => {
+        const id = url.split("/")[4];
+        if (body.signal === "SIGTERM") processes = processes.map(item => item.id === id ? { ...item, status: "exited", signal: "SIGTERM", accepts_input: false } : item);
+        return { ok: true, id, status: "signalled", signal: body.signal };
+    });
+
+    await test("the Processes dialog lists the agent's background programs and streams the chosen one's output", async () => {
+        document.getElementById("processesButton").dispatch("click");
+        await settle(10);
+        const modal = dialog("processes");
+        assert.ok(modal, "the dialog opened");
+        const rows = [...modal.querySelectorAll(".process-row")];
+        assert.deepEqual(rows.map(row => row.dataset.processId), ["process_2", "process_3", "process_1"], "running first, then finished");
+        assert.deepEqual([...modal.querySelectorAll(".process-group")].map(node => node.textContent), ["Running (2)", "Finished (1)"]);
+        assert.match(rows[0].querySelector(".process-meta").textContent, /process_2 · pid 4242 · prj-site · running 2 min/);
+        assert.match(rows[2].querySelector(".process-meta").textContent, /exited 1/);
+        assert.ok(rows[0].classList.contains("active"), "the first running one is chosen");
+
+        const term = xterm.made.at(-1);
+        const stream = console_.streams.at(-1);
+        assert.match(console_.sourceUrl(), /\/api\/system\/processes\/process_2\/stream$/);
+        deliver(stream, { type: "snapshot", process: processes[0], chunks: [{ stream: "stdout", text: "ready on :5173\n" }, { stream: "stderr", text: "warn: x\n" }] });
+        deliver(stream, { type: "output", stream: "stdout", data: "GET /\n" });
+        assert.equal(term.text, "ready on :5173\n\x1b[31mwarn: x\n\x1b[0mGET /\n", "stderr of a pipe process is red");
+        assert.equal(term.options.convertEol, true, "a pipe's \\n becomes a new line");
+        assert.match(modal.querySelector(".process-head .process-command").textContent, /npm run dev/);
+        assert.match(modal.querySelector(".process-head").textContent, /connected/);
+    });
+
+    await test("a line typed below is sent with Enter; Ctrl+C and Kill signal the process", async () => {
+        const modal = dialog("processes");
+        const term = xterm.made.at(-1);
+        const field = modal.querySelector(".process-input-field");
+        field.value = "rs";
+        field.dispatch("input");
+        modal.querySelector(".process-input").dispatch("submit");
+        await settle();
+        const inputs = server.calls.filter(call => call.url.endsWith("/process_2/input"));
+        assert.deepEqual(inputs.map(call => call.body), [{ data: "rs", line: true }]);
+        assert.match(term.text, /› rs/, "a pipe does not echo: the sent line is shown");
+
+        term.type("x");
+        await new Promise(resolve => setTimeout(resolve, 30));
+        assert.equal(server.calls.filter(call => call.url.endsWith("/process_2/input")).length, 1, "keystrokes do not reach a pipe process");
+
+        modal.querySelector(".process-interrupt").dispatch("click");
+        await settle();
+        assert.deepEqual(server.calls.filter(call => call.url.endsWith("/process_2/signal")).map(call => call.body.signal), ["SIGINT"]);
+
+        modal.querySelector(".process-kill").dispatch("click");
+        await settle();
+        const confirm = document.querySelector(".modal.confirm-modal");
+        assert.ok(confirm, "Kill asks first");
+        [...confirm.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Kill").dispatch("click");
+        await settle(10);
+        assert.deepEqual(server.calls.filter(call => call.url.endsWith("/process_2/signal")).map(call => call.body.signal), ["SIGINT", "SIGTERM"]);
+
+        deliver(console_.streams.at(-1), { type: "exit", process: { ...processes[0] } });
+        assert.match(term.text, /process killed by SIGTERM/);
+        assert.equal(modal.querySelector(".process-kill").disabled, true, "nothing left to kill");
+        assert.equal(modal.querySelector(".process-input"), null, "no input for a stopped process");
+    });
+
+    await test("a PTY process takes keystrokes typed into its output; closing the dialog closes the stream", async () => {
+        const modal = dialog("processes");
+        modal.querySelector('.process-row[data-process-id="process_3"]').dispatch("click");
+        await settle(10);
+        const term = xterm.made.at(-1);
+        const stream = console_.streams.at(-1);
+        assert.equal(xterm.made.at(-2).disposed, true, "the previous screen was released");
+        deliver(stream, { type: "snapshot", process: processes[1], chunks: [{ stream: "stdout", text: "> " }] });
+        assert.equal(term.options.convertEol, false);
+        term.type("1+1\r");
+        await new Promise(resolve => setTimeout(resolve, 30));
+        await settle();
+        assert.deepEqual(server.calls.filter(call => call.url.endsWith("/process_3/input")).map(call => call.body), [{ data: "1+1\r" }]);
+
+        close("processes");
+        assert.equal(stream.closed, true);
+        assert.equal(term.disposed, true);
+        assert.equal(backdrops().length, 0);
+    });
+
+    /* ------------------------------------------------------------ Preview */
+
+    let tunnels = [];
+    const overview = () => ({
+        path: true,
+        subdomain: { domain: "preview.example.com", example: "<port>.preview.example.com" },
+        public_links: false,
+        provider: "cloudflared",
+        providers: ["cloudflared", "ngrok"],
+        ports_setting: "1024-65535",
+        detected: true,
+        ports: [
+            { port: 5173, addresses: ["::1"], allowed: true, reason: null },
+            { port: 7791, addresses: ["0.0.0.0"], allowed: false, reason: "port 7791 is the console itself" }
+        ],
+        tunnels
+    });
+    server.on("GET", "/api/preview", () => overview());
+    server.on("POST", "/api/preview/links", ({ body }) => ({ url: `https://${body.port}.preview.example.com/__preview/auth?ticket=t1`, public_url: `https://${body.port}.preview.example.com/` }));
+    server.on("POST", "/api/preview/tunnels", ({ body }) => {
+        tunnels = [{ id: "a1b2c3d4e5f6", port: body.port, provider: body.provider, status: "running", url: "https://quiet-river.trycloudflare.com", error: null, output: [] }];
+        return { __status: 202, body: { tunnel: tunnels[0] } };
+    });
+    server.on("DELETE", "/api/preview/tunnels/a1b2c3d4e5f6", () => {
+        tunnels = [];
+        return { stopped: "a1b2c3d4e5f6" };
+    });
+    server.on("POST", "/api/preview/request", ({ body }) => ({
+        status: 201, status_text: "Created", duration_ms: 12, size: 15, truncated: false, binary: false,
+        headers: [{ name: "content-type", value: "application/json" }],
+        body: JSON.stringify({ echo: body.path })
+    }));
+
+    await test("the Preview dialog lists the ports with their ways in; the rest are named in one line", async () => {
+        document.getElementById("previewButton").dispatch("click");
+        await settle(10);
+        const modal = dialog("preview");
+        assert.ok(modal, "the dialog opened");
+        assert.deepEqual([...modal.querySelectorAll(".mcp-tab")].map(tab => tab.textContent), ["Ports", "API test"]);
+        assert.deepEqual([...modal.querySelectorAll(".preview-mode b")].map(node => node.textContent), ["Path", "Subdomain", "Links"]);
+        const rows = [...modal.querySelectorAll(".preview-port")];
+        assert.deepEqual(rows.map(row => row.querySelector(".preview-port-number").textContent), [":5173"], "only ports that can be opened get a row");
+        assert.deepEqual([...rows[0].querySelectorAll(".preview-port-actions button")].map(button => button.textContent), ["Open", "Subdomain", "Tunnel", "Test API"]);
+        const refused = modal.querySelector(".preview-refused");
+        assert.match(refused.textContent, /Not openable: :7791/);
+        assert.match(refused.getAttribute("title"), /the console itself/);
+    });
+
+    await test("Open uses the path; Subdomain opens the one-time link in a tab opened inside the click", async () => {
+        const opened = [];
+        const original = window.open;
+        window.open = (url, target, features) => {
+            const tab = { url, features, location: { href: "" }, opener: "console", close() { this.closed = true; } };
+            opened.push(tab);
+            return tab;
+        };
+        try {
+            const modal = dialog("preview");
+            const buttons = () => [...modal.querySelector(".preview-port").querySelectorAll(".preview-port-actions button")];
+            buttons()[0].dispatch("click");
+            assert.deepEqual([opened[0].url, opened[0].features], ["/preview/5173/", "noopener"]);
+
+            buttons()[1].dispatch("click");
+            assert.equal(opened[1].url, "", "the tab exists before the link does");
+            await settle(10);
+            assert.equal(opened[1].location.href, "https://5173.preview.example.com/__preview/auth?ticket=t1");
+            assert.equal(opened[1].opener, null);
+        } finally {
+            window.open = original;
+        }
+    });
+
+    await test("a tunnel is started with the chosen provider, shows its address, and stops", async () => {
+        const modal = dialog("preview");
+        const ngrok = [...modal.querySelectorAll(".preview-provider .segment")].find(button => button.textContent === "ngrok");
+        ngrok.dispatch("click");
+        await settle();
+        [...modal.querySelectorAll(".preview-port-actions button")].find(button => button.textContent === "Tunnel").dispatch("click");
+        await settle(10);
+        assert.deepEqual(server.calls.filter(call => call.url === "/api/preview/tunnels").map(call => call.body), [{ port: 5173, provider: "ngrok" }]);
+        const line = modal.querySelector(".preview-tunnel");
+        assert.ok(line.classList.contains("running"));
+        assert.equal(line.querySelector(".preview-tunnel-url").textContent, "https://quiet-river.trycloudflare.com");
+        [...line.querySelectorAll("button")].find(button => button.textContent === "Stop").dispatch("click");
+        await settle(10);
+        assert.equal(modal.querySelector(".preview-tunnel"), null);
+    });
+
+    await test("Test API fills in the port; the request goes out with the headers and the answer is shown", async () => {
+        const modal = dialog("preview");
+        [...modal.querySelectorAll(".preview-port-actions button")].find(button => button.textContent === "Test API").dispatch("click");
+        await settle();
+        assert.equal(modal.querySelector(".mcp-tab.active").textContent, "API test");
+        assert.equal(modal.querySelector(".preview-request-port").value, "5173");
+
+        const method = modal.querySelector(".preview-request-line select");
+        method.value = "POST";
+        method.dispatch("change");
+        await settle();
+        const path = modal.querySelector(".preview-request-path");
+        path.value = "/api/items";
+        path.dispatch("input");
+        const [headers, body] = modal.querySelectorAll(".preview-field textarea");
+        headers.value = "Authorization: Bearer abc\nX-Trace: 1";
+        headers.dispatch("input");
+        body.value = "{\"a\":1}";
+        body.dispatch("input");
+        modal.querySelector(".preview-request").dispatch("submit");
+        await settle(10);
+
+        assert.deepEqual(server.calls.filter(call => call.url === "/api/preview/request").map(call => call.body), [{
+            port: 5173, method: "POST", path: "/api/items", body: "{\"a\":1}",
+            headers: [{ name: "Authorization", value: "Bearer abc" }, { name: "X-Trace", value: "1" }]
+        }]);
+        assert.match(modal.querySelector(".preview-status").textContent, /201 Created/);
+        assert.ok(modal.querySelector(".preview-status").classList.contains("good"));
+        assert.equal(modal.querySelector(".preview-result-body").textContent, JSON.stringify({ echo: "/api/items" }, null, 2), "JSON is indented");
+
+        close("preview");
+        assert.equal(backdrops().length, 0);
+        assert.equal(state.previewModal, null);
     });
 };

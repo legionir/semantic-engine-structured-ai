@@ -48,6 +48,8 @@ export const REGIONS = Object.freeze([
     "tabs",
     "queue",
     "system",
+    "processes",
+    "preview",
     "interrupted",
     "quality",
     "review"
@@ -87,6 +89,7 @@ export function createState() {
         messages: [],
         waiting: null,
         openExecutionKeys: new Set(),
+        closedExecutionKeys: new Set(),
         chatRawMode: false,
 
         /* eventState */
@@ -178,6 +181,8 @@ export function createState() {
         queuePeakTotal: 0,
         conversationMode: null,
         attention: new Set(),
+        /* the conversation switcher's list is open */
+        conversationMenuOpen: false,
         notificationsEnabled: false,
         editingQueueItem: null,
 

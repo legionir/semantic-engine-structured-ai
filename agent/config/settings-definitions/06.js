@@ -72,5 +72,58 @@ module.exports = [
         "min": 2000,
         "max": 1000000,
         "description": "Longest diff the reviewer reads in one review; a longer one is cut and the cut is reported."
+    },
+    {
+        "key": "DASHBOARD_PRIVATE_SOURCES",
+        "group": "console",
+        "type": "boolean",
+        "default": false,
+        "description": "Whether a home-page widget may read its data from a loopback, private or link-local address (a service on this machine or its network). Off: only public addresses."
+    },
+    {
+        "key": "CHAT_MAX_ATTACHMENT_BYTES",
+        "group": "console",
+        "type": "number",
+        "default": 5000000,
+        "min": 10000,
+        "max": 20000000,
+        "description": "Largest file, in bytes, that can be sent with one message in the home page's direct chat. Images go to the model as images, text files as text."
+    },
+    {
+        "key": "PREVIEW_DOMAIN",
+        "group": "console",
+        "type": "string",
+        "default": "",
+        "description": "Base domain for subdomain previews: an app on port 3000 opens at 3000.<domain>, e.g. preview.example.com or https://preview.example.com:8443. Needs wildcard DNS to this server and, for HTTPS, a wildcard certificate at your reverse proxy. localhost:<console port> works on this machine with no setup. Empty: subdomain previews are off (path previews and tunnels still work)."
+    },
+    {
+        "key": "PREVIEW_PORTS",
+        "group": "console",
+        "type": "string",
+        "default": "1024-65535",
+        "description": "Local ports a preview may open: ports and ranges separated by commas, e.g. 3000,5173,8000-8999. The console's own port is never opened."
+    },
+    {
+        "key": "PREVIEW_PUBLIC_LINKS",
+        "group": "console",
+        "type": "boolean",
+        "default": false,
+        "description": "Whether subdomain and tunnel previews open for anyone who has the address. Off: they open only from a one-time link the console gives the admin, which signs that browser in for 12 hours."
+    },
+    {
+        "key": "PREVIEW_TUNNEL_PROVIDER",
+        "group": "console",
+        "type": "enum",
+        "values": ["cloudflared", "ngrok"],
+        "default": "cloudflared",
+        "description": "Tunnel used for a public preview address when none is chosen. cloudflared's quick tunnels need no account; ngrok needs an authtoken. The program must be installed on this server."
+    },
+    {
+        "key": "PREVIEW_NGROK_AUTHTOKEN",
+        "group": "console",
+        "type": "string",
+        "default": "",
+        "secret": true,
+        "description": "ngrok authtoken for preview tunnels. Empty: ngrok uses its own configuration file."
     }
 ];

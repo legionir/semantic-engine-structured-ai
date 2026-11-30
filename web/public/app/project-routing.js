@@ -3,7 +3,8 @@
 | Project routing
 |--------------------------------------------------------------------------
 |
-| The URL (/projects/:id?tab=… for the dashboard, /?project=… otherwise)
+| The URL (/projects/:id?tab=… for the dashboard, /console?project=…
+| otherwise; / is the home page)
 | and the remembered project in localStorage. History is written with
 | pushState/replaceState; the page never reloads.
 */
@@ -128,8 +129,8 @@ export function navigateConsole(projectId, tab, replace) {
                     : ""
             }`
             : projectId
-                ? `/?project=${encodeURIComponent(projectId)}`
-                : "/";
+                ? `/console?project=${encodeURIComponent(projectId)}`
+                : "/console";
 
     try {
 

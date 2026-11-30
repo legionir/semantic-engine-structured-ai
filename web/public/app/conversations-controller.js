@@ -189,6 +189,7 @@ export function applyConversationSummary(conversations) {
 
 export function openConversation(projectId) {
 
+    state.conversationMenuOpen = false;
     state.attention.delete(conversationKey(projectId));
     setCurrentProject(projectId || null);
     updateTitle();
@@ -241,6 +242,13 @@ export async function toggleNotifications() {
 }
 
 
+function toggleMenu(open) {
+
+    state.conversationMenuOpen = Boolean(open);
+    touch("tabs");
+}
+
+
 export function initConversations() {
 
     state.notificationsEnabled = readPreference();
@@ -251,8 +259,16 @@ export function initConversations() {
     const host = el("conversationTabs");
 
     if (host) {
-        mount(host, () => ConversationTabs({ state, onSelect: openConversation }), ["tabs", "projects"]);
+        mount(host, () => ConversationTabs({ state, onSelect: openConversation, onToggle: toggleMenu }), ["tabs", "projects"]);
     }
+
+    /* the switcher's list closes on a click elsewhere and on Escape */
+    document.addEventListener("click", event => {
+        if (state.conversationMenuOpen && !event.target.closest?.(".conversation-switch")) toggleMenu(false);
+    });
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && state.conversationMenuOpen) toggleMenu(false);
+    });
 
     document.addEventListener("visibilitychange", () => {
         clearSeen();

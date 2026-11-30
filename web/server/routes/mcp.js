@@ -18,6 +18,7 @@ const fs = require("fs");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const { maskDeep } = require("../../../agent/events/EventRedactor");
+const workspaceTools = require("../../../agent/mcp/McpWorkspaceTools");
 
 
 module.exports = async function McpRoutes(shared, request) {
@@ -162,8 +163,19 @@ module.exports = async function McpRoutes(shared, request) {
 
         /* P4-01: an argument, URL or error that carries a stored secret
            is masked by value before it leaves the server */
+        /* the Connect tab: what an external agent at /mcp is offered */
+        const serveLevel = workspaceTools.level(runtime.settings.get("MCP_SERVE_WORKSPACE_TOOLS"));
+        const offered = new Set(workspaceTools.offered(serveLevel));
+
         sendJson(res, 200, maskDeep({
             ...manager.status(),
+
+            serve: {
+                enabled: runtime.settings.get("MCP_SERVE_ENABLED") !== false,
+                path: "/mcp",
+                workspace: serveLevel,
+                groups: Object.fromEntries(Object.entries(workspaceTools.GROUPS).map(([group, names]) => [group, names.filter(name => offered.has(name))]))
+            },
 
             tools:
                 manager.catalogueEntries().map(entry => ({

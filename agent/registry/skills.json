@@ -313,5 +313,30 @@
       "mcp_remove",
       "mcp_build"
     ]
+  },
+  {
+    "name": "home_dashboard",
+    "description": "Manage the widgets on the console's home page.",
+    "when_to_use": "Something should be shown on the home page: a price, the weather, a rate, a note.",
+    "capabilities": [
+      "widget_design",
+      "api_inspection"
+    ],
+    "instructions": [
+      "Read the current widgets with dashboard_widgets first, so an existing one is updated rather than duplicated and the section names match.",
+      "Choose a public JSON API that needs no key, and fetch it once with net_fetch to learn the real response shape before writing any path.",
+      "Save with dashboard_widget_save; put related widgets in the same section and keep titles short.",
+      "Pick a refresh interval the API allows (prices: a few minutes, weather: 15 minutes or more)."
+    ],
+    "constraints": [
+      "A widget cannot carry an API key, code or HTML; if the data needs a key, tell the user instead of embedding it in the URL.",
+      "Private, loopback and redirecting URLs are refused unless the operator allowed private sources."
+    ],
+    "tools": [
+      "dashboard_widgets",
+      "dashboard_widget_save",
+      "dashboard_widget_remove",
+      "net_fetch"
+    ]
   }
 ]

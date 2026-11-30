@@ -70,7 +70,7 @@ function NewProjectBody({ form, refs, actions }) {
         </div>
         ${form.mode === "git"
             ? html`<${CloneForm} form=${form} refs=${refs} actions=${actions} />`
-            : html`<${NewProjectForm} form=${form} refs=${refs} />`}
+            : html`<${NewProjectForm} form=${form} refs=${refs} actions=${actions} />`}
     `;
 }
 
@@ -78,7 +78,7 @@ function NewProjectBody({ form, refs, actions }) {
 function openNewProjectModal(initialMode = "folder") {
 
     const mode = initialMode === "git" ? "git" : "folder";
-    const form = { message: "", busy: false, mode, job: null, root: null, secrets: [], suggested: "", closed: false };
+    const form = { message: "", busy: false, mode, job: null, root: null, rootEdited: false, autoRoot: "", secrets: [], suggested: "", closed: false };
     const refs = {
         name: { current: null },
         root: { current: null },
@@ -91,6 +91,16 @@ function openNewProjectModal(initialMode = "folder") {
     };
     let dispose = () => {};
 
+    /* the root field is read on Create; until it is edited it follows the name */
+    const fillRoot = (name = refs.name.current?.value || "") => {
+        const input = refs.root.current;
+        if (form.closed || form.rootEdited || !form.root || !input) return;
+        /* only over an empty field or the value it put there itself */
+        if (input.value !== "" && input.value !== form.autoRoot) return;
+        form.autoRoot = projectRootFor(form.root, name);
+        input.value = form.autoRoot;
+    };
+
     const actions = {
 
         mode(mode) {
@@ -98,9 +108,15 @@ function openNewProjectModal(initialMode = "folder") {
             form.message = "";
             createButton.textContent = mode === "git" ? "Clone" : "Create";
             touch("projects");
+            if (mode === "folder") setTimeout(() => fillRoot(), 0);
             if (mode === "git" && form.root === null) {
                 void loadCloneContext(form);
             }
+        },
+
+        /* the root follows the name until the operator edits it */
+        nameChanged(name) {
+            fillRoot(name);
         },
 
         urlChanged(url) {
@@ -135,6 +151,12 @@ function openNewProjectModal(initialMode = "folder") {
 
         if (rootPath === "") {
             say("a root path is required");
+            return;
+        }
+
+        /* the default is the projects root plus a folder: the folder is needed */
+        if (form.root && rootPath.replace(/[\\/]+$/, "") === form.root.replace(/[\\/]+$/, "")) {
+            say("add a folder name after the projects root");
             return;
         }
 
@@ -189,9 +211,19 @@ function openNewProjectModal(initialMode = "folder") {
 
     dispose = mountInModal(handle, NewProjectBody, ["projects"], { form, refs, actions }, "new-project-body");
 
-    if (mode === "git") {
-        void loadCloneContext(form);
-    }
+    /* the projects root is where a new folder belongs: it is the default */
+    void loadCloneContext(form).then(() => fillRoot());
+}
+
+
+/* <projects root>/<name as a folder>, in the root's own separator */
+export function projectRootFor(root, name) {
+
+    const sep = root.includes("\\") && !root.includes("/") ? "\\" : "/";
+    const base = root.endsWith(sep) ? root.slice(0, -1) : root;
+    const folder = String(name || "").trim().toLowerCase().replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[-.]+|-+$/g, "");
+
+    return `${base}${sep}${folder}`;
 }
 
 

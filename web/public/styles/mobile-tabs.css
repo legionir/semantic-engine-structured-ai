@@ -161,7 +161,6 @@
 .options-sheet .effort-control { min-height: 40px; font-size: 12.5px; }
 .options-sheet .effort-control select,
 .options-sheet .effort-control input { min-height: 40px; }
-button.options-sheet-discussion { width: 100%; min-height: 44px; justify-content: center; }
 .quick-settings { display: flex; flex-direction: column; gap: 4px; }
 .quick-settings .setting { grid-template-columns: minmax(0, 1fr) minmax(120px, 45%); align-items: center; }
 .quick-settings .setting .label { font-family: var(--sans); font-size: 13px; font-weight: 600; }

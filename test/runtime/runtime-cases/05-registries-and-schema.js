@@ -396,10 +396,13 @@ module.exports = async function registriesAndSchemaCases(ctx) {
         | 2026-11-25: 31,541 with the library's recommended skills in the
         | skill index (about 1,400 characters, asked for by the operator and
         | switchable per skill in the console), so the ceiling moves to 32,000.
+        |
+        | 2026-11-30: 32,021 with the home_dashboard skill (one index line,
+        | about 150 characters, for the home page's widgets): 32,500.
         */
 
         assert.ok(
-            total < 32000,
+            total < 32500,
             `the fixed messages are ${total} chars, they used to be 39727`
         );
     });

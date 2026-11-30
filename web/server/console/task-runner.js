@@ -196,6 +196,14 @@ module.exports = function createTaskRunner(shared) {
             }
         }
 
+        /*
+        | How the turn ended. state.status stays "running" until the turn has
+        | unwound (git report, event store flush): a client that sees "done"
+        | can edit, rewind or send at once, and nothing of this turn lands
+        | after its next message.
+        */
+        let verdict = "running";
+
         const stopCheckpoint =
             startCheckpoint(
                 runtime,
@@ -231,7 +239,7 @@ module.exports = function createTaskRunner(shared) {
             state.error =
                 action.error || null;
 
-            state.status =
+            verdict =
                 action.error
                     ? "failed"
                     : "done";
@@ -279,7 +287,7 @@ module.exports = function createTaskRunner(shared) {
                 retryable: false
             };
 
-            state.status =
+            verdict =
                 cancelled
                     ? "cancelled"
                     : "failed";
@@ -311,7 +319,7 @@ module.exports = function createTaskRunner(shared) {
             /* how this turn ended, kept apart from the shared state a turn
                started while this one unwinds would overwrite */
             const settled = {
-                status: state.status,
+                status: verdict,
                 answer: state.answer,
                 error: state.error
             };
@@ -329,12 +337,23 @@ module.exports = function createTaskRunner(shared) {
 
             /* Record what this run changed in git — shown in the
                conversation and streamed as a git:report event. */
-            await recordGitReport(
-                projectId ? { workspace: projectWorkspace(projectId), turnId: turn_id } : {}
-            );
-            if (runtime.eventstore && typeof runtime.eventstore.flush === "function") {
-                await runtime.eventstore.flush();
+            try {
+
+                await recordGitReport(
+                    projectId ? { workspace: projectWorkspace(projectId), turnId: turn_id } : {}
+                );
+
+                if (runtime.eventstore && typeof runtime.eventstore.flush === "function") {
+                    await runtime.eventstore.flush();
+                }
+
+            } catch {
+
+                /* a report that cannot be made must not keep the turn open */
             }
+
+            /* only now is the turn over for anyone looking */
+            state.status = verdict;
 
             /* the project is free only now that its turn has unwound: a
                message sent meanwhile waited in the queue instead of

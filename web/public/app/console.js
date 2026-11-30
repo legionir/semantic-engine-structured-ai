@@ -17,6 +17,8 @@
 */
 
 import { openSystem, refreshSystemWarnings } from "./system-view.js";
+import { openProcesses } from "./processes-controller.js";
+import { openPreview } from "./preview-controller.js";
 import { initInterrupted } from "./interrupted-controller.js";
 import { initQuality } from "./quality-controller.js";
 import { state, touch } from "./store.js";
@@ -183,6 +185,14 @@ el("mobileMenuToggle").addEventListener("click", () => {
     el("mobileMenuToggle").setAttribute("aria-expanded", String(open));
 });
 
+/* desktop: the header's main views stand for the menu's own buttons */
+el("headerPrimary")?.addEventListener("click", event => {
+    const button = event.target.closest("[data-target]");
+    if (!button) return;
+    closeMobileMenu();
+    el(button.dataset.target)?.click();
+});
+
 el("consoleMenu").addEventListener("click", event => {
     if (event.target.closest("button")) closeMobileMenu();
 });
@@ -205,6 +215,8 @@ el("mcpButton").addEventListener("click", openMcp);
 el("logsButton").addEventListener("click", openLogs);
 el("systemButton").addEventListener("click", openSystem);
 el("terminalButton").addEventListener("click", openTerminal);
+el("processesButton").addEventListener("click", () => openProcesses());
+el("previewButton").addEventListener("click", () => openPreview());
 el("filesButton").addEventListener("click", openFiles);
 el("historyButton").addEventListener("click", openHistory);
 el("executionButton").addEventListener("click", openExecutionModal);
@@ -212,6 +224,21 @@ el("eventsButton").addEventListener("click", openEventsModal);
 el("discussionButton").addEventListener("click", openDiscussion);
 el("approvalsButton").addEventListener("click", () => approvals.open());
 el("notificationsButton").addEventListener("click", toggleNotifications);
+
+/* Theme · System / Light / Dark (theme.js applies it before the page paints) */
+function syncThemeButton() {
+    const button = el("themeButton");
+    const theme = typeof window !== "undefined" ? window.StructuredAiTheme : null;
+    if (!button || !theme) return;
+    const choice = theme.get();
+    button.textContent = `Theme · ${choice.charAt(0).toUpperCase()}${choice.slice(1)}`;
+    button.setAttribute("aria-label", `Theme: ${choice}. Click to switch`);
+}
+el("themeButton")?.addEventListener("click", () => {
+    window.StructuredAiTheme?.cycle();
+    syncThemeButton();
+});
+syncThemeButton();
 el("correctButton").addEventListener("click", submitCorrection);
 el("chatFormatToggle")?.addEventListener("click", toggleChatRawMode);
 el("templatesButton")?.addEventListener("click", openTemplatesModal);
@@ -260,6 +287,8 @@ function registerConsoleSlashCommands() {
         { name: "system", description: "Open system resource monitor", category: "System", execute: () => openSystem() },
         { name: "terminal", aliases: ["term", "sh"], description: "Open system terminal", category: "Tools", execute: () => openTerminal() },
         { name: "files", description: "Browse and edit workspace files", category: "Tools", execute: () => openFiles() },
+        { name: "processes", aliases: ["ps"], description: "Watch, type into and kill the agent's background processes", category: "Tools", execute: () => openProcesses() },
+        { name: "preview", aliases: ["open", "tunnel"], description: "Open an app running on this server (path, subdomain or tunnel) and test its API", category: "Tools", execute: () => openPreview() },
         { name: "discussion", description: "Open multi-agent discussion", category: "Actions", execute: () => openDiscussion() },
         { name: "changes", description: "Open workspace task changes", category: "Actions", execute: () => el("taskChangesButton")?.click() },
         { name: "review", description: "Open code review dialog", category: "Actions", execute: () => el("reviewButton")?.click() },

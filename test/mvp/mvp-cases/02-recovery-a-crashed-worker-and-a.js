@@ -151,8 +151,9 @@ module.exports = async function recoveryACrashedWorkerAndACases(ctx) {
 
         try {
 
-            /* 1. Gateway / Web Console is up */
-            const home = await fetch(`${baseUrl}/`);
+            /* 1. Gateway / Web Console is up (/ is the home page, the console /console) */
+            assert.equal((await fetch(`${baseUrl}/`)).status, 200);
+            const home = await fetch(`${baseUrl}/console`);
 
             assert.equal(home.status, 200);
 
