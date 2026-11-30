@@ -14,7 +14,7 @@
 |
 */
 
-const { execFile } = require("child_process");
+const { execGit } = require("../../../agent/tools/git/SafeGit");
 const childEnvironment = require("../../../agent/tools/process/ChildEnvironment");
 const { withoutImages } = require("../../../agent/runtime/ImageChannel");
 
@@ -129,8 +129,7 @@ module.exports = function createSessionLog(shared) {
 
         return new Promise(resolve => {
 
-            execFile(
-                "git",
+            execGit(
                 ["status", "--short", "--branch"],
                 {
                     cwd: workspace,

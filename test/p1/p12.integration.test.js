@@ -73,6 +73,22 @@ async function main() {
             assert.equal(fs.existsSync(outside), false, "the host path was modified");
         });
 
+        await test("plan S3: .git and .agent are read-only inside the sandbox; the rest stays writable", async () => {
+            fs.mkdirSync(path.join(workspace, ".git"), { recursive: true });
+            fs.writeFileSync(path.join(workspace, ".git", "config"), "[core]\n");
+            const script = [
+                "const fs = require('fs');",
+                "let code = 0;",
+                "try { fs.appendFileSync('/workspace/.git/config', '[core]\\n\\tfsmonitor = x\\n'); code |= 1 } catch {}",
+                "try { fs.writeFileSync('/workspace/.agent/project.json', '{}'); code |= 2 } catch {}",
+                "try { fs.writeFileSync('/workspace/plain.txt', 'ok') } catch { code |= 4 }",
+                "process.exit(code)"
+            ].join(" ");
+            const result = await run("terminal_exec", { command: `node -e ${shellQuote(script)}`, timeout_ms: 30000 });
+            assert.equal(result.exit_code, 0, `exit ${result.exit_code}: 1=.git writable 2=.agent writable 4=workspace read-only\n${result.stderr}`);
+            assert.equal(fs.readFileSync(path.join(workspace, ".git", "config"), "utf8"), "[core]\n");
+        });
+
         await test("network=none denies outbound HTTP", async () => {
             const script = "fetch('http://1.1.1.1/', { signal: AbortSignal.timeout(2000) }).then(() => process.exit(9), () => process.exit(0))";
             const result = await run("terminal_exec", {

@@ -46,6 +46,31 @@ function planModeRefusalForCurrentRun(toolName, args) {
 }
 
 
+/* the workspace of the run in progress (its project), for resolving the
+   relative paths a rule is matched against; null falls back to the
+   process workspace */
+function currentWorkspaceRoot() {
+
+    try {
+
+        const runtime = require("../runtime");
+        const run =
+            runtime.runManager && typeof runtime.runManager.current === "function"
+                ? runtime.runManager.current()
+                : null;
+        const project =
+            typeof runtime.effectiveProject === "function"
+                ? runtime.effectiveProject(run && run.project)
+                : null;
+
+        return project && project.workspaceRoot ? project.workspaceRoot : null;
+
+    } catch {
+        return null;
+    }
+}
+
+
 function currentProjectId() {
 
     try {
@@ -426,13 +451,14 @@ class PolicyEngine {
     }
 
 
-    evaluate(toolName, args, agent) {
+    evaluate(toolName, args, agent, options = {}) {
 
         return this.matcher.evaluate(
             toolName,
             args,
             agent,
-            this.registry
+            this.registry,
+            { root: (options && options.root) || currentWorkspaceRoot() }
         );
     }
 
@@ -447,7 +473,7 @@ class PolicyEngine {
     }
 
 
-    async enforce(toolName, args, agent) {
+    async enforce(toolName, args, agent, options = {}) {
 
         /* P3-03: plan mode refuses project changes before any rule or approval */
         const planRefusal = planModeRefusalForCurrentRun(toolName, args);
@@ -465,7 +491,7 @@ class PolicyEngine {
         }
 
         const evaluation =
-            this.evaluate(toolName, args, agent);
+            this.evaluate(toolName, args, agent, options);
 
         /* Add project attribution only when a project is actually scoped. */
         const projectId = currentProjectId();

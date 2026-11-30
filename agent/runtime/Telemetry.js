@@ -1,4 +1,4 @@
-const { execFileSync } = require("child_process");
+const { execGitSync } = require("../tools/git/SafeGit");
 const nodePath = require("path");
 
 const settings = require("../config");
@@ -89,8 +89,7 @@ function gitStatusMap(root = WORKSPACE_ROOT) {
     try {
 
         const output =
-            execFileSync(
-                "git",
+            execGitSync(
                 ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
                 {
                     cwd: root,

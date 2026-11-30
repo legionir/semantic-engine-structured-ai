@@ -1,6 +1,7 @@
 "use strict";
 
 const CommandRisk = require("./CommandRisk");
+const PathForms = require("./PathForms");
 
 const DECISIONS = Object.freeze({
     ALLOW: "allow",
@@ -81,16 +82,28 @@ function argumentValues(args, argumentPath) {
 }
 
 
-function textForms(value, pathLike) {
+/* the spellings a value is matched in; a path also in its normalized and
+   real (symlink-resolved) form, see PathForms (plan S4) */
+function textForms(value, pathLike, root) {
 
-    const text =
+    if (pathLike) {
+        return PathForms.forms(value, root);
+    }
+
+    return [
         value === undefined || value === null
             ? ""
-            : String(value);
+            : String(value)
+    ];
+}
 
-    return pathLike && text.includes("\\")
-        ? [text, text.replace(/\\/g, "/")]
-        : [text];
+
+function defaultRoot() {
+    try {
+        return require("../context/WorkspaceBoundary").WORKSPACE_ROOT;
+    } catch {
+        return null;
+    }
 }
 
 
@@ -119,13 +132,20 @@ function conditionMatches(condition, context, action) {
             const pathLike =
                 isPathArgument(argumentPath);
 
-            const valueMatches = value =>
-                textForms(value, pathLike).some(
-                    text =>
-                        patterns.some(
-                            pattern => new RegExp(pattern, "i").test(text)
-                        )
+            const matchesText = text =>
+                patterns.some(
+                    pattern => new RegExp(pattern, "i").test(text)
                 );
+
+            /* stricter rules: any spelling; an allow: the real place */
+            const valueMatches = value => {
+
+                const texts = textForms(value, pathLike, context.root);
+
+                return action === DECISIONS.ALLOW && pathLike
+                    ? matchesText(PathForms.strictest(texts))
+                    : texts.some(matchesText);
+            };
 
             const values =
                 argumentValues(context.args, argumentPath);
@@ -372,11 +392,13 @@ class PolicyMatcher {
     }
 
 
-    match({ toolName, args, agent, registry }) {
+    match({ toolName, args, agent, registry, root }) {
 
         const context = {
             args: args || {},
-            agent: agent || "main_agent"
+            agent: agent || "main_agent",
+            /* relative paths resolve against the run's workspace */
+            root: root || defaultRoot()
         };
 
         const groups =
@@ -448,13 +470,14 @@ class PolicyMatcher {
     }
 
 
-    evaluate(toolName, args, agent, registry) {
+    evaluate(toolName, args, agent, registry, options = {}) {
 
         return this.match({
             toolName,
             args,
             agent,
-            registry
+            registry,
+            root: options && options.root
         });
     }
 }

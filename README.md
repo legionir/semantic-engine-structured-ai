@@ -510,6 +510,8 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `TERMINAL_CANCEL_GRACE_MS` | number | `2000` | When a run is stopped, a running terminal_exec command gets SIGTERM and, after this many milliseconds, SIGKILL. |
 | `TOOL_CANCEL_WAIT_MS` | number | `3000` | When a run is stopped, how long the runtime waits for a running tool to stop on its own before it abandons the call and ends the run. |
 | `GIT_TIMEOUT_MS` | number | `30000` | Timeout for a single git command. |
+| `GIT_RUN_REPO_HOOKS` | boolean | `false` | hookهای خود مخزن (pre-commit و …) هنگام commit یا checkout ایجنت اجرا شوند. پیش‌فرض خاموش است، چون hookها در فایل‌هایی هستند که ایجنت می‌تواند تغییر دهد و بیرون sandbox اجرا می‌شوند. |
+| `GIT_TRUSTED_FILTERS` | string | `""` | نام filter/diff driverهایی (جداشده با کاما) از config خود مخزن که git ایجنت اجرایشان کند. git-lfs و git-crypt با دستور استاندارد همیشه اجرا می‌شوند؛ بقیهٔ filterها، merge driverها و برنامه‌های config محلی برای دستورهای git ایجنت خاموش‌اند. |
 | `HOOKS_ENABLED` | boolean | `false` | Run declarative before_task and after_task hooks. Off by default; projects opt in through .agent/project.json. |
 | `HOOK_TIMEOUT_MS` | number | `300000` | Independent wall-clock budget for each hook phase, including after_task when the main run deadline was spent. |
 | `HOOKS_ON_FAILURE` | enum | `"report"` | Default failure policy for a hook that does not declare on_failure. |

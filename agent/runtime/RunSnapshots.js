@@ -38,7 +38,7 @@
 |--------------------------------------------------------------------------
 */
 
-const { execFile } = require("child_process");
+const { execGit } = require("../tools/git/SafeGit");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -80,8 +80,7 @@ function git(cwd, argv, { env = {}, input = null, encoding = "utf8" } = {}) {
 
     return new Promise((resolve, reject) => {
 
-        const child = execFile(
-            "git",
+        const child = execGit(
             argv,
             {
                 cwd,

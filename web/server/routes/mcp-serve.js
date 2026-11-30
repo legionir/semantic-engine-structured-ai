@@ -237,7 +237,7 @@ function createAdapter(shared, claims) {
 
             const evaluation =
                 runtime.policyEngine && typeof runtime.policyEngine.evaluate === "function"
-                    ? runtime.policyEngine.evaluate(name, args, EXTERNAL_AGENT)
+                    ? runtime.policyEngine.evaluate(name, args, EXTERNAL_AGENT, { root: projectContext && projectContext.workspaceRoot })
                     : null;
 
             const summary = workspaceTools.describeCall(name, args);

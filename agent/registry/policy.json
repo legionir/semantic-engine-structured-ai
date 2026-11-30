@@ -332,6 +332,70 @@
       "reason": "the .git directory must not be modified through filesystem tools"
     },
     {
+      "id": "protect_agent_control_directory",
+      "tools": [
+        "fs_delete",
+        "fs_move",
+        "fs_write",
+        "fs_edit",
+        "fs_mkdir"
+      ],
+      "when": {
+        "argument_matches": {
+          "path": [
+            "(^|/)\\.agent(/(?!(rules|skills|mcp-servers)(/|$))|$)"
+          ]
+        }
+      },
+      "action": "deny",
+      "reason": "the agent's control directory (.agent: settings, hooks, MCP config, sessions) must not be modified through filesystem tools; only .agent/rules, .agent/skills and .agent/mcp-servers are editable"
+    },
+    {
+      "id": "protect_agent_control_directory_move_source",
+      "tools": [
+        "fs_move"
+      ],
+      "when": {
+        "argument_matches": {
+          "source": [
+            "(^|/)\\.agent(/(?!(rules|skills|mcp-servers)(/|$))|$)"
+          ]
+        }
+      },
+      "action": "deny",
+      "reason": "the agent's control directory (.agent: settings, hooks, MCP config, sessions) must not be modified through filesystem tools; only .agent/rules, .agent/skills and .agent/mcp-servers are editable"
+    },
+    {
+      "id": "protect_agent_control_directory_move_destination",
+      "tools": [
+        "fs_move"
+      ],
+      "when": {
+        "argument_matches": {
+          "destination": [
+            "(^|/)\\.agent(/(?!(rules|skills|mcp-servers)(/|$))|$)"
+          ]
+        }
+      },
+      "action": "deny",
+      "reason": "the agent's control directory (.agent: settings, hooks, MCP config, sessions) must not be modified through filesystem tools; only .agent/rules, .agent/skills and .agent/mcp-servers are editable"
+    },
+    {
+      "id": "protect_agent_control_directory_patch",
+      "tools": [
+        "apply_patch"
+      ],
+      "when": {
+        "argument_matches": {
+          "paths": [
+            "(^|/)\\.agent(/(?!(rules|skills|mcp-servers)(/|$))|$)"
+          ]
+        }
+      },
+      "action": "deny",
+      "reason": "the agent's control directory (.agent: settings, hooks, MCP config, sessions) must not be modified through filesystem tools; only .agent/rules, .agent/skills and .agent/mcp-servers are editable"
+    },
+    {
       "id": "runtime_configuration_patch",
       "tools": [
         "apply_patch"

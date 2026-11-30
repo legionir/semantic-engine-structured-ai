@@ -31,7 +31,7 @@
 |--------------------------------------------------------------------------
 */
 
-const { execFile } = require("child_process");
+const { execGit } = require("../tools/git/SafeGit");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -55,8 +55,7 @@ function reviewError(code, message, status = 400) {
 function git(cwd, argv, env = {}) {
 
     return new Promise((resolve, reject) => {
-        execFile(
-            "git",
+        execGit(
             argv,
             {
                 cwd,

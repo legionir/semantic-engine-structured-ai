@@ -30,6 +30,47 @@ const { resolvePathInRoot } = require("../../../agent/context/WorkspaceBoundary"
 const MENTION_SKIP = new Set([".git", "node_modules", "upload_tmp"]);
 
 
+/*
+| Attachments live in <project>/upload_tmp so the model can read them, but
+| they are not project files: a .gitignore keeps `git add .` from staging
+| them (plan S5) and day-old ones are swept on the next upload (plan D3).
+*/
+function prepareUploadDirectory(directory, now = Date.now()) {
+
+    /* a day: attachments older than this are removed */
+    const retentionMs = 24 * 60 * 60 * 1000;
+
+    const ignore = path.join(directory, ".gitignore");
+
+    try {
+        if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, "*\n", { mode: 0o644 });
+    } catch {
+        /* a read-only project still accepts the upload */
+    }
+
+    let entries = [];
+
+    try {
+        entries = fs.readdirSync(directory, { withFileTypes: true });
+    } catch {
+        return;
+    }
+
+    for (const entry of entries) {
+
+        if (!entry.isFile() || entry.name === ".gitignore") continue;
+
+        const full = path.join(directory, entry.name);
+
+        try {
+            if (now - fs.statSync(full).mtimeMs > retentionMs) fs.unlinkSync(full);
+        } catch {
+            /* a file that vanished or is locked is left for the next sweep */
+        }
+    }
+}
+
+
 function workspaceRootFor(runtime, projectId) {
 
     if (projectId) {
@@ -164,6 +205,7 @@ module.exports = async function TasksRoutes(shared, request) {
             const uploadDirectory = path.join(realRoot, "upload_tmp");
 
             fs.mkdirSync(uploadDirectory, { recursive: true });
+            prepareUploadDirectory(uploadDirectory);
             const realUploadDirectory = fs.realpathSync(uploadDirectory);
             const rootPrefix = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`;
             if (realUploadDirectory === realRoot || !realUploadDirectory.startsWith(rootPrefix)) {

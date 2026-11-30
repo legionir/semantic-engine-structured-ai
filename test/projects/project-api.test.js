@@ -395,6 +395,30 @@ async function main() {
     });
 
 
+    await test("plan S5/D3: upload_tmp is git-ignored and day-old attachments are swept", async () => {
+
+        const directory = path.join(WORKSPACE, "upload_tmp");
+        const stale = path.join(directory, "stale_aaaaaaaaaaaa.txt");
+        fs.writeFileSync(stale, "old");
+        const dayAgo = (Date.now() - 25 * 60 * 60 * 1000) / 1000;
+        fs.utimesSync(stale, dayAgo, dayAgo);
+
+        const form = new FormData();
+        form.append("files", new Blob(["fresh"]), "fresh.txt");
+        const response = await fetch(`${baseUrl}/api/uploads`, {
+            method: "POST",
+            headers: { authorization: `Bearer ${master}` },
+            body: form
+        });
+        const payload = await response.json();
+
+        assert.equal(response.status, 201);
+        assert.equal(fs.readFileSync(path.join(directory, ".gitignore"), "utf8"), "*\n");
+        assert.equal(fs.existsSync(stale), false, "a day-old attachment was kept");
+        assert.equal(fs.existsSync(payload.files[0].path), true);
+    });
+
+
     await test("uploads enforce project write scope", async () => {
 
         const form = new FormData();

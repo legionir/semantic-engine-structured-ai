@@ -34,7 +34,7 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { spawn } = require("child_process");
+const { spawnGit } = require("../tools/git/SafeGit");
 
 const settings = require("../config");
 
@@ -442,7 +442,7 @@ function start(options = {}) {
         ...authEnvironment(target, token)
     });
 
-    const args = ["clone", "--progress"];
+    const args = ["clone", "--progress", "--no-recurse-submodules"];
 
     if (branch) {
         args.push("--branch", branch);
@@ -506,7 +506,9 @@ function start(options = {}) {
 
     try {
 
-        child = spawn(options.gitCommand || "git", args, {
+        /* SafeGit adds no-hooks, no fsmonitor and no ext:: transport (plan S2) */
+        child = spawnGit(args, {
+            gitCommand: options.gitCommand,
             cwd: path.dirname(destination),
             env,
             stdio: ["ignore", "pipe", "pipe"],
