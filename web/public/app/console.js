@@ -184,6 +184,14 @@ el("mobileMenuToggle").addEventListener("click", () => {
     el("mobileMenuToggle").setAttribute("aria-expanded", String(open));
 });
 
+/* desktop: the header's main views stand for the menu's own buttons */
+el("headerPrimary")?.addEventListener("click", event => {
+    const button = event.target.closest("[data-target]");
+    if (!button) return;
+    closeMobileMenu();
+    el(button.dataset.target)?.click();
+});
+
 el("consoleMenu").addEventListener("click", event => {
     if (event.target.closest("button")) closeMobileMenu();
 });

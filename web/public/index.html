@@ -31,8 +31,18 @@
     <strong>structured-ai</strong>
     <a class="chip button status-chip" id="gatewayHealth" href="/api/health" title="Gateway health">—</a>
     <span class="status-pill idle" id="statusText" title="Agent: idle">idle</span>
-    <button type="button" id="mobileMenuToggle" class="mobile-menu-toggle" aria-label="Open console menu" aria-expanded="false">☰</button>
+    <button type="button" id="mobileMenuToggle" class="mobile-menu-toggle" aria-label="More" aria-controls="consoleMenu" aria-expanded="false"><span class="more-label">More</span><span class="more-badge" id="moreBadge" hidden></span></button>
   </div>
+
+  <!-- desktop: the views used most, beside More (phones have the tab bar);
+       each stands for the menu's own button, which does the work -->
+  <nav class="bar-primary" id="headerPrimary" aria-label="Main views">
+    <button type="button" class="chip button" data-target="historyButton" title="open saved conversations" aria-label="History"><span class="lbl">History</span></button>
+    <button type="button" class="chip button" data-target="filesButton" title="browse and edit workspace files" aria-label="Files"><span class="lbl">Files</span></button>
+    <button type="button" class="chip button" data-target="terminalButton" title="open a system terminal in the workspace" aria-label="Terminal"><span class="lbl">Terminal</span></button>
+    <button type="button" class="chip button" data-target="processesButton" title="programs the agent started in the background" aria-label="Processes"><span class="lbl">Processes</span></button>
+    <button type="button" class="chip alert" data-target="approvalsButton" id="headerApprovals" hidden aria-label="pending approvals"><span class="lbl">approvals </span><span id="headerApprovalsCount">0</span></button>
+  </nav>
 
   <div class="meta" id="consoleMenu">
     <!-- phones: this menu is the More tab's sheet; the project bar's

@@ -18,14 +18,127 @@
 }
 .brand #statusText { flex: 0 0 auto; }
 
+/* the main views beside More: desktop only (phones have the tab bar) */
+.bar-primary { display: none; }
+
 @media (min-width: 640px) {
-  /* the menu sits between the name and the status, still one row */
+  /* one row: the name, then at the end the main views, More, health and the run status */
   .bar { flex-wrap: nowrap; }
   .bar .brand { display: contents; }
   .brand strong { order: 0; margin-right: 0; }
-  .bar > .meta { order: 1; flex: 1 1 auto; justify-content: center; min-width: 0; }
-  .brand #gatewayHealth { order: 2; max-width: 240px; }
-  .brand #statusText { order: 3; }
+  .brand #gatewayHealth { order: 3; max-width: 240px; }
+  .brand #statusText { order: 4; }
+
+  .bar-primary {
+    order: 1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    min-width: 0;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-pill);
+    background: var(--panel);
+    box-shadow: var(--shadow-1);
+  }
+  .bar-primary .chip { border: 1px solid transparent; background: transparent; white-space: nowrap; }
+  .bar-primary .chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .bar-primary .chip.alert { border-color: rgba(240, 184, 76, .6); color: var(--warn); }
+
+  /* narrow desktop windows: the main views keep their icons, the names stay as tooltips */
+  @media (max-width: 899px) {
+    .bar-primary .lbl { display: none; }
+    .bar-primary .chip { gap: 0; padding-inline: 9px; }
+  }
+
+  /* More: opens the rest of the menu as a dropdown under the header */
+  .bar .mobile-menu-toggle {
+    order: 2;
+    display: inline-flex;
+    gap: 6px;
+    margin: 0 6px 0 0;
+    min-width: 0;
+    min-height: 34px;
+    padding: 4px 12px;
+    border-radius: var(--r-pill);
+    background: var(--panel);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .bar .mobile-menu-toggle::before {
+    content: "";
+    width: 14px; height: 14px;
+    background: currentColor;
+    -webkit-mask: var(--i) no-repeat center / contain;
+    mask: var(--i) no-repeat center / contain;
+    --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Ccircle cx='5' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Ccircle cx='19' cy='12' r='2'/%3E%3C/svg%3E");
+  }
+  .bar .mobile-menu-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .more-badge { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
+  .more-badge[hidden] { display: none; }
+
+  .bar > .meta {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: auto;
+    right: 18px;
+    z-index: 45;
+    width: min(560px, calc(100vw - 36px));
+    max-height: min(78vh, 640px);
+    overflow-y: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--panel);
+    box-shadow: var(--shadow-2);
+  }
+  .bar.menu-open > .meta { display: flex; }
+
+  /* the menu's views, grouped under small headings, three to a row */
+  .bar-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .bar-nav-sep {
+    grid-column: 1 / -1;
+    display: block;
+    width: auto; height: auto;
+    margin: 4px 0 0;
+    padding: 8px 2px 0;
+    border-top: 1px solid var(--line-soft);
+    background: none;
+  }
+  .bar-nav-sep::before { content: attr(data-label); }
+  .bar-nav-sep.first { display: block; margin-top: 0; padding-top: 0; border-top: 0; }
+  .bar-nav .chip {
+    justify-content: flex-start;
+    width: 100%;
+    max-width: none;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--panel-2);
+  }
+
+  /* already in the header row */
+  .bar-nav #historyButton,
+  .bar-nav #filesButton,
+  .bar-nav #terminalButton,
+  .bar-nav #processesButton,
+  .meta > #approvalsButton { display: none; }
 }
 
 /* ============================================================== composer */
