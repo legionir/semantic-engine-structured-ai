@@ -235,7 +235,7 @@ module.exports = function createLiveEvents(shared) {
 
     const broadcastProcessOutput = output => {
         sseHub.broadcast(
-            { type: "process:output", ...output },
+            { type: "process:output", ...output, text: String(output.text || "").slice(0, 4000) },
             (event, client) => eventForClient(event, client)
         );
     };

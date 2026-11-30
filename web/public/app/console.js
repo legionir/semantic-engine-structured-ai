@@ -17,6 +17,7 @@
 */
 
 import { openSystem, refreshSystemWarnings } from "./system-view.js";
+import { openProcesses } from "./processes-controller.js";
 import { initInterrupted } from "./interrupted-controller.js";
 import { initQuality } from "./quality-controller.js";
 import { state, touch } from "./store.js";
@@ -205,6 +206,7 @@ el("mcpButton").addEventListener("click", openMcp);
 el("logsButton").addEventListener("click", openLogs);
 el("systemButton").addEventListener("click", openSystem);
 el("terminalButton").addEventListener("click", openTerminal);
+el("processesButton").addEventListener("click", () => openProcesses());
 el("filesButton").addEventListener("click", openFiles);
 el("historyButton").addEventListener("click", openHistory);
 el("executionButton").addEventListener("click", openExecutionModal);
@@ -260,6 +262,7 @@ function registerConsoleSlashCommands() {
         { name: "system", description: "Open system resource monitor", category: "System", execute: () => openSystem() },
         { name: "terminal", aliases: ["term", "sh"], description: "Open system terminal", category: "Tools", execute: () => openTerminal() },
         { name: "files", description: "Browse and edit workspace files", category: "Tools", execute: () => openFiles() },
+        { name: "processes", aliases: ["ps"], description: "Watch, type into and kill the agent's background processes", category: "Tools", execute: () => openProcesses() },
         { name: "discussion", description: "Open multi-agent discussion", category: "Actions", execute: () => openDiscussion() },
         { name: "changes", description: "Open workspace task changes", category: "Actions", execute: () => el("taskChangesButton")?.click() },
         { name: "review", description: "Open code review dialog", category: "Actions", execute: () => el("reviewButton")?.click() },

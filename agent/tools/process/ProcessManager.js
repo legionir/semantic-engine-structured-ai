@@ -207,7 +207,9 @@ function appendOutput(session, stream, chunk) {
         run_id: session.run_id || null,
         project_id: session.project_id || null,
         stream,
-        text: EventRedactor.maskText(String(chunk)).slice(0, 4000),
+        /* whole, masked: the console's process view shows every byte;
+           the conversation's event stream shortens it itself */
+        text: EventRedactor.maskText(String(chunk)),
         at: Date.now()
     });
 

@@ -16,6 +16,7 @@ import { html, mountInModal } from "./dom.js";
 import { el } from "./console-core.js";
 import { apiRequest, formatBytes } from "./operator-api.js";
 import { SkeletonCards, SkeletonRows } from "./skeleton-view.js";
+import { openProcesses } from "./processes-controller.js";
 
 
 let timer = null;
@@ -123,7 +124,13 @@ export function SystemBody({ view, actions }) {
                                             <td class="command">${item.command}</td>
                                             <td>${item.project_id || "workspace"}${item.run_id && !item.run_active ? html`<br /><span class="muted">its run ended</span>` : null}</td>
                                             <td>${item.started_at ? duration(Date.now() - Date.parse(item.started_at)) : ""}</td>
-                                            <td>
+                                            <td class="system-process-actions">
+                                                <button
+                                                    type="button"
+                                                    class="ghost system-process-output"
+                                                    title="Its output, input, Ctrl+C and Kill"
+                                                    onClick=${() => actions.output(item.id)}
+                                                >Output</button>
                                                 <button
                                                     type="button"
                                                     class="ghost danger"
@@ -197,6 +204,10 @@ export async function refreshSystemWarnings() {
 
 
 const actions = {
+
+    output(id) {
+        void openProcesses(id);
+    },
 
     async stop(id) {
 

@@ -606,4 +606,94 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         close("files");
         assert.equal(backdrops().length, 0);
     });
+
+    let processes = [
+        { id: "process_2", pid: 4242, command: "npm run dev", cwd: "/work/site", project_id: "prj-site", status: "running", interactive: false, accepts_input: true, started_at: Date.now() - 125000, exit_code: null, signal: null },
+        { id: "process_3", pid: 4250, command: "node repl.js", cwd: "/work", project_id: null, status: "running", interactive: true, accepts_input: true, started_at: Date.now() - 5000, exit_code: null, signal: null },
+        { id: "process_1", pid: 4100, command: "npm test", cwd: "/work", project_id: null, status: "exited", interactive: false, accepts_input: false, started_at: Date.now() - 600000, finished_at: Date.now() - 590000, exit_code: 1, signal: null }
+    ];
+    server.on("GET", "/api/system/processes", () => ({ processes }));
+    server.on("POST", /^\/api\/system\/processes\/process_\d+\/input$/, ({ body }) => ({ ok: true, bytes: body.data.length }));
+    server.on("POST", /^\/api\/system\/processes\/process_\d+\/signal$/, ({ url, body }) => {
+        const id = url.split("/")[4];
+        if (body.signal === "SIGTERM") processes = processes.map(item => item.id === id ? { ...item, status: "exited", signal: "SIGTERM", accepts_input: false } : item);
+        return { ok: true, id, status: "signalled", signal: body.signal };
+    });
+
+    await test("the Processes dialog lists the agent's background programs and streams the chosen one's output", async () => {
+        document.getElementById("processesButton").dispatch("click");
+        await settle(10);
+        const modal = dialog("processes");
+        assert.ok(modal, "the dialog opened");
+        const rows = [...modal.querySelectorAll(".process-row")];
+        assert.deepEqual(rows.map(row => row.dataset.processId), ["process_2", "process_3", "process_1"], "running first, then finished");
+        assert.deepEqual([...modal.querySelectorAll(".process-group")].map(node => node.textContent), ["Running (2)", "Finished (1)"]);
+        assert.match(rows[0].querySelector(".process-meta").textContent, /process_2 · pid 4242 · prj-site · running 2 min/);
+        assert.match(rows[2].querySelector(".process-meta").textContent, /exited 1/);
+        assert.ok(rows[0].classList.contains("active"), "the first running one is chosen");
+
+        const term = xterm.made.at(-1);
+        const stream = console_.streams.at(-1);
+        assert.match(console_.sourceUrl(), /\/api\/system\/processes\/process_2\/stream$/);
+        deliver(stream, { type: "snapshot", process: processes[0], chunks: [{ stream: "stdout", text: "ready on :5173\n" }, { stream: "stderr", text: "warn: x\n" }] });
+        deliver(stream, { type: "output", stream: "stdout", data: "GET /\n" });
+        assert.equal(term.text, "ready on :5173\n\x1b[31mwarn: x\n\x1b[0mGET /\n", "stderr of a pipe process is red");
+        assert.equal(term.options.convertEol, true, "a pipe's \\n becomes a new line");
+        assert.match(modal.querySelector(".process-head .process-command").textContent, /npm run dev/);
+        assert.match(modal.querySelector(".process-head").textContent, /connected/);
+    });
+
+    await test("a line typed below is sent with Enter; Ctrl+C and Kill signal the process", async () => {
+        const modal = dialog("processes");
+        const term = xterm.made.at(-1);
+        const field = modal.querySelector(".process-input-field");
+        field.value = "rs";
+        field.dispatch("input");
+        modal.querySelector(".process-input").dispatch("submit");
+        await settle();
+        const inputs = server.calls.filter(call => call.url.endsWith("/process_2/input"));
+        assert.deepEqual(inputs.map(call => call.body), [{ data: "rs", line: true }]);
+        assert.match(term.text, /› rs/, "a pipe does not echo: the sent line is shown");
+
+        term.type("x");
+        await new Promise(resolve => setTimeout(resolve, 30));
+        assert.equal(server.calls.filter(call => call.url.endsWith("/process_2/input")).length, 1, "keystrokes do not reach a pipe process");
+
+        modal.querySelector(".process-interrupt").dispatch("click");
+        await settle();
+        assert.deepEqual(server.calls.filter(call => call.url.endsWith("/process_2/signal")).map(call => call.body.signal), ["SIGINT"]);
+
+        modal.querySelector(".process-kill").dispatch("click");
+        await settle();
+        const confirm = document.querySelector(".modal.confirm-modal");
+        assert.ok(confirm, "Kill asks first");
+        [...confirm.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Kill").dispatch("click");
+        await settle(10);
+        assert.deepEqual(server.calls.filter(call => call.url.endsWith("/process_2/signal")).map(call => call.body.signal), ["SIGINT", "SIGTERM"]);
+
+        deliver(console_.streams.at(-1), { type: "exit", process: { ...processes[0] } });
+        assert.match(term.text, /process killed by SIGTERM/);
+        assert.equal(modal.querySelector(".process-kill").disabled, true, "nothing left to kill");
+        assert.equal(modal.querySelector(".process-input"), null, "no input for a stopped process");
+    });
+
+    await test("a PTY process takes keystrokes typed into its output; closing the dialog closes the stream", async () => {
+        const modal = dialog("processes");
+        modal.querySelector('.process-row[data-process-id="process_3"]').dispatch("click");
+        await settle(10);
+        const term = xterm.made.at(-1);
+        const stream = console_.streams.at(-1);
+        assert.equal(xterm.made.at(-2).disposed, true, "the previous screen was released");
+        deliver(stream, { type: "snapshot", process: processes[1], chunks: [{ stream: "stdout", text: "> " }] });
+        assert.equal(term.options.convertEol, false);
+        term.type("1+1\r");
+        await new Promise(resolve => setTimeout(resolve, 30));
+        await settle();
+        assert.deepEqual(server.calls.filter(call => call.url.endsWith("/process_3/input")).map(call => call.body), [{ data: "1+1\r" }]);
+
+        close("processes");
+        assert.equal(stream.closed, true);
+        assert.equal(term.disposed, true);
+        assert.equal(backdrops().length, 0);
+    });
 };

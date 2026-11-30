@@ -315,6 +315,7 @@ function createServer(runtime, options = {}) {
         startDiscussion,
         startTask,
         state,
+        processStreams: shared.processStreams,
         terminals: shared.terminals,
         toolRuntime,
         verifyConsoleToken: candidate =>

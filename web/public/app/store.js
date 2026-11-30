@@ -48,6 +48,7 @@ export const REGIONS = Object.freeze([
     "tabs",
     "queue",
     "system",
+    "processes",
     "interrupted",
     "quality",
     "review"

@@ -21,6 +21,7 @@ export const COMMANDS = [
     { id: "logsButton", title: "Logs", subtitle: "View application logs and AI errors", category: "System", keys: ["logs", "errors", "crashes", "diagnostics"] },
     { id: "systemButton", title: "System", subtitle: "Inspect CPU, memory, processes, and runtime state", category: "System", keys: ["system", "cpu", "memory", "ram", "metrics", "resources"] },
     { id: "terminalButton", title: "Terminal", subtitle: "Open system terminal inside workspace", category: "Tools", keys: ["terminal", "shell", "bash", "console", "cli"] },
+    { id: "processesButton", title: "Processes", subtitle: "Output, input and Kill for the agent's background programs", category: "Tools", keys: ["processes", "ps", "running", "dev server", "kill", "output", "stdin"] },
     { id: "filesButton", title: "Files", subtitle: "Browse, view, and edit workspace files", category: "Tools", keys: ["files", "workspace", "code", "browser", "editor"] },
     { id: "notificationsButton", title: "Notifications", subtitle: "Toggle background browser notifications", category: "Settings", keys: ["notifications", "notify", "alert", "bell"] },
     { id: "logoutButton", title: "Sign Out", subtitle: "Sign out of the console on this browser", category: "Account", keys: ["sign out", "logout", "log out", "exit", "leave"] },

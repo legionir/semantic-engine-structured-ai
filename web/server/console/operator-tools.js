@@ -17,6 +17,7 @@ const { logs } = require("../../../agent/runtime/LogStore");
 const events = require("../../../agent/events");
 const { WORKSPACE_ROOT } = require("../../../agent/context/WorkspaceBoundary");
 const { TerminalSessions } = require("./terminal-sessions");
+const { ProcessStreams } = require("./process-streams");
 
 
 module.exports = function createOperatorTools(shared, terminalOptions = {}) {
@@ -78,7 +79,21 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
         onLog: (level, message, details) => logs.record(level, "terminal", message, details)
     });
 
+    /* the agent's background processes, watched and steered from the console */
+    const processStreams = new ProcessStreams({
+        activeRunIds: () => {
+            try {
+                const { runManager } = require("../../../agent/runtime/RunManager");
+                return new Set(runManager.activeRuns().map(run => run.runId || run.id));
+            } catch {
+                return new Set();
+            }
+        },
+        onLog: (level, message, details) => logs.record(level, "process", message, details)
+    });
+
     function closeOperatorTools() {
+        processStreams.close();
         resourceMonitor.stop();
         logs.removeListener("entry", forwardEntry);
         logs.removeListener("cleared", forwardCleared);
@@ -90,6 +105,7 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
         closeOperatorTools,
         logHub,
         logs,
+        processStreams,
         resourceMonitor,
         terminals,
         workspaceRoot
