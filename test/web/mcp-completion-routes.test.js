@@ -36,6 +36,8 @@ process.env.WORKSPACE_ROOT = WORKSPACE;
 process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.STRUCTURED_AI_TRUST_FILE = path.join(DATA_HOME, "trusted-workspaces.json");
 process.env.AGENT_APPROVAL = "auto";
+/* the workspace-tools check runs a command; the harness has no OS sandbox */
+process.env.PROCESS_SANDBOX_MODE = "test";
 process.env.AGENT_VERBOSE = "0";
 process.env.AGENT_PRINT_FINAL = "0";
 process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({
