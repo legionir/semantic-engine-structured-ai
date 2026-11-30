@@ -486,7 +486,44 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(document.querySelector(".modal.root-sheet-modal"), null);
         assert.match(reopened.querySelector(".file-group-head").textContent, /Folders\s*1/, "folders and files under their own headings");
 
-        reopened.querySelector('button[aria-label="Rename README.md"]').dispatch("click");
+        /* the header carries the root, its path and size and Switch; no card in the body */
+        const head = reopened.querySelector(".modal-head .modal-title .modal-head-extra");
+        assert.ok(head?.querySelector(".files-root-switch"), "Switch is in the dialog's header");
+        assert.match(head.querySelector(".files-head-meta").textContent, /Workspace · .+ · 2 entries/);
+        assert.equal(reopened.querySelector(".modal-body .files-root-switch"), null);
+
+        /* a row has @ and ⋯; rename, delete and the absolute path are in ⋯ */
+        const row = reopened.querySelector('button[aria-label="More actions for README.md"]').closest(".file-entry");
+        assert.deepEqual([...row.querySelectorAll(".file-entry-actions button")].map(button => button.textContent), ["@", "⋯"]);
+        const menuFor = async name => {
+            reopened.querySelector(`button[aria-label="More actions for ${name}"]`).dispatch("click");
+            await settle(10);
+            return document.querySelector(".modal.entry-menu-modal");
+        };
+        let menu = await menuFor("src");
+        assert.deepEqual([...menu.querySelectorAll(".entry-menu-action")].map(button => button.textContent),
+            ["Rename…", "Move…", "Copy…", "Copy absolute path", "Delete folder"]);
+        let copiedText = null;
+        const realClipboard = Object.getOwnPropertyDescriptor(window.navigator, "clipboard");
+        Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async text => { copiedText = text; } }, configurable: true });
+        try {
+            [...menu.querySelectorAll(".entry-menu-action")].find(button => button.textContent === "Copy absolute path").dispatch("click");
+            await settle(10);
+        } finally {
+            if (realClipboard) Object.defineProperty(window.navigator, "clipboard", realClipboard);
+            else delete window.navigator.clipboard;
+        }
+        const listedRoot = reopened.querySelector(".files-head-meta").textContent.split(" · ")[1];
+        assert.equal(listedRoot, "/work");
+        assert.equal(copiedText, "/work/src", "the root plus the folder's path");
+        assert.match(reopened.querySelector(".files-notice").textContent, /Copied .*\/src/);
+        const { absolutePath } = await import(pathToFileURL(path.join(__dirname, "..", "..", "..", "web", "public", "app", "files-transfer.js")).href);
+        assert.equal(absolutePath("C:\\work", "src/a.js"), "C:\\work\\src\\a.js", "a Windows root gives a Windows path");
+        assert.equal(absolutePath("/work/", "."), "/work/");
+
+        menu = await menuFor("README.md");
+        assert.equal(menu.querySelector(".entry-menu-action.danger").textContent, "Delete file", "Delete is last and marked");
+        [...menu.querySelectorAll(".entry-menu-action")].find(button => button.textContent === "Rename…").dispatch("click");
         await settle(10);
         const promptModal = document.querySelector(".modal.prompt-modal");
         assert.ok(promptModal?.querySelector(".modal-prompt-input"), "Rename modal renders styled prompt input");
@@ -519,7 +556,8 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.ok(toolbar.closest(".modal-foot"), "New file, New folder, Upload and Refresh are the footer");
         assert.equal(modal.querySelector(".modal-body .files-toolbar"), null);
         assert.deepEqual([...toolbar.querySelectorAll("button")].map(button => button.textContent.trim()), ["+ File", "+ Folder", "⇪ Upload", "↻ Refresh"]);
-        assert.ok(modal.querySelector(".files-root-switch").nextElementSibling.classList.contains("files-filter"), "the filter is right under the workspace");
+        assert.ok(modal.querySelector(".modal-body .files-filter"), "the filter is fixed at the top of the body");
+        assert.ok(modal.querySelector(".modal-head .files-root-switch"), "the workspace is in the header");
         assert.ok(input && input.hidden && input.multiple, "a hidden multi-file picker backs the button");
         let picked = 0;
         input.click = () => { picked++; };

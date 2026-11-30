@@ -192,17 +192,24 @@ export function dashboardHeading(dashboard, fallback) {
 /*
 | Text fields are uncontrolled and read on Create (as in the MCP form), so
 | a redraw for the message line never touches what was typed.
+| The root path is the exception: it starts as <projects root>/<name>
+| and follows the name until the operator edits it.
 */
-export function NewProjectForm({ form, refs }) {
+export function NewProjectForm({ form, refs, actions }) {
 
     return html`
         <label class="mcp-field">
             <span class="label">name</span>
-            <input name="name" placeholder="Display name" ref=${refs.name} />
+            <input name="name" placeholder="Display name" ref=${refs.name} onInput=${event => actions.nameChanged(event.currentTarget.value)} />
         </label>
         <label class="mcp-field">
             <span class="label">root path (created if missing)</span>
-            <input name="rootPath" placeholder="/absolute/path/to/workspace" ref=${refs.root} />
+            <input
+                name="rootPath"
+                placeholder=${form.root ? `${form.root}…` : "/absolute/path/to/workspace"}
+                ref=${refs.root}
+                onInput=${() => { form.rootEdited = true; }}
+            />
         </label>
         <p class="mcp-message">${form.message}</p>
     `;

@@ -103,6 +103,40 @@ module.exports = async function ServerReadiness({ test, backdrops, console_ }) {
         await settle();
     });
 
+    await test("a new folder project starts in the projects root and follows the name until the root is edited", async () => {
+
+        console_.reply("GET /api/project-clones", { root: "/srv/projects", jobs: [] });
+
+        byId("newProjectButton").dispatch("click");
+        await settle();
+
+        const form = modal();
+        const name = input(form, "name");
+        const root = input(form, "rootPath");
+        assert.equal(root.value, "/srv/projects/", "the allowed place is the default");
+
+        name.value = "My App";
+        name.dispatch("input");
+        assert.equal(root.value, "/srv/projects/my-app", "the folder follows the name");
+
+        const before = posts(/^\/api\/projects$/).length;
+        name.value = "";
+        name.dispatch("input");
+        button(form, "Create").dispatch("click");
+        await settle();
+        assert.equal(form.querySelector(".mcp-message").textContent, "add a folder name after the projects root");
+        assert.equal(posts(/^\/api\/projects$/).length, before, "the projects root itself is not registered");
+
+        root.value = "/elsewhere/tool";
+        root.dispatch("input");
+        name.value = "Other";
+        name.dispatch("input");
+        assert.equal(root.value, "/elsewhere/tool", "an edited root is the operator's");
+
+        button(form, "Cancel").dispatch("click");
+        await settle();
+    });
+
     await test("interrupted conversations get Continue and Dismiss", async () => {
 
         const items = [

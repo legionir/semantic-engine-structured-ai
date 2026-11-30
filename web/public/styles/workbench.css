@@ -6,30 +6,24 @@
 
 /* ================================================================ files */
 
-button.files-root-switch {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 56px;
-  padding: 10px 12px;
-  text-align: start;
-  border-radius: var(--r-lg);
-  border: 1px solid var(--line-soft);
-  background: var(--panel);
-  color: var(--text);
-  font-weight: 500;
-  box-shadow: var(--shadow-1);
+/* the root, its path and size, and Switch: one line in the dialog's header */
+.files-modal .modal-head { align-items: center; }
+.files-modal .modal-title { flex: 1 1 auto; min-width: 0; }
+.modal-head-extra { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 3px; }
+.files-head-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
 }
-button.files-root-switch:hover { filter: none; border-color: rgba(109, 155, 255, .5); }
-button.files-root-switch:active { transform: none; }
-.files-root-name { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.files-root-action {
-  padding: 6px 12px;
+button.files-root-switch {
+  flex: 0 0 auto;
+  min-height: 26px;
+  padding: 2px 12px;
   border-radius: var(--r-pill);
-  border: 1px solid var(--line);
-  background: var(--panel-2);
   font-size: 12px;
   font-weight: 600;
 }
@@ -108,7 +102,7 @@ button.file-entry-open {
   .file-entry-actions button { width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; font-size: 13px; }
 }
 
-/* ⋯ on a file row: Move…, Copy…, Extract here */
+/* ⋯ on a file row: Rename…, Move…, Copy…, Extract here, Copy absolute path, Delete */
 .entry-menu { display: flex; flex-direction: column; gap: 6px; }
 button.entry-menu-action {
   width: 100%;
@@ -123,6 +117,8 @@ button.entry-menu-action {
   font-weight: 550;
 }
 button.entry-menu-action:hover { filter: none; transform: none; border-color: var(--accent); color: var(--accent); }
+button.entry-menu-action.danger { color: var(--bad); }
+button.entry-menu-action.danger:hover { border-color: var(--bad); color: var(--bad); }
 
 /* the Move / Copy folder picker */
 .transfer-picker { display: flex; flex-direction: column; gap: 10px; }
@@ -565,7 +561,6 @@ button.message-action::before {
 .message-edit-note { margin: 0; font-size: 12px; color: var(--muted); }
 
 @media (min-width: 640px) {
-  .files-root-switch { min-height: 48px; }
   button.file-entry-open { min-height: 48px; padding: 7px 10px; }
   .file-list .file-entry { border-radius: var(--r-sm); }
   .file-tile { width: 30px; height: 30px; }

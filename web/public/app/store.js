@@ -178,6 +178,8 @@ export function createState() {
         queuePeakTotal: 0,
         conversationMode: null,
         attention: new Set(),
+        /* the conversation switcher's list is open */
+        conversationMenuOpen: false,
         notificationsEnabled: false,
         editingQueueItem: null,
 

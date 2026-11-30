@@ -460,29 +460,68 @@
 .mention-option[data-type="directory"] { color: var(--accent); }
 .mention-option.active, .mention-option:hover { background: var(--panel-3); }
 
-/* -- conversation tabs (P1-03): one per live conversation, with its state */
+/* -- conversation switcher (P1-03): in the conversation's header, an icon
+      button naming the one on screen and how many are live; its list
+      carries each one's state */
 .conversation-tabs-host:empty { display: none; }
-.conversation-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px 0; scrollbar-width: thin; }
-.conversation-tab {
-  display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; max-width: 260px;
-  padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--r-pill);
-  background: var(--panel-2); color: var(--muted); font-size: 12px; cursor: pointer;
+.conversation-tabs-host { flex: 0 1 auto; min-width: 0; }
+.conversation .panel-head { position: relative; }
+/* one line: the switcher names the conversation, the session title gives way */
+.conversation .head-tools:has(.conversation-switch) { flex-wrap: nowrap; min-width: 0; }
+.conversation .head-tools:has(.conversation-switch) #sessionTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (max-width: 639.98px) {
+  .conversation .head-tools:has(.conversation-switch) #sessionTitle { display: none; }
 }
-.conversation-tab:hover { border-color: var(--accent); color: var(--text); }
-.conversation-tab.active { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
-.conversation-tab .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.conversation-tab .tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: 0 0 auto; }
-.conversation-tab.running .tab-dot { background: var(--accent); animation: tab-pulse 1.4s var(--ease) infinite; }
-.conversation-tab.awaiting .tab-dot { background: var(--warn); }
-.conversation-tab.done .tab-dot { background: var(--ok); }
-.conversation-tab.failed .tab-dot, .conversation-tab.cancelled .tab-dot { background: var(--bad); }
-.conversation-tab.waiting .tab-dot { background: #f0b04a; }
-.conversation-tab .tab-badge { font-size: 10.5px; opacity: .85; }
+.conversation-switch { position: relative; min-width: 0; }
+button.conversation-switch-trigger {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 240px; min-height: 32px;
+  padding: 4px 8px 4px 10px; border: 1px solid var(--line); border-radius: var(--r-pill);
+  background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 600;
+}
+button.conversation-switch-trigger:hover { filter: none; border-color: var(--accent); }
+.conversation-switch.open button.conversation-switch-trigger { border-color: var(--accent); background: var(--accent-soft); }
+button.conversation-switch-trigger.attention { box-shadow: inset 0 0 0 1px var(--warn); }
+.conversation-switch-icon, .conversation-switch-caret {
+  width: 15px; height: 15px; flex: 0 0 auto; background: currentColor;
+  -webkit-mask: var(--i) no-repeat center / contain; mask: var(--i) no-repeat center / contain;
+}
+.conversation-switch-icon { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3.5H5A1.5 1.5 0 0 0 3.5 5v8A1.5 1.5 0 0 0 5 14.5h1.5V18l3.5-3.5'/%3E%3Cpath d='M9.5 9.5A1.5 1.5 0 0 1 11 8h8a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 1-1.5 1.5h-1.5V21L14 17.5h-3A1.5 1.5 0 0 1 9.5 16z'/%3E%3C/svg%3E"); color: var(--accent); }
+.conversation-switch-caret { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); width: 12px; height: 12px; color: var(--muted); transition: transform .15s var(--ease); }
+.conversation-switch.open .conversation-switch-caret { transform: rotate(180deg); }
+.conversation-switch-count {
+  min-width: 18px; padding: 0 5px; border-radius: var(--r-pill);
+  background: var(--panel-3); color: var(--muted); font-family: var(--mono); font-size: 10.5px; line-height: 18px; text-align: center;
+}
+.conversation-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 30;
+  display: flex; flex-direction: column; gap: 2px;
+  width: max-content; min-width: 240px; max-width: min(340px, calc(100vw - 32px)); max-height: 55vh; overflow-y: auto;
+  padding: 6px; border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--panel); box-shadow: var(--shadow-2);
+}
+.conversation-tab {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px;
+  padding: 6px 10px; border: 1px solid transparent; border-radius: var(--r-sm);
+  background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; text-align: start; cursor: pointer;
+}
+.conversation-tab:hover { filter: none; background: var(--panel-2); color: var(--text); }
+.conversation-tab.active { color: var(--text); background: var(--accent-soft); }
+.conversation-tab .tab-name, .conversation-switch-trigger .tab-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-tab .tab-dot, .conversation-switch-trigger .tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: 0 0 auto; }
+.conversation-tab.running .tab-dot, .conversation-switch-trigger.running .tab-dot { background: var(--accent); animation: tab-pulse 1.4s var(--ease) infinite; }
+.conversation-tab.awaiting .tab-dot, .conversation-switch-trigger.awaiting .tab-dot { background: var(--warn); }
+.conversation-tab.done .tab-dot, .conversation-switch-trigger.done .tab-dot { background: var(--ok); }
+.conversation-tab.failed .tab-dot, .conversation-tab.cancelled .tab-dot,
+.conversation-switch-trigger.failed .tab-dot, .conversation-switch-trigger.cancelled .tab-dot { background: var(--bad); }
+.conversation-tab.waiting .tab-dot, .conversation-switch-trigger.waiting .tab-dot { background: #f0b04a; }
+.conversation-tab .tab-badge { flex: 0 0 auto; font-size: 10.5px; opacity: .85; }
 .conversation-tab.awaiting .tab-badge { color: var(--warn); }
-.conversation-tab .tab-queue { font-family: var(--mono); font-size: 10.5px; color: var(--accent); }
+.conversation-tab .tab-queue { flex: 0 0 auto; font-family: var(--mono); font-size: 10.5px; color: var(--accent); }
 .conversation-tab.attention { box-shadow: inset 0 0 0 1px var(--warn); }
 @keyframes tab-pulse { 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .conversation-tab.running .tab-dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .conversation-tab.running .tab-dot, .conversation-switch-trigger.running .tab-dot { animation: none; }
+}
 
 /* -- message queue (P1-04): what waits for the project's next turn */
 .message-queue-host:empty { display: none; }

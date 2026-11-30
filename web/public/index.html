@@ -56,6 +56,7 @@
       <span class="bar-nav-sep first" role="separator" aria-label="Work" data-label="Work"></span>
       <button type="button" id="commandPaletteButton" class="chip button" title="search commands and views (Ctrl+K)">Commands</button>
       <button type="button" id="historyButton" class="chip button" title="open saved conversations">History</button>
+      <button type="button" id="discussionButton" class="chip button" title="Multi-agent discussion: specialist personas deliberate in rounds and an observer writes the synthesis">Discussion</button>
       <button type="button" id="templatesButton" class="chip button" title="save and load reusable task templates" aria-label="Task templates">Templates</button>
       <button type="button" id="filesButton" class="chip button" title="browse and edit workspace files">Files</button>
       <button type="button" id="terminalButton" class="chip button" title="open a system terminal in the workspace">Terminal</button>
@@ -93,10 +94,9 @@
         <h2>Conversation</h2>
         <div class="head-tools">
           <span class="muted" id="sessionTitle"></span>
+          <div id="conversationTabs" class="conversation-tabs-host"></div>
         </div>
       </div>
-
-      <div id="conversationTabs" class="conversation-tabs-host"></div>
 
       <div id="interruptedBanner" class="interrupted-host"></div>
 
@@ -160,9 +160,6 @@
         </div>
         <div class="actions">
           <button type="button" id="correctButton" class="ghost" title="Send the text to the running turn: the agent reads it before its next step" hidden>Correct now</button>
-          <button type="button" id="discussionButton" class="ghost" title="Multi-agent discussion: specialist personas deliberate in rounds and an observer writes the synthesis">
-            Discussion
-          </button>
           <input type="file" id="attachmentInput" multiple hidden>
           <span class="muted grow-right" id="runTimer"></span>
           <span class="run-note" id="runNote" aria-live="polite"></span>

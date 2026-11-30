@@ -33,9 +33,18 @@ function line(projectId, fields = {}) {
 }
 
 
+function trigger() {
+
+    return document.querySelector(".conversation .panel-head #conversationTabs .conversation-switch-trigger");
+}
+
+
+/* the switcher's list, opened first when it is closed */
 function tabs() {
 
-    return [...document.querySelectorAll("#conversationTabs .conversation-tab")];
+    const button = trigger();
+    if (button && button.getAttribute("aria-expanded") !== "true") button.dispatch("click");
+    return [...document.querySelectorAll("#conversationTabs .conversation-menu .conversation-tab")];
 }
 
 
@@ -93,7 +102,8 @@ module.exports = async function Conversations({ test, console_ }) {
         });
         await tick();
 
-        assert.equal(tabs().length, 0, "a single conversation needs no tab strip");
+        assert.equal(trigger(), null, "a single conversation needs no switcher");
+        assert.equal(tabs().length, 0);
 
         console_.send({
             type: "conversations",
@@ -105,7 +115,14 @@ module.exports = async function Conversations({ test, console_ }) {
         });
         await tick();
 
-        assert.equal(tabs().length, 2, "the empty default conversation has no tab");
+        assert.ok(trigger(), "two live conversations: the switcher is in the conversation's header");
+        assert.match(trigger().textContent, /Alpha/, "it names the one on screen");
+        assert.match(trigger().querySelector(".conversation-switch-count").textContent, /^2$/, "and how many are live");
+        assert.ok(trigger().querySelector(".conversation-switch-icon"), "with an icon");
+        assert.ok(trigger().classList.contains("attention"), "an approval elsewhere marks it");
+        assert.equal(tabs().length, 2, "the empty default conversation is not listed");
+        assert.equal(trigger().getAttribute("aria-expanded"), "true");
+        assert.equal(document.querySelector("#conversationTabs .conversation-menu").getAttribute("role"), "listbox");
         assert.ok(tabFor("prj-a").classList.contains("active"));
         assert.ok(tabFor("prj-a").classList.contains("running"));
         assert.match(tabFor("prj-a").textContent, /Alpha/);
@@ -137,6 +154,7 @@ module.exports = async function Conversations({ test, console_ }) {
         tabFor("prj-b").dispatch("click");
         await tick();
 
+        assert.equal(document.querySelector("#conversationTabs .conversation-menu"), null, "choosing one closes the list");
         assert.equal(state.currentProjectId, "prj-b");
         assert.match(console_.sourceUrl(), /projectId=prj-b/);
         assert.ok(tabFor("prj-b").classList.contains("active"));

@@ -3,11 +3,12 @@
 | Files view
 |--------------------------------------------------------------------------
 |
-| The file manager: the root (the workspace or a project) behind a Switch
-| button that opens a sheet of every root, the filter under it, then the
-| folder (breadcrumb, folders and files under their own headings, each
-| with its size and when it changed; rename, delete, and @ which puts the
-| path into the message being written). Only the list scrolls; the
+| The file manager: the header names the root (the workspace or a
+| project), its path and size, beside a Switch button that opens a sheet
+| of every root; under it the filter, then the folder (breadcrumb, folders
+| and files under their own headings, each with its size and when it
+| changed; @ puts the path into the message being written and ⋯ opens
+| rename, move, copy, extract, copy absolute path and delete). Only the list scrolls; the
 | dialog's footer holds New file, New folder, Upload and Refresh. A file opens in its own dialog,
 | read first (line numbers, no wrap) with Copy path and Add to message,
 | and edited in a plain-text editor with Save (Ctrl/Cmd+S), Revert and
@@ -50,14 +51,6 @@ export function isDirty(files) {
 }
 
 
-export function filesSubtitle(files) {
-
-    const where = files.listing?.root || "";
-
-    return isDirty(files) ? `${where} · unsaved changes` : where;
-}
-
-
 export function fileEditorTitle(files) {
 
     return files.open?.name || files.open?.path?.split("/").pop() || "File";
@@ -66,7 +59,9 @@ export function fileEditorTitle(files) {
 
 export function fileEditorSubtitle(files) {
 
-    return filesSubtitle(files);
+    const where = files.listing?.root || "";
+
+    return isDirty(files) ? `${where} · unsaved changes` : where;
 }
 
 
@@ -153,9 +148,7 @@ function EntryRow({ entry, files, actions }) {
         </button>
         <span class="file-entry-actions">
             <button type="button" class="ghost file-mention" title="Add @path to the message" aria-label=${`Add ${entry.path} to the message`} onClick=${() => actions.mention(entry.path)}>@</button>
-            <button type="button" class="ghost" title="Rename or move" aria-label=${`Rename ${entry.name}`} onClick=${() => actions.rename(entry)}>✎</button>
-            <button type="button" class="ghost file-more" title="Move, copy or extract" aria-label=${`More actions for ${entry.name}`} onClick=${() => actions.more(entry)}>⋯</button>
-            <button type="button" class="ghost danger" title="Delete" aria-label=${`Delete ${entry.name}`} onClick=${() => actions.remove(entry)}>✕</button>
+            <button type="button" class="ghost file-more" title="Rename, move, copy, delete…" aria-label=${`More actions for ${entry.name}`} onClick=${() => actions.more(entry)}>⋯</button>
         </span>
     </li>`;
 }
@@ -223,27 +216,36 @@ function UploadStatus({ upload }) {
 }
 
 
-function Browser({ files, projects, actions }) {
+/* the Files header, beside the title: the root, its path and size, and Switch */
+export function FilesHead({ files, projects, actions }) {
+
+    const listing = files.listing;
+    const count = listing ? (listing.entries || []).length : null;
+    const meta = [
+        rootName(files, projects),
+        listing?.root,
+        count === null ? null : `${count} ${count === 1 ? "entry" : "entries"}`,
+        isDirty(files) ? "unsaved changes" : null
+    ].filter(Boolean).join(" · ");
+
+    return html`<span class="files-head-meta" title=${meta}>${meta}</span>
+        <button
+            type="button"
+            class="ghost files-root-switch"
+            aria-haspopup="dialog"
+            title="Switch to another workspace or project"
+            onClick=${() => actions.chooseRoot()}
+        >Switch</button>`;
+}
+
+
+function Browser({ files, actions }) {
 
     const listing = files.listing;
     const filter = files.filter.trim().toLowerCase();
     const entries = (listing?.entries || []).filter(entry => !filter || entry.name.toLowerCase().includes(filter));
 
     return html`<section class=${`files-browser${files.dragging ? " drop-target" : ""}`} aria-label="Directory" ...${dropHandlers(actions)}>
-        <button
-            type="button"
-            class="files-root-switch"
-            aria-haspopup="dialog"
-            title="Switch to another workspace or project"
-            onClick=${() => actions.chooseRoot()}
-        >
-            <span class="file-tile root" aria-hidden="true"><span class="file-icon dir"></span></span>
-            <span class="file-text">
-                <span class="files-root-name">${rootName(files, projects)}</span>
-                <span class="file-meta">${listing?.root || ""}${listing ? ` · ${(listing.entries || []).length} entries` : ""}</span>
-            </span>
-            <span class="files-root-action">Switch</span>
-        </button>
         <input
             type="search"
             class="files-filter"

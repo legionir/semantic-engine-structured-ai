@@ -9,8 +9,6 @@
 |   This task        effort, dollar cap, raw responses — the composer's own
 |                    controls, moved into the sheet while it is open and
 |                    back when it closes, so their values and listeners stay
-|   Discussion       the multi-agent discussion (its composer button is
-|                    hidden)
 |   Quick settings   auto-continue and a few of the most changed settings
 |                    and LLM settings, saved like the full dialogs save them;
 |                    plain rows of the sheet, not a card inside it
@@ -36,7 +34,6 @@ import {
 
 /* the settings people change most, in the order the sheet shows them */
 export const QUICK_SETTINGS = Object.freeze([
-    { key: "AGENT_PROVIDER", label: "Provider" },
     { key: "ENDPOINT_MAIN_MODEL", label: "Main model" },
     { key: "MAX_ITERATIONS", label: "Max iterations" },
     { key: "MODEL_IMAGE_INPUT", label: "Image input" }
@@ -138,7 +135,6 @@ export function openOptionsSheet() {
     body.className = "options-sheet-body";
     body.append(
         section("This task", ...(runOptions ? [runOptions] : [])),
-        sheetButton("Discussion", "ghost options-sheet-discussion", leaveFor(() => el("discussionButton")?.click())),
         section("Quick settings", quickHost)
     );
 

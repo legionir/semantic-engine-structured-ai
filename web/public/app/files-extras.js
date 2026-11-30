@@ -10,8 +10,9 @@
 |   openRootSheet   the sheet the Files dialog's Switch opens: the
 |                   workspace and every project as cards, the current one
 |                   checked; choosing one closes the sheet
-|   openWithFooter  a dialog whose body and footer are both drawn from
-|                   the store (the Files dialog, the file dialog)
+|   openWithFooter  a dialog whose body and footer (and, optionally, a
+|                   part of its header) are drawn from the store (the Files
+|                   dialog, the file dialog)
 */
 
 import { mount, mountInModal } from "./dom.js";
@@ -97,10 +98,11 @@ export function openRootSheet({ files, projects, choose }) {
 
 
 
-export function openWithFooter({ title, subtitle, className, contentClass, footerClass, regions, Body, Footer, onClose }) {
+export function openWithFooter({ title, subtitle, className, contentClass, footerClass, regions, Body, Footer, Head = null, onClose }) {
 
     let dispose = () => {};
     let disposeFooter = () => {};
+    let disposeHead = () => {};
 
     const footer = document.createElement("div");
     footer.className = `modal-row ${footerClass}`;
@@ -115,8 +117,18 @@ export function openWithFooter({ title, subtitle, className, contentClass, foote
             onClose?.();
             dispose();
             disposeFooter();
+            disposeHead();
         }
     });
+
+    /* beside the title, inside the header: drawn like the body */
+    const titleSlot = Head ? handle.element.querySelector(".modal-head .modal-title") : null;
+    if (titleSlot) {
+        const host = document.createElement("div");
+        host.className = "modal-head-extra";
+        titleSlot.append(host);
+        disposeHead = mount(host, Head, regions);
+    }
 
     dispose = mountInModal(handle, Body, regions, {}, contentClass);
     disposeFooter = mount(footer, Footer, regions);

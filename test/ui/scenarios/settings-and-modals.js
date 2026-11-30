@@ -609,7 +609,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         const nav = document.querySelector("#consoleMenu .bar-nav");
         const layout = [...nav.children].map(child => child.classList.contains("bar-nav-sep") ? `— ${child.dataset.label}` : child.id);
         assert.deepEqual(layout, [
-            "— Work", "commandPaletteButton", "historyButton", "templatesButton", "filesButton", "terminalButton",
+            "— Work", "commandPaletteButton", "historyButton", "discussionButton", "templatesButton", "filesButton", "terminalButton",
             "— Monitor", "planButton", "executionButton", "eventsButton", "logsButton", "systemButton",
             "— Configure", "settingsButton", "llmSettingsButton", "mcpButton", "skillsButton", "notificationsButton",
             "— Account", "logoutButton"

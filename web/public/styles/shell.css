@@ -100,12 +100,11 @@
   margin: 0;
 }
 
-/* Effort, cap and Raw live in the Options dialog; Discussion too */
+/* Effort, cap and Raw live in the Options dialog; Discussion is in the menu */
 .composer-advanced,
 .composer.options-open .composer-advanced { display: none; }
-.composer .actions #discussionButton { display: none; }
 .composer .actions { margin-top: 6px; }
-.composer .actions:not(:has(button:not([hidden]):not(#discussionButton), .run-note:not(:empty), #runTimer:not(:empty))) { display: none; }
+.composer .actions:not(:has(button:not([hidden]), .run-note:not(:empty), #runTimer:not(:empty))) { display: none; }
 
 @media (min-width: 640px) {
   .composer-options-toggle { display: inline-flex; }
