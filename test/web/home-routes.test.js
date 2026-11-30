@@ -107,6 +107,14 @@ async function main() {
         assert.match(home, /data-entry="\/home\/home\.js"/);
         assert.match(home, /id="homeChat"/);
 
+        /* three tabs, Chat · Home · Projects; Home is the one open on load */
+        const tabs = [...home.matchAll(/<button[^>]*role="tab"[^>]*>/g)].map(match => match[0]);
+        assert.deepStrictEqual(tabs.map(tag => /data-tab="(\w+)"/.exec(tag)[1]), ["chat", "home", "projects"]);
+        assert.deepStrictEqual(tabs.map(tag => /aria-selected="(\w+)"/.exec(tag)[1]), ["false", "true", "false"]);
+        assert.match(home, /id="homePanelHome"(?![^>]*hidden)[^>]*>/);
+        assert.match(home, /id="homePanelChat"[^>]*hidden/);
+        assert.match(home, /id="homePanelProjects"[^>]*hidden/);
+
         for (const url of ["/console", "/console/", "/?project=prj-a"]) {
             const page = await (await fetch(`${baseUrl}${url}`)).text();
             assert.match(page, /<title>structured-ai console<\/title>/, url);

@@ -18,21 +18,28 @@
 
 <header class="home-bar" id="homeHeader">
   <strong class="home-brand">structured-ai</strong>
-  <nav class="home-bar-tools" aria-label="Home">
+  <!-- three pages: Home (the widgets, default), Chat and Projects; at the bottom on phones -->
+  <nav class="home-tabs" id="homeTabs" role="tablist" aria-label="Pages">
+    <button type="button" role="tab" class="home-tab" id="homeTabChat" data-tab="chat" aria-controls="homePanelChat" aria-selected="false" tabindex="-1"><span>Chat</span></button>
+    <button type="button" role="tab" class="home-tab" id="homeTabHome" data-tab="home" aria-controls="homePanelHome" aria-selected="true"><span>Home</span></button>
+    <button type="button" role="tab" class="home-tab" id="homeTabProjects" data-tab="projects" aria-controls="homePanelProjects" aria-selected="false" tabindex="-1"><span>Projects</span></button>
+  </nav>
+  <div class="home-bar-tools">
     <button type="button" id="homeThemeButton" class="home-tool">Theme · System</button>
     <a class="home-tool home-tool-primary" id="homeConsoleLink" href="/console">Open console</a>
-  </nav>
+  </div>
 </header>
 
 <main id="homeMain" class="home">
-  <div class="home-col home-col-main">
-    <section class="home-card home-projects" aria-labelledby="homeProjectsTitle">
-      <h2 id="homeProjectsTitle" class="home-card-title">Projects</h2>
-      <div id="homeProjects"></div>
-    </section>
+  <section class="home-panel" id="homePanelHome" role="tabpanel" aria-labelledby="homeTabHome">
     <div id="homeWidgets" class="home-widgets" aria-live="polite"></div>
-  </div>
-  <section class="home-card home-chat" id="homeChat" aria-labelledby="homeChatTitle"></section>
+  </section>
+  <section class="home-panel home-panel-chat" id="homePanelChat" role="tabpanel" aria-labelledby="homeTabChat" hidden>
+    <div class="home-chat" id="homeChat"></div>
+  </section>
+  <section class="home-panel" id="homePanelProjects" role="tabpanel" aria-labelledby="homeTabProjects" hidden>
+    <div id="homeProjects"></div>
+  </section>
 </main>
 
 <section id="consoleLogin" class="console-login" hidden>

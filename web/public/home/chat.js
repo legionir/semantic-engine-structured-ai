@@ -230,6 +230,19 @@ function onPaste(event) {
 }
 
 
+/* "14:05" today, "Nov 28" before */
+function when(at) {
+
+    const date = new Date(at);
+
+    if (Number.isNaN(date.getTime())) return "";
+
+    return date.toDateString() === new Date().toDateString()
+        ? date.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" })
+        : date.toLocaleDateString("en", { month: "short", day: "numeric" });
+}
+
+
 function Message({ message }) {
 
     const dir = directionOf(message.content);
@@ -257,8 +270,25 @@ function Chat() {
     const messages = chat ? chat.messages : [];
 
     return html`
+        <aside class="chat-sidebar" aria-label="Chats">
+            <button type="button" class="chat-new" onClick=${newChat}>New chat</button>
+            <ul class="chat-list">
+                ${state.chats.map(item => html`
+                    <li key=${item.id}>
+                        <button type="button" class=${`chat-list-item${chat && chat.id === item.id ? " active" : ""}`}
+                            aria-current=${chat && chat.id === item.id ? "true" : undefined}
+                            onClick=${() => openChat(item.id)}>
+                            <span class="chat-list-title" dir=${directionOf(item.title)}>${item.title}</span>
+                            <span class="chat-list-meta">${when(item.updated_at)}</span>
+                        </button>
+                    </li>`)}
+            </ul>
+            ${state.loaded && state.chats.length === 0 && html`<p class="home-muted">No chats yet.</p>`}
+        </aside>
+
+        <div class="chat-main">
         <header class="chat-head">
-            <h2 id="homeChatTitle" class="home-card-title">Chat</h2>
+            <h2 class="chat-title" dir=${chat ? directionOf(chat.title) : "ltr"}>${chat ? chat.title : "New chat"}</h2>
             <select class="chat-picker" aria-label="Conversation"
                 onChange=${event => event.currentTarget.value && openChat(event.currentTarget.value)}>
                 ${!chat && html`<option value="" selected>New chat</option>`}
@@ -299,7 +329,8 @@ function Chat() {
                 <input type="file" multiple hidden onChange=${event => { addFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
             </label>
             <button type="submit" class="chat-tool send" title="Send" aria-label="Send" disabled=${state.sending}></button>
-        </form>`;
+        </form>
+        </div>`;
 }
 
 
