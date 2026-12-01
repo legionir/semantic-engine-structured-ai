@@ -671,11 +671,16 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
         assert.equal(byId("runButton").textContent, "Stop", "the composer waits in Stop state");
         assert.equal(byId("runButton").disabled, false);
 
-        /* prj-b is not on this stream: its end is learned by polling */
-        await new Promise(resolve => setTimeout(resolve, 1700));
+        /* prj-b is not on this stream: its end is learned by polling
+           (plan T5: wait for the poll itself, not for a time) */
+        const { waitFor } = require("../../helpers/wait-for");
+        const polls = () => console_.posted.filter(item => item.url === "/api/projects/prj-b/state").length;
+        const polled = polls();
+        await waitFor(() => polls() > polled, { label: "a state poll for prj-b" });
+        await settle();
         assert.equal(byId("runButton").textContent, "Stop", "still running while prj-b has an active run");
         console_.reply("/api/projects/prj-b/state", { active_runs: [] });
-        await new Promise(resolve => setTimeout(resolve, 1700));
+        await waitFor(() => byId("runButton").textContent === "Run task", { label: "the composer to return to Run task" });
         await settle();
         assert.equal(byId("runButton").textContent, "Run task", "the composer returns to Run task once prj-b is done");
         assert.equal(byId("runButton").disabled, true, "with an empty box Run waits for text");

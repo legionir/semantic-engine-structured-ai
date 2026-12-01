@@ -27,36 +27,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Every roadmap regression suite is a file test/p<phase>/p<id>*.test.js;
-  # the matrix is discovered so an item PR never edits a shared list.
-  suites:
-    name: Discover roadmap suites
-    runs-on: ubuntu-latest
-    outputs:
-      list: ${{ steps.find.outputs.list }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: find
-        working-directory: .
-        shell: bash
-        run: |
-          list=$(node -e "const fs=require('fs');const out=[];for(const d of ['p0','p1','p2','p3']){const dir='test/'+d;if(!fs.existsSync(dir))continue;for(const f of fs.readdirSync(dir).sort()){const m=f.match(/^(p[0-9][0-9a-z]*)[.]test[.]js$/);if(m&&m[1].startsWith(d))out.push(m[1]);}}process.stdout.write(JSON.stringify(out))")
-          echo "suites: $list"
-          echo "list=$list" >> "$GITHUB_OUTPUT"
-
+  # Plan T4: one job per OS/Node combination and suite kind. The full
+  # Node matrix runs on Linux; Windows runs Node 22 only. The P0 group
+  # (ci/test-groups.js) runs in one job per combination instead of one job
+  # per suite, and the full suite runs here only (not again in test.yml).
   p0:
-    name: P0 ${{ matrix.suite }} (${{ matrix.os }}, Node ${{ matrix.node }})
-    needs: [suites]
+    name: P0 suites (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      # Keep the large Linux/Windows matrix within hosted-runner capacity.
-      max-parallel: 12
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        node: [20, 22, 24]
-        suite: ${{ fromJSON(needs.suites.outputs.list) }}
+        include:
+          - os: ubuntu-latest
+            node: 20
+          - os: ubuntu-latest
+            node: 22
+          - os: ubuntu-latest
+            node: 24
+          - os: windows-latest
+            node: 22
     defaults:
       run:
         working-directory: .
@@ -66,25 +56,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
       - name: Install
         run: npm ci
-      - name: Run ${{ matrix.suite }}
+      - name: Run the P0 group
         run: |
           set +e
-          suite="${{ matrix.suite }}"
-          node "test/${suite:0:2}/${suite}.test.js" > out.txt 2>&1
+          node ci/run-tests.js --group p0 --out out.txt --junit junit.xml
           code=$?
-          cat out.txt
           echo "$code" > code.txt
           exit $code
       - name: Upload output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: p0-${{ matrix.suite }}-${{ matrix.os }}-${{ matrix.node }}
+          name: p0-${{ matrix.os }}-node${{ matrix.node }}
           path: |
             out.txt
             code.txt
+            junit.xml
           if-no-files-found: ignore
           retention-days: 7
 
@@ -94,10 +85,16 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 4
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        node: [20, 22, 24]
+        include:
+          - os: ubuntu-latest
+            node: 20
+          - os: ubuntu-latest
+            node: 22
+          - os: ubuntu-latest
+            node: 24
+          - os: windows-latest
+            node: 22
     defaults:
       run:
         working-directory: .
@@ -107,6 +104,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
       - name: Install
         run: npm ci
       - name: Run each npm test file separately
@@ -144,6 +143,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run test:p1:benchmark
 
@@ -152,6 +153,7 @@ jobs:
     needs: [p0, full]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: write
@@ -167,50 +169,26 @@ jobs:
             const fs = require('fs');
             const path = require('path');
             const dirs = fs.existsSync('results') ? fs.readdirSync('results').sort() : [];
-            const rows = [];
-            const detail = {};
-            const full = [];
+            const runs = { p0: [], full: [] };
             for (const d of dirs) {
-              const fm = d.match(/^full-(?:(.+)-)?node(\d+)$/);
-              if (fm) {
-                const readF = f => { try { return fs.readFileSync(path.join('results', d, f), 'utf8'); } catch { return ''; } };
-                full.push({ os: (fm[1] || 'ubuntu-latest').replace('-latest', ''), node: fm[2], out: readF('out.txt'), code: readF('code.txt').trim() });
-                continue;
-              }
-              const m = d.match(/^p0-(p\d\w*)-(.+)-(\d+)$/);
+              const m = d.match(/^(p0|full)-(.+)-node(\d+)$/);
               if (!m) continue;
-              const [, suite, os, node] = m;
               const read = f => { try { return fs.readFileSync(path.join('results', d, f), 'utf8'); } catch { return ''; } };
-              const out = read('out.txt');
-              const code = read('code.txt').trim();
-              const summary = (out.match(/^\s*\d+\/\d+ passed.*$/m) || [''])[0].trim();
-              rows.push(`| ${suite} | ${os.replace('-latest','')} | ${node} | ${code === '0' ? '✅' : '❌'} | ${summary || ('exit ' + (code || '?'))} |`);
-              const key = suite;
-              const fails = out.split('\n').filter((l, i, a) => /FAIL|Error|error:|Cannot find|TypeError|ReferenceError/.test(l)).slice(0, 40).join('\n');
-              detail[key] = detail[key] || {};
-              detail[key][`${os} / Node ${node}`] = { out, fails };
+              runs[m[1]].push({ os: m[2].replace('-latest', ''), node: m[3], out: read('out.txt'), code: read('code.txt').trim() });
             }
-            let body = '<!-- p0-report -->\n## P0 regression report\n\n| Suite | OS | Node | Result | Summary |\n|---|---|---|---|---|\n' + rows.join('\n') + '\n\n';
-            for (const suite of Object.keys(detail).sort()) {
-              const envs = detail[suite];
-              const ref = envs['ubuntu-latest / Node 22'] || Object.values(envs)[0];
-              body += `<details><summary><b>${suite}</b> full output (ubuntu / Node 22)</summary>\n\n\`\`\`\n${(ref.out || '').slice(0, 5000)}\n\`\`\`\n</details>\n\n`;
-              for (const [env, v] of Object.entries(envs)) {
-                if (env === 'ubuntu-latest / Node 22' || !v.fails) continue;
-                body += `<details><summary>${suite} — ${env} failure lines</summary>\n\n\`\`\`\n${v.fails.slice(0, 1500)}\n\`\`\`\n</details>\n\n`;
-              }
-            }
-            if (full.length) {
-              full.sort((a, b) => (a.os + a.node).localeCompare(b.os + b.node));
-              body += '## structured-ai full suite (each npm test file run separately)\n\n| OS | Node | Result | Summary |\n|---|---|---|---|\n';
-              for (const f of full) {
-                const s = (f.out.match(/^\s*\d+\/\d+ passed.*$/m) || [''])[0].trim();
-                body += `| ${f.os} | ${f.node} | ${f.code === '0' ? '✅' : '❌'} | ${s || ('exit ' + (f.code || '?'))} |\n`;
+            let body = '<!-- p0-report -->\n';
+            for (const [kind, title] of [['p0', 'P0 regression suites'], ['full', 'structured-ai full suite (each npm test file run separately)']]) {
+              const list = runs[kind].sort((a, b) => (a.os + a.node).localeCompare(b.os + b.node));
+              if (!list.length) continue;
+              body += `## ${title}\n\n| OS | Node | Result | Summary |\n|---|---|---|---|\n`;
+              for (const r of list) {
+                const s = (r.out.match(/^\s*\d+\/\d+ passed.*$/m) || [''])[0].trim();
+                body += `| ${r.os} | ${r.node} | ${r.code === '0' ? '✅' : '❌'} | ${s || ('exit ' + (r.code || '?'))} |\n`;
               }
               body += '\n';
-              for (const f of full) {
-                const size = f.code === '0' ? 1500 : 9000;
-                body += `<details><summary><b>full suite</b> ${f.os} / Node ${f.node} output</summary>\n\n\`\`\`\n${f.out.slice(0, size)}\n\`\`\`\n</details>\n\n`;
+              for (const r of list) {
+                const size = r.code === '0' ? 1500 : 9000;
+                body += `<details><summary><b>${kind}</b> ${r.os} / Node ${r.node} output</summary>\n\n\`\`\`\n${r.out.slice(0, size)}\n\`\`\`\n</details>\n\n`;
               }
             }
             body = body.slice(0, 64000);

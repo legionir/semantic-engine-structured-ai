@@ -22,52 +22,33 @@ module.exports = async function liveConfigurationCases(ctx) {
     /* ---------------------------------------------------------------- */
     console.log("\nlive configuration");
 
+    /* plan T1: both edits happen on a copy of agent/, in its own process;
+       the checkout's files are never written */
+
     await test("editing a registry file takes effect without a restart", async () => {
 
-        const fs = require("fs");
-        const file =
-            require("path").join(
-                __dirname, "..", "..", "..", "agent", "registry", "policy.json"
-            );
-
-        const original =
-            fs.readFileSync(file, "utf8");
+        const { agentCopy } = require("../../helpers/agent-copy");
+        const copy = agentCopy();
 
         try {
 
-            assert.equal(
-                runtime.policyEngine.evaluate(
-                    "fs_read", { path: "x" }, "a"
-                ).decision,
-                "allow"
-            );
+            const answer = copy.run(`
+                const fs = require("fs");
+                const runtime = require(AGENT);
+                const file = ${JSON.stringify("agent/registry/policy.json")};
+                const decide = () => runtime.policyEngine.evaluate("fs_read", { path: "x" }, "a").decision;
+                const before = decide();
+                const edited = JSON.parse(fs.readFileSync(file, "utf8"));
+                edited.rules.push({ id: "probe", tools: ["fs_read"], action: "deny", reason: "probe" });
+                fs.writeFileSync(file, JSON.stringify(edited, null, 2));
+                runtime.loadRegistries(false);
+                console.log(JSON.stringify({ before, after: decide() }));
+            `);
 
-            const edited = JSON.parse(original);
-
-            edited.rules.push({
-                id: "probe",
-                tools: ["fs_read"],
-                action: "deny",
-                reason: "probe"
-            });
-
-            fs.writeFileSync(file, JSON.stringify(edited, null, 2));
-
-            runtime.loadRegistries(false);
-
-            assert.equal(
-                runtime.policyEngine.evaluate(
-                    "fs_read", { path: "x" }, "a"
-                ).decision,
-                "deny",
-                "the policy engine kept the old rules"
-            );
+            assert.deepEqual(answer, { before: "allow", after: "deny" }, "the policy engine kept the old rules");
 
         } finally {
-
-            fs.writeFileSync(file, original);
-
-            runtime.loadRegistries(false);
+            copy.remove();
         }
 
         assert.equal(
@@ -80,24 +61,24 @@ module.exports = async function liveConfigurationCases(ctx) {
 
     await test("editing a prompt file takes effect without a restart", async () => {
 
-        const fs = require("fs");
-        const file =
-            require("path").join(
-                __dirname, "..", "..", "..", "agent", "config", "execution_rules.txt"
-            );
-
-        const original =
-            fs.readFileSync(file, "utf8");
+        const { agentCopy } = require("../../helpers/agent-copy");
+        const copy = agentCopy();
 
         try {
 
-            fs.writeFileSync(file, `${original}\nPROBE MARKER\n`);
+            const answer = copy.run(`
+                const fs = require("fs");
+                const runtime = require(AGENT);
+                const file = ${JSON.stringify("agent/config/execution_rules.txt")};
+                const before = /PROBE MARKER/.test(runtime.executionRules());
+                fs.writeFileSync(file, fs.readFileSync(file, "utf8") + "\\nPROBE MARKER\\n");
+                console.log(JSON.stringify({ before, after: /PROBE MARKER/.test(runtime.executionRules()) }));
+            `);
 
-            assert.match(runtime.executionRules(), /PROBE MARKER/);
+            assert.deepEqual(answer, { before: false, after: true });
 
         } finally {
-
-            fs.writeFileSync(file, original);
+            copy.remove();
         }
 
         assert.equal(

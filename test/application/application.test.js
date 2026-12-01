@@ -157,10 +157,17 @@ async function main() {
 
     await test("a corrupt registry file fails with a clear error, not a bare SyntaxError", async () => {
 
-        const file = loader.toolSchemaPaths()[0];
-        const original = fs.readFileSync(file, "utf8");
+        /* plan T1: the corrupt file is in a copy of agent/, never the checkout */
+
+        const { agentCopy } = require("../helpers/agent-copy");
+        const copy = agentCopy();
 
         try {
+
+            const copied = require(copy.file("agent/registry/RegistryLoader.js"));
+            const file = copied.toolSchemaPaths()[0];
+
+            assert.ok(file.startsWith(copy.root), "the copy's loader reads the copy");
 
             fs.writeFileSync(file, "{ not json");
 
@@ -168,7 +175,7 @@ async function main() {
 
             try {
 
-                loader.loadToolSchemas();
+                copied.loadToolSchemas();
 
             } catch (error) {
 
@@ -183,9 +190,11 @@ async function main() {
 
         } finally {
 
-            fs.writeFileSync(file, original);
+            copy.remove();
 
         }
+
+        assert.ok(loader.loadToolSchemas().length > 0, "the checkout's catalogue is intact");
 
     });
 

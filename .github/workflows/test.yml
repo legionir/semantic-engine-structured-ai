@@ -1,5 +1,9 @@
 name: Test
 
+# Plan T4: the full suite runs once per OS/Node combination, in
+# p0-regression.yml. This workflow keeps the quick checks and the
+# no-optional-dependencies install.
+
 on:
   push:
     branches: [main]
@@ -13,27 +17,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  structured-ai:
-    name: structured-ai (Node ${{ matrix.node-version }})
+  checks:
+    name: Syntax and swallowed-error checks
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [20, 22, 24]
-    defaults:
-      run:
-        working-directory: .
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 22
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run check
-      - run: npm test
-
+      - run: npm run lint
 
   # Plan I1: node-pty is optional. A slim image with no compiler installs
   # without it and the whole suite passes (PTY cases are skipped with the
@@ -42,8 +39,13 @@ jobs:
     name: structured-ai (node:22-slim, no optional deps)
     runs-on: ubuntu-latest
     container: node:22-slim
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-slim-${{ hashFiles('package-lock.json') }}
       - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: npm ci --omit=optional

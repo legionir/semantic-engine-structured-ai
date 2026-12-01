@@ -73,7 +73,8 @@ module.exports = async function ServerReadiness({ test, backdrops, console_ }) {
         console_.reply("/api/project-clones/clone-1", { job: { ...job, status: "succeeded", percent: 100, project } });
         console_.reply("/api/projects", { projects: [project] });
 
-        await new Promise(resolve => setTimeout(resolve, 900));
+        /* plan T5: wait for the next clone poll to close it */
+        await require("../../helpers/wait-for").waitFor(() => modal() !== form, { label: "the clone dialog to close" });
         await settle();
 
         assert.notEqual(modal(), form, "the dialog closed");

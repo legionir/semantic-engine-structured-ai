@@ -142,7 +142,12 @@ module.exports = async function reasoningReachesALiveConsoleNotCases(ctx) {
         /* and a secret stays out of the workspace */
         runtime.settings.set("AGENT_API_KEY", "supersecretvalue");
 
-        await new Promise(resolve => setTimeout(resolve, 350));
+        /* plan T5: no fixed sleep. A change made after the secret is
+           written by the same watcher pass or a later one, so once it is
+           in the file the secret had its chance to be written too. */
+        runtime.settings.set("KEEP_RECENT_EXCHANGES", 6);
+
+        await waitFor(() => JSON.parse(fs.readFileSync(file, "utf8")).settings.KEEP_RECENT_EXCHANGES === 6);
 
         assert.equal(
             JSON.parse(fs.readFileSync(file, "utf8"))

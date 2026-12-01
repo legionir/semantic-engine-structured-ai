@@ -50,6 +50,11 @@ prints the same lines and exits the same way. This applies to `runtime`,
 - `discussion.test.js` → `discussion/discussion.test.js`
 - `web.test.js` → `web/web.test.js`
 
-`npm test` retains the established serial order. Focused domain commands are
-available through the `test:*` scripts in `package.json`; `test:contracts`
-executes all public-boundary contract suites.
+Every test file is listed once in `ci/test-groups.js` (a new file goes
+there; `test/ci/test-groups.test.js` fails until it is). `npm test` runs
+every non-integration group in order, each file in its own process
+(`ci/run-tests.js`), and fails if a test changed a tracked file of the
+checkout. `npm run test:<group>` runs one group; `test:contracts` executes
+all public-boundary contract suites. A test that needs to edit a shipped
+file (a registry catalogue, a prompt) edits a copy made by
+`test/helpers/agent-copy.js`.

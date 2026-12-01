@@ -480,7 +480,10 @@ module.exports = async function Conversation({ test, card, console_ }) {
         reasoning.open = true;
         chat.scrollTop = 37;
 
-        await new Promise(resolve => setTimeout(resolve, 260));
+        /* plan T5: wait for the waiting timer to tick (it rewrites the
+           elapsed time), not for a fixed time */
+        const firstText = pending[0].textContent;
+        await require("../../helpers/wait-for").waitFor(() => pending[0].textContent !== firstText, { label: "the waiting timer to tick" });
 
         assert.equal(
             chat.querySelector("details"),

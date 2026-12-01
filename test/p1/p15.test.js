@@ -69,7 +69,8 @@ async function main() {
 
     await test("the runner reads every npm test file and each exists", () => {
 
-        const entries = runner.testFiles(packageJson);
+        /* plan T2: the files come from ci/test-groups.js */
+        const entries = require(path.join(REPO, "ci", "test-groups.js")).entries();
 
         assert.ok(entries.length >= 10, `only ${entries.length} files`);
 
@@ -80,9 +81,9 @@ async function main() {
 
     await test("every npm test step is a plain `node <file>` (no shell-only syntax)", () => {
 
-        const chain = packageJson.scripts["test:files"] || packageJson.scripts.test;
-        const steps = String(chain).split("&&").map(step => step.trim()).filter(Boolean);
-        const odd = steps.filter(step => !/^node\s+[^\s;|&<>$`]+(\s+--?[\w-]+(=[^\s;|&<>$`]+)?)*$/.test(step));
+        assert.equal(packageJson.scripts.test, "node ci/run-tests.js");
+        const entries = require(path.join(REPO, "ci", "test-groups.js")).entries();
+        const odd = entries.filter(entry => !/^test\/[\w./-]+\.js$/.test(entry.file) || entry.args.length);
 
         assert.deepEqual(odd, []);
     });
