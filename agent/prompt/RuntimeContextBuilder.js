@@ -31,6 +31,26 @@ function optionalSection(name, provider) {
 }
 
 
+/*
+| Plan P2: sections that change while a run is going (the plan, memory and
+| archive sizes, git state, approvals, MCP state, path-scoped rules). They
+| travel in the run_status message at the end of each request, so the
+| runtime_context system message — and the whole history after it — is
+| byte-identical from one request to the next and a provider's prompt cache
+| covers it.
+*/
+
+const LIVE_SECTIONS = ["plan", "memory", "archive", "repository", "policy", "mcp", "run_mode", "project_rules"];
+
+
+function pick(object, keys, keep) {
+
+    return Object.fromEntries(
+        Object.entries(object).filter(([key]) => keys.includes(key) === keep)
+    );
+}
+
+
 class RuntimeContextBuilder {
 
     constructor(deps) {
@@ -122,15 +142,6 @@ class RuntimeContextBuilder {
                 max_total_agents:
                     settings.get("MAX_TOTAL_AGENTS"),
 
-                agents_spawned:
-                    deps.agentsSpawned(),
-
-                agents_remaining:
-                    Math.max(
-                        0,
-                        settings.get("MAX_TOTAL_AGENTS") - deps.agentsSpawned()
-                    ),
-
                 iterations_per_agent:
                     settings.get("MAX_ITERATIONS"),
 
@@ -149,10 +160,11 @@ class RuntimeContextBuilder {
                 context_window_safety_fraction:
                     settings.get("CONTEXT_WINDOW_SAFETY_FRACTION"),
 
-                run_remaining_ms:
-                    deps.runStartedAt()
-                        ? Math.max(0, deps.runRemainingMs())
-                        : settings.get("MAX_RUN_MS")
+                /* plan P2: values that change on every request travel in
+                   the run_status message after the conversation, so this
+                   prefix (and the history after it) stays cacheable */
+                live_status:
+                    "plan, memory, archive, repository, policy, mcp, rules, run_remaining_ms and agents_remaining are in the run_status message at the end"
             },
 
             /*
@@ -176,6 +188,32 @@ class RuntimeContextBuilder {
             ...optionalSection("project_rules", deps.projectRules)
         };
 
+    }
+
+
+    /* The per-request counters (plan P2): sent as the last message of each
+       model request, never stored in the conversation. */
+    stable() {
+
+        return pick(this.build(), LIVE_SECTIONS, false);
+    }
+
+
+    status() {
+
+        const deps = this.deps;
+        const spawned = deps.agentsSpawned();
+
+        return {
+            type: "run_status",
+            note: "live run state, refreshed on every request (the rest of the runtime context is in the system messages); not a user message",
+            ...pick(this.build(), LIVE_SECTIONS, true),
+            run_remaining_ms: deps.runStartedAt()
+                ? Math.max(0, deps.runRemainingMs())
+                : settings.get("MAX_RUN_MS"),
+            agents_spawned: spawned,
+            agents_remaining: Math.max(0, settings.get("MAX_TOTAL_AGENTS") - spawned)
+        };
     }
 
 
@@ -213,7 +251,7 @@ class RuntimeContextBuilder {
                 JSON.stringify({
                     type: "runtime_context",
 
-                    context: this.build()
+                    context: this.stable()
                 });
 
             return true;
@@ -226,3 +264,4 @@ class RuntimeContextBuilder {
 
 
 module.exports = RuntimeContextBuilder;
+module.exports.LIVE_SECTIONS = LIVE_SECTIONS;

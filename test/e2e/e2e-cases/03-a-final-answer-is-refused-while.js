@@ -130,7 +130,7 @@ module.exports = async function aFinalAnswerIsRefusedWhileCases(ctx) {
         const notice =
             JSON.parse(
                 stub.state.requests[2].messages
-                    .filter(message => message.role === "user")
+                    .filter(message => message.role === "user" && !message.content.includes('"run_status"'))
                     .pop().content
             );
 
@@ -225,21 +225,11 @@ module.exports = async function aFinalAnswerIsRefusedWhileCases(ctx) {
 
         await stub.close();
 
+        /* plan P2: the live budget is the run_status message, last */
         const remaining =
-            stub.state.requests.map(request => {
-
-                const context =
-                    JSON.parse(
-                        request.messages.find(
-                            message =>
-                                typeof message.content === "string" &&
-                                message.content.startsWith("{") &&
-                                message.content.includes("runtime_context")
-                        ).content
-                    ).context;
-
-                return context.runtime.run_remaining_ms;
-            });
+            stub.state.requests.map(request =>
+                JSON.parse(request.messages.at(-1).content).run_remaining_ms
+            );
 
         assert.ok(
             remaining[1] < remaining[0],
@@ -347,7 +337,7 @@ module.exports = async function aFinalAnswerIsRefusedWhileCases(ctx) {
                                 ]
                             })
                             : finalAction(
-                                `remaining ${context.runtime.run_remaining_ms}`
+                                `remaining ${JSON.parse(request.messages.at(-1).content).run_remaining_ms} of ${context.runtime.max_run_ms}`
                             )
                 };
             });
@@ -371,7 +361,7 @@ module.exports = async function aFinalAnswerIsRefusedWhileCases(ctx) {
             ).context.runtime;
 
         assert.equal(first.max_run_ms, 30000);
-        assert.ok(first.run_remaining_ms <= 30000);
+        assert.ok(JSON.parse(stub.state.requests[0].messages.at(-1).content).run_remaining_ms <= 30000);
 
         assert.equal(run.code, 0);
 

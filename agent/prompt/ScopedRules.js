@@ -26,8 +26,8 @@
 | without globs is listed by path and description only, for the agent to
 | read when it decides the rule is relevant.
 |
-| Rules travel inside the runtime_context message, which is rewritten on
-| every iteration, so a rule appears in the very next request after the
+| Rules travel inside the run_status message (plan P2), which is rebuilt
+| for every request, so a rule appears in the very next request after the
 | first matching file is touched. PROJECT_RULES_MAX_CHARS bounds the
 | inlined text; whatever does not fit is listed by path.
 |--------------------------------------------------------------------------

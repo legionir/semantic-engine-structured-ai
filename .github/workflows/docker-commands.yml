@@ -31,9 +31,13 @@ jobs:
       - name: A command runs in the sandbox; writing outside the workspace fails
         env:
           AGENT_CONSOLE_TOKEN: ci-smoke-token-0123456789abcdef
+        # -T: the runner has no TTY. Output goes to a file and, on failure,
+        # into an ::error annotation, readable even when the log is not.
         run: |
-          docker compose -f deploy/docker-compose.bwrap.yml run --rm --user root --entrypoint sh structured-ai -c 'chown structured:structured /workspace'
-          docker compose -f deploy/docker-compose.bwrap.yml run --rm --entrypoint node structured-ai -e '
+          fail() { echo "::error title=$1::$(tail -c 3500 "$2" | tr '\n\r' '  ')"; exit 1; }
+          docker compose -f deploy/docker-compose.bwrap.yml run --rm -T --user root --entrypoint sh structured-ai -c 'chown structured:structured /workspace' > chown.log 2>&1 || fail "chown /workspace" chown.log
+          cat chown.log
+          docker compose -f deploy/docker-compose.bwrap.yml run --rm -T -e AGENT_APPROVAL=auto --entrypoint node structured-ai -e '
             const tools = require("/app/agent/tools");
             (async () => {
               const ok = await tools.executeTool("terminal_exec", { command: "echo sandboxed-$((6*7)) && touch inside.txt" }, { agent: "smoke" });
@@ -43,4 +47,5 @@ jobs:
               console.log(JSON.stringify(outside));
               if (outside.exit_code === 0) throw new Error("the sandbox let a command write to /app");
               tools.shutdown();
-            })().catch(error => { console.error(error); process.exit(1); });'
+            })().catch(error => { console.error(error); process.exit(1); });' > smoke.log 2>&1 || { cat smoke.log; fail "sandboxed terminal_exec" smoke.log; }
+          cat smoke.log

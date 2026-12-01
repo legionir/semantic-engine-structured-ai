@@ -103,7 +103,8 @@ module.exports = async function settingsStorageCases(ctx) {
             runtime.createRuntimeContext();
 
         assert.equal(context.runtime.max_total_agents, 42);
-        assert.equal(context.runtime.agents_remaining, 42);
+        const request = runtime.buildAgentRequest({ messages: [{ role: "user", content: "x" }], tools: [], role: "MAIN" });
+        assert.equal(JSON.parse(request.messages.at(-1).content).agents_remaining, 42);
 
         settings.reset("MAX_TOTAL_AGENTS");
     });

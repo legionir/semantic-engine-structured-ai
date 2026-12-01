@@ -131,14 +131,21 @@ module.exports = async function responseParsingCases(ctx) {
         );
     });
 
-    await test("plain prose without tool calls still fails loudly", async () => {
+    await test("plain prose is a final answer; prose around a non-action object still fails loudly", async () => {
+
+        /* plan P3: no JSON and no tool-call attempt: the words are the answer */
+        const plain = runtime.parseStructuredResponse(
+            asMessage({ role: "assistant", content: "I will now inspect the project." })
+        );
+        assert.equal(plain.structured.action, "final");
+        assert.deepEqual(plain.shape_repairs, ["plain_text"]);
 
         throws(
             () =>
                 runtime.parseStructuredResponse(
                     asMessage({
                         role: "assistant",
-                        content: "I will now inspect the project."
+                        content: "I will now inspect {\"path\": \"src\"}"
                     })
                 ),
             /neither structured JSON nor a native tool call/

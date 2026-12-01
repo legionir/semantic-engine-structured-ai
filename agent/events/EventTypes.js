@@ -7,6 +7,7 @@
 */
 
 const EVENT_TYPES = Object.freeze([
+    "action:repaired",
     "agent:action",
     "agent:end",
     "agent:iteration",

@@ -100,7 +100,18 @@ class PromptBuilder {
 
     request(args) {
 
-        return this.requests.build(args);
+        const request = this.requests.build(args);
+
+        /* plan P2: the changing counters go last, after the history, so
+           every earlier message is byte-identical to the previous request */
+        if (args.responseFormat !== null && Array.isArray(request.messages) && typeof this.runtimeContext.status === "function") {
+            request.messages = [
+                ...request.messages,
+                { role: "user", content: JSON.stringify(this.runtimeContext.status()) }
+            ];
+        }
+
+        return request;
 
     }
 

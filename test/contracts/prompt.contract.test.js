@@ -390,6 +390,16 @@ async function main() {
             "request message roles drifted from the prompt contract"
         );
 
+        /* plan P2: the live state is the last message, after the history */
+        const status = JSON.parse(body.messages.at(-1).content);
+        for (const key of Object.keys(status)) {
+            assert.ok(fixture.request.run_status_keys.includes(key), `run_status gained an undocumented key ${key}`);
+        }
+        for (const key of ["type", "plan", "policy", "run_remaining_ms", "agents_remaining"]) {
+            assert.ok(key in status, `run_status lost ${key}`);
+        }
+        assert.equal(status.type, "run_status");
+
         /*
         | Every tool declaration must expose the OpenAI function-calling
         | triple: type/function.name/(parameters|input_schema). No broken

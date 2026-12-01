@@ -48,4 +48,5 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: npm ci --omit=optional
       - run: test ! -e node_modules/node-pty
-      - run: npm test
+      # each file in its own process; a failure becomes an ::error annotation
+      - run: node ci/run-tests.js

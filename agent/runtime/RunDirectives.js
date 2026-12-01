@@ -5,7 +5,7 @@
 | Run directives (roadmap P3-03, P3-05)
 |--------------------------------------------------------------------------
 |
-| What the agent is told, on every iteration (inside runtime_context),
+| What the agent is told, on every request (inside run_status, plan P2),
 | about the run's own mode: plan mode, the goal that ends the run and the
 | dollar cap with what has been spent. null when none applies, so an
 | ordinary run's prompt does not change.

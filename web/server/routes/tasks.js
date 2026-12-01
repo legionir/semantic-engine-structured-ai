@@ -205,12 +205,14 @@ module.exports = async function TasksRoutes(shared, request) {
             const uploadDirectory = path.join(realRoot, "upload_tmp");
 
             fs.mkdirSync(uploadDirectory, { recursive: true });
-            prepareUploadDirectory(uploadDirectory);
             const realUploadDirectory = fs.realpathSync(uploadDirectory);
             const rootPrefix = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`;
             if (realUploadDirectory === realRoot || !realUploadDirectory.startsWith(rootPrefix)) {
                 throw new Error("upload_tmp must remain inside the project root");
             }
+            /* only after the check: a symlinked upload_tmp must not get a
+               .gitignore or a sweep outside the project */
+            prepareUploadDirectory(realUploadDirectory);
 
             for (const file of files) {
                 const suppliedName = path.win32.basename(path.basename(file.filename || "file"));
@@ -348,3 +350,6 @@ module.exports = async function TasksRoutes(shared, request) {
 
     return false;
 };
+
+
+module.exports.prepareUploadDirectory = prepareUploadDirectory;

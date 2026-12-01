@@ -322,6 +322,9 @@ function describeEventText(event) {
                 event.attempt
             }/${event.max_attempts || event.limit} ${shorten(event.reason || "", 60)}`;
 
+        case "action:repaired":
+            return `answer read as ${event.action || "an action"} (${(event.repairs || []).join(", ")})`;
+
         case "response:repaired":
             if (event.repair === "action_envelope") {
 

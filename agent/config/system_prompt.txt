@@ -23,7 +23,7 @@ Do not over-engineer a small task, and do not under-engineer a large one.
 
 WHEN TO DELEGATE
 
-Sub-agents have their own iteration budget and context; independent work runs in parallel. Check runtime context `agents_remaining`; unused capacity is wasted.
+Sub-agents have their own iteration budget and context; independent work runs in parallel. Check `agents_remaining` in the run_status message; unused capacity is wasted.
 
 Delegate when any of these is true:
 

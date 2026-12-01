@@ -119,7 +119,7 @@ function startStub() {
 
 
 const indexIn = messages => messages.filter(message => sectionType(message) === "available_skills");
-const lastUser = messages => [...messages].reverse().find(message => message.role === "user");
+const lastUser = messages => [...messages].reverse().find(message => message.role === "user" && !String(message.content).includes('"run_status"'));
 const textOf = message => (typeof message.content === "string" ? message.content : JSON.stringify(message.content));
 
 
@@ -244,6 +244,50 @@ async function main() {
         } finally {
             settings.set("SKILL_INDEX_MAX_CHARS", before);
         }
+    });
+
+    await test("P7: a repeated index is served from cache and rebuilt when an input changes", async () => {
+
+        const first = catalog.promptIndex();
+        assert.strictEqual(catalog.promptIndex(), first, "the second call reuses the built index");
+        assert.ok(Object.isFrozen(first) && Object.isFrozen(first[0]), "the shared index cannot be edited by a caller");
+
+        const timings = [];
+        for (let round = 0; round < 41; round++) {
+            const started = process.hrtime.bigint();
+            catalog.promptIndex();
+            timings.push(Number(process.hrtime.bigint() - started) / 1e6);
+        }
+        timings.sort((a, b) => a - b);
+        console.log(`       promptIndex median ${timings[20].toFixed(3)} ms over ${first.length} skills`);
+        /* 0.5 ms on a quiet machine; the margin is for shared CI runners */
+        assert.ok(timings[20] < 2, `median ${timings[20]} ms`);
+
+        /* the operator's selection */
+        catalog.setSkillPromptEnabled(OTHER_LIBRARY_SKILL, true);
+        const selected = catalog.promptIndex();
+        assert.notStrictEqual(selected, first);
+        assert.ok(selected.some(entry => entry.name === OTHER_LIBRARY_SKILL));
+        catalog.resetPromptSelection();
+
+        /* a size setting */
+        const before = settings.get("SKILL_INDEX_DESCRIPTION_CHARS");
+        settings.set("SKILL_INDEX_DESCRIPTION_CHARS", 40);
+        try {
+            assert.ok(catalog.promptIndex().every(entry => !entry.description || entry.description.length <= 40));
+        } finally {
+            settings.set("SKILL_INDEX_DESCRIPTION_CHARS", before);
+        }
+
+        /* a project SKILL.md edited in place */
+        const directory = path.join(WORKSPACE, ".agent", "skills", "p7-cache-probe");
+        fs.mkdirSync(directory, { recursive: true });
+        fs.writeFileSync(path.join(directory, "SKILL.md"), "---\nname: p7-cache-probe\ndescription: First wording\n---\nsteps\n");
+        assert.equal(catalog.promptIndex().find(entry => entry.name === "p7-cache-probe").description, "First wording");
+        fs.writeFileSync(path.join(directory, "SKILL.md"), "---\nname: p7-cache-probe\ndescription: Second wording\n---\nsteps\n");
+        assert.equal(catalog.promptIndex().find(entry => entry.name === "p7-cache-probe").description, "Second wording");
+        fs.rmSync(directory, { recursive: true, force: true });
+        assert.ok(!catalog.promptIndex().some(entry => entry.name === "p7-cache-probe"));
     });
 
     await test("/skill parses a name and a message that keeps its lines", async () => {

@@ -188,8 +188,10 @@ module.exports = async function p11ProviderAbstractionCases(ctx) {
 
     await test("prose without exactly one action still gets the correction path", () => {
 
+        /* plan P3: plain words with no JSON are a final answer */
+        assert.equal(actions.readModelAction(envelopeOf("not json at all")).structured.response.content, "not json at all");
+
         const cases = [
-            "not json at all",
             `Either ${ENVELOPE} or ${TOOL_ENVELOPE}`,
             "Here: {\"foo\": 1}"
         ];

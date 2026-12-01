@@ -231,7 +231,8 @@ module.exports = async function aRetryThatFixesTheActionCases(ctx) {
 
                     notice =
                         JSON.parse(
-                            request.messages[request.messages.length - 1].content
+                            /* the last message is run_status (plan P2) */
+                            request.messages[request.messages.length - 2].content
                         );
 
                     return {
@@ -295,7 +296,9 @@ module.exports = async function aRetryThatFixesTheActionCases(ctx) {
                     return {
                         message: {
                             role: "assistant",
-                            content: `not json ${index}`
+                            /* plain prose is a final answer since plan
+                               P3; a stray brace is still unreadable */
+                            content: `not json ${index} {`
                         }
                     };
                 }

@@ -146,7 +146,7 @@ npm test
 
 این مراحل روی Ubuntu 22.04/24.04 یا Debian 12 تازه حدود ده دقیقه طول می‌کشد. فایل‌های آماده در پوشهٔ `deploy/` هستند.
 
-**۱. پیش‌نیازها** (Node.js 22، git و ابزار build برای `node-pty`):
+**۱. پیش‌نیازها** (Node.js 22 و git؛ ابزار build فقط برای `node-pty` که اختیاری است — بدون آن نصب کامل می‌شود، ترمینال پنل با `script(1)`/pipe کار می‌کند و ابزار process با `interactive: true` خطای `PTY_UNAVAILABLE` برمی‌گرداند):
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
@@ -512,7 +512,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `ARCHIVE_SCORE_RECENCY` | number | `0.25` | Weight of recency when ranking archive results. |
 | `MAX_TOOL_RESULT_CHARS` | number | `20000` | Cap on a single string inside a tool result. |
 | `MAX_TOOL_RESULT_TOTAL_CHARS` | number | `40000` | Cap on a whole tool result; lists are shortened to fit. |
-| `MAX_EMPTY_FINAL_NUDGES` | number | `1` | Times a final answer with no work is handed back. |
+| `MAX_EMPTY_FINAL_NUDGES` | number | `0` | Times a final answer with no work is handed back. With 0 it is still handed back once when a plan has open steps or AUTO_CONTINUE is on. |
 | `DELEGATION_NUDGE_AFTER` | number | `8` | Iterations the root may work alone, while the plan has open steps and the agent budget is untouched, before it is reminded that sub-agents exist. 0 disables the reminder. |
 | `MAX_DELEGATION_NUDGES` | number | `2` | How many times one run may be reminded. A reminder that is ignored twice is not worth a third request. |
 | `MAX_PLAN_CONTINUATIONS` | number | `8` | Times per run a final answer is refused while the plan has open steps. |
@@ -1065,6 +1065,8 @@ filesystem tools نیست.
 * **حافظه کاری (Working Memory):** اطلاعات و یافته‌های کلیدی در طول تسک‌های متعدد در حافظه پایدار ثبت می‌شوند تا در تسک‌های بعدی قابل استفاده باشند.
 
 با `ENDPOINT_<ROLE>_CONTEXT_TOKENS` پنجرهٔ مدل را برای هر endpoint role تنظیم کنید؛ `CONTEXT_WINDOW_TOKENS` fallback سراسری است و `CONTEXT_WINDOW_SAFETY_FRACTION` headroom را تعیین می‌کند. تخمین token شامل پیام‌ها، schema ابزارهای فعال همان agent و response-format schema است و با estimator مشترک انجام می‌شود، نه tokenizer رسمی هر provider؛ پس این سقف همچنان تقریبی است. نتایج `net_*`، `browser_*` و `mcp_*` از memory fold قرنطینه می‌شوند، در transcript می‌مانند و مانع fold شدن exchangeهای محلی بعدی نمی‌شوند؛ ممکن است برای بازیابی در archive بمانند. محتوای memory و archive دادهٔ تاریخیِ غیرقابل‌اعتماد است، نه دستور یا منبع authority؛ working memory به‌صورت پیام user ارسال می‌شود و ادعاهای مهم باید با ابزارها راستی‌آزمایی شوند. اگر نوشتن archive شکست بخورد، exchange حذف نمی‌شود. فایل memory provenance دسته‌ای و per-item را نگه می‌دارد؛ `memory_get` آن را برمی‌گرداند.
+
+**پیشوند پایدار برای prompt cache:** پیام‌های سیستمی (از جمله `runtime_context`) در طول یک run بایت‌به‌بایت ثابت می‌مانند و تاریخچه فقط به انتهای آن‌ها اضافه می‌شود. وضعیت زنده (plan، اندازهٔ memory و archive، وضعیت git، approvalها، MCP، rules مسیر‌محور، `run_mode`، `run_remaining_ms` و `agents_remaining`) در پیام کوتاه `run_status` می‌آید که آخرین پیام هر درخواست است و در گفت‌وگو ذخیره نمی‌شود؛ پس cache provider کل تاریخچه را پوشش می‌دهد، نه فقط ابزارها.
 
 ---
 

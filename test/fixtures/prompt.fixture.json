@@ -24,18 +24,13 @@
         "context_keys": [
           "workspace",
           "environment",
-          "repository",
           "execution",
           "limits",
           "security",
-          "plan",
-          "memory",
-          "archive",
-          "policy",
           "endpoints",
-          "runtime",
-          "mcp"
-        ]
+          "runtime"
+        ],
+        "live_sections_note": "plan P2: plan, memory, archive, repository, policy, mcp, run_mode and project_rules travel in the run_status message at the end of each request"
       },
       {
         "index": 3,
@@ -135,7 +130,24 @@
       "system",
       "system",
       "system",
+      "user",
       "user"
+    ],
+    "message_roles_note": "plan P2: the last message is the run_status counters (role user, never stored in the conversation)",
+    "run_status_keys": [
+      "type",
+      "note",
+      "plan",
+      "memory",
+      "archive",
+      "repository",
+      "policy",
+      "mcp",
+      "run_mode",
+      "project_rules",
+      "run_remaining_ms",
+      "agents_spawned",
+      "agents_remaining"
     ]
   }
 }

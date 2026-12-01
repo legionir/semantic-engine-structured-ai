@@ -107,9 +107,11 @@ function defaultEnabled(skill) {
 }
 
 
-function isPromptEnabled(skill) {
+/* overrides: pass readOverrides() once when checking many skills (plan P7),
+   so the file is not stat'ed and the data home not resolved per skill */
+function isPromptEnabled(skill, overrides = readOverrides()) {
 
-    const { enabled, disabled } = readOverrides();
+    const { enabled, disabled } = overrides && overrides.enabled ? overrides : readOverrides();
 
     if (disabled.has(skill.name)) return false;
     if (enabled.has(skill.name)) return true;
@@ -149,6 +151,7 @@ module.exports = {
     FILE_NAME,
     defaultEnabled,
     isPromptEnabled,
+    readOverrides,
     setPromptEnabled,
     resetPromptSelection
 };

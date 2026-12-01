@@ -21,6 +21,7 @@ const {
 const { repairStructuredAction, salvageActionFromProse } = require("./ResponseRepair");
 const { adaptNativeToolCalls } = require("./NativeToolCallAdapter");
 const { validateAction } = require("./ActionValidator");
+const shapes = require("./ActionShapes");
 
 
 function stripCodeFence(text) {
@@ -212,7 +213,14 @@ function parseStructuredResponse(
 
             } catch {
 
-                /* fall through to the native protocol adapter */
+                /* plan P3: a comma before } or ] is the only change made */
+                const lenient = shapes.lenientJson(candidate);
+
+                if (lenient !== null) {
+                    return { message, structured: lenient, source: "structured_content", shape_repairs: ["trailing_comma"] };
+                }
+
+                /* else fall through to the native protocol adapter */
             }
         }
     }
@@ -231,6 +239,13 @@ function parseStructuredResponse(
             source:
                 "native_tool_calls"
         };
+    }
+
+    const tagged = shapes.fromToolCallTags(message.content);
+
+    if (tagged) {
+        message.content = JSON.stringify(tagged.value);
+        return { message, structured: tagged.value, source: "structured_content", shape_repairs: tagged.repairs };
     }
 
     /*
@@ -270,6 +285,14 @@ function parseStructuredResponse(
             repaired:
                 "prose_wrapper"
         };
+    }
+
+    /* plan P3: an answer in plain words, with no attempt at an action */
+    const plain = shapes.plainTextFinal(message.content, data?.choices?.[0]?.finish_reason);
+
+    if (plain) {
+        message.content = JSON.stringify(plain.value);
+        return { message, structured: plain.value, source: "structured_content", shape_repairs: plain.repairs };
     }
 
     throw new Error(
@@ -327,6 +350,22 @@ function readModelAction(data) {
                     rejectedResponse
             }
         );
+    }
+
+    const shape = shapes.normalizeShape(parsed.structured);
+    const shapeRepairs = [...(parsed.shape_repairs || []), ...shape.repairs];
+
+    if (shapeRepairs.length > 0) {
+
+        parsed.structured = shape.value;
+        parsed.message.content = JSON.stringify(parsed.structured);
+
+        ctx.events.emit("action:repaired", {
+            repairs: shapeRepairs,
+            action: parsed.structured && parsed.structured.action || null
+        });
+
+        ctx.logLine(null, `Read the answer in a common near-miss shape (${shapeRepairs.join(", ")}).`);
     }
 
     const envelopeRepair =

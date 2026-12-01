@@ -73,8 +73,13 @@ module.exports = async function runDeadlineAndCancellationCases(ctx) {
 
         assert.equal(context.runtime.max_run_ms, 2000);
         assert.equal(context.runtime.max_request_ms, 1000);
-        assert.ok(context.runtime.run_remaining_ms > 0);
-        assert.ok(context.runtime.run_remaining_ms <= 2000);
+
+        /* plan P2: the remaining time is in run_status, after the history */
+        const request = runtime.buildAgentRequest({ messages: [{ role: "user", content: "x" }], tools: [], role: "MAIN" });
+        const status = JSON.parse(request.messages.at(-1).content);
+        assert.ok(status.run_remaining_ms > 0);
+        assert.ok(status.run_remaining_ms <= 2000);
+        assert.equal(context.runtime.run_remaining_ms, undefined, "not in the cached prefix");
     });
 
     /* ---------------------------------------------------------------- */

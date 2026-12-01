@@ -419,7 +419,7 @@ async function finalize(ctx) {
         action.action === "final" &&
         !progress.wrapup &&
         RunState.isUnfinishedFinal(action, progress) &&
-        progress.nudges < h.settings.get("MAX_EMPTY_FINAL_NUDGES");
+        progress.nudges < RunState.emptyFinalNudgeLimit(h, ctx);
 
     if (nudgeGuard) {
 

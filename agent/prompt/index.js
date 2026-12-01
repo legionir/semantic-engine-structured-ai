@@ -40,7 +40,7 @@ function createPromptBuilder(deps) {
         new RuntimeContextBuilder(deps.runtimeContext);
 
     const sharedRuntimeContext =
-        () => runtimeContextBuilder.build();
+        () => runtimeContextBuilder.stable();
 
     return new PromptBuilder({
         mainPromptBuilder:

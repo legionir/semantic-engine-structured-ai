@@ -178,10 +178,11 @@ module.exports = async function reasoningReachesALiveConsoleNotCases(ctx) {
                             message =>
                                 typeof message.content === "string" &&
                                 message.content.startsWith("{") &&
-                                message.content.includes("runtime_context")
+                                message.content.includes("\"run_status\"")
                         ).content
-                    ).context;
+                    );
 
+                /* plan P2: the plan is live state, in run_status */
                 const plan = context.plan || {};
 
                 if (!plan.exists) {
