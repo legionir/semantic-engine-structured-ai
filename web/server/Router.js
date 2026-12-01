@@ -1,6 +1,8 @@
 "use strict";
 
-const BestEffort = require("../../agent/runtime/BestEffort");
+
+const core = require("../../agent");
+const BestEffort = core.BestEffort;
 
 /*
 |--------------------------------------------------------------------------
@@ -243,9 +245,5 @@ class Router {
 
 module.exports = {
     Router,
-    compile,
-    BadRequestError,
-    decodeParam,
-    requestUrl,
     sendError
 };

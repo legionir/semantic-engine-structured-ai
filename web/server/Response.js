@@ -92,7 +92,6 @@ module.exports = {
     sendError,
     sendSseHeaders,
     writeSse,
-    isHttpsRequest,
     setConsoleCookie,
     clearConsoleCookies
 };

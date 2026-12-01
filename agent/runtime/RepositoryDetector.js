@@ -105,6 +105,5 @@ class RepositoryDetector {
 
 
 module.exports = {
-    RepositoryDetector,
-    runGit
+    RepositoryDetector
 };

@@ -694,8 +694,6 @@ module.exports = {
     checkFolderName,
     checkBranch,
     parseProgress,
-    resolveToken,
-    authEnvironment,
     start,
     get,
     list,

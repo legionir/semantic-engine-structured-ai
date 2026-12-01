@@ -15,9 +15,10 @@
 | the admin token. Called in order by ServerImplementation.
 */
 
+const core = require("../../../agent");
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
-const { LEVEL_RANK } = require("../../../agent/runtime/LogStore");
+const { LEVEL_RANK } = core.LogStore;
 
 
 function filterFrom(url) {

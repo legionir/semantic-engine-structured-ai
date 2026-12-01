@@ -24,7 +24,8 @@
 | returns what the later ones and the request handler use.
 */
 
-const { withoutImages } = require("../../../agent/runtime/ImageChannel");
+const core = require("../../../agent");
+const { withoutImages } = core.ImageChannel;
 const { liveTurnsOf, trimEvents } = require("./event-retention");
 
 
@@ -336,7 +337,7 @@ module.exports = function createConversations(shared) {
 
         } catch (error) {
             /* a project whose data root cannot be written is not fatal */
-            require("../../../agent/runtime/LogStore").logs.warn("sessions", `could not save a project conversation: ${error && error.message}`); /* plan D9 */
+            core.LogStore.logs.warn("sessions", `could not save a project conversation: ${error && error.message}`); /* plan D9 */
         }
     }
 

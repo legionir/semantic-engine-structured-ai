@@ -605,7 +605,6 @@ function openProject(projectId) {
 
 module.exports = {
     PROJECT_VERSION,
-    agentDirectory,
     projectPath,
     emptyProject,
     loadProject,
@@ -618,10 +617,8 @@ module.exports = {
 
     /* Phase 8 گام ۲ overlay surface */
     overlayFor,
-    centralProjectPath,
     loadOverlay,
 
     /* P0-1 workspace trust */
-    isWorkspaceTrusted,
     WorkspaceTrust
 };

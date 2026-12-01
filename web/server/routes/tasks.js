@@ -18,16 +18,17 @@
 | is not one of its routes, so the next group gets it.
 */
 
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
+const core = require("../../../agent");
+const consoleAuth = core.ConsoleAuth;
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { readMultipart } = require("../Multipart");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
-const { resolvePathInRoot } = require("../../../agent/context/WorkspaceBoundary");
-const Retention = require("../../../agent/persistence/Retention");
-const BestEffort = require("../../../agent/runtime/BestEffort");
+const { resolvePathInRoot } = core.WorkspaceBoundary;
+const Retention = core.Retention;
+const BestEffort = core.BestEffort;
 
 const MENTION_SKIP = new Set([".git", "node_modules", "upload_tmp"]);
 

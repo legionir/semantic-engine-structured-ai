@@ -302,6 +302,5 @@ module.exports = {
     normalizeShape,
     lenientJson,
     fromToolCallTags,
-    plainTextFinal,
-    withoutTrailingCommas
+    plainTextFinal
 };

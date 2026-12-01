@@ -366,8 +366,6 @@ async function remove(id, options = {}) {
 
 module.exports = {
     onChange: listener => { listeners.add(listener); return () => listeners.delete(listener); },
-    FORMATS,
-    DISPLAYS,
     ID_PATTERN,
     dashboardDir,
     validate,

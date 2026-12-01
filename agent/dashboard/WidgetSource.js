@@ -214,9 +214,7 @@ async function load(widget, options = {}) {
 
 
 module.exports = {
-    privateAddress,
     pick,
     extract,
-    load,
-    clearCache: () => cache.clear()
+    load
 };

@@ -1,5 +1,6 @@
 "use strict";
 
+
 /*
 |--------------------------------------------------------------------------
 | Session log
@@ -14,9 +15,10 @@
 |
 */
 
-const { execGit } = require("../../../agent/tools/git/SafeGit");
-const childEnvironment = require("../../../agent/tools/process/ChildEnvironment");
-const { withoutImages } = require("../../../agent/runtime/ImageChannel");
+const core = require("../../../agent");
+const { execGit } = core.SafeGit;
+const childEnvironment = core.ChildEnvironment;
+const { withoutImages } = core.ImageChannel;
 
 
 module.exports = function createSessionLog(shared) {

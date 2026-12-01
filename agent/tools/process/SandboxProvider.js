@@ -383,11 +383,8 @@ function spawnInSandbox(options, spawnImpl = spawn) {
 
 
 module.exports = {
-    BWRAP_PATH,
-    DEFAULT_IMAGE,
     DEFAULT_CONTAINER_LIMITS,
     bwrapLaunchSpec,
-    testLaunchSpec,
     workspaceContainerPath,
     validateContainerLimits,
     containerLaunchSpec,

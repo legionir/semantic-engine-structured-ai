@@ -201,7 +201,6 @@ function fromSettings(store = settings) {
 
 module.exports = {
     fromSettings,
-    primarySpec,
     inherit,
     parseShort
 };

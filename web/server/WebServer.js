@@ -1,5 +1,6 @@
 "use strict";
 
+const core = require("../../agent");
 const http = require("http");
 
 const { createServer: createImplementationServer } = require("./ServerImplementation");
@@ -100,16 +101,16 @@ class WebServer {
             settings: new services.SettingsService({ runtime }),
             events: new EventStreamService({
                 events: runtime.events,
-                auth: require("../../agent/config/ConsoleAuth")
+                auth: core.ConsoleAuth
             })
         };
 
-        const toolRuntime = require("../../agent/tools");
+        const toolRuntime = core.tools;
         const projectRegistry =
             runtime.projects && typeof runtime.projects.registry === "function"
                 ? runtime.projects.registry()
                 : null;
-        const discussion = require("../../agent/discussion");
+        const discussion = core.discussion;
 
         this.controllers = {
             task: new controllers.TaskController({
@@ -135,7 +136,7 @@ class WebServer {
                 forward
             }),
             archive: new controllers.ArchiveController({
-                archive: require("../../agent/persistence/ArchiveRepository"),
+                archive: core.ArchiveRepository,
                 forward
             }),
             plan: new controllers.PlanController({
@@ -251,6 +252,5 @@ function createServer(runtime, options = {}) {
 
 module.exports = {
     WebServer,
-    createServer,
-    controllerFor
+    createServer
 };

@@ -14,7 +14,8 @@
 | order by ServerImplementation.
 */
 
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
+const core = require("../../../agent");
+const consoleAuth = core.ConsoleAuth;
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 

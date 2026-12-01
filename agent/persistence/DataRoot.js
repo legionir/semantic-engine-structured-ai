@@ -238,7 +238,6 @@ function ensureRoot(root) {
 
 module.exports = {
     SCAFFOLD_DIRS,
-    legacyDataRoot,
     defaultDataRoot,
     defaultDataRootFor,
     fromProject,

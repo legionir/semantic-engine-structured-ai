@@ -1,9 +1,10 @@
 "use strict";
 
+const core = require("../../agent");
 const { sendSseHeaders, writeSse } = require("./Response");
-const { TRANSIENT_EVENT_TYPES } = require("../../agent/events/EventTypes");
+const { TRANSIENT_EVENT_TYPES } = core.EventTypes;
 const { lastStreamId, streamId } = require("./console/event-retention");
-const BestEffort = require("../../agent/runtime/BestEffort");
+const BestEffort = core.BestEffort;
 
 
 /*

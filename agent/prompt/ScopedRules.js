@@ -376,10 +376,7 @@ function rulesFor(root, touchedPaths) {
 
 
 module.exports = {
-    RULE_DIRECTORIES,
     globToRegExp,
-    loadRules,
     noteToolCall,
-    pathsOfCall,
     rulesFor
 };

@@ -26,6 +26,7 @@ const { spawn } = require("child_process");
 
 const settings = require("../config");
 const BestEffort = require("../runtime/BestEffort");
+const ChildEnv = require("../tools/process/ChildEnvironment");
 
 
 const HINTS = {
@@ -77,7 +78,7 @@ const EXECUTABLES = {
 */
 function childVariable(name) {
 
-    const env = require("../tools/process/ChildEnvironment").build({});
+    const env = ChildEnv.build({});
     const key = Object.keys(env).find(item => item.toUpperCase() === name);
 
     return key ? env[key] : undefined;
@@ -380,7 +381,7 @@ function install(id, { recipe, withDeps = false } = {}) {
 
     emit("mcp:install", { id, status: "running", command: job.command });
 
-    const env = require("../tools/process/ChildEnvironment").build(
+    const env = ChildEnv.build(
         settings.get("PLAYWRIGHT_BROWSERS_PATH")
             ? { PLAYWRIGHT_BROWSERS_PATH: path.resolve(settings.get("PLAYWRIGHT_BROWSERS_PATH")) }
             : {}
@@ -468,10 +469,7 @@ async function waitForInstall(id, timeoutMs) {
 
 
 module.exports = {
-    HINTS,
-    findExecutable,
     browsersPath,
-    findChromium,
     check,
     missing,
     install,

@@ -21,13 +21,14 @@
 | ServerImplementation, before the older MCP routes.
 */
 
+const core = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
-const { maskDeep } = require("../../../agent/events/EventRedactor");
+const { maskDeep } = core.EventRedactor;
 
-const store = require("../../../agent/secrets/SecretStore");
-const catalog = require("../../../agent/mcp/McpCatalog");
-const prerequisites = require("../../../agent/mcp/McpPrerequisites");
+const store = core.SecretStore;
+const catalog = core.McpCatalog;
+const prerequisites = core.McpPrerequisites;
 
 
 /*
@@ -81,7 +82,7 @@ function usedBy() {
     const map = new Map();
 
     try {
-        for (const [server, definition] of require("../../../agent/mcp/McpConfigLoader").userServers()) {
+        for (const [server, definition] of core.McpConfigLoader.userServers()) {
             for (const name of store.referencesIn(definition)) {
                 map.set(name, [...(map.get(name) || []), server]);
             }
@@ -308,7 +309,7 @@ module.exports = async function McpPlatformRoutes(shared, request) {
         try {
             await client.reconnectNow();
             manager.lastDiscoveryAt = null;
-            await manager.discover({ force: true }).catch(require("../../../agent/runtime/LogStore").logs.failed("mcp", "MCP discovery failed"));
+            await manager.discover({ force: true }).catch(core.LogStore.logs.failed("mcp", "MCP discovery failed"));
             sendJson(res, 200, maskValues({ ok: true, server: client.describe() }));
         } catch (error) {
             sendJson(res, 502, maskValues({ error: error.message, server: client.describe() }));
@@ -323,7 +324,7 @@ module.exports = async function McpPlatformRoutes(shared, request) {
 
 function emitChange(name, action) {
     try {
-        require("../../../agent/events").emit("secret:changed", { name, action });
+        core.events.emit("secret:changed", { name, action });
     } catch {
         /* best effort */
     }

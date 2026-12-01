@@ -92,7 +92,6 @@ function withProjectId(payload, projectId) {
 
 module.exports = {
     projectIdOf,
-    projectFromRuntime,
     resolveDiscussionContext,
     withProjectId
 };

@@ -258,6 +258,5 @@ async function gitWorktree(args, context) {
 
 module.exports = {
     git_push: gitPush,
-    git_worktree: gitWorktree,
-    _parseWorktreeList: parseWorktreeList
+    git_worktree: gitWorktree
 };

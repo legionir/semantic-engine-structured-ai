@@ -522,6 +522,5 @@ module.exports = {
     list,
     buildDefinition,
     activate,
-    deactivate,
-    secretsStillUsed
+    deactivate
 };

@@ -115,10 +115,7 @@ function evaluateWhen(expression, context = {}) {
 
 
 module.exports = {
-    SUPPORTED_CONDITIONS,
-    conditionTerms,
     assertCondition,
     hookReferences,
-    conditionValue,
     evaluateWhen
 };

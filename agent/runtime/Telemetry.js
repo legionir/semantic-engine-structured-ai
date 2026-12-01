@@ -440,18 +440,6 @@ function reset(runId, root) {
 }
 
 
-function runSummary() {
-    const runId = Scope.currentRunId();
-    const view = (runId && RUN_BUCKETS.get(runId)) || STATE;
-    return {
-        calls: view.total_calls,
-        failures: view.total_failures,
-        files_changed: changedFiles(view === STATE ? null : runId),
-        file_tracking_complete: changeTrackingComplete(view === STATE ? null : runId)
-    };
-}
-
-
 /* With a run id, the tools that specific run executed; without one, the
    historical process-wide view. */
 function executedToolNames(runId) {
@@ -467,7 +455,6 @@ function executedToolNames(runId) {
 
 module.exports = {
     runtime_stats: runtimeStats,
-    runSummary,
     executedToolNames,
     changedFiles,
     dirtyFiles,
@@ -476,6 +463,5 @@ module.exports = {
     reset,
 
     _gitStatusMap: gitStatusMap,
-    _normalisePath: normalisePath,
     _buckets: RUN_BUCKETS
 };

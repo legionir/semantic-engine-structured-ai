@@ -20,6 +20,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const AtomicFile = require("../persistence/AtomicFile");
+const Settings = require("../config");
 
 const ID_PATTERN = /^chat-[a-z0-9]{6,32}$/;
 /* fixed by the chat format: characters per message, files per message, turns sent back */
@@ -149,7 +150,7 @@ async function create(options = {}) {
    never the one just created or one waiting for an answer */
 async function prune(dataHome, keep) {
 
-    const max = Number(require("../config").get("DIRECT_CHAT_MAX")) || 0;
+    const max = Number(Settings.get("DIRECT_CHAT_MAX")) || 0;
     if (max <= 0) return [];
 
     const chats = await list({ dataHome });
@@ -364,14 +365,11 @@ async function send(id, input, deps) {
 
 module.exports = {
     ID_PATTERN,
-    IMAGE_TYPES,
-    SYSTEM_PROMPT,
     chatsDir,
     list,
     create,
     get,
     remove,
     send,
-    unwrapEnvelope,
-    modelContent
+    unwrapEnvelope
 };

@@ -58,3 +58,21 @@ checkout. `npm run test:<group>` runs one group; `test:contracts` executes
 all public-boundary contract suites. A test that needs to edit a shipped
 file (a registry catalogue, a prompt) edits a copy made by
 `test/helpers/agent-copy.js`.
+
+A test waits for a state, never for a guessed time: `test/helpers/wait-for.js`
+polls a condition with a deadline, and `test/ci/fixed-waits.test.js` fails on
+a bare sleep over 200 ms in `test/web` or `test/ui`. The nightly
+`nightly-slow-git.yml` workflow runs the suite with every git call slowed.
+
+`npm run lint` also runs two repository checks:
+
+- `ci/check-file-size.js` — no source file over 500 lines unless it is in
+  `ci/file-size-baseline.json`, and a listed file may only shrink
+  (`--update` lowers the baseline after a split).
+- `ci/check-architecture.js` — no load-time require cycle among
+  `agent/runtime`, `agent/policy`, `agent/prompt` and `agent/mcp`;
+  `web/server` reaches `agent/` only through the lazy facade
+  `agent/index.js`; the in-function require count stays within its budget;
+  every export is used somewhere (or allowlisted with a reason in
+  `ci/architecture-allowlist.json`); legacy identifiers stay in the
+  migration modules.

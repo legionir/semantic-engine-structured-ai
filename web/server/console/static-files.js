@@ -16,6 +16,7 @@
 |
 */
 
+const core = require("../../../agent");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -84,7 +85,7 @@ function frameAncestors() {
     let value = "'none'";
 
     try {
-        value = String(require("../../../agent/config").get("CONSOLE_FRAME_ANCESTORS") || "").trim() || "'none'";
+        value = String(core.config.get("CONSOLE_FRAME_ANCESTORS") || "").trim() || "'none'";
     } catch {
         /* settings not loaded (unit contexts): the strict default */
     }

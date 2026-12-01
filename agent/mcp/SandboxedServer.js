@@ -18,6 +18,7 @@
 
 const path = require("path");
 const { bwrapLaunchSpec } = require("../tools/process/SandboxProvider");
+const Settings = require("../config");
 
 
 const quote = value => `'${String(value).replace(/'/g, "'\\''")}'`;
@@ -63,7 +64,7 @@ function launchSpec(config, command, args, { mode, platform = process.platform }
 function sandboxMode() {
 
     try {
-        return require("../config").get("PROCESS_SANDBOX_MODE");
+        return Settings.get("PROCESS_SANDBOX_MODE");
     } catch {
         return null;
     }

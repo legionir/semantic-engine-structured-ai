@@ -592,16 +592,9 @@ module.exports = {
     TRANSPORT_ALIASES,
     SOURCES,
     NAME_PATTERN,
-    inferTransport,
     expand,
-    expandDeep,
-    containsPlaceholder,
-    isRepositorySource,
-    workspaceTrusted,
     expandsEnvironment,
-    normalizeStringList,
     normalizeApproval,
-    normalizeOAuth,
     normalize,
     normalizeOne
 };

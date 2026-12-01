@@ -359,8 +359,6 @@ function progress(serverName, params = {}) {
 module.exports = {
     setInteractive,
     pending,
-    checkSchema,
-    validateContent,
     elicit,
     answer,
     cancelFor,

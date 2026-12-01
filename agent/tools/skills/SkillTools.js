@@ -441,7 +441,6 @@ module.exports = {
 
     /* not tools: SkillCatalog builds on these */
     _activeSkills: activeSkills,
-    _loadSkills: loadSkills,
     _skillIndex: skillIndex,
     _isActiveSkill: isActiveSkill
 };

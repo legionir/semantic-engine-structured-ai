@@ -6,7 +6,7 @@
   "main": "agent/agent.js",
   "scripts": {
     "build": "node ci/check-syntax.js",
-    "lint": "node ci/check-syntax.js && node ci/check-catches.js && node ci/check-file-size.js",
+    "lint": "node ci/check-syntax.js && node ci/check-catches.js && node ci/check-file-size.js && node ci/check-architecture.js",
     "start": "node bin/agent.js",
     "test": "node ci/run-tests.js",
     "test:contracts": "node ci/run-tests.js --group contracts",

@@ -158,6 +158,5 @@ function resetGatewayApprovals() {
 
 module.exports = {
     ApprovalStore,
-    gatewayApprovals,
     resetGatewayApprovals
 };

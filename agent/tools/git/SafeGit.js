@@ -313,7 +313,6 @@ module.exports = {
     execGitSync,
     spawnGit,
     hardenedArgs,
-    gitEnvironment,
     _internal: {
         configArgs,
         localOverrides,

@@ -25,6 +25,7 @@ const net = require("net");
 const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const Settings = require("../config");
 
 
 function check(name, status, detail, hint) {
@@ -381,7 +382,7 @@ function effectiveWorkspace(options, settings) {
 
 async function diagnose(options = {}) {
 
-    const settings = require("../config");
+    const settings = Settings;
     const runner = options.runner || spawnSync;
     const host = options.host || "127.0.0.1";
     const port = Number(options.port) || 7777;

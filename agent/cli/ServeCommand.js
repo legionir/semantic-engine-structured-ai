@@ -2,6 +2,7 @@
 
 const crypto = require("crypto");
 const path = require("path");
+const Settings = require("../config");
 
 /* Web console command — EXECUTION_PLAN Phase 26. */
 
@@ -55,7 +56,7 @@ class ServeCommand {
         logs.installProcessHooks();
 
         const host = options.host || "127.0.0.1";
-        const weak = weakTokenRefusal(require("../config").get("AGENT_CONSOLE_TOKEN"), host, options.allowWeakToken === true);
+        const weak = weakTokenRefusal(Settings.get("AGENT_CONSOLE_TOKEN"), host, options.allowWeakToken === true);
 
         if (weak) {
             const error = new Error(weak);
@@ -66,7 +67,7 @@ class ServeCommand {
         const { createServer } = require(path.join(this.repoRoot, "web", "server.js"));
         const console_ = createServer(runtime, {
             ...options,
-            token: require("../config").get("AGENT_CONSOLE_TOKEN") || crypto.randomBytes(24).toString("base64url")
+            token: Settings.get("AGENT_CONSOLE_TOKEN") || crypto.randomBytes(24).toString("base64url")
         });
         const port = options.port || 7777;
         const address = await console_.listen(port, host);

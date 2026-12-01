@@ -268,11 +268,9 @@ function authenticate({ req, url, consoleToken, consoleAuth }) {
 module.exports = {
     CONSOLE_COOKIE,
     newConsoleToken,
-    parseCookies,
     tokenMatches,
     requestToken,
     requestPasswordSession,
-    parseTrustedProxies,
     isTrustedProxy,
     sameOrigin,
     cookieWriteWithoutOrigin,

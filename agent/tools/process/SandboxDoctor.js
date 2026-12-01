@@ -14,6 +14,7 @@
 const { spawnSync } = require("child_process");
 const settings = require("../../config");
 const childEnvironment = require("./ChildEnvironment");
+const ProcessEnv = require("../../config/ProcessEnvironment");
 
 
 function probe(executable, args, runner = spawnSync) {
@@ -72,7 +73,7 @@ function readSandboxSettings(store) {
 function insideContainer(exists = require("fs").existsSync) {
 
     try {
-        return exists("/.dockerenv") || exists("/run/.containerenv") || Boolean(require("../../config/ProcessEnvironment").read("KUBERNETES_SERVICE_HOST"));
+        return exists("/.dockerenv") || exists("/run/.containerenv") || Boolean(ProcessEnv.read("KUBERNETES_SERVICE_HOST"));
     } catch {
         return false;
     }

@@ -701,27 +701,14 @@ function emitEvent(type, payload) {
 }
 
 
-function resetFlows() {
-
-    flows.clear();
-    refreshing.clear();
-}
-
-
 module.exports = {
-    metadataFile,
     secretName,
-    resourceMetadataFrom,
-    canonicalResource,
     discover,
     register,
-    pkce,
-    redirectUriFor,
     start,
     complete,
     refresh,
     providerFor,
     status,
-    signOut,
-    resetFlows
+    signOut
 };

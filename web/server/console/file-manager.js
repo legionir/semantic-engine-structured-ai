@@ -16,6 +16,7 @@
 |--------------------------------------------------------------------------
 */
 
+const core = require("../../../agent");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -25,9 +26,9 @@ const {
     toRelativeInRoot,
     realpath,
     assertNotSecretStoreOrAncestor
-} = require("../../../agent/context/WorkspaceBoundary");
+} = core.WorkspaceBoundary;
 const { archiveKind, archiveStem, extractArchive } = require("./archive-extract");
-const BestEffort = require("../../../agent/runtime/BestEffort");
+const BestEffort = core.BestEffort;
 
 
 

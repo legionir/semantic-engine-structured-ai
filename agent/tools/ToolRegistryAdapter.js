@@ -111,7 +111,6 @@ function validateAgainst(registries) {
 module.exports = {
     schemas,
     declaredNames,
-    implementedNames,
     parity,
     assertParity,
     validateAgainst

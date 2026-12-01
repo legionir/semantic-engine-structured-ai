@@ -27,15 +27,16 @@
 | rules still apply, and every call is a line in the console's log.
 */
 
+const core = require("../../../agent");
 const crypto = require("crypto");
 
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const { sameOrigin } = require("../Middleware");
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
-const { createHandler } = require("../../../agent/mcp/McpServerHost");
-const workspaceTools = require("../../../agent/mcp/McpWorkspaceTools");
-const { maskDeep } = require("../../../agent/events/EventRedactor");
+const consoleAuth = core.ConsoleAuth;
+const { createHandler } = core.McpServerHost;
+const workspaceTools = core.McpWorkspaceTools;
+const { maskDeep } = core.EventRedactor;
 
 const EXTERNAL_AGENT = "external_mcp";
 
@@ -150,7 +151,7 @@ function createAdapter(shared, claims) {
                 throw httpError(429, "run queue is full");
             }
 
-            const work = startTask(task, { projectId, runFlags }).catch(require("../../../agent/runtime/LogStore").logs.failed("mcp", "a task started over MCP failed"));
+            const work = startTask(task, { projectId, runFlags }).catch(core.LogStore.logs.failed("mcp", "a task started over MCP failed"));
 
             running.set(projectId, work);
 
@@ -343,4 +344,3 @@ module.exports = async function McpServeRoutes(shared, request) {
     return true;
 };
 
-module.exports.createAdapter = createAdapter;

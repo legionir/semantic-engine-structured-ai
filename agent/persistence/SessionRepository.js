@@ -361,11 +361,9 @@ function deleteSession(id, root) {
 
 
 module.exports = {
-    SESSION_VERSION,
     sessionsDirectory,
     indexPath,
     sessionPath,
-    newId,
     emptySession,
     loadSession,
     saveSession,

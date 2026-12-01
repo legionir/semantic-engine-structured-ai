@@ -22,6 +22,7 @@ const os = require("os");
 const path = require("path");
 
 const settings = require("../config");
+const Boundary = require("../context/WorkspaceBoundary");
 
 
 function megabytes(bytes) {
@@ -140,7 +141,7 @@ function dataHome() {
 function workspaceRoot() {
 
     try {
-        return require("../context/WorkspaceBoundary").WORKSPACE_ROOT;
+        return Boundary.WORKSPACE_ROOT;
     } catch {
         return process.cwd();
     }
@@ -413,6 +414,5 @@ module.exports = {
     snapshot,
     figures,
     warningsFor,
-    startMonitor,
-    diskOf
+    startMonitor
 };

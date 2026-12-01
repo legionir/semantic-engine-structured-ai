@@ -1,5 +1,6 @@
 "use strict";
 
+const core = require("../../agent");
 const crypto = require("crypto");
 const http = require("http");
 const path = require("path");
@@ -36,9 +37,7 @@ const {
 } = require("./Response");
 const { SseHub } = require("./SseHub");
 
-const consoleAuth = require("../../agent/config/ConsoleAuth");
-const { ApprovalStore } = require("../../agent/policy");
-const ProcessOutputBus = require("../../agent/tools/process/ProcessOutputBus");
+const { ConsoleAuth: consoleAuth, policy: { ApprovalStore }, ProcessOutputBus } = core;
 
 const createCallLog = require("./console/call-log");
 const createConversations = require("./console/conversations");
@@ -85,7 +84,7 @@ const TERMINAL_IO = /^\/api\/terminal\/[a-f0-9]{16}\/(input|resize)$/;
 function createServer(runtime, options = {}) {
 
     /* P4-10: a server's questions (elicitation) now have someone to answer them */
-    require("../../agent/mcp/McpInteractions").setInteractive(true);
+    core.McpInteractions.setInteractive(true);
 
     /*
     | The console is a control plane, not a public static site. A token is

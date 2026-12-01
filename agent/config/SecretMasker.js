@@ -88,6 +88,5 @@ function restoreUrlPassword(next, previous) {
 module.exports = {
     maskSecret,
     maskUrlPassword,
-    restoreUrlPassword,
-    URL_PASSWORD_MASK
+    restoreUrlPassword
 };

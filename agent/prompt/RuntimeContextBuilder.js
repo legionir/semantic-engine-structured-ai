@@ -265,4 +265,3 @@ class RuntimeContextBuilder {
 
 
 module.exports = RuntimeContextBuilder;
-module.exports.LIVE_SECTIONS = LIVE_SECTIONS;

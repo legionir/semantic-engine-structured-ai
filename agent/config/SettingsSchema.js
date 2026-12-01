@@ -13,7 +13,6 @@
 */
 
 const NUMBER = "number";
-const STRING = "string";
 const BOOLEAN = "boolean";
 const ENUM = "enum";
 
@@ -174,9 +173,6 @@ function definitionOf(key) {
 
 module.exports = {
     NUMBER,
-    STRING,
-    BOOLEAN,
-    ENUM,
     DEFINITIONS,
     BY_KEY,
     coerce,

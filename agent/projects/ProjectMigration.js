@@ -237,7 +237,5 @@ function migrateProject(record) {
 
 
 module.exports = {
-    FILES,
-    DIRECTORIES,
     migrateProject
 };

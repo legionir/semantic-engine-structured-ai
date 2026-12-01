@@ -13,7 +13,8 @@
 | is not one of its routes, so the next group gets it.
 */
 
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
+const core = require("../../../agent");
+const consoleAuth = core.ConsoleAuth;
 const { CONSOLE_COOKIE } = require("../Middleware");
 const { clearConsoleCookies, sendJson, setConsoleCookie } = require("../Response");
 const { parseSince, resumeSnapshot } = require("../console/event-retention");

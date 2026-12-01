@@ -766,7 +766,6 @@ async function main() {
 
 module.exports = {
     EXIT,
-    PACKAGE,
     USAGE,
     fail,
     readStdin,

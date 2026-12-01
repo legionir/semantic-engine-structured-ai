@@ -1,5 +1,7 @@
 "use strict";
 
+const ProcessEnv = require("../config/ProcessEnvironment");
+
 /* CLI listing, auto-run cycles, and discussion workflows. */
 
 function createCliWorkflows({ EXIT, fail, readStdin, fs, path }) {
@@ -289,7 +291,7 @@ async function runDiscussion(runtime, options) {
         }
     }
 
-    const fromEnvironment = require("../config/ProcessEnvironment").read("AGENT_TASK");
+    const fromEnvironment = ProcessEnv.read("AGENT_TASK");
     if (!task && fromEnvironment) {
         task = fromEnvironment.trim();
     }

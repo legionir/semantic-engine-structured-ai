@@ -18,10 +18,11 @@
 | operator view. Called in order by ServerImplementation.
 */
 
+const core = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
-const SystemResources = require("../../../agent/runtime/SystemResources");
-const { maskDeep } = require("../../../agent/events/EventRedactor");
+const SystemResources = core.SystemResources;
+const { maskDeep } = core.EventRedactor;
 
 
 async function jsonBody(req) {
@@ -100,7 +101,7 @@ module.exports = async function SystemRoutes(shared, request) {
 
     if (stop && req.method === "POST") {
 
-        const ProcessManager = require("../../../agent/tools/process/ProcessManager");
+        const ProcessManager = core.ProcessManager;
         const id = decodeURIComponent(stop[1]);
         const session = ProcessManager.SESSIONS.get(id);
 

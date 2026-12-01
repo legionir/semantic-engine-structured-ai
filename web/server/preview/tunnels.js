@@ -19,9 +19,10 @@
 |--------------------------------------------------------------------------
 */
 
+const core = require("../../../agent");
 const crypto = require("crypto");
 const childProcess = require("child_process");
-const BestEffort = require("../../../agent/runtime/BestEffort");
+const BestEffort = core.BestEffort;
 
 const LIMITS = Object.freeze({ tunnels: 5, startMs: 30_000, outputLines: 20 });
 

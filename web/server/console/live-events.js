@@ -15,7 +15,8 @@
 |
 */
 
-const ProcessOutputBus = require("../../../agent/tools/process/ProcessOutputBus");
+const core = require("../../../agent");
+const ProcessOutputBus = core.ProcessOutputBus;
 const { liveTurnsOf, trimEvents } = require("./event-retention");
 
 
@@ -258,8 +259,8 @@ module.exports = function createLiveEvents(shared) {
 
     const resolvedPathsOf = args => {
         try {
-            const root = require("../../../agent/policy/PolicyEngine").currentWorkspaceRoot() || process.cwd();
-            return require("../../../agent/policy/PathForms").resolvedPaths(args, root);
+            const root = core.PolicyEngine.currentWorkspaceRoot() || process.cwd();
+            return core.PathForms.resolvedPaths(args, root);
         } catch {
             return {};
         }

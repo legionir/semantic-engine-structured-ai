@@ -190,6 +190,5 @@ module.exports = {
     createPortPolicy,
     listening,
     parseAllowlist,
-    parseProcNet,
-    validPort
+    parseProcNet
 };

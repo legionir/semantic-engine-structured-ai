@@ -22,6 +22,7 @@ const fs = require("fs");
 const path = require("path");
 
 const settings = require("../config");
+const DataRootModule = require("./DataRoot");
 
 /* a day, in milliseconds: the upload age limit and the sweep interval */
 const dayMs = () => 24 * 60 * 60 * 1000;
@@ -186,7 +187,7 @@ function start(targets, { log = null, intervalMs = dayMs(), clock = Date } = {})
 /* The default workspace and every registered project */
 function knownTargets(defaultWorkspaceRoot) {
 
-    const DataRoot = require("./DataRoot");
+    const DataRoot = DataRootModule;
     const targets = [{ dataRoot: DataRoot.defaultDataRoot(), workspaceRoot: defaultWorkspaceRoot }];
 
     try {
@@ -204,12 +205,9 @@ function knownTargets(defaultWorkspaceRoot) {
 
 
 module.exports = {
-    cutoffDay,
-    sweepDays,
     sweepUploads,
     pruneSnapshots,
     sweepProject,
-    sweepAll,
     start,
     knownTargets
 };

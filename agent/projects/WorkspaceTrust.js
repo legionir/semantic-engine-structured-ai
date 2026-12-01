@@ -356,8 +356,6 @@ function list() {
 
 
 module.exports = {
-    LOCKED_KEYS,
-    LOCKED_PATTERNS,
     TRUST_GATED_KEYS,
     classify,
     isLocked,

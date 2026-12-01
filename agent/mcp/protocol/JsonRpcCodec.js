@@ -244,9 +244,7 @@ function unpackToolResult(result) {
 
 
 module.exports = {
-    JSONRPC_VERSION,
     PROTOCOL_VERSION,
-    SUPPORTED_PROTOCOL_VERSIONS,
     CLIENT_INFO,
     nextId,
     request,

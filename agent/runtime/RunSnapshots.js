@@ -681,8 +681,6 @@ async function captureQuietly(root, runId, phase, { events = null, log = null, p
 
 
 module.exports = {
-    REF_ROOT,
-    SnapshotError,
     capture,
     captureQuietly,
     diff,

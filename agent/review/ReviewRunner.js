@@ -205,14 +205,14 @@ async function pullRequestDiff({ root, number, owner, repo, projectId, mcp }) {
     }
 
     const modern = findMcpTool(manager, ["pull_request_read"], projectId);
-    const legacy = modern ? null : findMcpTool(manager, ["get_pull_request_diff"], projectId);
+    const older = modern ? null : findMcpTool(manager, ["get_pull_request_diff"], projectId);
 
-    if (!modern && !legacy) {
+    if (!modern && !older) {
         throw reviewError("NO_GITHUB_MCP", "reviewing a pull request needs the GitHub MCP server (add it from the MCP catalog); it provides pull_request_read", 409);
     }
 
     const args = { owner: where.owner, repo: where.repo, pullNumber: number };
-    const entry = modern || legacy;
+    const entry = modern || older;
     const result = await manager.call(entry.server, entry.tool, modern ? { method: "get_diff", ...args } : args);
 
     return { diff: mcpText(result), server: entry.server, ...where };
@@ -223,9 +223,9 @@ async function postPullRequestReview({ review, number, where, projectId, mcp }) 
 
     const manager = mcp || require("../mcp/McpManager").manager;
     const modern = findMcpTool(manager, ["pull_request_review_write"], projectId);
-    const legacy = modern ? null : findMcpTool(manager, ["create_pull_request_review"], projectId);
+    const older = modern ? null : findMcpTool(manager, ["create_pull_request_review"], projectId);
 
-    if (!modern && !legacy) {
+    if (!modern && !older) {
         return { posted: false, reason: "the GitHub MCP server offers no review tool (pull_request_review_write)" };
     }
 
@@ -238,7 +238,7 @@ async function postPullRequestReview({ review, number, where, projectId, mcp }) 
     ].join("\n");
 
     const args = { owner: where.owner, repo: where.repo, pullNumber: number, body, event: "COMMENT" };
-    const entry = modern || legacy;
+    const entry = modern || older;
 
     await manager.call(entry.server, entry.tool, modern ? { method: "create", ...args } : args);
 
@@ -420,9 +420,7 @@ function fixTask(findings, label = "the review") {
 
 
 module.exports = {
-    SEVERITIES,
     collectDiff,
-    filesOfDiff,
     parseReview,
     review,
     fixTask

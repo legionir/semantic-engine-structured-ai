@@ -1,5 +1,7 @@
 "use strict";
 
+const Settings = require("../../config");
+
 /*
 |--------------------------------------------------------------------------
 | NDJSON framing — EXECUTION_PLAN Phase 20
@@ -29,7 +31,7 @@ function takeLine(buffer, onDiagnostic) {
         */
 
         const ceiling =
-            require("../../config").get("MCP_MAX_MESSAGE_BYTES");
+            Settings.get("MCP_MAX_MESSAGE_BYTES");
 
         if (buffer.length > ceiling) {
 

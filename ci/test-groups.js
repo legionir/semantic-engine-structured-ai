@@ -293,7 +293,8 @@ const GROUPS = [
             "test/ci/test-groups.test.js",
             "test/ci/workflows.test.js",
             "test/ci/fixed-waits.test.js",
-            "test/ci/file-size.test.js"
+            "test/ci/file-size.test.js",
+            "test/ci/architecture.test.js"
         ]
     },
     {

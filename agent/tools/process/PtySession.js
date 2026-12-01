@@ -178,8 +178,6 @@ function spawnTerminal(options, ptyModule = loadPty()) {
 
 
 module.exports = {
-    PtyChild,
-    shellFor,
     launchSpec,
     spawnTerminal,
     loadPty,

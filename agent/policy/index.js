@@ -44,11 +44,6 @@ function setApprovalHandler(handler) {
 }
 
 
-function createPolicyEngine(options) {
-    return new PolicyEngine(options);
-}
-
-
 module.exports = {
     PolicyEngine,
     PolicyMatcher,
@@ -64,7 +59,6 @@ module.exports = {
     valueAtPath,
     conditionMatches,
     ruleTargets,
-    createPolicyEngine,
     getApprovalMode,
     setApprovalMode,
     setApprovalHandler,

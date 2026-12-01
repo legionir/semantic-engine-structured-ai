@@ -172,9 +172,6 @@ process.once("exit", () => {
 
 
 module.exports = {
-    LOCK_NAME,
-    RunLockedError,
     acquire,
-    read,
-    isStale
+    read
 };

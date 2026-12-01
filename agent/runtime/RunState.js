@@ -13,18 +13,6 @@
 const { host } = require("./engineContext");
 
 
-function createProgress() {
-
-    return {
-        tools: 0,
-        delegations: 0,
-        nudges: 0,
-        continuations: 0
-    };
-
-}
-
-
 function isUnfinishedFinal(action, progress) {
 
     if (action.action !== "final") {
@@ -332,7 +320,6 @@ function emptyFinalNudgeLimit(h, ctx) {
 
 module.exports = {
     emptyFinalNudgeLimit,
-    createProgress,
     isUnfinishedFinal,
     failureSignature,
     trackRepeatedFailure,

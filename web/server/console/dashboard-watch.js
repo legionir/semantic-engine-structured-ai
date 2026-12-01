@@ -12,9 +12,10 @@
 | folder (a file edited by hand). Bursts are folded into one message.
 */
 
+const core = require("../../../agent");
 const fs = require("fs");
 const { SseHub } = require("../SseHub");
-const WidgetStore = require("../../../agent/dashboard/WidgetStore");
+const WidgetStore = core.WidgetStore;
 
 /* a burst of file events becomes one message */
 const TIMING = Object.freeze({ debounceMs: 250 });
@@ -56,7 +57,7 @@ module.exports = function createDashboardWatch() {
             });
         } catch (error) {
             /* no watch (an unusual file system): saves still notify */
-            require("../../../agent/runtime/LogStore").logs.warn("dashboard", `the widget folder cannot be watched; saves still notify: ${error && error.message}`); /* plan D9 */
+            core.LogStore.logs.warn("dashboard", `the widget folder cannot be watched; saves still notify: ${error && error.message}`); /* plan D9 */
         }
     }
 

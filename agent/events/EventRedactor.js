@@ -1,5 +1,7 @@
 "use strict";
 
+const Settings = require("../config");
+
 /*
 | Event redaction — EXECUTION_PLAN Phase 27.
 | Raw business events remain available to the event store; these helpers are
@@ -77,7 +79,7 @@ function knownSecretValues() {
 
     try {
 
-        const settings = require("../config");
+        const settings = Settings;
         const schema = require("../config/SettingsSchema");
 
         for (const definition of schema.DEFINITIONS || []) {
@@ -326,14 +328,11 @@ function redactForLog(event) {
 
 
 module.exports = {
-    SECRET_KEY,
-    SOURCE_KEY,
     redact,
     redactEvent,
     redactForLog,
     redactSecrets: value => redactSecrets(value),
     maskText,
     maskDeep: value => maskDeep(value),
-    knownSecretValues,
     resetKnownSecrets
 };

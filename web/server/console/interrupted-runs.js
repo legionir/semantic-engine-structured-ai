@@ -22,10 +22,11 @@
 | after the task runner, whose startTask a continued turn goes through.
 */
 
+const core = require("../../../agent");
 const path = require("path");
 
-const { resumeTask } = require("../../../agent/persistence/SessionResume");
-const BestEffort = require("../../../agent/runtime/BestEffort");
+const { resumeTask } = core.SessionResume;
+const BestEffort = core.BestEffort;
 
 
 module.exports = function createInterruptedRuns(shared) {
@@ -130,7 +131,7 @@ module.exports = function createInterruptedRuns(shared) {
                         runtime.sessions.saveSession(session, root);
                     } catch (error) {
                         /* listed anyway; the file says "running" until it is continued */
-                        require("../../../agent/runtime/LogStore").logs.warn("sessions", `could not save an interrupted session: ${error && error.message}`); /* plan D9 */
+                        core.LogStore.logs.warn("sessions", `could not save an interrupted session: ${error && error.message}`); /* plan D9 */
                     }
                 }
 
@@ -296,7 +297,7 @@ module.exports = function createInterruptedRuns(shared) {
                 runtime.sessions.saveSession(session, entry.root);
             } catch (error) {
                 /* the list no longer shows it either way */
-                require("../../../agent/runtime/LogStore").logs.warn("sessions", `could not mark an interrupted session as dismissed: ${error && error.message}`); /* plan D9 */
+                core.LogStore.logs.warn("sessions", `could not mark an interrupted session as dismissed: ${error && error.message}`); /* plan D9 */
             }
         }
 

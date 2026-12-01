@@ -14,7 +14,8 @@
 | is not one of its routes, so the next group gets it.
 */
 
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
+const core = require("../../../agent");
+const consoleAuth = core.ConsoleAuth;
 const fs = require("fs");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
@@ -62,7 +63,7 @@ module.exports = async function ProjectsRoutes(shared, request) {
             return true;
         }
 
-        const ProjectClone = require("../../../agent/projects/ProjectClone");
+        const ProjectClone = core.ProjectClone;
 
         if (pathname === "/api/project-clones" && req.method === "GET") {
 

@@ -517,8 +517,6 @@ module.exports = {
     workspaceFile,
     readJsonFile,
     entriesOf,
-    loadDocument,
-    environmentDocument,
     load,
     persist,
     forget,

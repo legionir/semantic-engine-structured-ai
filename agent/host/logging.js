@@ -15,6 +15,7 @@
 
 const events = require("../events");
 const settings = require("../config");
+const ProcessEnv = require("../config/ProcessEnvironment");
 
 
 module.exports = function createLogging(host) {
@@ -35,12 +36,12 @@ module.exports = function createLogging(host) {
     */
 
     const LOG_STREAM =
-        require("../config/ProcessEnvironment").read("AGENT_LOG_STREAM") === "stderr"
+        ProcessEnv.read("AGENT_LOG_STREAM") === "stderr"
             ? console.error
             : console.log;
 
     const PRINT_FINAL =
-        require("../config/ProcessEnvironment").read("AGENT_PRINT_FINAL") !== "0";
+        ProcessEnv.read("AGENT_PRINT_FINAL") !== "0";
 
 
     function logScope(scope) {

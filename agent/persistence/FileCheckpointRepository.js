@@ -425,6 +425,5 @@ function undoCheckpoint(id, context) {
 module.exports = {
     createCheckpoint,
     withMissingParents,
-    undoCheckpoint,
-    checkpointDirectory
+    undoCheckpoint
 };

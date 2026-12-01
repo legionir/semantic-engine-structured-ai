@@ -321,12 +321,10 @@ function redact(value) {
 
 
 module.exports = {
-    PERMISSIONS,
     tokenMatches,
     resolve,
     allowsAllProjects,
     allowsProject,
-    hasPermission,
     authorize,
     isAdmin,
     authorizeAdmin,

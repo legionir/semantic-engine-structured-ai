@@ -14,6 +14,7 @@
 */
 
 const runtimeEngine = require("../runtime/engine");
+const ProcessEnv = require("../config/ProcessEnvironment");
 
 
 module.exports = function createCapabilities(host) {
@@ -49,7 +50,7 @@ module.exports = function createCapabilities(host) {
     function readTask() {
 
         const provided =
-            require("../config/ProcessEnvironment").read("AGENT_TASK");
+            ProcessEnv.read("AGENT_TASK");
 
         return typeof provided === "string"
             ? provided

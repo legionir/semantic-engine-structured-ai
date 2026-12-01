@@ -378,17 +378,14 @@ function normaliseUpdateArguments(args) {
 
 
 module.exports = {
-    STATUSES,
     OPEN_STATUSES,
     emptyPlan,
     allSteps,
-    nextActionable,
     summarise,
     assertStatus,
     normalisePhase,
     normaliseAgent,
     normaliseStep,
     assertUniqueIds,
-    asArray,
     normaliseUpdateArguments
 };

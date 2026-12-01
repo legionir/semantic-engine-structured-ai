@@ -19,12 +19,13 @@
 |--------------------------------------------------------------------------
 */
 
+const core = require("../../../agent");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 const { pipeline } = require("stream/promises");
 const { Readable, Transform } = require("stream");
-const BestEffort = require("../../../agent/runtime/BestEffort");
+const BestEffort = core.BestEffort;
 
 
 function failure(status, message) {

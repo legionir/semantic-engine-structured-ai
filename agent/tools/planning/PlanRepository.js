@@ -113,7 +113,6 @@ function displayPath(file) {
 
 
 module.exports = {
-    planDirectory,
     planPath,
     loadPlan,
     savePlan,

@@ -179,8 +179,6 @@ function entryFromTool(client, tool) {
 module.exports = {
     NAMESPACE_PREFIX,
     NAMESPACE_SEPARATOR,
-    LLM_TOOL_NAME_PATTERN,
-    llmSafeName,
     toolName,
     parseToolName,
     matchesFilter,

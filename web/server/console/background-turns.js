@@ -14,6 +14,7 @@
 */
 
 
+const core = require("../../../agent");
 const startCheckpoint = require("./turn-checkpoint");
 const { runFlagOptions } = require("./run-flags");
 
@@ -155,7 +156,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
 
             } catch (error) {
                 /* a report that cannot be made must not keep the turn open */
-                require("../../../agent/runtime/LogStore").logs.warn("console", `the git report of a background turn could not be made: ${error && error.message}`); /* plan D9 */
+                core.LogStore.logs.warn("console", `the git report of a background turn could not be made: ${error && error.message}`); /* plan D9 */
             }
 
             /* the project is free only now that its turn has unwound: a

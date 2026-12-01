@@ -18,7 +18,7 @@ const settings = require("../config");
 function resolveWorkspaceRoot() {
 
     const requested =
-        require("../config").get("WORKSPACE_ROOT") ||
+        settings.get("WORKSPACE_ROOT") ||
         process.cwd();
 
     const resolved =
@@ -530,49 +530,6 @@ function projectRootOf(project) {
 }
 
 
-function resolveProjectPath(
-    project,
-    inputPath,
-    options = {}
-) {
-
-    return resolvePathInRoot(
-        projectRootOf(project),
-        inputPath,
-        options
-    );
-}
-
-
-function assertProjectPathSafe(project, target, options = {}) {
-
-    return assertPathSafeInRoot(
-        projectRootOf(project),
-        target,
-        options
-    );
-}
-
-
-function isInsideProject(project, target) {
-
-    return isInsideRoot(
-        projectRootOf(project),
-        target
-    );
-}
-
-
-function toProjectRelative(project, target) {
-
-    return toRelativeInRoot(
-        projectRootOf(project),
-        target
-    );
-
-}
-
-
 /*
 |--------------------------------------------------------------------------
 | Result Capping
@@ -766,12 +723,9 @@ module.exports = {
     isInsideRoot,
     realpath,
     lexists,
-    canonicalPath,
     WORKSPACE_ROOT,
     ignoredDirectories,
     isSecretStoreFile,
-    isSecretStoreOrAncestor,
-    assertNotSecretStore,
     assertNotSecretStoreOrAncestor,
     capTotalSize,
     resolveWorkspacePath,
@@ -780,11 +734,6 @@ module.exports = {
     resolvePathInRoot,
     assertPathSafeInRoot,
     toRelativeInRoot,
-    projectRootOf,
-    resolveProjectPath,
-    assertProjectPathSafe,
-    isInsideProject,
-    toProjectRelative,
     truncateText,
     capResult
 };

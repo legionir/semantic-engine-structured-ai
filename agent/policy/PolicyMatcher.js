@@ -2,6 +2,7 @@
 
 const CommandRisk = require("./CommandRisk");
 const PathForms = require("./PathForms");
+const Boundary = require("../context/WorkspaceBoundary");
 
 const DECISIONS = Object.freeze({
     ALLOW: "allow",
@@ -100,7 +101,7 @@ function textForms(value, pathLike, root) {
 
 function defaultRoot() {
     try {
-        return require("../context/WorkspaceBoundary").WORKSPACE_ROOT;
+        return Boundary.WORKSPACE_ROOT;
     } catch {
         return null;
     }
@@ -489,9 +490,5 @@ module.exports = {
     matchesGlob,
     valueAtPath,
     conditionMatches,
-    ruleTargets,
-    commandInputTools,
-    commandRiskTools,
-    commandRisk,
-    isPathArgument
+    ruleTargets
 };

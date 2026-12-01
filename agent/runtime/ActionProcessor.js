@@ -611,8 +611,5 @@ async function process(ctx) {
 
 
 module.exports = {
-    process,
-    processToolCall,
-    processDelegate,
-    finalize
+    process
 };

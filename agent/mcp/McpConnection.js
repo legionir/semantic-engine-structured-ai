@@ -959,7 +959,5 @@ module.exports = {
     McpClient,
     McpConnection: McpClient,
     STATE,
-    TRANSPORTS,
-    TRANSPORT_KINDS,
-    createTransport
+    TRANSPORT_KINDS
 };

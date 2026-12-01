@@ -18,15 +18,15 @@
 |--------------------------------------------------------------------------
 */
 
+const core = require("../../../agent");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { spawn, execFile } = require("child_process");
 const { StringDecoder } = require("string_decoder");
 
-const ChildEnvironment = require("../../../agent/tools/process/ChildEnvironment");
+const { ChildEnvironment, BestEffort } = core;
 const { SseHub } = require("../SseHub");
-const BestEffort = require("../../../agent/runtime/BestEffort");
 
 
 
