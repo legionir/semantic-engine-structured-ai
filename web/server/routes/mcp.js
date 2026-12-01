@@ -173,7 +173,7 @@ module.exports = async function McpRoutes(shared, request) {
 
             serve: {
                 enabled: runtime.settings.get("MCP_SERVE_ENABLED") !== false,
-                path: "/mcp",
+                path: `${req.basePath || ""}/mcp`, /* under a proxy sub-path too */
                 workspace: serveLevel,
                 groups: Object.fromEntries(Object.entries(workspaceTools.GROUPS).map(([group, names]) => [group, names.filter(name => offered.has(name))]))
             },

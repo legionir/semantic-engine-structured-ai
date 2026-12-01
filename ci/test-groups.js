@@ -255,7 +255,8 @@ const GROUPS = [
             "test/web/console-routes.test.js",
             "test/web/operator-units.test.js",
             "test/web/file-transfer.test.js",
-            "test/web/operator-routes.test.js"
+            "test/web/operator-routes.test.js",
+            "test/web/base-path.test.js"
         ]
     },
     {
@@ -283,7 +284,8 @@ const GROUPS = [
         name: "install",
         description: "install and doctor",
         files: [
-            "test/install/install.test.js"
+            "test/install/install.test.js",
+            "test/install/env-file.test.js"
         ]
     },
     {

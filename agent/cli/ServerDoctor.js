@@ -26,11 +26,24 @@ const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const Settings = require("../config");
+const EnvFile = require("../config/EnvFile");
 
 
 function check(name, status, detail, hint) {
 
     return { name, status, detail, ...(hint ? { hint } : {}) };
+}
+
+
+/* which .env the command line loaded (agent/config/EnvFile.js) */
+function envFileCheck() {
+
+    const result = EnvFile.loaded();
+
+    if (!result) return check(".env", "ok", "no .env file: settings come from the environment and the console");
+
+    const kept = result.skipped.length ? `; ${result.skipped.length} already set in the environment kept their value` : "";
+    return check(".env", "ok", `${result.keys.length} variable(s) from ${result.file}${kept}`);
 }
 
 
@@ -408,6 +421,7 @@ async function diagnose(options = {}) {
 
     const checks = [
         nodeCheck(engines),
+        envFileCheck(),
         gitCheck(runner),
         ...prerequisiteChecks(),
         await portCheck(host, port, options.explicitPort !== false),

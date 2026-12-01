@@ -166,6 +166,9 @@ function childEnvironment(base = process.env, platform = process.platform, dataH
        file never writes into the developer's real one */
     env.STRUCTURED_AI_DATA_HOME = dataHome || path.join(temp, "structured-ai-test-data");
 
+    /* nor reads the developer's .env (agent/config/EnvFile.js) */
+    env.AGENT_ENV_FILE = "none";
+
     return env;
 }
 

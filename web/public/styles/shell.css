@@ -217,7 +217,31 @@
 .composer-advanced,
 .composer.options-open .composer-advanced { display: none; }
 .composer .actions { margin-top: 6px; }
-.composer .actions:not(:has(button:not([hidden]), .run-note:not(:empty), #runTimer:not(:empty))) { display: none; }
+.composer .actions:not(:has(button:not([hidden]), .run-note:not(:empty))) { display: none; }
+
+/* Correct now: an icon after Review, shown while a turn runs */
+.composer-box .composer-tools #correctButton { padding: 3px 7px; }
+.composer-box .composer-tools #correctButton[hidden] { display: none; }
+
+/* the elapsed seconds sit in the middle of the run button, tiny and faint;
+   the icon dims under them so both stay readable */
+.composer-send .run-wrap { position: relative; display: inline-flex; }
+.composer-send .run-timer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 8px/1 var(--mono);
+  letter-spacing: -.02em;
+  color: #fff;
+  opacity: .7;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.composer-send .run-timer:empty { display: none; }
+.composer-send .run-wrap:has(#runButton.is-stop) .run-timer { color: var(--bad); }
+.composer-send .run-wrap:has(.run-timer:not(:empty)) #runButton::before { opacity: .3; }
 
 @media (min-width: 640px) {
   .composer-options-toggle { display: inline-flex; }

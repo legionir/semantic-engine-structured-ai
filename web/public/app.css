@@ -406,7 +406,6 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(109, 15
   min-width: 34px;
   padding: 0;
 }
-#runTimer { display: none; font-variant-numeric: tabular-nums; }
 #runButton.is-stop {
   color: var(--bad);
   border: 1px solid rgba(255, 107, 125, .42);
@@ -612,7 +611,6 @@ button.link:hover { color: var(--accent); background: var(--accent-soft); border
   .composer-advanced { display: block; margin-top: 6px; padding-top: 0; border-top: 0; }
   .effort-control { margin-top: 0; min-height: 0; font-size: 11px; }
   .effort-control select { min-height: 0; }
-  #runTimer { display: inline; }
 
   .actions { gap: 7px; margin-top: 8px; }
   .actions button { flex: 0 0 auto; min-height: 30px; padding: 5px 12px; font-size: 12px; }

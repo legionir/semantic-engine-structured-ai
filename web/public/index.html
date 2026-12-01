@@ -143,13 +143,18 @@
               </label>
               <button type="button" id="taskChangesButton" class="chip button" title="What each task changed in the workspace; revert a whole task" aria-label="Task changes"><span>Changes</span></button>
               <button type="button" id="reviewButton" class="chip button" title="Review the current diff, a branch, a commit or a pull request" aria-label="Review"><span>Review</span></button>
+              <button type="button" id="correctButton" class="chip button icon-only" title="Correct now: send the text to the running turn; the agent reads it before its next step" aria-label="Correct now" hidden></button>
             </div>
           </div>
           <div class="composer-send" aria-label="Commands, options, attach and run">
             <button type="button" id="composerPaletteButton" class="ghost icon-button" title="Command palette: search commands and views (Ctrl+K)" aria-label="Command palette"></button>
             <button type="button" id="composerOptionsToggle" class="ghost icon-button composer-options-toggle" title="Options: effort, dollar cap, Discussion and quick settings" aria-label="Options" aria-haspopup="dialog" aria-expanded="false"></button>
             <button type="button" id="attachFilesButton" class="ghost icon-button" title="Attach files to the next task" aria-label="Attach files"></button>
-            <button type="submit" id="runButton" class="icon-button">Run task</button>
+            <span class="run-wrap">
+              <button type="submit" id="runButton" class="icon-button">Run task</button>
+              <!-- the running turn's seconds, small and faint over the button -->
+              <span class="run-timer" id="runTimer" aria-hidden="true"></span>
+            </span>
           </div>
         </div>
         <div class="composer-advanced" id="composerAdvanced">
@@ -175,9 +180,7 @@
           </div>
         </div>
         <div class="actions">
-          <button type="button" id="correctButton" class="ghost" title="Send the text to the running turn: the agent reads it before its next step" hidden>Correct now</button>
           <input type="file" id="attachmentInput" multiple hidden>
-          <span class="muted grow-right" id="runTimer"></span>
           <span class="run-note" id="runNote" aria-live="polite"></span>
         </div>
       </form>

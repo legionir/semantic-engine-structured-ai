@@ -259,6 +259,14 @@ let waitingTimer = null;
 | Attachments count as a filled box. Run and Queue submit the form; Stop
 | is a plain button (console.js cancels the run).
 */
+/* "12.3" under 100 seconds, "245" after: fits a 36px button, no unit */
+export function elapsedLabel(ms) {
+
+    const seconds = Math.max(0, ms) / 1000;
+    return seconds < 100 ? seconds.toFixed(1) : String(Math.floor(seconds));
+}
+
+
 export function runButtonMode({ running, filled, queueable }) {
 
     if (!running) return "run";
@@ -343,17 +351,18 @@ function bindRunControls() {
 
         if (correct) correct.hidden = !queueable || !state.currentProjectId;
 
+        /* the seconds shown over the run button while the turn runs */
         if (state.status === "running" && !runTimer) {
             runTimer = setInterval(() => {
                 if (typeof document !== "undefined" && document.hidden) return;
                 const timer = el("runTimer");
-                if (timer && state.startedAt) {
-                    timer.textContent = `${((Date.now() - state.startedAt) / 1000).toFixed(1)} s`;
-                }
+                if (timer && state.startedAt) timer.textContent = elapsedLabel(Date.now() - state.startedAt);
             }, 250);
         } else if (state.status !== "running" && runTimer) {
             clearInterval(runTimer);
             runTimer = null;
+            const timer = el("runTimer");
+            if (timer) timer.textContent = "";
         }
     });
 

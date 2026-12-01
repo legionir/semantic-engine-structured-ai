@@ -110,6 +110,18 @@ Ollama را از مسیر سازگار با OpenAI (`:11434/v1`) به کار ن�
 فشرده‌سازی زمینه هم با همان پنجره کار می‌کند. `doctor` اندپوینت را واقعاً صدا می‌زند
 و اگر خاموش باشد، کلید را رد کند یا مدل را نداشته باشد، می‌گوید.
 
+**فایل `.env`:** به‌جای `export`، متغیرها را در فایل `.env` کنار `package.json` بنویسید؛ `bin/agent.js` آن را پیش از خواندن هر تنظیمی بارگذاری می‌کند. `.env.example` همهٔ متغیرها را با توضیح و مقدار پیش‌فرض فهرست می‌کند (همه کامنت‌شده‌اند؛ هر کدام را لازم دارید از کامنت دربیاورید):
+
+```bash
+cp .env.example .env && chmod 600 .env
+```
+
+- متغیری که در محیط واقعی (shell، systemd، docker) تنظیم شده همیشه بر فایل غلبه دارد؛ مقداری که در Settings کنسول ذخیره شود بر هر دو.
+- `AGENT_ENV_FILE=/etc/structured-ai.env` فایل دیگری را به‌جای آن می‌خواند (باید وجود داشته باشد)؛ `AGENT_ENV_FILE=none` هیچ فایلی نمی‌خواند.
+- فرمت: `KEY=value`، `export` اختیاری، کامنت با `#`، مقدار داخل `'...'` (عیناً) یا `"..."` (با `\n` و چندخطی).
+- `.env` داخل ورک‌اسپیس یا پروژه هرگز خوانده نمی‌شود، تا یک مخزن clone‌شده نتواند اندپوینت یا policy را عوض کند. `doctor` می‌گوید کدام فایل و چند متغیر بارگذاری شد.
+- `.env.example` از schema ساخته می‌شود: `node ci/env-example.js` (تست CI به‌روز بودنش را بررسی می‌کند).
+
 یا فقط برای یک اجرای CLI:
 
 ```bash
@@ -195,6 +207,22 @@ sudo systemctl reload caddy
 ```
 
 برای nginx از `deploy/nginx.conf.example` استفاده کنید. دو نکته لازم است: هدر `Host` باید دست‌نخورده برسد، چون کنسول درخواستی را که `Origin` آن با `Host` نخواند رد می‌کند؛ و `proxy_buffering off` لازم است، چون نمای زنده با server-sent events کار می‌کند.
+
+**کنسول زیر یک مسیر از سایت موجود** (مثلاً `https://example.com/ai`): در `.env` بنویسید `CONSOLE_BASE_PATH=/ai` و سرویس را ری‌استارت کنید، بعد در بلوک `server` همان سایت:
+
+```nginx
+location /ai {
+    proxy_pass http://127.0.0.1:7777;   # بدون / در انتها: مسیر /ai دست‌نخورده می‌رسد
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
+
+کنسول پیشوند را از درخواست برمی‌دارد، لینک‌ها و فراخوانی‌های صفحه (API، رویدادها، پیش‌نمایش، نشانی MCP) را با همان پیشوند می‌سازد و همچنان مستقیم روی پورت خودش هم باز می‌شود. اگر `location /ai/ { proxy_pass http://127.0.0.1:7777/; }` (حذف پیشوند توسط nginx) را ترجیح می‌دهید، `proxy_set_header X-Forwarded-Prefix /ai;` را هم اضافه کنید. بدون این تنظیم صفحه اسکریپت‌هایش را از ریشهٔ سایت می‌خواهد و سفید می‌ماند؛ پاسخ 404 کنسول در این حالت نام تنظیم را می‌گوید.
 
 پس از ری‌استارت سرویس، گفتگویی که وسط اجرا قطع شده با وضعیت «قطع‌شده» و دکمهٔ **Continue** در کنسول دیده می‌شود. از خط فرمان هم می‌توان آن را ادامه داد: `agent resume [session-id] [پیام]`.
 
@@ -408,6 +436,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `CHAT_MAX_ATTACHMENT_BYTES` | number | `5000000` | Largest file, in bytes, that can be sent with one message in the home page's direct chat. Images go to the model as images, text files as text. |
 | `PREVIEW_DOMAIN` | string | `""` | Base domain for subdomain previews: an app on port 3000 opens at 3000.<domain>, e.g. preview.example.com or https://preview.example.com:8443. Needs wildcard DNS to this server and, for HTTPS, a wildcard certificate at your reverse proxy. localhost:<console port> works on this machine with no setup. Empty: subdomain previews are off (path previews and tunnels still work). |
 | `PREVIEW_PATH_TRUSTED` | boolean | `false` | پیش‌نمایش مسیری (`/preview/<port>/`) را فعال می‌کند. اپ روی origin خود کنسول اجرا می‌شود و اسکریپت‌هایش با نشست ادمین شما کار می‌کنند؛ فقط برای اپ‌های مورد اعتماد روشن کنید. پیش‌نمایش subdomain (محلی: `localhost:<port>`) و tunnel origin جدا دارند. |
+| `CONSOLE_BASE_PATH` | string | `""` | مسیری که reverse proxy کنسول را زیر آن منتشر می‌کند، مثل `/ai` برای `location /ai { proxy_pass http://127.0.0.1:7777; }`. درخواست‌های زیر این مسیر بدون آن سرو می‌شوند و صفحه‌ها از همان مسیر لینک می‌دهند؛ دسترسی مستقیم روی پورت هم کار می‌کند. خالی: کنسول در ریشه است. |
 | `CONSOLE_FRAME_ANCESTORS` | string | `'none'` | کدام سایت‌ها می‌توانند کنسول را داخل frame نشان دهند (مقدار `frame-ancestors` در CSP). `'none'` جلوی clickjacking را می‌گیرد؛ فقط اگر کنسول را embed می‌کنید originها را بنویسید. |
 | `PREVIEW_PORTS` | string | `"1024-65535"` | Local ports a preview may open: ports and ranges separated by commas, e.g. 3000,5173,8000-8999. The console's own port is never opened. |
 | `PREVIEW_PUBLIC_LINKS` | boolean | `false` | Whether subdomain and tunnel previews open for anyone who has the address. Off: they open only from a one-time link the console gives the admin, which signs that browser in for 12 hours. |

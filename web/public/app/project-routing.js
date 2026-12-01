@@ -104,7 +104,10 @@ export function writeStoredProjectId(projectId) {
 export function parseProjectRoute() {
 
     const location = browserLocation();
-    const pathname = location.pathname || "/";
+    /* under a proxy sub-path (base-path.js) the routes follow the prefix */
+    const base = globalThis.__structuredAiBasePath || "";
+    const full = location.pathname || "/";
+    const pathname = base && full.startsWith(`${base}/`) ? full.slice(base.length) : full;
     const search = location.search || "";
     const params = new URLSearchParams(search);
     const match = /^\/projects\/([^/]+)\/?$/.exec(pathname);

@@ -69,7 +69,7 @@ function requestBase(req, trustedProxies = "") {
         ? String(rawHost).trim()
         : null;
 
-    return host ? `${proto}://${host}` : null;
+    return host ? `${proto}://${host}${req.basePath || ""}` : null; /* + a proxy sub-path (BasePath.js) */
 }
 
 

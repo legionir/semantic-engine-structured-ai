@@ -36,6 +36,7 @@ const {
     setConsoleCookie
 } = require("./Response");
 const { SseHub } = require("./SseHub");
+const BasePath = require("./BasePath");
 
 const { ConsoleAuth: consoleAuth, policy: { ApprovalStore }, ProcessOutputBus } = core;
 
@@ -381,13 +382,12 @@ function createServer(runtime, options = {}) {
 
             let url;
 
+            /* behind a proxy on a sub-path: /ai/api/state is /api/state (BasePath.js) */
+            if (!preview.isPreviewHost(req)) BasePath.strip(req);
+
             try {
 
-                url =
-                    new URL(
-                        req.url,
-                        `http://${req.headers.host || "localhost"}`
-                    );
+                url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
 
             } catch {
 
@@ -599,7 +599,7 @@ function createServer(runtime, options = {}) {
     function upgrade(req, socket, head) {
 
         socket.on("error", () => socket.destroy());
-
+        if (!preview.isPreviewHost(req)) BasePath.strip(req);
         let url;
 
         try {

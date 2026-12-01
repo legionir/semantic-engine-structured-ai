@@ -274,7 +274,7 @@ module.exports = async function Conversations({ test, console_ }) {
             project_id: "prj-a",
             paused: false,
             items: [
-                { id: "q-1", text: "then add tests", kind: "message" },
+                { id: "q-1", text: "then add tests\n\nand   update the docs", kind: "message" },
                 { id: "q-2", text: "use the v2 api", kind: "correction" }
             ]
         });
@@ -284,6 +284,10 @@ module.exports = async function Conversations({ test, console_ }) {
         const items = () => [...panel().querySelectorAll(".queue-item")];
 
         assert.equal(items().length, 2);
+        /* one line per message; the CSS cuts the rest off with an ellipsis, the title keeps it all */
+        const first = items()[0].querySelector(".queue-text");
+        assert.equal(first.textContent, "then add tests and update the docs");
+        assert.equal(first.getAttribute("title"), "then add tests\n\nand   update the docs");
         assert.ok(items()[1].classList.contains("correction"));
 
         console_.reply("PATCH /api/projects/prj-a/queue/q-1", { item: { id: "q-1" } });
@@ -343,6 +347,31 @@ module.exports = async function Conversations({ test, console_ }) {
 
         assert.equal(document.getElementById("runButton").textContent, "Run task");
         assert.equal(document.getElementById("correctButton").hidden, true);
+    });
+
+    await test("Correct now is an icon after Review; the run's seconds sit on the run button without a unit", async () => {
+
+        const correct = document.getElementById("correctButton");
+        assert.equal(correct.parentNode.className, "composer-tools");
+        assert.equal(correct.previousElementSibling.id, "reviewButton");
+        assert.equal(correct.textContent, "", "an icon: the name is its aria-label");
+        assert.equal(correct.getAttribute("aria-label"), "Correct now");
+
+        const timer = document.getElementById("runTimer");
+        assert.equal(timer.parentNode.className, "run-wrap");
+        assert.equal(timer.previousElementSibling.id, "runButton", "the seconds lie over the run button");
+
+        const { elapsedLabel } = await import(pathToFileURL(path.join(harness.PUBLIC_DIR, "app", "panels-controller.js")).href);
+        assert.equal(elapsedLabel(12345), "12.3");
+        assert.equal(elapsedLabel(245900), "245");
+        assert.equal(elapsedLabel(-5), "0.0");
+
+        console_.send({ type: "run:status", status: "running", project_id: "prj-a" });
+        await tick();
+        timer.textContent = "4.2";
+        console_.send({ type: "run:status", status: "done", project_id: "prj-a" });
+        await tick();
+        assert.equal(timer.textContent, "", "nothing is left on the Run button after the run");
     });
 
     await test("a cancel stops the conversation on screen and New conversation clears only it", async () => {

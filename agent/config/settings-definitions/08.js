@@ -105,5 +105,12 @@ module.exports = [
         "min": 0,
         "max": 100000,
         "description": "Direct chats kept on the dashboard; creating one past the limit deletes the least recently used. 0 keeps them all."
+    },
+    {
+        "key": "CONSOLE_BASE_PATH",
+        "group": "console",
+        "type": "string",
+        "default": "",
+        "description": "The sub-path the console is published under behind a reverse proxy that passes the path on unchanged (nginx `location /ai { proxy_pass http://127.0.0.1:7791; }` needs /ai). Requests under it are served with it removed and the pages link back through it; requests without it still work. Empty: the console sits at the root."
     }
 ];

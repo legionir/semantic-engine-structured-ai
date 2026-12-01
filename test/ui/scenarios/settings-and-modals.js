@@ -520,8 +520,8 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.ok(toolsRow.children[0].contains(approvalMode), "Mode is the first control in the tools row");
         assert.deepEqual(
             [...toolsRow.children].map(child => child.id || (child.classList.contains("composer-mode") ? "mode" : child.tagName)),
-            ["mode", "taskChangesButton", "reviewButton"],
-            "the tools row reads Mode, Changes, Review"
+            ["mode", "taskChangesButton", "reviewButton", "correctButton"],
+            "the tools row reads Mode, Changes, Review, then the Correct now icon"
         );
         assert.deepEqual([...approvalMode.options].map(option => option.value), ["auto", "prompt", "deny", "plan"]);
 
@@ -531,9 +531,9 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.deepEqual([...box.children].map(child => child.id || child.className), ["attachmentList", "task", "mentionList", "composer-tools"]);
         const send = document.querySelector(".composer-send");
         assert.equal(send.parentElement, box.parentElement, "the icons are beside the box");
-        assert.deepEqual([...send.children].map(child => child.id), ["composerPaletteButton", "composerOptionsToggle", "attachFilesButton", "runButton"], "Run is last, at the bottom");
+        assert.deepEqual([...send.children].map(child => child.id || child.firstElementChild.id), ["composerPaletteButton", "composerOptionsToggle", "attachFilesButton", "runButton"], "Run is last, at the bottom (wrapped with its timer)");
         assert.equal(document.getElementById("composerPaletteButton").getAttribute("aria-label"), "Command palette");
-        assert.ok([...send.children].every(child => child.classList.contains("icon-button")));
+        assert.ok([...send.querySelectorAll("button")].every(child => child.classList.contains("icon-button")));
         assert.equal(document.getElementById("composerOptionsToggle").getAttribute("aria-label"), "Options");
 
         /* the header is one row: the name, then health and the run status */

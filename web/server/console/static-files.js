@@ -21,6 +21,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { sendJson } = require("../Response");
+const BasePath = require("../BasePath");
 const { COMPRESSIBLE, load, chooseEncoding, compressed, notModified, withModulePreloads } = require("./static-cache");
 
 const WEB_ROOT =
@@ -124,7 +125,7 @@ async function serveStatic(req, res, pathname) {
         path.resolve(PUBLIC_DIR, relative);
 
     if (!target.startsWith(PUBLIC_DIR + path.sep)) {
-        sendJson(res, 404, { error: "not found" });
+        sendJson(res, 404, BasePath.notFoundBody(req));
         return;
     }
 
@@ -133,12 +134,12 @@ async function serveStatic(req, res, pathname) {
     try {
         stats = await fs.promises.stat(target);
     } catch {
-        sendJson(res, 404, { error: "not found" });
+        sendJson(res, 404, BasePath.notFoundBody(req));
         return;
     }
 
     if (!stats.isFile()) {
-        sendJson(res, 404, { error: "not found" });
+        sendJson(res, 404, BasePath.notFoundBody(req));
         return;
     }
 
@@ -170,7 +171,8 @@ async function serveStatic(req, res, pathname) {
     let body = entry.body;
 
     if (html) {
-        const page = await withModulePreloads(PUBLIC_DIR, body.toString("utf8"));
+        /* under a proxy sub-path the page links back through it (BasePath.js) */
+        const page = BasePath.rewriteHtml(await withModulePreloads(PUBLIC_DIR, body.toString("utf8")), BasePath.of(req));
         headers["content-security-policy"] = contentSecurityPolicy(page);
         body = Buffer.from(page, "utf8");
     }

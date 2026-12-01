@@ -12,6 +12,13 @@
 import { html } from "./dom.js";
 
 
+/* a queued message in the list: one line, the rest cut off with an ellipsis */
+export function oneLine(text) {
+
+    return String(text || "").replace(/\s+/g, " ").trim();
+}
+
+
 function QueueItem({ item, index, editing, actions }) {
 
     if (editing) {
@@ -30,7 +37,7 @@ function QueueItem({ item, index, editing, actions }) {
 
     return html`<li class=${`queue-item${item.kind === "correction" ? " correction" : ""}`} key=${item.id}>
         <span class="queue-index">${index + 1}</span>
-        <span class="queue-text">${item.kind === "correction" ? html`<em>correction · </em>` : null}${item.text}</span>
+        <span class="queue-text" title=${item.text}>${item.kind === "correction" ? html`<em>correction · </em>` : null}${oneLine(item.text)}</span>
         <div class="queue-item-actions">
             <button type="button" class="chip button queue-edit-button" aria-label=${`Edit queued message ${index + 1}`} onClick=${() => actions.edit(item.id)}>Edit</button>
             <button type="button" class="chip button queue-delete" aria-label=${`Delete queued message ${index + 1}`} onClick=${() => actions.remove(item.id)}>Delete</button>

@@ -33,8 +33,13 @@ const { COOKIE, LIMITS: TICKET_LIMITS, createTickets } = require("./tickets");
 const { createProxy, refuseUpgrade, sendPage } = require("./proxy");
 const { createTunnels, PROVIDERS } = require("./tunnels");
 const apiTester = require("./api-tester");
+const BasePath = require("../BasePath");
 
 const PATH_PREFIX = /^\/preview\/(\d{1,5})(\/.*)?$/;
+
+/* the proxy strips its prefix from the URL the browser sent: under a
+   console sub-path that is the URL before BasePath removed it */
+const atBase = req => (req.originalUrl ? Object.assign(req, { url: req.originalUrl }) : req);
 const AUTH_PATH = "/__preview/auth";
 
 
@@ -260,7 +265,7 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
 
             if (rest === undefined) {
                 const query = (req.url || "").split("?")[1];
-                res.writeHead(301, { location: `/preview/${port}/${query ? `?${query}` : ""}` });
+                res.writeHead(301, { location: `${BasePath.of(req)}/preview/${port}/${query ? `?${query}` : ""}` });
                 res.end();
                 return;
             }
@@ -272,7 +277,7 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
                 return;
             }
 
-            await proxy.forward(req, res, { port, prefix: `/preview/${port}`, proto: protoOf(req, trusted(req)) });
+            await proxy.forward(atBase(req), res, { port, prefix: `${BasePath.of(req)}/preview/${port}`, proto: protoOf(req, trusted(req)) });
         },
 
         upgradePath(req, socket, head, { admin }) {
@@ -284,7 +289,7 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
             if (!admin) return refuseUpgrade(socket, 401, "Unauthorized");
             if (!allowed(port).ok) return refuseUpgrade(socket, 403, "Forbidden");
 
-            void proxy.forwardUpgrade(req, socket, head, { port, prefix: `/preview/${port}`, proto: protoOf(req, trusted(req)) });
+            void proxy.forwardUpgrade(atBase(req), socket, head, { port, prefix: `${BasePath.of(req)}/preview/${port}`, proto: protoOf(req, trusted(req)) });
         },
 
         /* what the Preview dialog shows */
@@ -321,7 +326,7 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
 
             if (kind === "path") {
                 if (!pathTrusted()) throw Object.assign(new Error(PATH_OFF), { status: 409 });
-                return { url: `/preview/${check.port}/`, public_url: null };
+                return { url: `${BasePath.of(req)}/preview/${check.port}/`, public_url: null };
             }
 
             if (kind === "subdomain") {
