@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="/styles/shell.css">
 <link rel="stylesheet" href="/styles/mobile-tabs.css">
 <link rel="stylesheet" href="/styles/theme-light.css">
+<link rel="stylesheet" href="/styles/brand.css">
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/console-login.css">
 </head>
@@ -32,7 +33,7 @@
   <!-- one row: the name on the left, health and the run status at the right end -->
   <div class="brand">
     <!-- the logo (one per theme) leads back to the home page -->
-    <strong><a class="brand-home" href="/" title="Home" aria-label="structured-ai: Home"><img class="brand-logo brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="256" height="256"><img class="brand-logo brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="256" height="256"></a></strong>
+    <strong><a class="brand-home" href="/" title="Home" aria-label="structured-ai: Home"><img class="brand-logo brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="30" height="30"><img class="brand-logo brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="30" height="30"></a></strong>
     <a class="chip button status-chip" id="gatewayHealth" href="/api/health" title="Gateway health">—</a>
     <span class="status-pill idle" id="statusText" title="Agent: idle">idle</span>
     <button type="button" id="mobileMenuToggle" class="mobile-menu-toggle" aria-label="More" aria-controls="consoleMenu" aria-expanded="false"><span class="more-label">More</span><span class="more-badge" id="moreBadge" hidden></span></button>

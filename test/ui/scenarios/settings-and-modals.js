@@ -544,6 +544,18 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.equal(logo.getAttribute("href"), "/");
         assert.equal(logo.textContent.trim(), "");
         assert.deepEqual([...logo.querySelectorAll("img")].map(img => img.getAttribute("src")), ["/assets/brand/light-logo.webp", "/assets/brand/dark-logo.webp"]);
+        /* small even before a stylesheet arrives; brand.css shows only the theme's own image */
+        for (const img of logo.querySelectorAll("img")) assert.equal(img.getAttribute("width"), "30");
+        const fs = require("fs");
+        const path = require("path");
+        const publicDir = path.join(__dirname, "..", "..", "..", "web", "public");
+        const brandCss = fs.readFileSync(path.join(publicDir, "styles", "brand.css"), "utf8");
+        assert.match(brandCss, /html:not\(\[data-theme="light"\]\) \.brand-logo-light,\s*html\[data-theme="light"\] \.brand-logo-dark \{ display: none; \}/);
+        for (const page of ["index.html", "home.html"]) {
+            const source = fs.readFileSync(path.join(publicDir, page), "utf8");
+            assert.match(source, /<link rel="stylesheet" href="\/styles\/brand\.css">/, `${page} loads brand.css`);
+            assert.equal((source.match(/class="brand-logo brand-logo-(light|dark)"[^>]*width="30" height="30"/g) || []).length, 2, `${page}: two 30px logos`);
+        }
         for (const gone of ["model", "turns", "autoSwitchStatus", "statusDot"]) {
             assert.equal(document.getElementById(gone), null, `#${gone} is no longer in the header`);
         }

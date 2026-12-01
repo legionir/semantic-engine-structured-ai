@@ -1,0 +1,28 @@
+/*
+| The header logo (index.html, home.html): one image per theme, linking
+| home. theme.js sets data-theme on <html> before the page paints, so only
+| the current theme's image is ever shown: light-logo.webp in the light
+| theme, dark-logo.webp in the dark one (also the default).
+*/
+
+.brand-home {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 8px;
+  line-height: 0;
+}
+.brand-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.brand-logo {
+  display: block;
+  width: 30px;
+  height: 30px;
+  max-width: 30px;
+  object-fit: contain;
+}
+
+html:not([data-theme="light"]) .brand-logo-light,
+html[data-theme="light"] .brand-logo-dark { display: none; }
