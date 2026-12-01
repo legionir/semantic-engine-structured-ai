@@ -45,6 +45,7 @@ const path = require("path");
 
 const settings = require("../config");
 const childEnvironment = require("../tools/process/ChildEnvironment");
+const AtomicFile = require("../persistence/AtomicFile");
 
 const REF_ROOT = "refs/structured-ai/runs";
 
@@ -321,11 +322,8 @@ async function readReviews(repository, runId) {
 async function writeReviews(repository, runId, reviews) {
 
     const file = await reviewsFile(repository, runId);
-    const temporary = `${file}.${process.pid}.tmp`;
 
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(temporary, `${JSON.stringify(reviews, null, 2)}\n`);
-    fs.renameSync(temporary, file);
+    await AtomicFile.writeFileAsync(file, `${JSON.stringify(reviews, null, 2)}\n`); /* plan D1 */
 }
 
 

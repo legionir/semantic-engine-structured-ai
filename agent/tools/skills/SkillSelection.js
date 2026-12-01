@@ -25,6 +25,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const AtomicFile = require("../../persistence/AtomicFile");
 
 const FILE_NAME = "skills-prompt.json";
 
@@ -90,12 +91,8 @@ function readOverrides() {
 
 function writeOverrides({ enabled, disabled }) {
 
-    const file = selectionFile();
-    const temporary = `${file}.${process.pid}.tmp`;
-
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(temporary, `${JSON.stringify({ enabled: cleanList([...enabled]), disabled: cleanList([...disabled]) }, null, 2)}\n`);
-    fs.renameSync(temporary, file);
+    /* plan D1: a unique temp name, so two processes never share one */
+    AtomicFile.writeFile(selectionFile(), `${JSON.stringify({ enabled: cleanList([...enabled]), disabled: cleanList([...disabled]) }, null, 2)}\n`);
 
     CACHE.file = null;
 }

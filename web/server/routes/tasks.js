@@ -26,6 +26,7 @@ const { readMultipart } = require("../Multipart");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const { resolvePathInRoot } = require("../../../agent/context/WorkspaceBoundary");
+const Retention = require("../../../agent/persistence/Retention");
 
 const MENTION_SKIP = new Set([".git", "node_modules", "upload_tmp"]);
 
@@ -37,9 +38,6 @@ const MENTION_SKIP = new Set([".git", "node_modules", "upload_tmp"]);
 */
 function prepareUploadDirectory(directory, now = Date.now()) {
 
-    /* a day: attachments older than this are removed */
-    const retentionMs = 24 * 60 * 60 * 1000;
-
     const ignore = path.join(directory, ".gitignore");
 
     try {
@@ -48,26 +46,8 @@ function prepareUploadDirectory(directory, now = Date.now()) {
         /* a read-only project still accepts the upload */
     }
 
-    let entries = [];
-
-    try {
-        entries = fs.readdirSync(directory, { withFileTypes: true });
-    } catch {
-        return;
-    }
-
-    for (const entry of entries) {
-
-        if (!entry.isFile() || entry.name === ".gitignore") continue;
-
-        const full = path.join(directory, entry.name);
-
-        try {
-            if (now - fs.statSync(full).mtimeMs > retentionMs) fs.unlinkSync(full);
-        } catch {
-            /* a file that vanished or is locked is left for the next sweep */
-        }
-    }
+    /* attachments older than a day go (plan D3 also sweeps them daily) */
+    Retention.sweepUploads(directory, now);
 }
 
 

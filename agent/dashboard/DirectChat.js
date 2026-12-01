@@ -19,6 +19,7 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const AtomicFile = require("../persistence/AtomicFile");
 
 const ID_PATTERN = /^chat-[a-z0-9]{6,32}$/;
 /* fixed by the chat format: characters per message, files per message, turns sent back */
@@ -73,14 +74,8 @@ async function read(id, dataHome) {
 
 async function write(chat, dataHome) {
 
-    const file = fileFor(chat.id, dataHome);
-
-    await fs.promises.mkdir(path.dirname(file), { recursive: true });
-
-    const temp = `${file}.${process.pid}.tmp`;
-
-    await fs.promises.writeFile(temp, JSON.stringify(chat), "utf8");
-    await fs.promises.rename(temp, file);
+    /* plan D1: unique temp name, writes to one chat queued in order */
+    await AtomicFile.writeFileAsync(fileFor(chat.id, dataHome), JSON.stringify(chat));
 }
 
 

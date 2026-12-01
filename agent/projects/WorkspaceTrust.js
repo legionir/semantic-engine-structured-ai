@@ -42,6 +42,7 @@ const os = require("os");
 const path = require("path");
 
 const settings = require("../config");
+const AtomicFile = require("../persistence/AtomicFile");
 
 
 const LOCKED_KEYS = new Set([
@@ -278,15 +279,7 @@ function writeStore(store) {
 
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
 
-    const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-
-    fs.writeFileSync(
-        temp,
-        `${JSON.stringify(store, null, 2)}\n`,
-        { encoding: "utf8", mode: 0o600 }
-    );
-
-    fs.renameSync(temp, file);
+    AtomicFile.writeFile(file, `${JSON.stringify(store, null, 2)}\n`, { mode: 0o600 }); /* plan D1 */
 
     try {
 

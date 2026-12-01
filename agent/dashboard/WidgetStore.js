@@ -36,6 +36,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const AtomicFile = require("../persistence/AtomicFile");
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const FORMATS = ["text", "number", "currency", "percent", "date", "time", "datetime", "relative"];
@@ -332,11 +333,8 @@ async function save(raw, options = {}) {
 
     await seedIfNew(dir);
 
-    const file = path.join(dir, `${widget.id}.json`);
-    const temp = `${file}.${process.pid}.tmp`;
-
-    await fs.promises.writeFile(temp, `${JSON.stringify(widget, null, 2)}\n`, "utf8");
-    await fs.promises.rename(temp, file);
+    /* plan D1: unique temp name, writes to one widget queued in order */
+    await AtomicFile.writeFileAsync(path.join(dir, `${widget.id}.json`), `${JSON.stringify(widget, null, 2)}\n`);
 
     changed(widget.id);
 

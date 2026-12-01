@@ -69,5 +69,32 @@ module.exports = [
         "default": 60000,
         "min": 1000,
         "description": "The longest silence allowed once a streamed answer has started, in milliseconds."
+    },
+    {
+        "key": "EVENTSTORE_RETENTION_DAYS",
+        "group": "persistence",
+        "type": "number",
+        "default": 30,
+        "min": 0,
+        "max": 3650,
+        "description": "Days of event store files kept per project; older days are removed when the console starts and once a day. 0 keeps them all."
+    },
+    {
+        "key": "JOURNAL_RETENTION_DAYS",
+        "group": "journal",
+        "type": "number",
+        "default": 30,
+        "min": 0,
+        "max": 3650,
+        "description": "Days of journal folders kept per project; older days are removed when the console starts and once a day. 0 keeps them all."
+    },
+    {
+        "key": "RUN_SNAPSHOT_MAX",
+        "group": "persistence",
+        "type": "number",
+        "default": 50,
+        "min": 0,
+        "max": 10000,
+        "description": "Runs whose before/after snapshots are kept in a project's git repository; older ones are dropped. 0 keeps them all."
     }
 ];

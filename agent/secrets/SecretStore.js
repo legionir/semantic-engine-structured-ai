@@ -31,6 +31,7 @@ const path = require("path");
 const { EventEmitter } = require("events");
 
 const settings = require("../config");
+const AtomicFile = require("../persistence/AtomicFile");
 
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const FORMAT_VERSION = "2";
@@ -66,28 +67,8 @@ function maxValueChars() {
 
 function writePrivate(file, data) {
 
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-
-    const temp = `${file}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
-
-    try {
-        fs.writeFileSync(temp, data, { mode: 0o600, flag: "wx" });
-
-        try {
-            fs.chmodSync(temp, 0o600);
-        } catch {
-            /* platforms without POSIX modes keep the default */
-        }
-
-        fs.renameSync(temp, file);
-    } catch (error) {
-        try {
-            fs.rmSync(temp, { force: true });
-        } catch {
-            /* best effort */
-        }
-        throw error;
-    }
+    /* plan D1: private (0600), unique temp name, renamed into place */
+    AtomicFile.writeFile(file, data, { mode: 0o600 });
 }
 
 

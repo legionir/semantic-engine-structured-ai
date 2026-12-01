@@ -21,6 +21,7 @@ const { EventEmitter } = require("events");
 const settings = require("../config");
 
 const validator = require("./McpConfigValidator");
+const AtomicFile = require("../persistence/AtomicFile");
 
 
 function registryFile() {
@@ -292,13 +293,8 @@ function load(workspaceRoot) {
 
 function writePrivateFile(file, text) {
 
-    fs.writeFileSync(file, text, { encoding: "utf8", mode: 0o600 });
-
-    try {
-        fs.chmodSync(file, 0o600);
-    } catch {
-        /* platforms without POSIX modes keep the default */
-    }
+    /* plan D1: a crash mid-write no longer leaves half a config behind */
+    AtomicFile.writeFile(file, text, { mode: 0o600 });
 }
 
 

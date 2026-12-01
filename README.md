@@ -418,6 +418,9 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MODEL_STREAM` | boolean | `true` | Ask the model to stream its answer. The console shows the text as it is written, and a slow model is judged by its silences, not by one total timeout. A server that ignores it still works. |
 | `MODEL_FIRST_TOKEN_TIMEOUT_MS` | number | `300000` | How long to wait for the first part of an answer, in milliseconds. Generous by default because a model on a CPU can read a long prompt for minutes. Without streaming it bounds the whole answer. |
 | `MODEL_IDLE_TIMEOUT_MS` | number | `60000` | The longest silence allowed once a streamed answer has started, in milliseconds. |
+| `EVENTSTORE_RETENTION_DAYS` | number | `30` | Days of event store files kept per project; older days are removed when the console starts and once a day. 0 keeps them all. |
+| `JOURNAL_RETENTION_DAYS` | number | `30` | Days of journal folders kept per project; older days are removed when the console starts and once a day. 0 keeps them all. |
+| `RUN_SNAPSHOT_MAX` | number | `50` | Runs whose before/after snapshots are kept in a project's git repository; older ones are dropped. 0 keeps them all. |
 | `RESPONSE_FORMAT_MODE` | enum | `"auto"` | Whether to send response_format. auto stops sending it to an endpoint that rejected it, always keeps sending it, never leaves it out from the start. |
 | `AGENT_SCHEMA` | enum · fixed at startup | `"default"` | Which response schema file to send. Read once at startup. |
 | `AGENT_PROVIDER` | enum | `"openai-compatible"` | Which LLM API the endpoint speaks. openai-compatible keeps AGENT_BASE_URL as is; for any other provider AGENT_BASE_URL is used only when set, otherwise the vendor endpoint applies. |

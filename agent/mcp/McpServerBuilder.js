@@ -25,6 +25,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const AtomicFile = require("../persistence/AtomicFile");
 
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -455,9 +456,9 @@ function scaffold({ workspaceRoot, name, language = "node", tools = null, openap
         toolNames = checked.map(tool => tool.name);
     }
 
-    fs.writeFileSync(serverFile, protocol, "utf8");
-    fs.writeFileSync(toolsFile, toolsSource, "utf8");
-    fs.writeFileSync(path.join(dir, "README.md"), `# ${name}\n\nAn MCP server built by structured-ai (mcp_build, ${language}).\n\n- protocol: \`${path.basename(serverFile)}\` (do not edit)\n- tools: \`${path.basename(toolsFile)}\`\n\nRun it by hand with \`${language === "node" ? "node server.js" : "python3 server.py"}\`; it speaks newline-delimited JSON-RPC on stdin/stdout.\n`, "utf8");
+    AtomicFile.writeFile(serverFile, protocol, "utf8");
+    AtomicFile.writeFile(toolsFile, toolsSource, "utf8");
+    AtomicFile.writeFile(path.join(dir, "README.md"), `# ${name}\n\nAn MCP server built by structured-ai (mcp_build, ${language}).\n\n- protocol: \`${path.basename(serverFile)}\` (do not edit)\n- tools: \`${path.basename(toolsFile)}\`\n\nRun it by hand with \`${language === "node" ? "node server.js" : "python3 server.py"}\`; it speaks newline-delimited JSON-RPC on stdin/stdout.\n`, "utf8");
 
     return { dir, serverFile, toolsFile, language, tools: toolNames };
 }

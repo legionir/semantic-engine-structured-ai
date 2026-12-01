@@ -40,33 +40,7 @@ function checkpointFile(id, context) {
 
 function writePrivateJson(file, value) {
 
-    const temporary = `${file}.tmp-${process.pid}-${crypto.randomUUID()}`;
-    let descriptor = null;
-
-    try {
-        descriptor = fs.openSync(temporary, "wx", 0o600);
-        fs.writeFileSync(descriptor, JSON.stringify(value, null, 2), "utf8");
-        fs.fsyncSync(descriptor);
-        fs.closeSync(descriptor);
-        descriptor = null;
-        fs.renameSync(temporary, file);
-        let directoryDescriptor = null;
-        try {
-            directoryDescriptor = fs.openSync(path.dirname(file), "r");
-            fs.fsyncSync(directoryDescriptor);
-        } catch { /* directory fsync is not supported on every platform */ }
-        finally {
-            if (directoryDescriptor !== null) {
-                try { fs.closeSync(directoryDescriptor); } catch { /* best effort */ }
-            }
-        }
-    } catch (error) {
-        if (descriptor !== null) {
-            try { fs.closeSync(descriptor); } catch { /* best effort */ }
-        }
-        try { fs.unlinkSync(temporary); } catch { /* best effort */ }
-        throw error;
-    }
+    AtomicFile.writeFile(file, JSON.stringify(value, null, 2), { mode: 0o600, syncDir: true });
 }
 
 

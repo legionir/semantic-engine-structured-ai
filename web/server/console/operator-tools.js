@@ -65,6 +65,11 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
         }
     };
 
+    /* plan D3: old event store days, journal days, uploads and snapshots
+       are removed now and once a day */
+    const retention = require("../../../agent/persistence/Retention");
+    const retentionSweep = retention.start(() => retention.knownTargets(workspaceRoot()), { log: logs });
+
     const logHub = new SseHub();
     const forwardEntry = entry => logHub.broadcast({ type: "entry", entry });
     const forwardCleared = () => logHub.broadcast({ type: "cleared", summary: logs.summary() });
@@ -95,6 +100,7 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
     function closeOperatorTools() {
         processStreams.close();
         resourceMonitor.stop();
+        retentionSweep.stop();
         logs.removeListener("entry", forwardEntry);
         logs.removeListener("cleared", forwardCleared);
         logHub.close();

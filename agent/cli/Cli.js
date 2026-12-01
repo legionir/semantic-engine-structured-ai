@@ -703,7 +703,7 @@ async function main() {
         } else {
 
             process.stderr.write(
-                `\nagent: run failed\n${error.stack || error.message}\n`
+                `\nagent: run failed\n${error.code === "RUN_LOCKED" ? error.message : error.stack || error.message}\n`
             );
         }
 
