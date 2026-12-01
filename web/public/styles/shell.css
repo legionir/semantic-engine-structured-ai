@@ -8,7 +8,7 @@
 
 /* one row: the name on the left, health and the run status at the right end */
 .bar .brand { flex-wrap: nowrap; gap: 8px; min-width: 0; }
-.brand strong { margin-right: auto; }
+.brand .brand-home { margin-right: auto; }
 .brand #gatewayHealth {
   min-width: 0;
   max-width: 46vw;
@@ -25,7 +25,7 @@
   /* one row: the name, then at the end the main views, More, health and the run status */
   .bar { flex-wrap: nowrap; }
   .bar .brand { display: contents; }
-  .brand strong { order: 0; margin-right: 0; }
+  .brand .brand-home { order: 0; margin-right: 0; }
   .brand #gatewayHealth { order: 3; max-width: 240px; }
   .brand #statusText { order: 4; }
 

@@ -18,7 +18,7 @@
 <body class="home-page">
 
 <header class="home-bar" id="homeHeader">
-  <strong class="home-brand"><a class="brand-home" href="/" title="structured-ai" aria-label="structured-ai: Home"><img class="brand-logo brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="30" height="30"><img class="brand-logo brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="30" height="30"></a></strong>
+  <a class="brand-home" href="/" title="structured-ai" aria-label="structured-ai: Home"><img class="brand-logo brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="40" height="40"><img class="brand-logo brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="40" height="40"></a>
   <!-- three pages: Home (the widgets, default), Chat and Projects; at the bottom on phones -->
   <nav class="home-tabs" id="homeTabs" role="tablist" aria-label="Pages">
     <button type="button" role="tab" class="home-tab" id="homeTabChat" data-tab="chat" aria-controls="homePanelChat" aria-selected="false" tabindex="-1" title="Direct chat: the model with your files, without the agent's tools"><span>Chat</span></button>
@@ -45,8 +45,9 @@
 
 <section id="consoleLogin" class="console-login" hidden>
   <form id="consoleLoginForm" class="console-login-card">
-    <h1>Sign in</h1>
-    <p>Enter the web console password to continue.</p>
+    <!-- the logo instead of a title; the heading stays for screen readers -->
+    <div class="console-login-logo" aria-hidden="true"><img class="console-login-logo-image brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="160" height="160"><img class="console-login-logo-image brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="160" height="160"></div>
+    <h1 class="visually-hidden">Sign in</h1>
     <label for="consolePassword">Password</label>
     <input id="consolePassword" name="password" type="password" autocomplete="current-password" required autofocus>
     <p id="consoleLoginError" class="console-login-error" role="alert" hidden></p>

@@ -538,23 +538,28 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
 
         /* the header is one row: the name, then health and the run status */
         const brand = document.querySelector(".brand");
-        assert.deepEqual([...brand.children].filter(child => child.tagName !== "BUTTON").map(child => child.id || child.tagName), ["STRONG", "gatewayHealth", "statusText"]);
+        assert.deepEqual([...brand.children].filter(child => child.tagName !== "BUTTON").map(child => child.id || child.className), ["brand-home", "gatewayHealth", "statusText"]);
         /* the name is the logo, one image per theme, linking home */
-        const logo = brand.querySelector("strong a.brand-home");
+        const logo = brand.querySelector(":scope > a.brand-home");
         assert.equal(logo.getAttribute("href"), "/");
         assert.equal(logo.textContent.trim(), "");
         assert.deepEqual([...logo.querySelectorAll("img")].map(img => img.getAttribute("src")), ["/assets/brand/light-logo.webp", "/assets/brand/dark-logo.webp"]);
         /* small even before a stylesheet arrives; brand.css shows only the theme's own image */
-        for (const img of logo.querySelectorAll("img")) assert.equal(img.getAttribute("width"), "30");
+        for (const img of logo.querySelectorAll("img")) assert.equal(img.getAttribute("width"), "40");
         const fs = require("fs");
         const path = require("path");
         const publicDir = path.join(__dirname, "..", "..", "..", "web", "public");
         const brandCss = fs.readFileSync(path.join(publicDir, "styles", "brand.css"), "utf8");
+        assert.match(brandCss, /\.brand-logo \{[^}]*width: 40px;[^}]*height: 40px;/);
         assert.match(brandCss, /html:not\(\[data-theme="light"\]\) \.brand-logo-light,\s*html\[data-theme="light"\] \.brand-logo-dark \{ display: none; \}/);
         for (const page of ["index.html", "home.html"]) {
             const source = fs.readFileSync(path.join(publicDir, page), "utf8");
             assert.match(source, /<link rel="stylesheet" href="\/styles\/brand\.css">/, `${page} loads brand.css`);
-            assert.equal((source.match(/class="brand-logo brand-logo-(light|dark)"[^>]*width="30" height="30"/g) || []).length, 2, `${page}: two 30px logos`);
+            assert.equal((source.match(/class="brand-logo brand-logo-(light|dark)"[^>]*width="40" height="40"/g) || []).length, 2, `${page}: two 40px logos`);
+            assert.doesNotMatch(source, /<strong[^>]*>\s*<a class="brand-home"/, `${page}: the logo is not inside <strong>`);
+            /* the sign-in card shows the large logo instead of a title and a sentence */
+            assert.equal((source.match(/class="console-login-logo-image brand-logo-(light|dark)"/g) || []).length, 2, `${page}: the large logo on the sign-in card`);
+            assert.doesNotMatch(source, /Enter the web console password to continue/);
         }
         for (const gone of ["model", "turns", "autoSwitchStatus", "statusDot"]) {
             assert.equal(document.getElementById(gone), null, `#${gone} is no longer in the header`);

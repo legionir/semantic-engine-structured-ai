@@ -1,8 +1,11 @@
 /*
-| The header logo (index.html, home.html): one image per theme, linking
-| home. theme.js sets data-theme on <html> before the page paints, so only
-| the current theme's image is ever shown: light-logo.webp in the light
-| theme, dark-logo.webp in the dark one (also the default).
+| The logo (index.html, home.html): one image per theme. theme.js sets
+| data-theme on <html> before the page paints, so only the current theme's
+| image is ever shown: light-logo.webp in the light theme, dark-logo.webp
+| in the dark one (also the default).
+|
+|   .brand-home              the header's, 40 x 40, linking home
+|   .console-login-logo      the sign-in card's, large, in place of a title
 */
 
 .brand-home {
@@ -18,11 +21,32 @@
 
 .brand-logo {
   display: block;
-  width: 30px;
-  height: 30px;
-  max-width: 30px;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.console-login-logo { display: flex; justify-content: center; margin: 0 0 6px; line-height: 0; }
+.console-login-logo-image {
+  display: block;
+  width: 160px;
+  height: 160px;
+  max-width: 60vw;
+  max-height: 60vw;
   object-fit: contain;
 }
 
 html:not([data-theme="light"]) .brand-logo-light,
 html[data-theme="light"] .brand-logo-dark { display: none; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

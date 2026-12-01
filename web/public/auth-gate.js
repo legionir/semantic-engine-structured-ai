@@ -8,7 +8,6 @@
     const error = document.getElementById("consoleLoginError");
     const button = document.getElementById("consoleLoginButton");
     const heading = login?.querySelector("h1");
-    const description = login?.querySelector("p");
     const label = login?.querySelector("label");
     let mode = "password";
 
@@ -51,11 +50,6 @@
     function showLogin(message = "", tokenMode = false) {
         mode = tokenMode ? "token" : "password";
         if (heading) heading.textContent = tokenMode ? "Console token" : "Sign in";
-        if (description) {
-            description.textContent = tokenMode
-                ? "Enter the console access token to continue."
-                : "Enter the web console password to continue.";
-        }
         if (label) label.textContent = tokenMode ? "Access token" : "Password";
         if (password) {
             password.placeholder = tokenMode ? "Paste console token" : "";
