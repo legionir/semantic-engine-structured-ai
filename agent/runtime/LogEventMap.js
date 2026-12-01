@@ -223,8 +223,10 @@ const MAPPERS = {
     "run:cost_cap": event => ({
         level: "warn",
         source: "run",
-        message: `Run stopped at its cost cap: $${Number(event.cost_usd || 0).toFixed(4)} of $${event.max_cost_usd ?? "?"} spent on ${event.requests ?? "?"} model request(s)`,
-        details: context(event, { max_cost_usd: event.max_cost_usd, unpriced_models: event.unpriced_models })
+        message: event.limit === "tokens"
+            ? `Run stopped at its token budget: ${Number(event.prompt_tokens || 0) + Number(event.completion_tokens || 0)} of ${event.max_tokens} tokens on ${event.requests ?? "?"} model request(s)`
+            : `Run stopped at its cost cap: $${Number(event.cost_usd || 0).toFixed(4)} of $${event.max_cost_usd ?? "?"} spent on ${event.requests ?? "?"} model request(s)`,
+        details: context(event, { max_cost_usd: event.max_cost_usd, max_tokens: event.max_tokens, unpriced_models: event.unpriced_models })
     }),
 
     "run:goal": event => ({

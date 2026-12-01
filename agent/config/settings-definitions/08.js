@@ -46,5 +46,28 @@ module.exports = [
         "default": "",
         "fixed": true,
         "description": "Where the secret store's key file is kept. Empty: <data home>/secrets.key. Put it outside the data home (for example on another volume) so a copy of the data home alone cannot open the store. Not used when SECRET_STORE_KEY is set."
+    },
+    {
+        "key": "MODEL_STREAM",
+        "group": "endpoint",
+        "type": "boolean",
+        "default": true,
+        "description": "Ask the model to stream its answer. The console shows the text as it is written, and a slow model is judged by its silences, not by one total timeout. A server that ignores it still works."
+    },
+    {
+        "key": "MODEL_FIRST_TOKEN_TIMEOUT_MS",
+        "group": "endpoint",
+        "type": "number",
+        "default": 300000,
+        "min": 1000,
+        "description": "How long to wait for the first part of an answer, in milliseconds. Generous by default because a model on a CPU can read a long prompt for minutes. Without streaming it bounds the whole answer."
+    },
+    {
+        "key": "MODEL_IDLE_TIMEOUT_MS",
+        "group": "endpoint",
+        "type": "number",
+        "default": 60000,
+        "min": 1000,
+        "description": "The longest silence allowed once a streamed answer has started, in milliseconds."
     }
 ];

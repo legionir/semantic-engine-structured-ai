@@ -6,6 +6,7 @@ const { EventContext } = require("./EventContext");
 const { EventValidator } = require("./EventValidator");
 const { EventProjector } = require("./EventProjector");
 const EventRedactor = require("./EventRedactor");
+const { TRANSIENT_EVENT_TYPES } = require("./EventTypes");
 
 
 /*
@@ -78,7 +79,8 @@ class EventBus {
         }
 
         this.validator.validate(event);
-        this.bus.emit("event", event);
+        /* a live-only event is not a business event: nothing stores it */
+        this.bus.emit(TRANSIENT_EVENT_TYPES.has(type) ? "transient" : "event", event);
         this.bus.emit(type, event);
         return event;
     }

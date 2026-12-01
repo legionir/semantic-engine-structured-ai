@@ -144,6 +144,9 @@ class RunCost {
         this.requests = 0;
         this.unpriced = new Set();
         this.capReached = false;
+        /* plan P6: tokens estimated for responses that carried no usage */
+        this.estimatedTokens = 0;
+        this.tokenCapReached = false;
 
     }
 
@@ -179,6 +182,27 @@ class RunCost {
     }
 
 
+    /* a response without usage: its estimated tokens count, unpriced */
+    addEstimate(promptTokens, completionTokens) {
+
+        this.requests += 1;
+        this.promptTokens += promptTokens;
+        this.completionTokens += completionTokens;
+        this.estimatedTokens += promptTokens + completionTokens;
+
+    }
+
+
+    /* plan P6: input plus output tokens against RUN_MAX_TOKENS (0 = none) */
+    tokensReached(maxTokens) {
+
+        const cap = Number(maxTokens);
+
+        return Number.isFinite(cap) && cap > 0 && this.promptTokens + this.completionTokens >= cap;
+
+    }
+
+
     snapshot(settingValue = 0) {
 
         return {
@@ -188,6 +212,7 @@ class RunCost {
             completion_tokens: this.completionTokens,
             cached_tokens: this.cachedTokens,
             requests: this.requests,
+            estimated_tokens: this.estimatedTokens,
             unpriced_models: [...this.unpriced]
         };
 

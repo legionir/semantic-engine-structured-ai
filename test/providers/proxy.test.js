@@ -189,13 +189,19 @@ async function main() {
         assert.equal(viaSocks.status, 200);
         assert.deepEqual(JSON.parse(await viaSocks.text()), { path: "/provider-test", body: "via-socks" });
         assert.equal(socksProxyHits, 1);
+
+        /* plan P5: the standalone discussion caller uses the same transport */
+        const { createLlmCaller } = require("../../agent/discussion");
+        const discussion = createLlmCaller({ endpointFor: () => ({ endpoint: originUrl, model: "proxy-test" }) });
+        await discussion([{ role: "user", content: "hi" }], { id: "critic" });
+        assert.equal(socksProxyHits, 2, "a discussion request also uses the configured proxy");
         assert.equal(currentOverrides().AGENT_PROXY_URL, `socks5h://127.0.0.1:${socksProxyAddress.port}`, "without a password it is an ordinary setting");
 
         await settings.reset("AGENT_PROXY_URL");
         const direct = await httpTransport.request({ method: "POST", url: originUrl, body: "direct" });
         assert.equal(direct.status, 200);
         assert.deepEqual(JSON.parse(await direct.text()), { path: "/provider-test", body: "direct" });
-        assert.equal(originHits, 5);
+        assert.equal(originHits, 6);
 
         assert.throws(
             () => settings.set("AGENT_PROXY_URL", "file:///tmp/proxy"),

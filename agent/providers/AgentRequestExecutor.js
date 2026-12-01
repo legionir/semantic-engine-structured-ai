@@ -10,6 +10,7 @@ const { asProviderError } = require("./ProviderError");
 const compatibility = require("./RequestCompatibility");
 const { routedConfig } = require("./RoleProfileOverrides");
 const { logs: defaultLogs, clip } = require("../runtime/LogStore");
+const { streamSession, readChatCompletion } = require("./ChatStream");
 
 /* Where a request went, without credentials or query parameters. */
 function describeEndpoint(url) {
@@ -106,6 +107,9 @@ function createAgentRequestExecutor(deps) {
         const roleKey = role || "MAIN";
         let data;
 
+        /* plan P5: the same two clocks and model:delta as the default path */
+        const live = streamSession(deps, { agent, role: roleKey }, requestSignal);
+
         try {
             data = await router.complete(
                 {
@@ -117,23 +121,21 @@ function createAgentRequestExecutor(deps) {
                     responseFormat: request.response_format,
                     maxTokens: request.max_tokens || request.max_completion_tokens,
                     temperature: request.temperature,
-                    stream: false
+                    stream: live.streaming
                 },
-                {
-                    role: roleKey,
-                    signal: requestSignal.signal
-                }
+                { role: roleKey, signal: live.signal, onDelta: live.providerDelta }
             );
+            live.deltas.flush();
         } catch (caught) {
             const err = asProviderError(caught, primaryProvider);
-            if (err.code === "aborted" || err.name === "AbortError") {
-                const aborted = new Error(`Model request aborted: ${requestSignal.reason || err.message || "unknown reason"}`);
+            if (live.watchdog.reason || err.code === "aborted" || err.name === "AbortError") {
+                const aborted = new Error(`Model request aborted: ${live.abortReason() || err.message}`);
                 aborted.retryable = !deps.isRunCancelled();
                 finishWaiting("aborted");
                 logs.record(
                     deps.isRunCancelled() ? "info" : "warn",
                     "ai",
-                    `AI request aborted (${profile.model}): ${requestSignal.reason || "unknown reason"}`,
+                    `AI request aborted (${profile.model}): ${live.abortReason()}`,
                     failureContext({ provider: err.provider || primaryProvider, retryable: aborted.retryable })
                 );
                 throw aborted;
@@ -166,12 +168,13 @@ function createAgentRequestExecutor(deps) {
             );
             throw failure;
         } finally {
+            live.watchdog.stop();
             requestSignal.release();
         }
 
         finishWaiting("answered");
-        if (typeof deps.recordUsage === "function" && data && data.usage) {
-            deps.recordUsage({ model: data.model || profile.model, usage: data.usage, agent, role: roleKey });
+        if (typeof deps.recordUsage === "function" && data) {
+            deps.recordUsage({ model: data.model || profile.model, usage: data.usage, agent, role: roleKey, request, response: data });
         }
         return data;
     }
@@ -240,6 +243,8 @@ function createAgentRequestExecutor(deps) {
 
             const sent = compatibility.applyLearnedWire(compatTarget, request);
             const requestSignal = deps.createRequestSignal(timeoutMs);
+            /* plan P5: streamed, with a first-token and an idle clock (ChatStream) */
+            const live = streamSession(deps, { agent, role: role || "MAIN" }, requestSignal);
 
             let response;
             let text;
@@ -253,25 +258,28 @@ function createAgentRequestExecutor(deps) {
                         "Content-Type": "application/json",
                         ...(profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
                     },
-                    body: JSON.stringify(sent),
-                    signal: requestSignal.signal
+                    body: JSON.stringify(live.body(sent)),
+                    signal: live.signal
                 });
-                text = await response.text();
-            } catch (error) {
+                const read = await readChatCompletion(response, live);
+                text = read.text ?? JSON.stringify(read.data);
+            } catch (caught) {
+                const error = live.watchdog.reason ? Object.assign(new Error(""), { name: "AbortError" }) : caught;
                 if (error.name === "AbortError") {
-                    const aborted = new Error(`Model request aborted: ${requestSignal.reason || "unknown reason"}`);
+                    const reason = live.abortReason();
+                    const aborted = new Error(`Model request aborted: ${reason}`);
                     aborted.retryable = !deps.isRunCancelled();
                     finishWaiting("aborted");
                     logs.record(
                         deps.isRunCancelled() ? "info" : "warn",
                         "ai",
-                        `AI request aborted (${profile.model}): ${requestSignal.reason || "unknown reason"}`,
-                        failureContext({ retryable: aborted.retryable })
+                        `AI request aborted (${profile.model}): ${reason}`,
+                        failureContext({ retryable: aborted.retryable, streamed_chars: live.deltas.chars || undefined })
                     );
                     throw aborted;
                 }
 
-                error.retryable = true;
+                error.retryable = error.retryable !== false;
                 finishWaiting("failed");
                 const cause = error.cause && (error.cause.message || error.cause.code);
                 logs.error(
@@ -281,6 +289,7 @@ function createAgentRequestExecutor(deps) {
                 );
                 throw error;
             } finally {
+                live.watchdog.stop();
                 requestSignal.release();
             }
 
@@ -343,8 +352,8 @@ function createAgentRequestExecutor(deps) {
             }
 
             /* P3-05: what the response cost, against the run's cap */
-            if (typeof deps.recordUsage === "function" && data && data.usage) {
-                deps.recordUsage({ model: data.model || profile.model, usage: data.usage, agent, role: role || "MAIN" });
+            if (typeof deps.recordUsage === "function" && data) {
+                deps.recordUsage({ model: data.model || profile.model, usage: data.usage, agent, role: role || "MAIN", request, response: data });
             }
 
             return data;

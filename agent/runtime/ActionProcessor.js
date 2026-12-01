@@ -367,7 +367,7 @@ async function finalize(ctx) {
 
         const continuationFloor =
             Math.min(
-                h.settings.get("MAX_REQUEST_MS"),
+                h.settings.get("MAX_REQUEST_MS") || Infinity,
                 Math.max(5000, h.settings.get("MAX_RUN_MS") * 0.1)
             );
 

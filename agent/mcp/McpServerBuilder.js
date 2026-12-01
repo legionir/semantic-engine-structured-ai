@@ -396,7 +396,7 @@ async function call(operation, args) {
     if (process.env["OPENAPI_BEARER_TOKEN"]) headers.authorization = "Bearer " + process.env["OPENAPI_BEARER_TOKEN"];
     const target = new URL(pathname.replace(/^\\//, ""), url);
     target.search = url.search;
-    const response = await fetch(target, { method, headers, body });
+    const response = await fetch(target, { method, headers, body, signal: AbortSignal.timeout(60000) });
     const text = await response.text();
     let payload = text;
     try { payload = JSON.parse(text); } catch { /* not JSON */ }

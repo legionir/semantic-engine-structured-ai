@@ -415,6 +415,9 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `PREVIEW_NGROK_AUTHTOKEN` | string · secret | `""` | ngrok authtoken for preview tunnels. Empty: ngrok uses its own configuration file. |
 | `AGENT_TEMPERATURE` | number | `0.2` | Sampling temperature used when a profile does not set one. |
 | `AGENT_PROFILE` | enum | `"full"` | lite is for small and local models: the main agent gets 12 core tools (fs_read, fs_list, fs_write, fs_edit, apply_patch, terminal_exec, git_status, git_diff, plan_get, plan_set, plan_update, skill_get), one short prompt (`agent/config/system_prompt_lite.txt`), no skill/agent lists, no delegation and no response schema; the first request is about 15 KB instead of about 80 KB. |
+| `MODEL_STREAM` | boolean | `true` | Ask the model to stream its answer. The console shows the text as it is written, and a slow model is judged by its silences, not by one total timeout. A server that ignores it still works. |
+| `MODEL_FIRST_TOKEN_TIMEOUT_MS` | number | `300000` | How long to wait for the first part of an answer, in milliseconds. Generous by default because a model on a CPU can read a long prompt for minutes. Without streaming it bounds the whole answer. |
+| `MODEL_IDLE_TIMEOUT_MS` | number | `60000` | The longest silence allowed once a streamed answer has started, in milliseconds. |
 | `RESPONSE_FORMAT_MODE` | enum | `"auto"` | Whether to send response_format. auto stops sending it to an endpoint that rejected it, always keeps sending it, never leaves it out from the start. |
 | `AGENT_SCHEMA` | enum · fixed at startup | `"default"` | Which response schema file to send. Read once at startup. |
 | `AGENT_PROVIDER` | enum | `"openai-compatible"` | Which LLM API the endpoint speaks. openai-compatible keeps AGENT_BASE_URL as is; for any other provider AGENT_BASE_URL is used only when set, otherwise the vendor endpoint applies. |
@@ -453,7 +456,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `ENDPOINT_SUMMARY_TEMPERATURE` | number | `-1` | Temperature for the context summariser. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
 | `MAX_ITERATIONS` | number | `50` | Iterations one agent may spend. |
 | `MAX_RUN_MS` | number | `600000` | Wall clock budget for a whole run. |
-| `MAX_REQUEST_MS` | number | `120000` | Timeout for a single model request. |
+| `MAX_REQUEST_MS` | number | `0` | Total time limit for one model request. 0 (the default): no total limit, the first-token and idle timeouts decide (MODEL_FIRST_TOKEN_TIMEOUT_MS, MODEL_IDLE_TIMEOUT_MS). |
 | `MAX_REQUEST_RETRIES` | number | `3` | Retries after a transient endpoint failure. |
 | `RETRY_BASE_MS` | number | `500` | Base delay for the retry backoff. |
 | `SKILLS_INLINE_FOR_SUBAGENTS` | boolean | `true` | Put a sub-agent's own skills in its prompt in full. Off, it receives the same index the root gets and reads them with skill_get, which is cheaper and one call away from being ignored. |
@@ -668,6 +671,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `GIT_WORKTREE_ROOTS` | string | `""` | Comma-separated absolute folders git_worktree may create worktrees in, besides the workspace itself. A path outside both is refused. |
 | `RUN_SNAPSHOTS` | boolean | `true` | Before and after every run in a git workspace, record the whole working tree under refs/structured-ai/runs/<run> without touching the branch or the index, so a task can be diffed and reverted as a unit. |
 | `MAX_RUN_COST_USD` | number | `0` | Dollar cap for one run, from the token usage the endpoint reports and the model's price. 0: no cap; the cost is still counted and shown. |
+| `RUN_MAX_TOKENS` | number | `0` | Token budget for one run: input plus output tokens of every model request. From the usage the endpoint reports, estimated from the text when it reports none, so it also works for local and unpriced models. When it is reached the run stops (BUDGET_EXCEEDED). 0: no budget. |
 | `MODEL_PRICES` | string | `""` | JSON object of extra or corrected prices in dollars per million tokens, by model name or prefix: {"my-model": {"input": 0.5, "output": 1.5}}. Merged over the built-in table. |
 | `GOAL_MAX_CHECKS` | number | `3` | How many times a run with a goal is sent back to work when its final answer does not meet the goal. 0 checks the goal but never sends it back. |
 | `PROJECT_RULES_ENABLED` | boolean | `true` | Read rule files from .agent/rules, .claude/rules and .cursor/rules. A rule with globs front matter reaches the model only once the agent works on a matching file; one without globs always applies. |

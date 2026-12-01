@@ -29,6 +29,7 @@
 */
 
 const settings = require("../config");
+const { httpTransport } = require("../providers/HttpTransport");
 
 const TRUST_WARNING =
     "The MCP registry lists servers anyone can publish; it does not review their code. " +
@@ -51,14 +52,16 @@ function baseUrl() {
 async function getJson(url) {
 
     let response;
+    let text;
 
+    /* plan P8: through AGENT_PROXY_URL, and never longer than 15 seconds */
     try {
-        response = await fetch(url, { headers: { accept: "application/json" } });
+        response = await httpTransport.request({ method: "GET", url, headers: { accept: "application/json" }, timeoutMs: 15000 });
+        text = await response.text();
     } catch (error) {
         throw Object.assign(new Error(`the MCP registry is unreachable: ${error.message}`), { status: 502 });
     }
 
-    const text = await response.text();
     let payload = null;
 
     try {
@@ -67,7 +70,7 @@ async function getJson(url) {
         payload = null;
     }
 
-    if (!response.ok) {
+    if (response.status < 200 || response.status >= 300) {
         const detail = payload && (payload.detail || payload.title || payload.error) || text.slice(0, 200);
         throw Object.assign(new Error(`the MCP registry answered ${response.status}${detail ? `: ${detail}` : ""}`), { status: response.status === 404 ? 404 : response.status === 422 ? 400 : 502 });
     }

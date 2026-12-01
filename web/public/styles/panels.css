@@ -185,6 +185,17 @@
   color: var(--muted);
   animation: pulse 1.4s infinite;
 }
+/* plan P5: a streamed answer is shown while it is written */
+.bubble.pending:has(.partial) { animation: none; }
+.bubble.pending .partial {
+  margin-top: 6px;
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.bubble.pending .partial.reasoning { color: var(--muted); font-size: 12.5px; }
 
 .bubble.thinking {
   align-self: flex-start;

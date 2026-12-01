@@ -223,13 +223,13 @@ function budgetStop(errorOrAction) {
 
     const reason = errorOrAction && (errorOrAction.cancelledReason || errorOrAction.stop_reason);
 
-    if (reason === "deadline" || reason === "cost_cap") return "budget";
+    if (reason === "deadline" || reason === "cost_cap" || reason === "token_cap") return "budget";
 
     const text = String(
         (errorOrAction && (errorOrAction.message || (typeof errorOrAction.error === "string" ? errorOrAction.error : errorOrAction.error?.message))) || ""
     );
 
-    return /\((?:deadline|cost_cap)\)|run budget of|cost cap of/.test(text) ? "budget" : null;
+    return /\((?:deadline|cost_cap|token_cap)\)|run budget of|cost cap of|token budget of/.test(text) ? "budget" : null;
 }
 
 

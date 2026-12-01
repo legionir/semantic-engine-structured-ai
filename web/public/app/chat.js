@@ -251,14 +251,45 @@ export function waitingText(waiting, now = Date.now()) {
 }
 
 
+/*
+| What a streamed answer has said so far (plan P5). A structured answer is
+| a JSON action, so the text of its content field is shown rather than the
+| braces; anything else is shown as it arrives.
+*/
+export function partialAnswer(text) {
+
+    const raw = String(text || "");
+
+    if (!raw.trimStart().startsWith("{")) return raw.trim();
+
+    const field = /"(?:content|message|answer)"\s*:\s*"/g;
+    let start = -1;
+    for (let match; (match = field.exec(raw)) !== null;) start = field.lastIndex;
+    if (start === -1) return "";
+
+    const rest = raw.slice(start);
+    const end = rest.search(/(?<!\\)"/);
+    return (end === -1 ? rest : rest.slice(0, end))
+        .replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\(["\\/])/g, "$1").trim();
+}
+
+
+function PendingBubble({ waiting }) {
+
+    const answer = partialAnswer(waiting.text);
+    const live = answer || String(waiting.reasoning || "").trim();
+
+    return html`<div class="bubble assistant pending" key="pending">
+        <span class="who">${`${waiting.model || waiting.agent} · ${answer ? "writing" : "thinking"}`}</span>
+        <span class="text">${waitingText(waiting)}</span>
+        ${live ? html`<div class=${`partial${answer ? "" : " reasoning"}`} dir="auto">${live.slice(-1500)}</div>` : null}
+    </div>`;
+}
+
+
 export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpenCall, onEditMessage, onDeleteMessage, canRewind }) {
 
-    const pending = state.waiting
-        ? html`<div class="bubble assistant pending" key="pending">
-            <span class="who">${`${state.waiting.model || state.waiting.agent} · thinking`}</span>
-            <span class="text">${waitingText(state.waiting)}</span>
-        </div>`
-        : null;
+    const pending = state.waiting ? html`<${PendingBubble} key="pending" waiting=${state.waiting} />` : null;
 
     if (state.messages.length === 0) {
         return html`<p class="empty" key="empty">No messages yet. Describe a task to start.</p>${pending}`;

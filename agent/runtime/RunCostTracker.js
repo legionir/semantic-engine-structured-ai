@@ -10,27 +10,77 @@
 | shows a live per-run figure; the response that reaches the cap emits
 | run:cost_cap once and cancels the run with reason "cost_cap", which
 | makes the next step stop with a sentence naming the cap and the spend.
+|
+| Plan P6: RUN_MAX_TOKENS caps input plus output tokens the same way
+| (reason "token_cap", a run:cost_cap event with max_tokens). A response
+| without usage (many local servers) is counted from an estimate of the
+| request and the answer, so the budget holds for unpriced models too.
 |--------------------------------------------------------------------------
 */
 
 const settings = require("../config");
 const { costOf } = require("../providers/ModelPricing");
 const { RunCost } = require("./RunBudget");
+const { estimateTokens, estimateRequestTokens } = require("../providers/TokenCounter");
+
+
+/* what an answer without usage probably cost, in tokens */
+function estimatedUsage(request, response) {
+
+    const message = response && Array.isArray(response.choices) && response.choices[0] ? response.choices[0].message || {} : {};
+    const calls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
+    const answer = [
+        typeof message.content === "string" ? message.content : JSON.stringify(message.content || ""),
+        message.reasoning_content || message.reasoning || "",
+        ...calls.map(call => `${call.function?.name || ""} ${call.function?.arguments || ""}`)
+    ].join("\n");
+
+    return { prompt_tokens: estimateRequestTokens(request || {}), completion_tokens: estimateTokens(answer) };
+}
 
 
 function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {} }) {
 
-    return function recordUsage({ model, usage, agent = "main_agent", role = "MAIN" } = {}) {
+    /* the token budget: once per run, like the dollar cap */
+    function checkTokens(run, agent) {
 
-        if (!usage || typeof usage !== "object") {
-            return null;
+        const maxTokens = settings.get("RUN_MAX_TOKENS");
+
+        if (run.cost.tokenCapReached || !run.cost.tokensReached(maxTokens)) {
+            return;
         }
+
+        run.cost.tokenCapReached = true;
+
+        const totals = run.cost.snapshot(settings.get("MAX_RUN_COST_USD"));
+
+        events.emit("run:cost_cap", {
+            run_id: run.id || null,
+            project_id: run.projectId || null,
+            limit: "tokens",
+            max_tokens: maxTokens,
+            ...totals
+        });
+
+        logLine(agent, `Token budget reached: ${totals.prompt_tokens + totals.completion_tokens} of ${maxTokens} tokens; stopping the run.`);
+
+        cancelRun("token_cap");
+    }
+
+    return function recordUsage({ model, usage, agent = "main_agent", role = "MAIN", request = null, response = null } = {}) {
 
         const run = currentRun();
 
         /* only a run's own context counts: a request outside any run (a
            console review, a discussion) has no cap to charge */
         if (!run || !(run.cost instanceof RunCost)) {
+            return null;
+        }
+
+        if (!usage || typeof usage !== "object") {
+            const estimate = estimatedUsage(request, response);
+            run.cost.addEstimate(estimate.prompt_tokens, estimate.completion_tokens);
+            checkTokens(run, agent);
             return null;
         }
 
@@ -67,6 +117,8 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
 
             cancelRun("cost_cap");
         }
+
+        checkTokens(run, agent);
 
         return totals;
     };

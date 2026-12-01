@@ -190,4 +190,23 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
         delete chat.scrollHeight;
         delete chat.clientHeight;
     });
+
+    /* plan P5: a streamed answer is shown in the waiting bubble as it is written */
+    await test("a streamed answer appears in the waiting bubble and goes when the request ends", async () => {
+        const chat = byId("chat");
+        console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "slow-cpu-model" });
+        const bubble = chat.querySelector(".pending");
+        assert.ok(bubble);
+        console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", reasoning: "Let me look", text: "" });
+        assert.match(chat.querySelector(".pending .partial.reasoning").textContent, /Let me look/);
+        console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text: "{\"type\":\"final\",\"content\":\"سلام، the fix is" });
+        console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text: " ready\\n- tests pass" });
+        const partial = chat.querySelector(".pending .partial");
+        assert.equal(partial.textContent, "سلام، the fix is ready\n- tests pass", "the content field, not the JSON");
+        assert.equal(partial.getAttribute("dir"), "auto");
+        assert.match(chat.querySelector(".pending .who").textContent, /slow-cpu-model · writing/);
+        assert.equal(chat.querySelector(".pending"), bubble, "the bubble is updated, not rebuilt");
+        console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 9000 });
+        assert.equal(chat.querySelector(".pending"), null);
+    });
 };

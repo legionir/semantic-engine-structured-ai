@@ -239,6 +239,9 @@ function runStdioBridge({ url, token, input = process.stdin, output = process.st
 
         try {
             response = await fetch(endpoint, {
+                /* plan P8: a console that stopped answering does not hang the
+                   client; an hour leaves room for a long ask_agent run */
+                signal: AbortSignal.timeout(60 * 60 * 1000),
                 method: "POST",
                 headers: {
                     "content-type": "application/json",

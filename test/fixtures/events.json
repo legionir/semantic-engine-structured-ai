@@ -47,6 +47,7 @@
     "mcp:result",
     "mcp:sampling",
     "mcp:unavailable",
+    "model:delta",
     "plan:autoroute:end",
     "plan:autoroute:start",
     "policy:decision",

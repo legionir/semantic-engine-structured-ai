@@ -233,6 +233,11 @@ module.exports = function createLiveEvents(shared) {
 
     runtime.events.bus.on("event", broadcast);
 
+    /* live-only (model:delta): sent to the browsers, never kept or replayed */
+    runtime.events.bus.on("transient", event => {
+        sseHub.broadcast(forStream(event), (value, client) => eventForClient(value, client));
+    });
+
     const broadcastProcessOutput = output => {
         sseHub.broadcast(
             { type: "process:output", ...output, text: String(output.text || "").slice(0, 4000) },

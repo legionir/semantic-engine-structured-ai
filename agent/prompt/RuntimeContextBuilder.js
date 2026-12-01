@@ -148,8 +148,9 @@ class RuntimeContextBuilder {
                 max_run_ms:
                     settings.get("MAX_RUN_MS"),
 
+                /* 0 means no total cap (plan P5) */
                 max_request_ms:
-                    settings.get("MAX_REQUEST_MS"),
+                    settings.get("MAX_REQUEST_MS") || null,
 
                 max_context_chars:
                     settings.get("MAX_CONTEXT_CHARS"),

@@ -349,7 +349,6 @@ export function reduce(state, event) {
             tree();
             break;
 
-
         case "run:status":
             setRunStatus(state, event.status);
             state.waiting = null;
@@ -363,6 +362,10 @@ export function reduce(state, event) {
             state.waiting = { agent: event.agent, role: event.role, model: event.model || null, since: Date.now() };
             regions.add("chat");
             break;
+
+        case "model:delta": /* plan P5: the answer as it is written, tail only */
+            if (state.waiting) state.waiting = { ...state.waiting, text: ((state.waiting.text || "") + (event.text || "")).slice(-4000), reasoning: ((state.waiting.reasoning || "") + (event.reasoning || "")).slice(-4000) };
+            regions.add("chat"); break;
 
         case "request:end":
             state.waiting = null;
@@ -441,7 +444,6 @@ export function reduce(state, event) {
 
     return { regions, effects };
 }
-
 
 /*
 | A snapshot replaces the picture: the conversation and the settings come

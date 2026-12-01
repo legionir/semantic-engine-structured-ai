@@ -33,6 +33,14 @@ module.exports = [
         "description": "Dollar cap for one run, from the token usage the endpoint reports and the model's price. 0: no cap; the cost is still counted and shown."
     },
     {
+        "key": "RUN_MAX_TOKENS",
+        "group": "budget",
+        "type": "number",
+        "default": 0,
+        "min": 0,
+        "description": "Token budget for one run: input plus output tokens of every model request. From the usage the endpoint reports, estimated from the text when it reports none, so it also works for local and unpriced models. When it is reached the run stops (BUDGET_EXCEEDED). 0: no budget."
+    },
+    {
         "key": "MODEL_PRICES",
         "group": "budget",
         "type": "string",
