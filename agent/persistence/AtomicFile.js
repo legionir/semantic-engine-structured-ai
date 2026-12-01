@@ -78,6 +78,55 @@ function syncDirectory(dir) {
 }
 
 
+/*
+| On Windows a rename onto a file fails with EPERM/EACCES/EBUSY while any
+| other handle has the target open (a reader, the indexer, an antivirus
+| scan). Those are transient, so the rename is retried with a short
+| backoff for up to ~3 s, as graceful-fs does; other errors and other
+| platforms fail at once.
+*/
+function renameRetryable(error, attempt) {
+
+    return process.platform === "win32" &&
+        attempt < 12 &&
+        Boolean(error) && ["EPERM", "EACCES", "EBUSY"].includes(error.code);
+}
+
+
+function renameDelay(attempt) {
+
+    return Math.min(10 * 2 ** attempt, 500);
+}
+
+
+function renameSyncRetrying(from, to) {
+
+    for (let attempt = 0; ; attempt++) {
+        try {
+            fs.renameSync(from, to);
+            return;
+        } catch (error) {
+            if (!renameRetryable(error, attempt)) throw error;
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, renameDelay(attempt));
+        }
+    }
+}
+
+
+async function renameRetrying(from, to) {
+
+    for (let attempt = 0; ; attempt++) {
+        try {
+            await fs.promises.rename(from, to);
+            return;
+        } catch (error) {
+            if (!renameRetryable(error, attempt)) throw error;
+            await new Promise(resolve => setTimeout(resolve, renameDelay(attempt)));
+        }
+    }
+}
+
+
 function writeFile(filePath, content, options) {
 
     const { encoding, mode, fsync, syncDir } = optionsOf(options);
@@ -108,7 +157,7 @@ function writeFile(filePath, content, options) {
             fs.closeSync(fd);
         }
 
-        fs.renameSync(tempPath, filePath);
+        renameSyncRetrying(tempPath, filePath);
 
         if (syncDir) syncDirectory(path.dirname(filePath));
 
@@ -148,7 +197,7 @@ async function replace(filePath, content, options) {
             await handle.close();
         }
 
-        await fs.promises.rename(tempPath, filePath);
+        await renameRetrying(tempPath, filePath);
 
         if (syncDir) syncDirectory(path.dirname(filePath));
 
@@ -179,5 +228,6 @@ function writeFileAsync(filePath, content, options) {
 
 module.exports = {
     writeFile,
-    writeFileAsync
+    writeFileAsync,
+    _internal: { renameRetryable }
 };

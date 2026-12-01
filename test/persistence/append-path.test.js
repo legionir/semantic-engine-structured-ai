@@ -32,17 +32,14 @@ const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
 
-/* A data root nothing can be written under: read-only, or (as root, who
-   ignores modes) a plain file where the folder should be */
+/* A data root nothing can be written under, for any user on any OS
+   (root ignores modes, Windows has none): a plain file where each
+   folder should be */
 function unwritableRoot() {
 
     const root = fs.mkdtempSync(path.join(ROOT, "readonly-"));
-    if (process.getuid && process.getuid() === 0) {
-        fs.writeFileSync(path.join(root, "eventstore"), "");
-        fs.writeFileSync(path.join(root, "journal"), "");
-    } else {
-        fs.chmodSync(root, 0o500);
-    }
+    fs.writeFileSync(path.join(root, "eventstore"), "");
+    fs.writeFileSync(path.join(root, "journal"), "");
     return root;
 }
 

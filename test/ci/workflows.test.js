@@ -34,7 +34,7 @@ function test(name, fn) {
 
 /* { name, jobs: [{ name, lines }], pullRequest } */
 function parse(file) {
-    const lines = fs.readFileSync(file, "utf8").split("\n");
+    const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
     const start = lines.indexOf("jobs:");
     const jobs = [];
     for (let i = start + 1; i < lines.length; i++) {

@@ -37,7 +37,7 @@ test("the facade is lazy: requiring it loads no runtime module", () => {
     const before = new Set(Object.keys(require.cache));
     const core = require(path.join(REPO, "agent"));
     const loaded = Object.keys(require.cache).filter(file => !before.has(file));
-    assert.deepEqual(loaded.map(file => path.relative(REPO, file)), ["agent/index.js"]);
+    assert.deepEqual(loaded.map(file => path.relative(REPO, file).split(path.sep).join("/")), ["agent/index.js"]);
     assert.equal(typeof core.config.get, "function");
 });
 

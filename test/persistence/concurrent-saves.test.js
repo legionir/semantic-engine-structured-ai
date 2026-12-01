@@ -70,11 +70,30 @@ test("WidgetStore: 160 saves of one widget at once", async () => {
     const results = await Promise.allSettled(Array.from({ length: COUNT }, (_, index) =>
         WidgetStore.save({ id: "race", title: `Race ${index}`, text: "note" }, { dataHome: DATA_HOME })));
 
-    assert.deepEqual(results.filter(item => item.status === "rejected").map(item => item.reason.message), []);
+    const rejected = results.filter(item => item.status === "rejected").map(item => `${item.reason.code || ""} ${item.reason.message}`);
+    assert.equal(rejected.length, 0, `${rejected.length} saves failed: ${JSON.stringify([...new Set(rejected)].slice(0, 3))}`);
     const dir = WidgetStore.dashboardDir(DATA_HOME);
     const saved = JSON.parse(fs.readFileSync(path.join(dir, "race.json"), "utf8"));
     assert.match(saved.title, /^Race \d+$/, "one complete save, never a mix");
-    assert.deepEqual(leftovers(dir), []);
+    assert.deepEqual(leftovers(dir), [], `temp files left: ${JSON.stringify(leftovers(dir).slice(0, 3))}`);
+});
+
+
+test("a rename blocked by an open handle is retried on Windows only", () => {
+
+    const { renameRetryable } = AtomicFile._internal;
+    const platform = Object.getOwnPropertyDescriptor(process, "platform");
+    try {
+        Object.defineProperty(process, "platform", { value: "win32" });
+        assert.equal(renameRetryable({ code: "EPERM" }, 0), true);
+        assert.equal(renameRetryable({ code: "EBUSY" }, 11), true);
+        assert.equal(renameRetryable({ code: "EPERM" }, 12), false, "it gives up after a few seconds");
+        assert.equal(renameRetryable({ code: "ENOENT" }, 0), false);
+        Object.defineProperty(process, "platform", { value: "linux" });
+        assert.equal(renameRetryable({ code: "EPERM" }, 0), false);
+    } finally {
+        Object.defineProperty(process, "platform", platform);
+    }
 });
 
 
@@ -82,7 +101,8 @@ test("DirectChat: 160 chats created at once are each valid JSON", async () => {
 
     const results = await Promise.allSettled(Array.from({ length: COUNT }, () => DirectChat.create({ dataHome: DATA_HOME })));
 
-    assert.deepEqual(results.filter(item => item.status === "rejected").map(item => item.reason.message), []);
+    const rejected = results.filter(item => item.status === "rejected").map(item => `${item.reason.code || ""} ${item.reason.message}`);
+    assert.equal(rejected.length, 0, `${rejected.length} saves failed: ${JSON.stringify([...new Set(rejected)].slice(0, 3))}`);
     const listed = await DirectChat.list({ dataHome: DATA_HOME });
     assert.equal(listed.length, COUNT);
 });
