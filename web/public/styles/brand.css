@@ -5,7 +5,7 @@
 | in the dark one (also the default).
 |
 |   .brand-home              the header's, 40 x 40, linking home
-|   .console-login-logo      the sign-in card's, large, in place of a title
+|   .console-login-logo      above the sign-in card, 180 x 180, in place of a title
 */
 
 .brand-home {
@@ -26,11 +26,13 @@
   object-fit: contain;
 }
 
-.console-login-logo { display: flex; justify-content: center; margin: 0 0 6px; line-height: 0; }
+/* the sign-in page: the logo, then the card, from the top (console-login.css centres them) */
+.console-login { align-content: flex-start; }
+.console-login-logo { display: flex; justify-content: center; margin: 50px 0 30px 0; line-height: 0; }
 .console-login-logo-image {
   display: block;
-  width: 160px;
-  height: 160px;
+  width: 180px;
+  height: 180px;
   max-width: 60vw;
   max-height: 60vw;
   object-fit: contain;

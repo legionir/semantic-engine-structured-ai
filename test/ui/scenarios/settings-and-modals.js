@@ -550,6 +550,8 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         const path = require("path");
         const publicDir = path.join(__dirname, "..", "..", "..", "web", "public");
         const brandCss = fs.readFileSync(path.join(publicDir, "styles", "brand.css"), "utf8");
+        assert.match(brandCss, /\.console-login \{ align-content: flex-start; \}/);
+        assert.match(brandCss, /\.console-login-logo \{[^}]*margin: 50px 0 30px 0;/);
         assert.match(brandCss, /\.brand-logo \{[^}]*width: 40px;[^}]*height: 40px;/);
         assert.match(brandCss, /html:not\(\[data-theme="light"\]\) \.brand-logo-light,\s*html\[data-theme="light"\] \.brand-logo-dark \{ display: none; \}/);
         for (const page of ["index.html", "home.html"]) {
@@ -558,7 +560,9 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
             assert.equal((source.match(/class="brand-logo brand-logo-(light|dark)"[^>]*width="40" height="40"/g) || []).length, 2, `${page}: two 40px logos`);
             assert.doesNotMatch(source, /<strong[^>]*>\s*<a class="brand-home"/, `${page}: the logo is not inside <strong>`);
             /* the sign-in card shows the large logo instead of a title and a sentence */
-            assert.equal((source.match(/class="console-login-logo-image brand-logo-(light|dark)"/g) || []).length, 2, `${page}: the large logo on the sign-in card`);
+            assert.equal((source.match(/class="console-login-logo-image brand-logo-(light|dark)"[^>]*width="180" height="180"/g) || []).length, 2, `${page}: the 180px logo on the sign-in page`);
+            assert.match(source, /<section id="consoleLogin" class="console-login" hidden>\s*<!--[^>]*-->\s*<div class="console-login-logo"[^>]*>.*<\/div>\s*<form id="consoleLoginForm"/, `${page}: the logo sits above the card, outside the form`);
+            assert.doesNotMatch(source, /id="consoleLogin"[^>]*style=/, "no inline style: the CSP allows only stylesheets");
             assert.doesNotMatch(source, /Enter the web console password to continue/);
         }
         for (const gone of ["model", "turns", "autoSwitchStatus", "statusDot"]) {

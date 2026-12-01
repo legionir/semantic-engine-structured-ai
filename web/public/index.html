@@ -223,9 +223,9 @@
 </nav>
 
 <section id="consoleLogin" class="console-login" hidden>
+  <!-- the logo above the card, instead of a title; the heading stays for screen readers -->
+  <div class="console-login-logo" aria-hidden="true"><img class="console-login-logo-image brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="180" height="180"><img class="console-login-logo-image brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="180" height="180"></div>
   <form id="consoleLoginForm" class="console-login-card">
-    <!-- the logo instead of a title; the heading stays for screen readers -->
-    <div class="console-login-logo" aria-hidden="true"><img class="console-login-logo-image brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="160" height="160"><img class="console-login-logo-image brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="160" height="160"></div>
     <h1 class="visually-hidden">Sign in</h1>
     <label for="consolePassword">Password</label>
     <input id="consolePassword" name="password" type="password" autocomplete="current-password" required autofocus>
