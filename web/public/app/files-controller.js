@@ -453,6 +453,9 @@ function openFileEditorModal(filePath) {
         regions: ["files"],
         Body: () => FileEditorBody({ files: state.files, actions }),
         Footer: () => FileEditorFooter({ files: state.files, actions }),
+        /* plan U2: ✕, Escape or a tab switch asks before unsaved text goes */
+        beforeClose: () => !isDirty(files()) || confirmed(`Discard the unsaved changes to ${files().open.path}?`, "Discard")
+            .then(ok => { if (ok) { files().open = null; changed(); } return ok; }),
         onClose: () => { state.fileEditorModal = null; }
     });
 

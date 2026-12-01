@@ -292,6 +292,44 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
         closeAll();
     });
 
+    /* plan U2: an editor with unsaved text asks before a tab or Escape closes it */
+    await test("plan U2: with unsaved edits, a tab switch or Escape asks Discard? first", async () => {
+
+        closeAll();
+        const editorOpen = () => Boolean(document.querySelector(".modal.file-editor-modal"));
+        const confirm = () => document.querySelector(".modal.confirm-modal");
+        const choose = label => [...confirm().querySelectorAll(".modal-foot button")].find(button => button.textContent === label).dispatch("click");
+
+        byId("filesButton").dispatch("click");
+        await sleep(20);
+        const files = document.querySelector(".modal.files-modal");
+        [...files.querySelectorAll(".file-entry-open")].find(button => button.querySelector(".file-name").textContent === "README.md").dispatch("click");
+        await sleep(20);
+        const editorModal = document.querySelector(".modal.file-editor-modal");
+        [...editorModal.querySelectorAll('.files-mode [role="radio"]')].find(button => button.textContent === "Edit").dispatch("click");
+        await sleep(10);
+        const area = editorModal.querySelector(".files-textarea");
+        area.value = "unsaved draft\n";
+        area.dispatch("input");
+
+        tab("chat").dispatch("click");
+        await sleep(15);
+        assert.ok(editorOpen(), "the tab did not close the dirty editor");
+        assert.match(confirm().textContent, /Discard the unsaved changes to README\.md\?/);
+        choose("Cancel");
+        await sleep(15);
+        assert.ok(editorOpen());
+        assert.equal(editorModal.querySelector(".files-textarea").value, "unsaved draft\n", "the draft is kept");
+
+        document.dispatch("keydown", { key: "Escape" });
+        await sleep(15);
+        assert.ok(editorOpen() && confirm(), "Escape asks too");
+        choose("Discard");
+        await sleep(15);
+        assert.equal(editorOpen(), false, "discarded: the editor closes");
+        closeAll();
+    });
+
     await test("More counts waiting approvals, or shows a dot for new log errors", async () => {
 
         const badge = byId("tabMoreBadge");
