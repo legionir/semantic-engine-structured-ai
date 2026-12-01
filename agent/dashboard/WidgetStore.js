@@ -255,7 +255,24 @@ function validate(raw, idHint) {
 }
 
 
-async function seedIfNew(dir) {
+/* first-use seeding per folder, shared by calls that arrive together */
+const seeding = new Map();
+
+
+function seedIfNew(dir) {
+
+    if (!seeding.has(dir)) {
+        const pending = seedOnce(dir);
+        seeding.set(dir, pending);
+        const forget = () => seeding.delete(dir);
+        pending.then(forget, forget);
+    }
+
+    return seeding.get(dir);
+}
+
+
+async function seedOnce(dir) {
 
     try {
         await fs.promises.access(path.dirname(dir));
@@ -269,7 +286,9 @@ async function seedIfNew(dir) {
 
     for (const name of await fs.promises.readdir(SAMPLES_DIR)) {
         if (name.endsWith(".json")) {
-            await fs.promises.copyFile(path.join(SAMPLES_DIR, name), path.join(dir, name));
+            /* never over a widget another process wrote meanwhile */
+            await fs.promises.copyFile(path.join(SAMPLES_DIR, name), path.join(dir, name), fs.constants.COPYFILE_EXCL)
+                .catch(error => { if (error.code !== "EEXIST") throw error; });
         }
     }
 }
