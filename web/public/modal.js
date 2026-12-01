@@ -98,7 +98,11 @@ const Modal = (() => {
             size = "medium",
             dismissible = true,
             className = "",
-            onClose = null
+            onClose = null,
+            /* plan U2: asked before the operator closes it (✕, backdrop,
+               Escape, a tab switch); false or a promise of false keeps it
+               open. close() from code is not asked. */
+            beforeClose = null
         } = options;
 
         const backdrop =
@@ -166,6 +170,7 @@ const Modal = (() => {
            modal in the internal stack or the page permanently scroll-locked
            when it throws during cleanup. */
         let closeCallbackRan = false;
+        let asking = false;
 
         const handle = {
             element: dialog,
@@ -212,6 +217,38 @@ const Modal = (() => {
                 fill(foot, value);
 
                 return handle;
+            },
+
+            /* an operator's close: true when closed now, false when kept
+               open or waiting for the answer of beforeClose */
+            requestClose(reason) {
+
+                if (!stack.includes(handle) || asking) return false;
+                if (typeof beforeClose !== "function") {
+                    handle.close(reason);
+                    return true;
+                }
+
+                let answer;
+                try {
+                    answer = beforeClose(reason);
+                } catch {
+                    answer = true;
+                }
+
+                if (answer && typeof answer.then === "function") {
+                    asking = true;
+                    answer.then(
+                        ok => { asking = false; if (ok !== false) handle.close(reason); },
+                        () => { asking = false; }
+                    );
+                    return false;
+                }
+
+                if (answer === false) return false;
+
+                handle.close(reason);
+                return true;
             },
 
             close(reason) {
@@ -262,7 +299,7 @@ const Modal = (() => {
 
         closeButton.addEventListener(
             "click",
-            () => handle.close("close-button")
+            () => handle.requestClose("close-button")
         );
 
         backdrop.addEventListener("mousedown", event => {
@@ -273,7 +310,7 @@ const Modal = (() => {
             */
 
             if (event.target === backdrop && dismissible) {
-                handle.close("backdrop");
+                handle.requestClose("backdrop");
             }
         });
 
@@ -349,9 +386,7 @@ const Modal = (() => {
             return false;
         }
 
-        handle.close(reason);
-
-        return true;
+        return handle.requestClose(reason);
     }
 
 

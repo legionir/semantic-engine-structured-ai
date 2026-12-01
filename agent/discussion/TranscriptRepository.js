@@ -37,11 +37,6 @@ function directory(root) {
 }
 
 
-function transcriptPath(id, root) {
-    return path.join(directory(root), `${safeId(id)}.json`);
-}
-
-
 function emptyDocument(id) {
     return {
         version: VERSION,
@@ -189,7 +184,6 @@ module.exports = {
     transcriptRepository,
     rootOf,
     directory,
-    transcriptPath,
     emptyDocument,
     normalise
 };

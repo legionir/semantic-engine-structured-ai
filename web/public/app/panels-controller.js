@@ -19,6 +19,7 @@ import { currentRun, runProgress, treeSummary } from "./execution-model.js";
 import { ExecutionPanel } from "./execution-view.js";
 import { Plan, planSummary } from "./plan-view.js";
 import { Chat, waitingText } from "./chat.js";
+import { directionOf } from "./direction.js";
 import { EventsPanel } from "./event-view.js";
 import { approvals, el, openCallByKey, openCallDetail } from "./console-core.js";
 import { mountDiscussionComposer } from "./discussion-controller.js";
@@ -195,6 +196,8 @@ export function mountViews() {
 
         set("workspace", state.workspace ?? "");
         set("sessionTitle", state.session ? state.session.title || "new conversation" : "");
+        const sessionTitle = el("sessionTitle");
+        if (sessionTitle) sessionTitle.dir = directionOf(sessionTitle.textContent); /* plan U6 */
 
         const formatToggle = el("chatFormatToggle");
         if (formatToggle) {
@@ -256,6 +259,14 @@ let waitingTimer = null;
 | Attachments count as a filled box. Run and Queue submit the form; Stop
 | is a plain button (console.js cancels the run).
 */
+/* "12.3" under 100 seconds, "245" after: fits a 36px button, no unit */
+export function elapsedLabel(ms) {
+
+    const seconds = Math.max(0, ms) / 1000;
+    return seconds < 100 ? seconds.toFixed(1) : String(Math.floor(seconds));
+}
+
+
 export function runButtonMode({ running, filled, queueable }) {
 
     if (!running) return "run";
@@ -340,17 +351,18 @@ function bindRunControls() {
 
         if (correct) correct.hidden = !queueable || !state.currentProjectId;
 
+        /* the seconds shown over the run button while the turn runs */
         if (state.status === "running" && !runTimer) {
             runTimer = setInterval(() => {
                 if (typeof document !== "undefined" && document.hidden) return;
                 const timer = el("runTimer");
-                if (timer && state.startedAt) {
-                    timer.textContent = `${((Date.now() - state.startedAt) / 1000).toFixed(1)} s`;
-                }
+                if (timer && state.startedAt) timer.textContent = elapsedLabel(Date.now() - state.startedAt);
             }, 250);
         } else if (state.status !== "running" && runTimer) {
             clearInterval(runTimer);
             runTimer = null;
+            const timer = el("runTimer");
+            if (timer) timer.textContent = "";
         }
     });
 

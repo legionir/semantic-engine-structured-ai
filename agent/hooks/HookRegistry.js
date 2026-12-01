@@ -432,9 +432,6 @@ const defaultRegistry = new HookRegistry();
 
 
 module.exports = {
-    PHASES,
-    TYPES,
-    FAILURES,
     HookRegistry,
     defaultRegistry,
     load: (...args) => defaultRegistry.load(...args),
@@ -442,8 +439,5 @@ module.exports = {
     enabledHooks: (...args) => defaultRegistry.enabledHooks(...args),
     evaluateWhen: HookCondition.evaluateWhen,
     render: HookRenderer.render,
-    routine: (...args) => defaultRegistry.routine(...args),
-    _conditionTerms: HookCondition.conditionTerms,
-    _hookReferences: HookCondition.hookReferences,
-    _registryPath: defaultRegistry.loader.registryPath
+    routine: (...args) => defaultRegistry.routine(...args)
 };

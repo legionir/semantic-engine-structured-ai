@@ -3,6 +3,7 @@
 const path = require("path");
 
 const ProjectStore = require("./ProjectStore");
+const DataRootModule = require("../persistence/DataRoot");
 
 /*
 |--------------------------------------------------------------------------
@@ -133,7 +134,7 @@ function createProjectContext(project, { syntheticDefault = false } = {}) {
     const dataRoot =
         record.dataRoot ||
         (synthetic
-            ? path.join(record.rootPath, ".agent")
+            ? DataRootModule.defaultDataRootFor(record.rootPath)
             : path.join(
                   ProjectStore.resolveDataHome(),
                   "projects",
@@ -154,7 +155,5 @@ function createProjectContext(project, { syntheticDefault = false } = {}) {
 
 module.exports = {
     createProjectContext,
-    normalizeProjectInput,
-    isProjectRecordShape,
-    isProjectContextShape
+    normalizeProjectInput
 };

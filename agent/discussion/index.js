@@ -10,6 +10,9 @@ const { PersonaRunner } = require("./personaRunner");
 const { ObserverRunner } = require("./observerRunner");
 const { LoopDetector } = require("./loopDetector");
 const compatibility = require("../providers/RequestCompatibility");
+const settings = require("../config");
+const { httpTransport } = require("../providers/HttpTransport");
+const { StreamWatchdog, readChatCompletion } = require("../providers/ChatStream");
 
 /**
  * Factory for an LLM caller that speaks the discussion protocol:
@@ -22,9 +25,11 @@ const compatibility = require("../providers/RequestCompatibility");
  *               because it carries the role-based endpoint resolution
  *               (ENDPOINT_L1/L2/...), retries and the run budget.
  *
- * 2. endpointFor — a direct fetch to the resolved chat/completions
+ * 2. endpointFor — a direct request to the resolved chat/completions
  *               endpoint, for standalone use (tests, scripts, the CLI
  *               discussion mode) where the full runtime is not loaded.
+ *               It goes through the shared transport (AGENT_PROXY_URL)
+ *               and the first-token/idle clocks of plan P5.
  */
 function createLlmCaller({ callAI, endpointFor, reasoningEffort } = {}) {
 
@@ -84,19 +89,34 @@ function createLlmCaller({ callAI, endpointFor, reasoningEffort } = {}) {
 
                 const sent = compatibility.applyLearnedWire(target, request);
 
-                response =
-                    await fetch(profile.endpoint, {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            ...(profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
-                        },
-                        body: JSON.stringify(sent)
-                    });
+                const watchdog = new StreamWatchdog({
+                    firstTokenMs: settings.get("MODEL_FIRST_TOKEN_TIMEOUT_MS"),
+                    idleMs: settings.get("MODEL_IDLE_TIMEOUT_MS")
+                });
 
-                text = await response.text();
+                try {
+                    response =
+                        await httpTransport.request({
+                            method: "POST",
+                            url: profile.endpoint,
+                            headers: {
+                                "Content-Type": "application/json",
+                                ...(profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
+                            },
+                            body: JSON.stringify(settings.get("MODEL_STREAM") === true ? { ...sent, stream: true } : sent),
+                            signal: watchdog.signal,
+                            timeoutMs: settings.get("MAX_REQUEST_MS") || 0
+                        });
 
-                if (response.ok) {
+                    const read = await readChatCompletion(response, { watchdog });
+                    text = read.text ?? JSON.stringify(read.data);
+                } catch (error) {
+                    throw watchdog.reason ? new Error(`Model request aborted: ${watchdog.reason}`) : error;
+                } finally {
+                    watchdog.stop();
+                }
+
+                if (response.status >= 200 && response.status < 300) {
                     break;
                 }
 

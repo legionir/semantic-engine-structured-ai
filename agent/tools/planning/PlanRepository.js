@@ -113,11 +113,10 @@ function displayPath(file) {
 
 
 module.exports = {
-    planDirectory,
     planPath,
     loadPlan,
     savePlan,
     displayPath,
 
-    _planPath: path.join(dataRoot.legacyDataRoot(), "plan.json")
+    get _planPath() { return path.join(dataRoot.defaultDataRoot(), "plan.json"); }
 };

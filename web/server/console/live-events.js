@@ -15,7 +15,9 @@
 |
 */
 
-const ProcessOutputBus = require("../../../agent/tools/process/ProcessOutputBus");
+const core = require("../../../agent");
+const ProcessOutputBus = core.ProcessOutputBus;
+const { liveTurnsOf, trimEvents } = require("./event-retention");
 
 
 module.exports = function createLiveEvents(shared) {
@@ -147,8 +149,10 @@ module.exports = function createLiveEvents(shared) {
             state.session.events.push(event);
         }
 
-        while (state.events.length > runtime.settings.get("MAX_CONSOLE_EVENTS")) {
-            state.events.shift();
+        /* plan U5: a turn still on screen keeps its steps and changes */
+        const cap = runtime.settings.get("MAX_CONSOLE_EVENTS");
+        if (state.events.length > cap) {
+            state.events = trimEvents(state.events, cap, liveTurnsOf(state.session && state.session.messages));
         }
 
         sseHub.broadcast(
@@ -233,6 +237,11 @@ module.exports = function createLiveEvents(shared) {
 
     runtime.events.bus.on("event", broadcast);
 
+    /* live-only (model:delta): sent to the browsers, never kept or replayed */
+    runtime.events.bus.on("transient", event => {
+        sseHub.broadcast(forStream(event), (value, client) => eventForClient(value, client));
+    });
+
     const broadcastProcessOutput = output => {
         sseHub.broadcast(
             { type: "process:output", ...output, text: String(output.text || "").slice(0, 4000) },
@@ -247,6 +256,15 @@ module.exports = function createLiveEvents(shared) {
     | policy layer creates the pending record; this adapter only connects it
     | to the console's event stream and response endpoint.
     */
+
+    const resolvedPathsOf = args => {
+        try {
+            const root = core.PolicyEngine.currentWorkspaceRoot() || process.cwd();
+            return core.PathForms.resolvedPaths(args, root);
+        } catch {
+            return {};
+        }
+    };
 
     runtime.setApprovalHandler(
         runtime.policyEngine.approvalManager.createPendingHandler({
@@ -288,6 +306,8 @@ module.exports = function createLiveEvents(shared) {
                     reason: request.reason,
                     groups: request.groups,
                     arguments: args,
+                    /* plan S7: where a path really lands, when that differs */
+                    resolved_paths: resolvedPathsOf(args),
                     project_id: request.project_id,
                     turn_id: request.ownerTurnId
                 });

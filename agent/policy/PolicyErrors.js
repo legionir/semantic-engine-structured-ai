@@ -80,18 +80,11 @@ function interactiveApprovalUnavailable(tool, reason) {
 }
 
 
-function configurationError(message) {
-    return new PolicyError(message, CODES.POLICY_CONFIGURATION);
-}
-
-
 module.exports = {
     CODES,
-    PolicyError,
     PolicyDeniedError,
     ApprovalDeniedError,
     ApprovalUnavailableError,
     unattendedApproval,
-    interactiveApprovalUnavailable,
-    configurationError
+    interactiveApprovalUnavailable
 };

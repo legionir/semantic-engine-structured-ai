@@ -1,5 +1,6 @@
 "use strict";
 
+const core = require("../../agent");
 const crypto = require("crypto");
 const http = require("http");
 const path = require("path");
@@ -26,6 +27,7 @@ const {
     requestPasswordSession,
     requestToken,
     sameOrigin,
+    cookieWriteWithoutOrigin,
     tokenMatches,
     RateLimiter
 } = require("./Middleware");
@@ -34,10 +36,9 @@ const {
     setConsoleCookie
 } = require("./Response");
 const { SseHub } = require("./SseHub");
+const BasePath = require("./BasePath");
 
-const consoleAuth = require("../../agent/config/ConsoleAuth");
-const { ApprovalStore } = require("../../agent/policy");
-const ProcessOutputBus = require("../../agent/tools/process/ProcessOutputBus");
+const { ConsoleAuth: consoleAuth, policy: { ApprovalStore }, ProcessOutputBus } = core;
 
 const createCallLog = require("./console/call-log");
 const createConversations = require("./console/conversations");
@@ -84,7 +85,7 @@ const TERMINAL_IO = /^\/api\/terminal\/[a-f0-9]{16}\/(input|resize)$/;
 function createServer(runtime, options = {}) {
 
     /* P4-10: a server's questions (elicitation) now have someone to answer them */
-    require("../../agent/mcp/McpInteractions").setInteractive(true);
+    core.McpInteractions.setInteractive(true);
 
     /*
     | The console is a control plane, not a public static site. A token is
@@ -381,13 +382,12 @@ function createServer(runtime, options = {}) {
 
             let url;
 
+            /* behind a proxy on a sub-path: /ai/api/state is /api/state (BasePath.js) */
+            if (!preview.isPreviewHost(req)) BasePath.strip(req);
+
             try {
 
-                url =
-                    new URL(
-                        req.url,
-                        `http://${req.headers.host || "localhost"}`
-                    );
+                url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
 
             } catch {
 
@@ -426,6 +426,11 @@ function createServer(runtime, options = {}) {
                 )
             ) {
                 sendJson(res, 403, { error: "cross-origin console request refused" });
+                return;
+            }
+
+            if ((isApiRequest || authLoginRoute || authLogoutRoute) && cookieWriteWithoutOrigin(req)) {
+                sendJson(res, 403, { error: "a cookie-authenticated write needs an Origin or Sec-Fetch-Site: same-origin header" });
                 return;
             }
 
@@ -594,7 +599,7 @@ function createServer(runtime, options = {}) {
     function upgrade(req, socket, head) {
 
         socket.on("error", () => socket.destroy());
-
+        if (!preview.isPreviewHost(req)) BasePath.strip(req);
         let url;
 
         try {

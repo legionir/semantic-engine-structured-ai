@@ -16,10 +16,13 @@
 |
 */
 
+const core = require("../../../agent");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { sendJson } = require("../Response");
+const BasePath = require("../BasePath");
+const { COMPRESSIBLE, load, chooseEncoding, compressed, notModified, withModulePreloads } = require("./static-cache");
 
 const WEB_ROOT =
     path.resolve(__dirname, "..", "..");
@@ -70,8 +73,25 @@ function contentSecurityPolicy(html) {
         "connect-src 'self'",
         "object-src 'none'",
         "base-uri 'none'",
-        "form-action 'self'"
+        "form-action 'self'",
+        `frame-ancestors ${frameAncestors()}`
     ].join("; ");
+}
+
+
+/* plan S8: no other site may frame the console (clickjacking); an
+   operator who embeds it lists the allowed origins in the setting */
+function frameAncestors() {
+
+    let value = "'none'";
+
+    try {
+        value = String(core.config.get("CONSOLE_FRAME_ANCESTORS") || "").trim() || "'none'";
+    } catch {
+        /* settings not loaded (unit contexts): the strict default */
+    }
+
+    return /^[A-Za-z0-9\s'.:*\/-]+$/.test(value) ? value : "'none'";
 }
 
 
@@ -105,7 +125,7 @@ async function serveStatic(req, res, pathname) {
         path.resolve(PUBLIC_DIR, relative);
 
     if (!target.startsWith(PUBLIC_DIR + path.sep)) {
-        sendJson(res, 404, { error: "not found" });
+        sendJson(res, 404, BasePath.notFoundBody(req));
         return;
     }
 
@@ -114,36 +134,57 @@ async function serveStatic(req, res, pathname) {
     try {
         stats = await fs.promises.stat(target);
     } catch {
-        sendJson(res, 404, { error: "not found" });
+        sendJson(res, 404, BasePath.notFoundBody(req));
         return;
     }
 
     if (!stats.isFile()) {
-        sendJson(res, 404, { error: "not found" });
+        sendJson(res, 404, BasePath.notFoundBody(req));
         return;
     }
 
     const ext = path.extname(target).toLowerCase();
-    const body =
-        ext === ".html" || req.method !== "HEAD"
-            ? await fs.promises.readFile(target)
-            : null;
+    const entry = await load(target, stats);
+    const html = ext === ".html";
+    const compressible = COMPRESSIBLE.has(ext);
 
+    /* plan U1: HTML is per load (CSP, preloads); everything else revalidates */
     const headers = {
         "content-type":
             MIME[ext] ||
             "application/octet-stream",
 
-        "cache-control": "no-store",
+        "cache-control": html ? "no-store" : "no-cache",
 
-        "x-content-type-options": "nosniff",
-
-        "content-length": body ? body.length : stats.size
+        "x-content-type-options": "nosniff"
     };
 
-    if (ext === ".html") {
-        headers["content-security-policy"] = contentSecurityPolicy(body.toString("utf8"));
+    if (!html) headers.etag = entry.etag;
+    if (compressible) headers.vary = "Accept-Encoding";
+
+    if (!html && notModified(req.headers["if-none-match"], entry.etag)) {
+        res.writeHead(304, headers);
+        res.end();
+        return;
     }
+
+    let body = entry.body;
+
+    if (html) {
+        /* under a proxy sub-path the page links back through it (BasePath.js) */
+        const page = BasePath.rewriteHtml(await withModulePreloads(PUBLIC_DIR, body.toString("utf8")), BasePath.of(req));
+        headers["content-security-policy"] = contentSecurityPolicy(page);
+        body = Buffer.from(page, "utf8");
+    }
+
+    const encoding = compressible && body.length > 1024 ? chooseEncoding(req.headers["accept-encoding"]) : null;
+
+    if (encoding) {
+        body = compressed(entry, encoding, body);
+        headers["content-encoding"] = encoding;
+    }
+
+    headers["content-length"] = body.length;
 
     res.writeHead(200, headers);
 

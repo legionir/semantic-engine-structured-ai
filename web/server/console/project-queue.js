@@ -26,7 +26,8 @@
 | Part of the console server's closure (ServerImplementation).
 */
 
-const RunCorrections = require("../../../agent/runtime/RunCorrections");
+const core = require("../../../agent");
+const RunCorrections = core.RunCorrections;
 const { runFlagOptions } = require("./run-flags");
 
 

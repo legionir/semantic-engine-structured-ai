@@ -236,6 +236,65 @@ async function main() {
         assert.equal(store.resolve("TEST_TOKEN"), VALUE);
     });
 
+    await test("plan S9: two stores with one passphrase get different keys; a v1 store opens and is migrated", async () => {
+
+        const crypto = require("crypto");
+        const backup = fs.readFileSync(store.storeFile(), "utf8");
+        const { derive, LEGACY_SALT } = store._internal;
+
+        try {
+            process.env.SECRET_STORE_KEY = "same passphrase"; /* fixed: read from the environment */
+            fs.rmSync(store.storeFile()); /* a fresh store for the passphrase (restored below) */
+            store.resetCache();
+            store.set("SALTED", "one");
+            const first = JSON.parse(fs.readFileSync(store.storeFile(), "utf8"));
+            store.set("SALTED", "two");
+            const second = JSON.parse(fs.readFileSync(store.storeFile(), "utf8"));
+            assert.equal(first.version, "2");
+            assert.ok(first.salt && second.salt && first.salt !== second.salt, "each written store has its own salt");
+            assert.notDeepEqual(derive("same passphrase", Buffer.from(first.salt, "base64")), derive("same passphrase", Buffer.from(second.salt, "base64")));
+
+            /* a version 1 file: fixed salt, no salt field */
+            const legacyKey = derive("same passphrase", LEGACY_SALT);
+            const iv = crypto.randomBytes(12);
+            const cipher = crypto.createCipheriv("aes-256-gcm", legacyKey, iv);
+            const data = Buffer.concat([cipher.update(JSON.stringify({ secrets: { OLD: { value: "legacy", created_at: 1, updated_at: 1 } } }), "utf8"), cipher.final()]);
+            fs.writeFileSync(store.storeFile(), JSON.stringify({ version: "1", algorithm: "aes-256-gcm", iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), data: data.toString("base64") }));
+            store.resetCache();
+            assert.equal(store.resolve("OLD"), "legacy", "the old store still opens");
+            store.set("NEW", "x");
+            const migrated = JSON.parse(fs.readFileSync(store.storeFile(), "utf8"));
+            assert.equal(migrated.version, "2");
+            assert.ok(migrated.salt);
+            store.resetCache();
+            assert.equal(store.resolve("OLD"), "legacy");
+        } finally {
+            delete process.env.SECRET_STORE_KEY;
+            fs.writeFileSync(store.storeFile(), backup);
+            store.resetCache();
+        }
+
+        assert.equal(store.resolve("TEST_TOKEN"), VALUE);
+    });
+
+    await test("plan S9: SECRET_STORE_KEY_FILE keeps the key outside the data home", async () => {
+
+        const outside = fs.mkdtempSync(path.join(require("os").tmpdir(), "secret-key-"));
+        const keyPath = path.join(outside, "store.key");
+        fs.copyFileSync(store.keyFile(), keyPath);
+
+        try {
+            process.env.SECRET_STORE_KEY_FILE = keyPath;
+            store.resetCache();
+            assert.equal(store.keyFile(), keyPath);
+            assert.equal(store.resolve("TEST_TOKEN"), VALUE);
+        } finally {
+            delete process.env.SECRET_STORE_KEY_FILE;
+            store.resetCache();
+            fs.rmSync(outside, { recursive: true, force: true });
+        }
+    });
+
     await test("a stored value is masked in text, in persisted events and in API answers", async () => {
 
         redactor.resetKnownSecrets();

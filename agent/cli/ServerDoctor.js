@@ -25,11 +25,25 @@ const net = require("net");
 const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const Settings = require("../config");
+const EnvFile = require("../config/EnvFile");
 
 
 function check(name, status, detail, hint) {
 
     return { name, status, detail, ...(hint ? { hint } : {}) };
+}
+
+
+/* which .env the command line loaded (agent/config/EnvFile.js) */
+function envFileCheck() {
+
+    const result = EnvFile.loaded();
+
+    if (!result) return check(".env", "ok", "no .env file: settings come from the environment and the console");
+
+    const kept = result.skipped.length ? `; ${result.skipped.length} already set in the environment kept their value` : "";
+    return check(".env", "ok", `${result.keys.length} variable(s) from ${result.file}${kept}`);
 }
 
 
@@ -133,9 +147,13 @@ function secretFileCheck(dataHome) {
 
     const loose = [];
 
-    for (const name of ["secrets.key", "secrets.enc"]) {
+    /* plan S9: the key file may be configured outside the data home */
+    let keyFile = path.join(dataHome, "secrets.key");
+    try { keyFile = require("../secrets/SecretStore").keyFile(); } catch { /* default location */ }
 
-        const file = path.join(dataHome, name);
+    for (const file of [keyFile, path.join(dataHome, "secrets.enc")]) {
+
+        const name = path.dirname(file) === dataHome ? path.basename(file) : file;
 
         try {
 
@@ -152,7 +170,7 @@ function secretFileCheck(dataHome) {
 
     return loose.length === 0
         ? check("secret store", "ok", "secret files are private to this user (or not created yet)")
-        : check("secret store", "warn", `readable by other users: ${loose.join(", ")}`, `chmod 600 ${path.join(dataHome, "secrets.*")}`);
+        : check("secret store", "warn", `readable by other users: ${loose.join(", ")}`, `chmod 600 ${[keyFile, path.join(dataHome, "secrets.enc")].join(" ")}`);
 }
 
 
@@ -180,22 +198,83 @@ function consoleTokenCheck(settings, host) {
 }
 
 
-function endpointCheck(settings) {
+function isLoopbackUrl(value) {
+    try {
+        const host = new URL(value).hostname.replace(/^\[|\]$/g, "");
+        return host === "localhost" || host === "::1" || /^127\./.test(host);
+    } catch {
+        return false;
+    }
+}
 
+
+/*
+| Plan I3: "Ready" only when the endpoint answered. One GET of its model
+| list (Ollama: /api/tags) with a 10 s limit: unreachable or a refused key
+| fails, a configured model it does not list is a warning. A local Ollama
+| (or any loopback endpoint) needs no key. Plan I4: the OpenAI-compatible
+| provider pointed at Ollama's :11434/v1 is warned about, because that
+| route ignores the context window and Ollama cuts the prompt silently.
+*/
+async function endpointCheck(settings, { fetchImpl = globalThis.fetch, timeoutMs = 10000 } = {}) {
+
+    const catalog = require("../providers/ModelCatalog");
+    const provider = String(settings.get("AGENT_PROVIDER") || "openai-compatible");
     const key = String(settings.get("AGENT_API_KEY") || "");
-    const base = String(settings.get("AGENT_BASE_URL") || "");
+    const model = String(settings.get("AGENT_MODEL") || "");
+    const defaults = { ollama: "http://localhost:11434", openai: "https://api.openai.com/v1", anthropic: "https://api.anthropic.com", gemini: "https://generativelanguage.googleapis.com", openrouter: "https://openrouter.ai/api/v1" };
+    const base = String(settings.get("AGENT_BASE_URL") || defaults[provider] || "");
+    const keyless = provider === "ollama" || isLoopbackUrl(base);
+    const hasKey = Boolean(key) && key !== "your-api-key";
+    const keyHint = "set AGENT_BASE_URL, AGENT_API_KEY and AGENT_MODEL, or configure the providers in the console's LLM settings";
 
-    if (!key || key === "your-api-key") {
-
-        return check(
-            "model endpoint",
-            "warn",
-            `AGENT_API_KEY is not set (base URL ${base || "default"})`,
-            "set AGENT_BASE_URL, AGENT_API_KEY and AGENT_MODEL, or configure the providers in the console's LLM settings"
-        );
+    if (!hasKey && !keyless) {
+        return check("model endpoint", "warn", `AGENT_API_KEY is not set (base URL ${base || "default"})`, keyHint);
     }
 
-    return check("model endpoint", "ok", `${base || "default base URL"} with an API key`);
+    const ollamaByCompat = provider !== "ollama" && /:11434(\/v1)?\/?$/.test(base);
+
+    let request;
+
+    try {
+        request = catalog.requestFor({ provider, baseUrl: base, apiKey: hasKey ? key : "", store: settings });
+    } catch {
+        return check("model endpoint", "ok", `${base || "default base URL"} with an API key (${provider} is not probed)`);
+    }
+
+    let response;
+    let payload = null;
+
+    try {
+        response = await fetchImpl(request.url, { headers: request.headers, signal: AbortSignal.timeout(timeoutMs) });
+        try { payload = await response.json(); } catch { payload = null; }
+    } catch (error) {
+        /* the built-in default address nobody chose is only a warning: the
+           console still starts and the providers can be set up there */
+        const chosen = hasKey || typeof settings.sourceOf !== "function" || settings.sourceOf("AGENT_BASE_URL") !== "default";
+        return check("model endpoint", chosen ? "fail" : "warn", `${base} did not answer (${error && error.name === "TimeoutError" ? `no reply in ${timeoutMs / 1000} s` : (error.cause && (error.cause.code || (error.cause.errors && error.cause.errors[0] && error.cause.errors[0].code))) || error.message})`, "start the model server or correct AGENT_BASE_URL");
+    }
+
+    if (response.status === 401 || response.status === 403) {
+        return check("model endpoint", "fail", `${base} refused the API key (${response.status})`, "check AGENT_API_KEY (or the provider's key in the console's LLM settings)");
+    }
+
+    if (!response.ok) {
+        return check("model endpoint", "fail", `${base} answered ${response.status} to ${new URL(request.url).pathname}`, keyHint);
+    }
+
+    const names = catalog.modelNames(payload);
+    const listed = !model || names.length === 0 || names.some(name => name === model || name === `${model}:latest` || name.replace(/:latest$/, "") === model);
+
+    if (ollamaByCompat) {
+        return check("model endpoint", "warn", `${base} is Ollama through the OpenAI-compatible route: the context window is not sent and long prompts are cut silently`, "set AGENT_PROVIDER=ollama and AGENT_BASE_URL=http://localhost:11434");
+    }
+
+    if (!listed) {
+        return check("model endpoint", "warn", `${base} answered, but does not list the model "${model}"`, `pick one of: ${names.slice(0, 8).join(", ")}${names.length > 8 ? ", …" : ""}`);
+    }
+
+    return check("model endpoint", "ok", `${base} answered${model ? `; model ${model} is available` : ""}`);
 }
 
 
@@ -316,7 +395,7 @@ function effectiveWorkspace(options, settings) {
 
 async function diagnose(options = {}) {
 
-    const settings = require("../config");
+    const settings = Settings;
     const runner = options.runner || spawnSync;
     const host = options.host || "127.0.0.1";
     const port = Number(options.port) || 7777;
@@ -342,6 +421,7 @@ async function diagnose(options = {}) {
 
     const checks = [
         nodeCheck(engines),
+        envFileCheck(),
         gitCheck(runner),
         ...prerequisiteChecks(),
         await portCheck(host, port, options.explicitPort !== false),
@@ -351,7 +431,7 @@ async function diagnose(options = {}) {
         separationCheck(workspace, options.listProjects || (() => require("../projects").registry().list())),
         secretFileCheck(dataHome),
         consoleTokenCheck(settings, host),
-        endpointCheck(settings),
+        await endpointCheck(settings, options.endpoint || {}),
         ...resourceChecks(),
         sandboxCheck()
     ].filter(Boolean);
@@ -397,6 +477,7 @@ function formatReport(report) {
 
 
 module.exports = {
+    endpointCheck,
     diagnose,
     formatReport,
     portCheck,

@@ -472,9 +472,9 @@ module.exports = [
         "key": "MAX_REQUEST_MS",
         "group": "budget",
         "type": "number",
-        "default": 120000,
-        "min": 1000,
-        "description": "Timeout for a single model request."
+        "default": 0,
+        "min": 0,
+        "description": "Total time limit for one model request. 0 (the default): no total limit, the first-token and idle timeouts decide (MODEL_FIRST_TOKEN_TIMEOUT_MS, MODEL_IDLE_TIMEOUT_MS)."
     },
     {
         "key": "MAX_REQUEST_RETRIES",

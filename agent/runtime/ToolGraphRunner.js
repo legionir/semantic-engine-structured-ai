@@ -4,7 +4,7 @@
 
 const ScopedRules = require("../prompt/ScopedRules");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
-const { raceRunSignal } = require("./RunSignalRace");
+const { runStopsFor } = require("./RunSignalRace");
 
 function createToolGraphRunner({ host, assertToolAllowed, normalizeToolCalls, describeGraph, executeDependencyGraph, resolveArgumentReferences, appendToolConversation }) {
 let GRAPH_SEQUENCE = 0;
@@ -25,31 +25,8 @@ function noteTouchedPaths(name, args) {
 }
 
 
-/* the AbortSignal of the run this graph belongs to (Stop, deadline) */
-function currentRunSignal() {
-
-    const run = host().currentRun();
-    const signal = run && run.controller ? run.controller.signal : null;
-
-    return signal && typeof signal.addEventListener === "function" ? signal : null;
-}
-
-
-/* a tool that ignores the run's signal is abandoned once Stop fires */
-function untilRunStops(promise, signal, toolName) {
-
-    return raceRunSignal(promise, signal, {
-        waitMs: host().settings.get("TOOL_CANCEL_WAIT_MS"),
-        stopError: () => {
-            try {
-                host().assertRunActive(`tool ${toolName}`);
-            } catch (error) {
-                return error;
-            }
-            return new Error(`Run cancelled: tool ${toolName}`);
-        }
-    });
-}
+/* the run's AbortSignal (Stop, deadline); a tool ignoring it is abandoned */
+const { currentRunSignal, untilRunStops } = runStopsFor(host);
 
 
 async function executeToolGraph(

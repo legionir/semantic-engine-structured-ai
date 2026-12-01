@@ -63,7 +63,11 @@ function requestToken(req, url) {
         (typeof req.headers["x-console-token"] === "string"
             ? req.headers["x-console-token"]
             : null) ||
-        url.searchParams.get("token") ||
+        /* plan S8: an address token only opens a page or an event stream;
+           a write carries its credential in a header or the cookie */
+        (["GET", "HEAD"].includes(String(req.method || "GET").toUpperCase())
+            ? url.searchParams.get("token")
+            : null) ||
         parseCookies(req.headers.cookie)[CONSOLE_COOKIE] ||
         null
     );
@@ -184,6 +188,34 @@ function sameOrigin(origin, host, forwardedHost = null) {
 }
 
 
+/*
+| Plan S8: a write that only a cookie authenticates and that has no Origin
+| header is accepted only when the browser says it came from this site
+| (Sec-Fetch-Site: same-origin). Header credentials (Bearer,
+| x-console-token, x-console-session) are not sent by a browser on its own,
+| so such requests are exempt.
+*/
+function cookieWriteWithoutOrigin(req) {
+
+    const method = String(req.method || "GET").toUpperCase();
+    const headers = req.headers || {};
+
+    if (["GET", "HEAD", "OPTIONS"].includes(method) || headers.origin) {
+        return false;
+    }
+
+    if (headers.authorization || headers["x-console-token"] || headers["x-console-session"]) {
+        return false;
+    }
+
+    if (!headers.cookie) {
+        return false;
+    }
+
+    return String(headers["sec-fetch-site"] || "").toLowerCase() !== "same-origin";
+}
+
+
 class RateLimiter {
 
     constructor({ limit = 120, windowMs = 60_000, maxKeys = 10_000 } = {}) {
@@ -236,13 +268,12 @@ function authenticate({ req, url, consoleToken, consoleAuth }) {
 module.exports = {
     CONSOLE_COOKIE,
     newConsoleToken,
-    parseCookies,
     tokenMatches,
     requestToken,
     requestPasswordSession,
-    parseTrustedProxies,
     isTrustedProxy,
     sameOrigin,
+    cookieWriteWithoutOrigin,
     RateLimiter,
     authenticate
 };

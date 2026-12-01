@@ -19,6 +19,7 @@ const { expandTask } = require("../prompt/TaskMentions");
 const { parseSkillCommand, attachSkill } = require("../tools/skills/SkillCommand");
 const { syncSkillIndex } = require("../prompt/SkillIndexMessage");
 const { channel: imageChannel } = require("./ImageChannel");
+const Boundary = require("../context/WorkspaceBoundary");
 
 
 async function runAgentCore(options = {}) {
@@ -156,7 +157,7 @@ async function runAgentCore(options = {}) {
                     ? options.task
                     : h.readTask(),
             (projectContext && (projectContext.workspaceRoot || projectContext.rootPath)) ||
-                require("../context/WorkspaceBoundary").WORKSPACE_ROOT
+                Boundary.WORKSPACE_ROOT
         );
 
     if (skillCommand) {
@@ -237,8 +238,9 @@ async function runAgentCore(options = {}) {
                     }
                 };
 
+            /* plan P1: AGENT_PROFILE=lite narrows the tools, no delegation */
             return {
-                ...base,
+                ...require("../prompt/LiteProfile").applyToMainProfile(base),
 
                 model:
                     base.model || h.settings.get("AGENT_MODEL"),

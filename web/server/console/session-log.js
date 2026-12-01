@@ -1,5 +1,6 @@
 "use strict";
 
+
 /*
 |--------------------------------------------------------------------------
 | Session log
@@ -14,9 +15,10 @@
 |
 */
 
-const { execFile } = require("child_process");
-const childEnvironment = require("../../../agent/tools/process/ChildEnvironment");
-const { withoutImages } = require("../../../agent/runtime/ImageChannel");
+const core = require("../../../agent");
+const { execGit } = core.SafeGit;
+const childEnvironment = core.ChildEnvironment;
+const { withoutImages } = core.ImageChannel;
 
 
 module.exports = function createSessionLog(shared) {
@@ -46,7 +48,8 @@ module.exports = function createSessionLog(shared) {
     }
 
 
-    function saveSession() {
+    /* { durable: false } while a turn runs (plan D4) */
+    function saveSession(options = {}) {
 
         if (!sessionsEnabled()) {
             return state.session;
@@ -60,7 +63,7 @@ module.exports = function createSessionLog(shared) {
 
         try {
 
-            return sessions.saveSession(state.session);
+            return sessions.saveSession(state.session, undefined, options);
 
         } catch {
 
@@ -91,7 +94,7 @@ module.exports = function createSessionLog(shared) {
             message
         });
 
-        saveSession();
+        saveSession({ durable: false });
 
         return message;
     }
@@ -129,8 +132,7 @@ module.exports = function createSessionLog(shared) {
 
         return new Promise(resolve => {
 
-            execFile(
-                "git",
+            execGit(
                 ["status", "--short", "--branch"],
                 {
                     cwd: workspace,

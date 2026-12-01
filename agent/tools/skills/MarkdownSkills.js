@@ -46,6 +46,7 @@ const path = require("path");
 const settings = require("../../config");
 const { isInsideRoot } = require("../../context/WorkspaceBoundary");
 const { logs } = require("../../runtime/LogStore");
+const Boundary = require("../../context/WorkspaceBoundary");
 
 const SKILL_FILE = "SKILL.md";
 
@@ -249,7 +250,7 @@ function activeWorkspaceRoot() {
         /* outside a run */
     }
 
-    return require("../../context/WorkspaceBoundary").WORKSPACE_ROOT;
+    return Boundary.WORKSPACE_ROOT;
 
 }
 
@@ -424,11 +425,9 @@ async function renderCommands(skill, toolContext) {
 
 
 module.exports = {
-    SKILL_FILE,
     renderCommands,
     parseFrontMatter,
     readSkill,
-    skillRoots,
     loadMarkdownSkills,
     matchTriggers
 };

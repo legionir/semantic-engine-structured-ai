@@ -13,18 +13,6 @@
 const { host } = require("./engineContext");
 
 
-function createProgress() {
-
-    return {
-        tools: 0,
-        delegations: 0,
-        nudges: 0,
-        continuations: 0
-    };
-
-}
-
-
 function isUnfinishedFinal(action, progress) {
 
     if (action.action !== "final") {
@@ -302,8 +290,36 @@ function shouldHintDelegation(progress, planSummary, agentDefinition) {
 }
 
 
+/*
+| Plan P4: a direct answer ("say hi") is returned as it is. Handing a
+| no-work final back is kept only where more work is really expected: an
+| open plan or AUTO_CONTINUE in the main run. MAX_EMPTY_FINAL_NUDGES (0 by
+| default) still applies everywhere when an operator raises it.
+*/
+function emptyFinalNudgeLimit(h, ctx) {
+
+    const configured = h.settings.get("MAX_EMPTY_FINAL_NUDGES");
+
+    if (ctx.kind !== "main") {
+        return configured;
+    }
+
+    let openPlan = false;
+
+    try {
+        const summary = h.currentPlanSummary();
+        openPlan = Boolean(summary && summary.exists && summary.pending + summary.in_progress > 0);
+    } catch {
+        openPlan = false;
+    }
+
+    return openPlan || h.settings.get("AUTO_CONTINUE") === true
+        ? Math.max(configured, 1)
+        : configured;
+}
+
 module.exports = {
-    createProgress,
+    emptyFinalNudgeLimit,
     isUnfinishedFinal,
     failureSignature,
     trackRepeatedFailure,

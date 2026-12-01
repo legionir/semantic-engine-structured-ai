@@ -97,8 +97,6 @@ function takeFramed(buffer, onDiagnostic) {
 
 
 module.exports = {
-    HEADER_SEPARATOR,
-    CONTENT_LENGTH_PATTERN,
     encode,
     startsWithHeader,
     takeFramed

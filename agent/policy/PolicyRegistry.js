@@ -207,6 +207,5 @@ class PolicyRegistry {
 module.exports = {
     PolicyRegistry,
     VALID_ACTIONS,
-    policyProblems,
-    toolNamesOf
+    policyProblems
 };

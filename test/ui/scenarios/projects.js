@@ -148,6 +148,10 @@ module.exports = async function Projects({ test, Modal, backdrops, card, console
         const confirm = descendants.find(item => item.tagName === "BUTTON" && item.textContent === "Confirm");
 
         assert.equal(boxes.length, 2);
+        /* the way back to the home page, first in the footer (also on the phone's Projects page) */
+        const home = descendants.find(item => item.tagName === "BUTTON" && item.classList.contains("projects-home"));
+        assert.equal(home.textContent, "Home");
+        assert.equal(home.parentNode.firstElementChild, home);
         assert.equal(confirm.disabled, false, "Default Workspace is preselected and confirmable");
         boxes.forEach(box => { box.checked = true; box.dispatch("change"); });
         assert.equal(confirm.disabled, false, "Confirm enables after project selection");

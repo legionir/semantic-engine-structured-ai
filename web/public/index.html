@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="/styles/shell.css">
 <link rel="stylesheet" href="/styles/mobile-tabs.css">
 <link rel="stylesheet" href="/styles/theme-light.css">
+<link rel="stylesheet" href="/styles/brand.css">
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/console-login.css">
 </head>
@@ -31,7 +32,8 @@
 <header class="bar" id="consoleHeader">
   <!-- one row: the name on the left, health and the run status at the right end -->
   <div class="brand">
-    <strong><a class="brand-home" href="/" title="Home">structured-ai</a></strong>
+    <!-- the logo (one per theme) leads back to the home page -->
+    <a class="brand-home" href="/" title="Home" aria-label="structured-ai: Home"><img class="brand-logo brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="40" height="40"><img class="brand-logo brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="40" height="40"></a>
     <a class="chip button status-chip" id="gatewayHealth" href="/api/health" title="Gateway health">—</a>
     <span class="status-pill idle" id="statusText" title="Agent: idle">idle</span>
     <button type="button" id="mobileMenuToggle" class="mobile-menu-toggle" aria-label="More" aria-controls="consoleMenu" aria-expanded="false"><span class="more-label">More</span><span class="more-badge" id="moreBadge" hidden></span></button>
@@ -143,13 +145,18 @@
               </label>
               <button type="button" id="taskChangesButton" class="chip button" title="What each task changed in the workspace; revert a whole task" aria-label="Task changes"><span>Changes</span></button>
               <button type="button" id="reviewButton" class="chip button" title="Review the current diff, a branch, a commit or a pull request" aria-label="Review"><span>Review</span></button>
+              <button type="button" id="correctButton" class="chip button icon-only" title="Correct now: send the text to the running turn; the agent reads it before its next step" aria-label="Correct now" hidden></button>
             </div>
           </div>
           <div class="composer-send" aria-label="Commands, options, attach and run">
             <button type="button" id="composerPaletteButton" class="ghost icon-button" title="Command palette: search commands and views (Ctrl+K)" aria-label="Command palette"></button>
             <button type="button" id="composerOptionsToggle" class="ghost icon-button composer-options-toggle" title="Options: effort, dollar cap, Discussion and quick settings" aria-label="Options" aria-haspopup="dialog" aria-expanded="false"></button>
             <button type="button" id="attachFilesButton" class="ghost icon-button" title="Attach files to the next task" aria-label="Attach files"></button>
-            <button type="submit" id="runButton" class="icon-button">Run task</button>
+            <span class="run-wrap">
+              <button type="submit" id="runButton" class="icon-button">Run task</button>
+              <!-- the running turn's seconds, small and faint over the button -->
+              <span class="run-timer" id="runTimer" aria-hidden="true"></span>
+            </span>
           </div>
         </div>
         <div class="composer-advanced" id="composerAdvanced">
@@ -175,9 +182,7 @@
           </div>
         </div>
         <div class="actions">
-          <button type="button" id="correctButton" class="ghost" title="Send the text to the running turn: the agent reads it before its next step" hidden>Correct now</button>
           <input type="file" id="attachmentInput" multiple hidden>
-          <span class="muted grow-right" id="runTimer"></span>
           <span class="run-note" id="runNote" aria-live="polite"></span>
         </div>
       </form>
@@ -218,9 +223,10 @@
 </nav>
 
 <section id="consoleLogin" class="console-login" hidden>
+  <!-- the logo above the card, instead of a title; the heading stays for screen readers -->
+  <div class="console-login-logo" aria-hidden="true"><img class="console-login-logo-image brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="180" height="180"><img class="console-login-logo-image brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="180" height="180"></div>
   <form id="consoleLoginForm" class="console-login-card">
-    <h1>Sign in</h1>
-    <p>Enter the web console password to continue.</p>
+    <h1 class="visually-hidden">Sign in</h1>
     <label for="consolePassword">Password</label>
     <input id="consolePassword" name="password" type="password" autocomplete="current-password" required autofocus>
     <p id="consoleLoginError" class="console-login-error" role="alert" hidden></p>

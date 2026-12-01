@@ -288,7 +288,7 @@ function Chat() {
 
         <div class="chat-main">
         <header class="chat-head">
-            <h2 class="chat-title" dir=${chat ? directionOf(chat.title) : "ltr"}>${chat ? chat.title : "New chat"}</h2>
+            <h2 class="chat-title" dir=${chat ? directionOf(chat.title) : "ltr"}>${chat ? chat.title : "New direct chat"}</h2>
             <select class="chat-picker" aria-label="Conversation"
                 onChange=${event => event.currentTarget.value && openChat(event.currentTarget.value)}>
                 ${!chat && html`<option value="" selected>New chat</option>`}

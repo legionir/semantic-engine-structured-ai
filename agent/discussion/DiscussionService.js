@@ -312,6 +312,5 @@ class DiscussionService {
 module.exports = {
     DiscussionService,
     validateRequest,
-    availablePersonas,
     discussionId
 };

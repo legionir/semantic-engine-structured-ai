@@ -22,10 +22,11 @@
 | write to every project.
 */
 
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
-const WidgetStore = require("../../../agent/dashboard/WidgetStore");
-const WidgetSource = require("../../../agent/dashboard/WidgetSource");
-const DirectChat = require("../../../agent/dashboard/DirectChat");
+const core = require("../../../agent");
+const consoleAuth = core.ConsoleAuth;
+const WidgetStore = core.WidgetStore;
+const WidgetSource = core.WidgetSource;
+const DirectChat = core.DirectChat;
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 

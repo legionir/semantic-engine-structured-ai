@@ -12,7 +12,7 @@
 | the model-facing tools that tools.json declares.
 */
 
-const { defaultEnabled, isPromptEnabled, setPromptEnabled, resetPromptSelection } = require("./SkillSelection");
+const { defaultEnabled, isPromptEnabled, readOverrides, setPromptEnabled, resetPromptSelection } = require("./SkillSelection");
 
 
 function skillTools() {
@@ -23,6 +23,8 @@ function skillTools() {
 
 function listAllSkills() {
 
+    const overrides = readOverrides();
+
     return skillTools()._activeSkills().map(skill => ({
         name: skill.name,
         description: skill.description,
@@ -32,7 +34,7 @@ function listAllSkills() {
         ...(skill.kind ? { kind: skill.kind } : {}),
         recommended: skill.recommended === true,
         default_enabled: defaultEnabled({ origin: skill.origin || "registry", ...skill }),
-        prompt_enabled: isPromptEnabled(skill)
+        prompt_enabled: isPromptEnabled(skill, overrides)
     }));
 }
 

@@ -390,6 +390,16 @@ async function main() {
             "request message roles drifted from the prompt contract"
         );
 
+        /* plan P2: the live state is the last message, after the history */
+        const status = JSON.parse(body.messages.at(-1).content);
+        for (const key of Object.keys(status)) {
+            assert.ok(fixture.request.run_status_keys.includes(key), `run_status gained an undocumented key ${key}`);
+        }
+        for (const key of ["type", "plan", "policy", "run_remaining_ms", "agents_remaining"]) {
+            assert.ok(key in status, `run_status lost ${key}`);
+        }
+        assert.equal(status.type, "run_status");
+
         /*
         | Every tool declaration must expose the OpenAI function-calling
         | triple: type/function.name/(parameters|input_schema). No broken
@@ -415,32 +425,34 @@ async function main() {
 
     await test("system prompt edits reach the next rebuild (live reload)", async () => {
 
-        const original = fs.readFileSync(SYSTEM_PROMPT_PATH, "utf8");
+        /* plan T1: edited on a copy of agent/, in its own process */
 
+        const { agentCopy } = require("../helpers/agent-copy");
+        const copy = agentCopy();
         const marker = "CONTRACT RELOAD MARKER 8f2c1d";
 
         try {
 
-            fs.writeFileSync(SYSTEM_PROMPT_PATH, `${original}\n\n${marker}\n`);
+            const answer = copy.run(`
+                const fs = require("fs");
+                const runtime = require(AGENT);
+                const file = "agent/config/system_prompt.txt";
+                const original = fs.readFileSync(file, "utf8");
+                const has = () => runtime.createMainAgentMessages("Reload probe")[0].content.includes(${JSON.stringify(marker)});
+                const before = has();
+                fs.writeFileSync(file, original + "\\n\\n" + ${JSON.stringify(marker)} + "\\n");
+                const edited = has();
+                fs.writeFileSync(file, original);
+                console.log(JSON.stringify({ before, edited, restored: has() }));
+            `);
 
-            const messages = runtime.createMainAgentMessages("Reload probe");
-
-            assert.ok(
-                messages[0].content.includes(marker),
-                "edited system_prompt.txt did not reach the rebuilt prompt"
-            );
+            assert.deepEqual(answer, { before: false, edited: true, restored: false }, "an edit or its undo did not reach the rebuilt prompt");
 
         } finally {
-
-            fs.writeFileSync(SYSTEM_PROMPT_PATH, original);
-
+            copy.remove();
         }
 
-        /* confirm the restore itself is live too */
-
-        const restored = runtime.createMainAgentMessages("Reload probe");
-
-        assert.ok(!restored[0].content.includes(marker));
+        assert.ok(!runtime.createMainAgentMessages("Reload probe")[0].content.includes(marker));
 
     });
 

@@ -238,8 +238,5 @@ function expandTask(task, root) {
 
 
 module.exports = {
-    expandTask,
-    resolveMention,
-    attachedPictures,
-    IMAGE_EXTENSIONS
+    expandTask
 };

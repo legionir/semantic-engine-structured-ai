@@ -22,9 +22,11 @@
 | after the task runner, whose startTask a continued turn goes through.
 */
 
+const core = require("../../../agent");
 const path = require("path");
 
-const { resumeTask } = require("../../../agent/persistence/SessionResume");
+const { resumeTask } = core.SessionResume;
+const BestEffort = core.BestEffort;
 
 
 module.exports = function createInterruptedRuns(shared) {
@@ -127,8 +129,9 @@ module.exports = function createInterruptedRuns(shared) {
 
                     try {
                         runtime.sessions.saveSession(session, root);
-                    } catch {
+                    } catch (error) {
                         /* listed anyway; the file says "running" until it is continued */
+                        core.LogStore.logs.warn("sessions", `could not save an interrupted session: ${error && error.message}`); /* plan D9 */
                     }
                 }
 
@@ -257,7 +260,7 @@ module.exports = function createInterruptedRuns(shared) {
                 kind: "resume"
             });
 
-        started.catch(() => {});
+        BestEffort.observed(started);
 
         /* a refusal (409) is reported, not swallowed */
         await Promise.race([
@@ -292,8 +295,9 @@ module.exports = function createInterruptedRuns(shared) {
 
             try {
                 runtime.sessions.saveSession(session, entry.root);
-            } catch {
+            } catch (error) {
                 /* the list no longer shows it either way */
+                core.LogStore.logs.warn("sessions", `could not mark an interrupted session as dismissed: ${error && error.message}`); /* plan D9 */
             }
         }
 

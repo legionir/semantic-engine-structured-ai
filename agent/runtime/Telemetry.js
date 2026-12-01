@@ -1,9 +1,10 @@
-const { execFileSync } = require("child_process");
+const { execGitSync } = require("../tools/git/SafeGit");
 const nodePath = require("path");
 
 const settings = require("../config");
 const childEnvironment = require("../tools/process/ChildEnvironment");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
+const Scope = require("./RunScope");
 
 /*
 |--------------------------------------------------------------------------
@@ -89,8 +90,7 @@ function gitStatusMap(root = WORKSPACE_ROOT) {
     try {
 
         const output =
-            execFileSync(
-                "git",
+            execGitSync(
                 ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
                 {
                     cwd: root,
@@ -221,7 +221,7 @@ function record({
     durationMs,
     agent,
     error,
-    run_id,
+    run_id = Scope.currentRunId(), /* plan D7: the emitting run's bucket */
     project_id,
     project_root,
     arguments: args
@@ -326,7 +326,7 @@ function record({
 }
 
 
-function changedFiles(runId) {
+function changedFiles(runId = Scope.currentRunId()) {
 
     const bucket = runId ? RUN_BUCKETS.get(runId) : null;
     const changed = new Set(bucket ? bucket.changed_files : STATE.changed_files);
@@ -364,47 +364,23 @@ function dirtyFiles(runId) {
 }
 
 
-function changeTrackingComplete(runId) {
+function changeTrackingComplete(runId = Scope.currentRunId()) {
     const bucket = runId ? RUN_BUCKETS.get(runId) : null;
     return bucket ? bucket.change_tracking_complete : STATE.change_tracking_complete;
 }
 
 
-/*
-| What the server is carrying while these tools run (roadmap P1-07): CPU,
-| memory, the console's own footprint and the runs in flight or waiting.
-| No process command lines: they can carry anything the agent typed.
-*/
-function systemFigures() {
-
-    try {
-
-        const sample = require("./SystemResources").snapshot();
-        const mb = bytes => Math.round(bytes / (1024 * 1024));
-
-        return {
-            cpu_cores: sample.cpu.cores,
-            cpu_percent: sample.cpu.percent,
-            load: sample.cpu.load,
-            memory_total_mb: mb(sample.memory.total_bytes),
-            memory_available_mb: mb(sample.memory.available_bytes),
-            console_rss_mb: mb(sample.memory.process_rss_bytes),
-            console_heap_mb: mb(sample.memory.process_heap_bytes),
-            runs: sample.runs,
-            background_processes: sample.processes.length,
-            warnings: sample.warnings.map(item => item.message)
-        };
-
-    } catch {
-        return null;
-    }
-}
+/* what the server is carrying (roadmap P1-07): SystemResources.figures */
+const systemFigures = () => require("./SystemResources").figures();
 
 
-async function runtimeStats(args) {
-
+/* plan D7: a run (or a project's tool context) sees only its own figures;
+   only a call outside any run or project gets the process's */
+async function runtimeStats(args, context) {
+    const runId = (context && context.runId) || Scope.currentRunId();
+    const view = (runId && bucketFor(runId)) || (context && context.scoped ? bucketFor(`scope:${context.projectId}`) : STATE);
     const perTool =
-        [...STATE.per_tool.entries()]
+        [...view.per_tool.entries()]
             .map(
                 ([name, stats]) => ({
                     tool: name,
@@ -418,10 +394,10 @@ async function runtimeStats(args) {
 
     const result = {
         uptime_ms: Date.now() - STATE.started_at,
-        total_calls: STATE.total_calls,
-        total_failures: STATE.total_failures,
-        files_changed: changedFiles(),
-        file_tracking_complete: changeTrackingComplete(),
+        total_calls: view.total_calls,
+        total_failures: view.total_failures,
+        files_changed: changedFiles(view === STATE ? null : runId),
+        file_tracking_complete: changeTrackingComplete(view === STATE ? null : runId),
         tools: perTool,
         system: systemFigures()
     };
@@ -433,7 +409,7 @@ async function runtimeStats(args) {
                 ? args.recent_limit
                 : 10;
 
-        result.recent_calls = STATE.recent.slice(-limit);
+        result.recent_calls = view.recent.slice(-limit);
     }
 
     return result;
@@ -446,7 +422,6 @@ async function runtimeStats(args) {
 function reset(runId, root) {
 
     if (runId) {
-
         RUN_BUCKETS.delete(runId);
         const bucket = bucketFor(runId);
         bucket.root = root || activeProjectRoot();
@@ -465,23 +440,10 @@ function reset(runId, root) {
 }
 
 
-function runSummary() {
-
-    return {
-        calls: STATE.total_calls,
-        failures: STATE.total_failures,
-        files_changed: changedFiles(),
-        file_tracking_complete: changeTrackingComplete()
-    };
-}
-
-
 /* With a run id, the tools that specific run executed; without one, the
    historical process-wide view. */
 function executedToolNames(runId) {
-
     if (runId) {
-
         const bucket = RUN_BUCKETS.get(runId);
 
         return bucket ? [...bucket.per_tool.keys()] : [];
@@ -493,7 +455,6 @@ function executedToolNames(runId) {
 
 module.exports = {
     runtime_stats: runtimeStats,
-    runSummary,
     executedToolNames,
     changedFiles,
     dirtyFiles,
@@ -502,6 +463,5 @@ module.exports = {
     reset,
 
     _gitStatusMap: gitStatusMap,
-    _normalisePath: normalisePath,
     _buckets: RUN_BUCKETS
 };

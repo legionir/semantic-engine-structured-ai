@@ -520,8 +520,8 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.ok(toolsRow.children[0].contains(approvalMode), "Mode is the first control in the tools row");
         assert.deepEqual(
             [...toolsRow.children].map(child => child.id || (child.classList.contains("composer-mode") ? "mode" : child.tagName)),
-            ["mode", "taskChangesButton", "reviewButton"],
-            "the tools row reads Mode, Changes, Review"
+            ["mode", "taskChangesButton", "reviewButton", "correctButton"],
+            "the tools row reads Mode, Changes, Review, then the Correct now icon"
         );
         assert.deepEqual([...approvalMode.options].map(option => option.value), ["auto", "prompt", "deny", "plan"]);
 
@@ -531,14 +531,40 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.deepEqual([...box.children].map(child => child.id || child.className), ["attachmentList", "task", "mentionList", "composer-tools"]);
         const send = document.querySelector(".composer-send");
         assert.equal(send.parentElement, box.parentElement, "the icons are beside the box");
-        assert.deepEqual([...send.children].map(child => child.id), ["composerPaletteButton", "composerOptionsToggle", "attachFilesButton", "runButton"], "Run is last, at the bottom");
+        assert.deepEqual([...send.children].map(child => child.id || child.firstElementChild.id), ["composerPaletteButton", "composerOptionsToggle", "attachFilesButton", "runButton"], "Run is last, at the bottom (wrapped with its timer)");
         assert.equal(document.getElementById("composerPaletteButton").getAttribute("aria-label"), "Command palette");
-        assert.ok([...send.children].every(child => child.classList.contains("icon-button")));
+        assert.ok([...send.querySelectorAll("button")].every(child => child.classList.contains("icon-button")));
         assert.equal(document.getElementById("composerOptionsToggle").getAttribute("aria-label"), "Options");
 
         /* the header is one row: the name, then health and the run status */
         const brand = document.querySelector(".brand");
-        assert.deepEqual([...brand.children].filter(child => child.tagName !== "BUTTON").map(child => child.id || child.tagName), ["STRONG", "gatewayHealth", "statusText"]);
+        assert.deepEqual([...brand.children].filter(child => child.tagName !== "BUTTON").map(child => child.id || child.className), ["brand-home", "gatewayHealth", "statusText"]);
+        /* the name is the logo, one image per theme, linking home */
+        const logo = brand.querySelector(":scope > a.brand-home");
+        assert.equal(logo.getAttribute("href"), "/");
+        assert.equal(logo.textContent.trim(), "");
+        assert.deepEqual([...logo.querySelectorAll("img")].map(img => img.getAttribute("src")), ["/assets/brand/light-logo.webp", "/assets/brand/dark-logo.webp"]);
+        /* small even before a stylesheet arrives; brand.css shows only the theme's own image */
+        for (const img of logo.querySelectorAll("img")) assert.equal(img.getAttribute("width"), "40");
+        const fs = require("fs");
+        const path = require("path");
+        const publicDir = path.join(__dirname, "..", "..", "..", "web", "public");
+        const brandCss = fs.readFileSync(path.join(publicDir, "styles", "brand.css"), "utf8");
+        assert.match(brandCss, /\.console-login \{ align-content: flex-start; \}/);
+        assert.match(brandCss, /\.console-login-logo \{[^}]*margin: 50px 0 30px 0;/);
+        assert.match(brandCss, /\.brand-logo \{[^}]*width: 40px;[^}]*height: 40px;/);
+        assert.match(brandCss, /html:not\(\[data-theme="light"\]\) \.brand-logo-light,\s*html\[data-theme="light"\] \.brand-logo-dark \{ display: none; \}/);
+        for (const page of ["index.html", "home.html"]) {
+            const source = fs.readFileSync(path.join(publicDir, page), "utf8");
+            assert.match(source, /<link rel="stylesheet" href="\/styles\/brand\.css">/, `${page} loads brand.css`);
+            assert.equal((source.match(/class="brand-logo brand-logo-(light|dark)"[^>]*width="40" height="40"/g) || []).length, 2, `${page}: two 40px logos`);
+            assert.doesNotMatch(source, /<strong[^>]*>\s*<a class="brand-home"/, `${page}: the logo is not inside <strong>`);
+            /* the sign-in card shows the large logo instead of a title and a sentence */
+            assert.equal((source.match(/class="console-login-logo-image brand-logo-(light|dark)"[^>]*width="180" height="180"/g) || []).length, 2, `${page}: the 180px logo on the sign-in page`);
+            assert.match(source, /<section id="consoleLogin" class="console-login" hidden>\s*<!--[^>]*-->\s*<div class="console-login-logo"[^>]*>.*<\/div>\s*<form id="consoleLoginForm"/, `${page}: the logo sits above the card, outside the form`);
+            assert.doesNotMatch(source, /id="consoleLogin"[^>]*style=/, "no inline style: the CSP allows only stylesheets");
+            assert.doesNotMatch(source, /Enter the web console password to continue/);
+        }
         for (const gone of ["model", "turns", "autoSwitchStatus", "statusDot"]) {
             assert.equal(document.getElementById(gone), null, `#${gone} is no longer in the header`);
         }

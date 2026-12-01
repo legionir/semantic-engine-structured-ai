@@ -8,7 +8,7 @@
 
 /* one row: the name on the left, health and the run status at the right end */
 .bar .brand { flex-wrap: nowrap; gap: 8px; min-width: 0; }
-.brand strong { margin-right: auto; }
+.brand .brand-home { margin-right: auto; }
 .brand #gatewayHealth {
   min-width: 0;
   max-width: 46vw;
@@ -25,7 +25,7 @@
   /* one row: the name, then at the end the main views, More, health and the run status */
   .bar { flex-wrap: nowrap; }
   .bar .brand { display: contents; }
-  .brand strong { order: 0; margin-right: 0; }
+  .brand .brand-home { order: 0; margin-right: 0; }
   .brand #gatewayHealth { order: 3; max-width: 240px; }
   .brand #statusText { order: 4; }
 
@@ -217,7 +217,31 @@
 .composer-advanced,
 .composer.options-open .composer-advanced { display: none; }
 .composer .actions { margin-top: 6px; }
-.composer .actions:not(:has(button:not([hidden]), .run-note:not(:empty), #runTimer:not(:empty))) { display: none; }
+.composer .actions:not(:has(button:not([hidden]), .run-note:not(:empty))) { display: none; }
+
+/* Correct now: an icon after Review, shown while a turn runs */
+.composer-box .composer-tools #correctButton { padding: 3px 7px; }
+.composer-box .composer-tools #correctButton[hidden] { display: none; }
+
+/* the elapsed seconds sit in the middle of the run button, tiny and faint;
+   the icon dims under them so both stay readable */
+.composer-send .run-wrap { position: relative; display: inline-flex; }
+.composer-send .run-timer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 8px/1 var(--mono);
+  letter-spacing: -.02em;
+  color: #fff;
+  opacity: .7;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.composer-send .run-timer:empty { display: none; }
+.composer-send .run-wrap:has(#runButton.is-stop) .run-timer { color: var(--bad); }
+.composer-send .run-wrap:has(.run-timer:not(:empty)) #runButton::before { opacity: .3; }
 
 @media (min-width: 640px) {
   .composer-options-toggle { display: inline-flex; }
@@ -235,8 +259,10 @@
 .options-sheet .effort-control .segmented-host { flex: 0 1 300px; }
 .options-sheet .effort-control input { max-width: 140px; }
 
-/* the quick settings are rows of the sheet, not a card inside it */
-.options-sheet .quick-settings { gap: 0; }
+/* the quick settings are rows of the sheet, not a card inside it: no
+   inset of the Settings dialog's list, flush with the task options above */
+.options-sheet .quick-settings,
+.options-sheet .quick-settings.settings { gap: 0; padding: 0; }
 .options-sheet .quick-settings .setting,
 .options-sheet .quick-settings .setting:hover {
   padding: 10px 0;

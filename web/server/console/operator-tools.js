@@ -10,12 +10,13 @@
 | TerminalSessions, so tests can supply a pty module or shell.
 */
 
+const core = require("../../../agent");
 const path = require("path");
 
 const { SseHub } = require("../SseHub");
-const { logs } = require("../../../agent/runtime/LogStore");
-const events = require("../../../agent/events");
-const { WORKSPACE_ROOT } = require("../../../agent/context/WorkspaceBoundary");
+const { logs } = core.LogStore;
+const events = core.events;
+const { WORKSPACE_ROOT } = core.WorkspaceBoundary;
 const { TerminalSessions } = require("./terminal-sessions");
 const { ProcessStreams } = require("./process-streams");
 
@@ -35,7 +36,7 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
 
         try {
 
-            const swept = require("../../../agent/tools/process/ProcessLedger").sweep();
+            const swept = core.ProcessLedger.sweep();
 
             if (swept.stopped.length > 0 || swept.skipped.length > 0) {
 
@@ -45,13 +46,14 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
                 });
             }
 
-        } catch {
+        } catch (error) {
             /* a data home that cannot be read is not fatal */
+            core.LogStore.logs.warn("process", `the orphan process sweep could not read the data home: ${error && error.message}`); /* plan D9 */
         }
     }
 
     const resourceMonitor =
-        require("../../../agent/runtime/SystemResources").startMonitor(
+        core.SystemResources.startMonitor(
             (type, payload) => events.emit(type, payload)
         );
 
@@ -64,6 +66,11 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
             return WORKSPACE_ROOT;
         }
     };
+
+    /* plan D3: old event store days, journal days, uploads and snapshots
+       are removed now and once a day */
+    const retention = core.Retention;
+    const retentionSweep = retention.start(() => retention.knownTargets(workspaceRoot()), { log: logs });
 
     const logHub = new SseHub();
     const forwardEntry = entry => logHub.broadcast({ type: "entry", entry });
@@ -83,7 +90,7 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
     const processStreams = new ProcessStreams({
         activeRunIds: () => {
             try {
-                const { runManager } = require("../../../agent/runtime/RunManager");
+                const { runManager } = core.RunManager;
                 return new Set(runManager.activeRuns().map(run => run.runId || run.id));
             } catch {
                 return new Set();
@@ -95,6 +102,7 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
     function closeOperatorTools() {
         processStreams.close();
         resourceMonitor.stop();
+        retentionSweep.stop();
         logs.removeListener("entry", forwardEntry);
         logs.removeListener("cleared", forwardCleared);
         logHub.close();

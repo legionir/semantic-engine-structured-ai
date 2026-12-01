@@ -161,7 +161,8 @@ module.exports = async function p11ProviderAbstractionCases(ctx) {
 
             const answer = await router.complete(request());
 
-            assert.equal(t.calls.length, 4);
+            /* an Ollama fallback first asks /api/show for the window (plan I4) */
+            assert.equal(t.calls.filter(call => !/\/api\/show$/.test(call.url)).length, 4);
             assert.equal(sleeps.length, 2);
             assert.deepEqual(sleeps, [5, 10]);
             assert.equal(answer.routing.fallback, true);
@@ -187,8 +188,10 @@ module.exports = async function p11ProviderAbstractionCases(ctx) {
 
     await test("prose without exactly one action still gets the correction path", () => {
 
+        /* plan P3: plain words with no JSON are a final answer */
+        assert.equal(actions.readModelAction(envelopeOf("not json at all")).structured.response.content, "not json at all");
+
         const cases = [
-            "not json at all",
             `Either ${ENVELOPE} or ${TOOL_ENVELOPE}`,
             "Here: {\"foo\": 1}"
         ];

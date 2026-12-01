@@ -44,7 +44,7 @@ function closeClient(client) {
     }
 
     try {
-        return Promise.resolve(client.close()).catch(() => {});
+        return Promise.resolve(client.close()).catch(require("../runtime/LogStore").logs.failed("mcp", `closing MCP server ${client.name} failed`));
     } catch {
         return Promise.resolve();
     }
@@ -548,7 +548,7 @@ class McpManager {
 
             throw new Error(
                 `MCP server "${serverName}" comes from the repository's MCP configuration and is not started ` +
-                "until the operator trusts project MCP configuration (MCP_TRUST_PROJECT_CONFIG=true)."
+                "until the operator trusts this folder (workspace trust) or all project MCP configuration (MCP_TRUST_PROJECT_CONFIG=true)."
             );
         }
 
@@ -780,11 +780,11 @@ class McpManager {
 
             try {
 
-                forgotten =
-                    loader.forget(this.workspaceRoot || this.boundRoot, name);
+                forgotten = loader.forget(this.workspaceRoot || this.boundRoot, name);
 
-            } catch {
+            } catch (error) {
                 /* the file is not writable; the server is still gone for this run */
+                require("../runtime/LogStore").logs.warn("mcp", `could not remove the server from its configuration file: ${error && error.message}`); /* plan D9 */
             }
         }
 

@@ -18,13 +18,14 @@
 |--------------------------------------------------------------------------
 */
 
+const core = require("../../../agent");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { spawn, execFile } = require("child_process");
 const { StringDecoder } = require("string_decoder");
 
-const ChildEnvironment = require("../../../agent/tools/process/ChildEnvironment");
+const { ChildEnvironment, BestEffort } = core;
 const { SseHub } = require("../SseHub");
 
 
@@ -389,7 +390,7 @@ class TerminalSessions {
             } while (session.resizeAgain);
         };
 
-        session.resizing = run().catch(() => {}).finally(() => {
+        session.resizing = run().catch(() => {}).finally(() => { /* the shell exited mid-resize */
             session.resizing = null;
         });
 
@@ -402,7 +403,7 @@ class TerminalSessions {
 
         if (!pid) return null;
 
-        const table = await this.exec("ps", ["-A", "-o", "ppid=,tty="]).catch(() => "");
+        const table = await this.exec("ps", ["-A", "-o", "ppid=,tty="]).catch(() => ""); /* no ps: no tty */
         for (const line of String(table).split("\n")) {
             const [ppid, tty] = line.trim().split(/\s+/);
             if (Number(ppid) === pid && tty && tty !== "?" && !tty.startsWith("-")) {
@@ -457,7 +458,8 @@ class TerminalSessions {
                         stdio: "ignore"
                     });
                     killer.on("error", () => {
-                        try { session.child.kill(); } catch { /* already gone */ }
+                        /* already gone */
+                        BestEffort.kill(session.child);
                     });
                     killer.unref?.();
                 } catch {

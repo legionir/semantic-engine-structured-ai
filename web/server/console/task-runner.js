@@ -17,6 +17,7 @@
 |
 */
 
+const core = require("../../../agent");
 const createTurnSupport = require("./turn-support");
 const createBackgroundTurns = require("./background-turns");
 const startCheckpoint = require("./turn-checkpoint");
@@ -207,7 +208,7 @@ module.exports = function createTaskRunner(shared) {
         const stopCheckpoint =
             startCheckpoint(
                 runtime,
-                saveSession,
+                () => saveSession({ durable: false }),
                 () => `${state.history.length}:${state.session.messages.length}:${calls.size}`
             );
 
@@ -347,9 +348,9 @@ module.exports = function createTaskRunner(shared) {
                     await runtime.eventstore.flush();
                 }
 
-            } catch {
-
+            } catch (error) {
                 /* a report that cannot be made must not keep the turn open */
+                core.LogStore.logs.warn("console", `the git report of a turn could not be made: ${error && error.message}`); /* plan D9 */
             }
 
             /* only now is the turn over for anyone looking */

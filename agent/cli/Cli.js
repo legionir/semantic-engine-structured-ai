@@ -97,6 +97,8 @@ Options
                             the running task instead of the session
   -s, --serve [port]        Serve the web console (default port 7777)
       --host <address>      Address to bind the console to (default 127.0.0.1)
+      --allow-weak-token    Serve on a non-loopback address even with an
+                            AGENT_CONSOLE_TOKEN shorter than 24 characters
   PORT=<port>               Automatically start the web console and bind 0.0.0.0
   -w, -C, --workspace <dir> Directory the agent may act in (default: cwd, or
                             <data home>/workspace when cwd is part of
@@ -328,7 +330,7 @@ async function main() {
     if (options.positional[0] === "mcp-serve") {
 
         const url = options.positional[1] || `http://127.0.0.1:${options.port || 7777}`;
-        const token = process.env.AGENT_CONSOLE_TOKEN || "";
+        const token = require(path.join(REPO_ROOT, "agent", "config")).get("AGENT_CONSOLE_TOKEN") || "";
 
         if (!token) {
             fail("mcp-serve needs the console's token, or a project token, in AGENT_CONSOLE_TOKEN");
@@ -400,7 +402,7 @@ async function main() {
         (options.interactive || options.serve) &&
         !options.approve &&
         !options.dryRun &&
-        !process.env.AGENT_APPROVAL
+        require(path.join(REPO_ROOT, "agent", "config")).sourceOf("AGENT_APPROVAL") === "default"
     ) {
 
         /*
@@ -651,7 +653,7 @@ async function main() {
     }
 
     if (task) {
-        process.env.AGENT_TASK = task;
+        require(path.join(REPO_ROOT, "agent", "config", "ProcessEnvironment.js")).write("AGENT_TASK", task);
     }
 
     if (!runtime.readTask().trim()) {
@@ -701,7 +703,7 @@ async function main() {
         } else {
 
             process.stderr.write(
-                `\nagent: run failed\n${error.stack || error.message}\n`
+                `\nagent: run failed\n${error.code === "RUN_LOCKED" ? error.message : error.stack || error.message}\n`
             );
         }
 
@@ -764,7 +766,6 @@ async function main() {
 
 module.exports = {
     EXIT,
-    PACKAGE,
     USAGE,
     fail,
     readStdin,

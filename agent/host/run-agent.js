@@ -19,6 +19,8 @@ const settings = require("../config");
 const eventstore = require("../persistence/EventStoreRepository");
 const runtimeEngine = require("../runtime/engine");
 const RunSnapshots = require("../runtime/RunSnapshots");
+const RunLock = require("../persistence/RunLock");
+const DataRoot = require("../persistence/DataRoot");
 const { logs } = require("../runtime/LogStore");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 
@@ -107,9 +109,14 @@ module.exports = function createRunAgent(host) {
             const snapshotOptions =
                 { events, log: logs, projectId };
 
-            await RunSnapshots.captureQuietly(snapshotRoot, context.runId, "before", snapshotOptions);
+            /* plan D2: one process at a time on a project's data */
+            const releaseLock = RunLock.acquire(
+                DataRoot.fromProject(projectContext) || DataRoot.defaultDataRoot(),
+                { owner: process.argv.includes("--serve") ? "server" : "cli" }
+            );
 
             try {
+            await RunSnapshots.captureQuietly(snapshotRoot, context.runId, "before", snapshotOptions);
 
                 const action = await runAgentCore(options);
 
@@ -179,6 +186,7 @@ module.exports = function createRunAgent(host) {
 
             } finally {
                 await RunSnapshots.captureQuietly(snapshotRoot, context.runId, "after", snapshotOptions);
+                releaseLock();
             }
 
             /* Leaving the async scopes restores the correlation context:
@@ -250,11 +258,8 @@ module.exports = function createRunAgent(host) {
 
             toolRuntime.shutdown();
 
-            try {
-                await eventstore.flush();
-            } catch {
-                /* a store flush must never hide the run result */
-            }
+            /* never rejects: a failed write is logged by the append queue (plan D6) */
+            await eventstore.flush();
 
             /*
             | A final action that carries an error is a failed run,
@@ -271,11 +276,8 @@ module.exports = function createRunAgent(host) {
 
             toolRuntime.shutdown();
 
-            try {
-                await eventstore.flush();
-            } catch {
-                /* a store flush must never hide the run result */
-            }
+            /* never rejects: a failed write is logged by the append queue (plan D6) */
+            await eventstore.flush();
 
             console.error(
                 "\nAgent failed:\n"

@@ -587,7 +587,5 @@ async function netFetch(args) {
 
 
 module.exports = {
-    net_fetch: netFetch,
-
-    _classifyAddress: classifyAddress
+    net_fetch: netFetch
 };

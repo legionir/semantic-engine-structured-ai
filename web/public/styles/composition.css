@@ -536,9 +536,9 @@ button.conversation-switch-trigger.attention { box-shadow: inset 0 0 0 1px var(-
 .message-queue .queue-paused { color: var(--warn); font-size: 11.5px; }
 .message-queue .grow-right { flex: 1; }
 .message-queue .queue-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-height: 180px; overflow-y: auto; }
-.message-queue .queue-item { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line-soft); }
+.message-queue .queue-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line-soft); }
 .message-queue .queue-index { color: var(--faint); font-family: var(--mono); min-width: 1.5em; }
-.message-queue .queue-text { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-queue .queue-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .message-queue .queue-item.correction .queue-text em { color: var(--warn); font-style: normal; }
 .message-queue .queue-item-actions { display: flex; gap: 4px; flex: 0 0 auto; }
 .message-queue .queue-item.editing { flex-direction: column; align-items: stretch; }

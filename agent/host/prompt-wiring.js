@@ -22,6 +22,7 @@ const {
     _isActiveSkill: isActiveSkill
 } = require("../tools/skills");
 const archive = require("../persistence/ArchiveRepository");
+const LiteProfile = require("../prompt/LiteProfile");
 const { runDirectives } = require("../runtime/RunDirectives");
 const ScopedRules = require("../prompt/ScopedRules");
 
@@ -129,6 +130,7 @@ module.exports = function createPromptWiring(host) {
                         discussionPersonaNames: () => discussionPersonaNames(),
                         describeCapability: agent => describeCapability(agent),
                         mayDelegate: () => mayDelegate(mainAgentProfile()),
+                        isLite: () => LiteProfile.isLite(),
                         readTask: () => readTask()
                     },
 

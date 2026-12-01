@@ -38,13 +38,14 @@
 |--------------------------------------------------------------------------
 */
 
-const { execFile } = require("child_process");
+const { execGit } = require("../tools/git/SafeGit");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
 const settings = require("../config");
 const childEnvironment = require("../tools/process/ChildEnvironment");
+const AtomicFile = require("../persistence/AtomicFile");
 
 const REF_ROOT = "refs/structured-ai/runs";
 
@@ -80,8 +81,7 @@ function git(cwd, argv, { env = {}, input = null, encoding = "utf8" } = {}) {
 
     return new Promise((resolve, reject) => {
 
-        const child = execFile(
-            "git",
+        const child = execGit(
             argv,
             {
                 cwd,
@@ -322,11 +322,8 @@ async function readReviews(repository, runId) {
 async function writeReviews(repository, runId, reviews) {
 
     const file = await reviewsFile(repository, runId);
-    const temporary = `${file}.${process.pid}.tmp`;
 
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(temporary, `${JSON.stringify(reviews, null, 2)}\n`);
-    fs.renameSync(temporary, file);
+    await AtomicFile.writeFileAsync(file, `${JSON.stringify(reviews, null, 2)}\n`); /* plan D1 */
 }
 
 
@@ -684,8 +681,6 @@ async function captureQuietly(root, runId, phase, { events = null, log = null, p
 
 
 module.exports = {
-    REF_ROOT,
-    SnapshotError,
     capture,
     captureQuietly,
     diff,

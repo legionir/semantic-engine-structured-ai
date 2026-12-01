@@ -17,6 +17,10 @@ const WORKSPACE =
         path.join(os.tmpdir(), "agent-web-")
     );
 
+/* plan S5: the default project's state goes to the data home; keep it temporary */
+process.env.STRUCTURED_AI_DATA_HOME =
+    fs.mkdtempSync(path.join(os.tmpdir(), "agent-web-home-"));
+
 fs.writeFileSync(
     path.join(WORKSPACE, "app.js"),
     "const value = 1;\n"
@@ -217,12 +221,15 @@ function collectEvents() {
 
                 for (const chunk of chunks) {
 
-                    if (!chunk.startsWith("data: ")) {
+                    /* an SSE block may carry an id line beside its data (plan U5) */
+                    const data = chunk.split("\n").find(line => line.startsWith("data: "));
+
+                    if (!data) {
                         continue;
                     }
 
                     seen.push(
-                        JSON.parse(chunk.slice(6))
+                        JSON.parse(data.slice(6))
                     );
                 }
             }

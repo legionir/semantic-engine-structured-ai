@@ -11,6 +11,7 @@ const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 const JsonRepository = require("./JsonRepository");
 const { safeId } = require("./SafeIdentifier");
 const SchemaVersion = require("./SchemaVersion");
+const BestEffort = require("../runtime/BestEffort");
 
 
 /*
@@ -112,9 +113,9 @@ function loadIndex(root) {
 }
 
 
-function saveIndex(index, root) {
+function saveIndex(index, root, { fsync = true } = {}) {
 
-    JsonRepository.writeJson(indexPath(root), index);
+    JsonRepository.writeJson(indexPath(root), index, { fsync });
 
     return index;
 }
@@ -260,7 +261,15 @@ function trim(session) {
 }
 
 
-function saveSession(session, root) {
+/*
+| Plan D4: the file is compact JSON (a third smaller than the indented form
+| for a typical tool-heavy session). A save is always atomic (temp file +
+| rename), so a process killed mid-turn leaves the previous or the new
+| version; `durable: false` (the checkpoints taken while a turn runs) skips
+| the fsync, which only matters for a power loss. The save at the end of a
+| turn, and every other caller, keeps the default fsync.
+*/
+function saveSession(session, root, { durable = true } = {}) {
 
     if (settings.get("SESSIONS_ENABLED") !== true) {
         return session;
@@ -277,8 +286,8 @@ function saveSession(session, root) {
 
     AtomicFile.writeFile(
         sessionPath(session.id, root),
-        `${JSON.stringify(session, null, 2)}\n`,
-        "utf8"
+        `${JSON.stringify(session)}\n`,
+        { encoding: "utf8", fsync: durable !== false }
     );
 
     const index = loadIndex(root);
@@ -315,19 +324,13 @@ function saveSession(session, root) {
 
     for (const dropped of index.sessions.slice(limit)) {
 
-        try {
-
-            fs.unlinkSync(sessionPath(dropped.id, root));
-
-        } catch {
-
-            /* already gone */
-        }
+        /* already gone */
+        BestEffort.removeFile(sessionPath(dropped.id, root));
     }
 
     index.sessions = index.sessions.slice(0, limit);
 
-    saveIndex(index, root);
+    saveIndex(index, root, { fsync: durable !== false });
 
     return session;
 }
@@ -348,14 +351,8 @@ function deleteSession(id, root) {
     index.sessions =
         index.sessions.filter(item => item.id !== id);
 
-    try {
-
-        fs.unlinkSync(sessionPath(id, root));
-
-    } catch {
-
-        /* already gone */
-    }
+    /* already gone */
+    BestEffort.removeFile(sessionPath(id, root));
 
     saveIndex(index, root);
 
@@ -364,11 +361,9 @@ function deleteSession(id, root) {
 
 
 module.exports = {
-    SESSION_VERSION,
     sessionsDirectory,
     indexPath,
     sessionPath,
-    newId,
     emptySession,
     loadSession,
     saveSession,

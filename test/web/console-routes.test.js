@@ -228,7 +228,9 @@ async function main() {
         const authedStatus = await fetch(`${baseUrl}/auth/status`, { headers: { cookie } });
         assert.deepEqual(await authedStatus.json(), { passwordRequired: false, authenticated: true });
 
-        const logout = await fetch(`${baseUrl}/auth/logout`, { method: "POST", headers: { cookie } });
+        /* plan S8: a browser marks its own requests; a bare cookie write is refused */
+        assert.equal((await fetch(`${baseUrl}/auth/logout`, { method: "POST", headers: { cookie } })).status, 403);
+        const logout = await fetch(`${baseUrl}/auth/logout`, { method: "POST", headers: { cookie, "sec-fetch-site": "same-origin" } });
         assert.equal(logout.status, 200);
         assert.deepEqual(await logout.json(), { ok: true, revoked: false }, "token mode has no session to revoke");
         assert.ok(logout.headers.getSetCookie().some(line => /^structured_ai_console=;.*Max-Age=0/.test(line)), "the token cookie is expired");
@@ -360,7 +362,7 @@ async function main() {
             assert.deepEqual(directives["object-src"], ["'none'"]);
             assert.deepEqual(directives["base-uri"], ["'none'"]);
             assert.ok(!csp.includes("unsafe-inline") && !csp.includes("unsafe-eval"), csp);
-            assert.ok(!csp.includes("frame-ancestors"), "the console may still be embedded (previews)");
+            assert.deepEqual(directives["frame-ancestors"], ["'none'"], "plan S8: no other site frames the console unless CONSOLE_FRAME_ANCESTORS says so");
 
             const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]);
             assert.ok(inline.length >= 1, "the page has its auth-pending script");

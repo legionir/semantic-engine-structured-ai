@@ -7,6 +7,7 @@
 */
 
 const EVENT_TYPES = Object.freeze([
+    "action:repaired",
     "agent:action",
     "agent:end",
     "agent:iteration",
@@ -46,6 +47,7 @@ const EVENT_TYPES = Object.freeze([
     "mcp:result",
     "mcp:sampling",
     "mcp:unavailable",
+    "model:delta",
     "plan:autoroute:end",
     "plan:autoroute:start",
     "policy:decision",
@@ -95,6 +97,14 @@ const EVENT_TYPES = Object.freeze([
 
 const EVENT_TYPE_SET = new Set(EVENT_TYPES);
 
+/*
+| Live-only events: drawn by the console as they happen, never stored. They
+| go out on the bus's "transient" channel instead of "event", so the event
+| store, the journal, the logs and replays never see them (plan P5: a
+| streamed answer is a few model:delta events a second).
+*/
+const TRANSIENT_EVENT_TYPES = new Set(["model:delta"]);
+
 function isKnownEventType(type) {
     return EVENT_TYPE_SET.has(type);
 }
@@ -102,5 +112,6 @@ function isKnownEventType(type) {
 module.exports = {
     EVENT_TYPES,
     EVENT_TYPE_SET,
+    TRANSIENT_EVENT_TYPES,
     isKnownEventType
 };

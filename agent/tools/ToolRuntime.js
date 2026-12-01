@@ -160,17 +160,14 @@ async function discoverMcpTools(options) {
 | Plan, memory and search stores resolve through persistence/DataRoot to
 | the active project's data root (central for registered projects, the
 | compatibility .agent root for the synthetic default). runtime_stats
-| stays gated: process-wide telemetry has no project data root it could
-| honestly claim.
+| reports the calling run's own figures (plan D7), so it is no longer gated.
 |
 | Derived from the modules themselves so a converted tool can never stay
 | listed by accident.
 */
 
 const PENDING_PROJECT_AWARENESS =
-    new Set([
-        "runtime_stats"
-    ]);
+    new Set([]);
 
 const CONTEXT_AWARE_OVERRIDE = new Set();
 

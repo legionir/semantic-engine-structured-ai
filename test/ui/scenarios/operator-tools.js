@@ -697,6 +697,53 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(backdrops().length, 0);
     });
 
+    await test("plan U4: logs, a terminal and processes open together hold at most two streams; the dialog on top owns the side one", async () => {
+        const live = () => console_.streams.filter(stream => !stream.closed);
+        server.on("GET", "/api/terminal", () => ({ enabled: true, mode: "pty", shell: "/opt/shells/bash", cwd: "/work", max_sessions: 2, sessions: terminals }));
+        document.getElementById("logsButton").dispatch("click");
+        await settle(10);
+        document.getElementById("terminalButton").dispatch("click");
+        await settle(10);
+        document.getElementById("processesButton").dispatch("click");
+        await settle(10);
+        assert.ok(dialog("logs") && dialog("terminal") && dialog("processes"), "three dialogs are open");
+        assert.ok(live().length <= 2, `open streams: ${live().map(stream => stream.url).join(", ")}`);
+        assert.match(live().at(-1).url, /\/api\/system\/processes\/process_\d+\/stream/, "the newest dialog streams");
+
+        close("processes");
+        await settle(10);
+        assert.ok(live().length <= 2);
+        assert.match(live().at(-1).url, /\/api\/terminal\/t\d+\/stream/, "the terminal takes its stream up again");
+        close("terminal");
+        await settle(10);
+        assert.match(live().at(-1).url, /\/api\/logs\/stream/);
+
+        /* a hidden tab lets go of both; showing it again takes them up */
+        const { pathToFileURL } = require("url");
+        const sides = await import(pathToFileURL(require("path").join(require("../harness").PUBLIC_DIR, "app", "side-streams.js")).href);
+        const store = await import(pathToFileURL(require("path").join(require("../harness").PUBLIC_DIR, "app", "store.js")).href);
+        sides.sideStreamOptions.hiddenGraceMs = 0;
+        store.state.hiddenStreamGraceMs = 0;
+        const setHidden = value => {
+            Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
+            document.dispatchEvent(new window.Event("visibilitychange"));
+        };
+        setHidden(true);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        assert.equal(live().length, 0, "a hidden tab holds no stream");
+        setHidden(false);
+        await settle(10);
+        assert.deepEqual(live().map(stream => stream.url.split("?")[0]).sort(), ["/api/events", "/api/logs/stream"]);
+        sides.sideStreamOptions.hiddenGraceMs = 60000;
+        delete store.state.hiddenStreamGraceMs;
+
+        close("logs");
+        await settle(10);
+        assert.equal(live().length, 1, "only the console's event stream is left");
+        assert.equal(backdrops().length, 0);
+        server.on("GET", "/api/terminal", () => ({ __status: 403, body: { error: "The system terminal is disabled (CONSOLE_TERMINAL_ENABLED=false)." } }));
+    });
+
     /* ------------------------------------------------------------ Preview */
 
     let tunnels = [];

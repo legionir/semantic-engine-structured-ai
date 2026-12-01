@@ -17,7 +17,7 @@ import { mount } from "./dom.js";
 import { createTerminalState, TerminalStatus, TerminalToolbar, terminalSubtitle } from "./terminal-view.js";
 import { apiRequest } from "./operator-api.js";
 import { installCspStyleBridge } from "./csp-style-bridge.js";
-import { createEventSource } from "./auth-transport.js";
+import { openSideStream } from "./side-streams.js";
 import { installTouchScroll } from "./terminal-touch.js";
 import { applyModifiers, createModifiers, keySequence, TerminalKeys } from "./terminal-keys.js";
 
@@ -197,7 +197,7 @@ function connect(current) {
     target.connection = "connecting";
     changed();
 
-    const stream = createEventSource(`/api/terminal/${encodeURIComponent(current.id)}/stream`);
+    const stream = openSideStream(`/api/terminal/${encodeURIComponent(current.id)}/stream`);
     current.stream = stream;
 
     stream.onmessage = message => {

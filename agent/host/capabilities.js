@@ -14,6 +14,7 @@
 */
 
 const runtimeEngine = require("../runtime/engine");
+const ProcessEnv = require("../config/ProcessEnvironment");
 
 
 module.exports = function createCapabilities(host) {
@@ -49,7 +50,7 @@ module.exports = function createCapabilities(host) {
     function readTask() {
 
         const provided =
-            process.env.AGENT_TASK;
+            ProcessEnv.read("AGENT_TASK");
 
         return typeof provided === "string"
             ? provided
@@ -152,7 +153,8 @@ module.exports = function createCapabilities(host) {
 
     function mainAgentProfile() {
 
-        return (
+        /* plan P1: AGENT_PROFILE=lite narrows the tools and turns off delegation */
+        return require("../prompt/LiteProfile").applyToMainProfile(
             AGENTS_OF().find(
                 agent => agent.name === "main_agent"
             ) || {

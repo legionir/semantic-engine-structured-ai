@@ -496,25 +496,28 @@ async function main() {
     });
 
 
-    await test("tools pending awareness fail loudly on foreign roots", async () => {
+    await test("runtime_stats on a foreign root reports that run only (plan D7)", async () => {
 
+        /* runtime_stats used to be refused on a project rooted outside the
+           process workspace; it now reads the calling run's own bucket, so
+           project B never sees project A's calls */
+
+        const ctxA = contextFor(projectA);
         const ctxB = contextFor(projectB);
 
-        /* runtime_stats still reports the process-wide workspace; on a
-           project rooted elsewhere it must say so, not misreport. */
+        await tools.executeTool("fs_read", { path: "alpha.txt" }, ctxA);
 
-        await expectThrow(
-            tools.executeTool("runtime_stats", {}, ctxB),
-            /process-scoped/,
-            "pending tool on a foreign root"
+        const foreign = await tools.executeTool("runtime_stats", {}, ctxB);
+
+        assert.ok(typeof foreign.total_calls === "number");
+        assert.ok(
+            !JSON.stringify(foreign.recent_calls || []).includes("alpha.txt"),
+            "project B saw project A's call"
         );
 
-        /* on a workspace-rooted project the same call is untouched */
+        const own = await tools.executeTool("runtime_stats", {}, ctxA);
 
-        const stats =
-            await tools.executeTool("runtime_stats", {}, contextFor(projectA));
-
-        assert.ok(typeof stats.total_calls === "number");
+        assert.ok(own.total_calls >= 1, "project A lost its own call");
 
     });
 

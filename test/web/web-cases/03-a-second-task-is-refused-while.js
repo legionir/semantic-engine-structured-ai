@@ -275,8 +275,7 @@ module.exports = async function aSecondTaskIsRefusedWhileCases(ctx) {
 
         const file =
             path.join(
-                WORKSPACE,
-                ".agent",
+                require("../../../agent/persistence/DataRoot").defaultDataRootFor(WORKSPACE),
                 "sessions",
                 `${current}.json`
             );

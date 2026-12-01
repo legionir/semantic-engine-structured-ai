@@ -8,6 +8,8 @@ const dataRoot = require("../persistence/DataRoot");
 const { safeName } = require("./SafeIdentifier");
 const SchemaVersion = require("./SchemaVersion");
 const EventRedactor = require("../events/EventRedactor");
+const AppendQueue = require("./AppendQueue");
+const Scope = require("../runtime/RunScope");
 
 
 /*
@@ -86,18 +88,15 @@ function newBucket(runId, task) {
 }
 
 
-/* The bucket an event belongs to: its own run's if one was opened,
-   otherwise the ambient legacy bucket (events without a run keep the
-   historical behavior of writing through STATE). */
+/* The bucket an event belongs to: its own run's (the event's run id, else
+   the run of the async scope it was emitted in), then the ambient legacy
+   bucket. Plan D7: a run without a bucket keeps its own id instead of
+   taking the most recent run's task and id from STATE. */
 function bucketFor(event) {
 
-    const runId = event && event.run_id;
-
-    if (runId && RUN_BUCKETS.has(runId)) {
-        return RUN_BUCKETS.get(runId);
-    }
-
-    return STATE;
+    const runId = (event && event.run_id) || Scope.currentRunId();
+    if (runId && RUN_BUCKETS.has(runId)) return RUN_BUCKETS.get(runId);
+    return runId && STATE.run_id && STATE.run_id !== runId ? newBucket(runId, null) : STATE;
 }
 
 
@@ -247,19 +246,11 @@ function append(agent, record, at, root) {
     /* P0-5: masked again at the last moment (a record also carries
        bucket state such as the task text) and written owner-only. */
     const line = `${JSON.stringify(EventRedactor.redactSecrets(record))}\n`;
-    pendingJournalWrites = pendingJournalWrites
-        .then(async () => {
-            await fs.promises.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-            await fs.promises.appendFile(file, line, { encoding: "utf8", mode: 0o600 });
-            STATE.last_error = null;
-            return file;
-        })
-        .catch(error => {
-            STATE.last_error = error.message;
-            return null;
-        });
-
-    return pendingJournalWrites;
+    /* plan D6: the shared append queue, which logs a failed write */
+    const written = AppendQueue.append(file, line, { source: "journal", onError: error => { STATE.last_error = error.message; } })
+        .then(ok => { if (ok) STATE.last_error = null; return ok ? file : null; });
+    pendingJournalWrites = Promise.all([pendingJournalWrites, written]);
+    return written;
 }
 
 function write(kind, event, fields = {}) {

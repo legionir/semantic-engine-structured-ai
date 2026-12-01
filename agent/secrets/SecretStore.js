@@ -31,9 +31,10 @@ const path = require("path");
 const { EventEmitter } = require("events");
 
 const settings = require("../config");
+const AtomicFile = require("../persistence/AtomicFile");
 
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-const FORMAT_VERSION = "1";
+const FORMAT_VERSION = "2";
 const ALGORITHM = "aes-256-gcm";
 
 const changes = new EventEmitter();
@@ -51,8 +52,11 @@ function storeFile() {
 }
 
 
+/* plan S9: the key may live outside the data home (SECRET_STORE_KEY_FILE),
+   so a copy of the data home alone does not open the store */
 function keyFile() {
-    return path.join(dataHome(), "secrets.key");
+    const configured = String(settings.get("SECRET_STORE_KEY_FILE") || "").trim();
+    return configured ? path.resolve(configured) : path.join(dataHome(), "secrets.key");
 }
 
 
@@ -63,43 +67,33 @@ function maxValueChars() {
 
 function writePrivate(file, data) {
 
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-
-    const temp = `${file}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
-
-    try {
-        fs.writeFileSync(temp, data, { mode: 0o600, flag: "wx" });
-
-        try {
-            fs.chmodSync(temp, 0o600);
-        } catch {
-            /* platforms without POSIX modes keep the default */
-        }
-
-        fs.renameSync(temp, file);
-    } catch (error) {
-        try {
-            fs.rmSync(temp, { force: true });
-        } catch {
-            /* best effort */
-        }
-        throw error;
-    }
+    /* plan D1: private (0600), unique temp name, renamed into place */
+    AtomicFile.writeFile(file, data, { mode: 0o600 });
 }
 
 
 /*
-| The key: a passphrase from SECRET_STORE_KEY (stretched with scrypt and
-| a fixed salt, so the same passphrase opens the same store), otherwise
-| the key file, which is created the first time a secret is written.
+| The key: a passphrase from SECRET_STORE_KEY, stretched with scrypt and
+| the store's own random salt (kept in the file's header, plan S9; a
+| version 1 store used one fixed salt and is rewritten with a random one
+| on its next write), otherwise the key file, which is created the first
+| time a secret is written.
 */
 
-function key({ create = false } = {}) {
+const LEGACY_SALT = "structured-ai/secret-store/v1";
+
+
+function derive(passphrase, salt) {
+    return crypto.scryptSync(passphrase, salt, 32);
+}
+
+
+function key({ create = false, salt = LEGACY_SALT } = {}) {
 
     const passphrase = settings.get("SECRET_STORE_KEY");
 
     if (typeof passphrase === "string" && passphrase.length > 0) {
-        return crypto.scryptSync(passphrase, "structured-ai/secret-store/v1", 32);
+        return derive(passphrase, salt);
     }
 
     const file = keyFile();
@@ -164,7 +158,7 @@ function readDocument() {
         throw new Error(`the secret store at ${file} is not readable: ${error.message}`);
     }
 
-    const secretKey = key();
+    const secretKey = key({ salt: envelope.salt ? Buffer.from(envelope.salt, "base64") : LEGACY_SALT });
 
     if (!secretKey) {
         throw new Error(
@@ -211,7 +205,8 @@ function readDocument() {
 
 function writeDocument(document) {
 
-    const secretKey = key({ create: true });
+    const salt = crypto.randomBytes(16);
+    const secretKey = key({ create: true, salt });
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv(ALGORITHM, secretKey, iv);
 
@@ -223,6 +218,7 @@ function writeDocument(document) {
     const envelope = {
         version: FORMAT_VERSION,
         algorithm: ALGORITHM,
+        salt: salt.toString("base64"),
         iv: iv.toString("base64"),
         tag: cipher.getAuthTag().toString("base64"),
         data: data.toString("base64")
@@ -408,5 +404,6 @@ module.exports = {
     remove,
     values,
     referencesIn,
-    resetCache
+    resetCache,
+    _internal: { derive, LEGACY_SALT }
 };

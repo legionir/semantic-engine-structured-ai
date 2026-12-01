@@ -1,5 +1,7 @@
 "use strict";
 
+const BestEffort = require("./BestEffort");
+
 /*
 |--------------------------------------------------------------------------
 | Run Signal Race
@@ -47,8 +49,8 @@ function raceRunSignal(promise, signal, { waitMs = 0, stopError } = {}) {
     });
 
     /* neither losing side may surface as an unhandled rejection */
-    stopped.catch(() => {});
-    work.catch(() => {});
+    BestEffort.observed(stopped);
+    BestEffort.observed(work);
 
     return Promise.race([work, stopped]).finally(() => {
 
@@ -58,6 +60,35 @@ function raceRunSignal(promise, signal, { waitMs = 0, stopError } = {}) {
 }
 
 
+/* for a tool graph: the AbortSignal of the run it belongs to, and a race
+   that abandons a tool ignoring that signal once Stop fires */
+function runStopsFor(host) {
+
+    function currentRunSignal() {
+        const run = host().currentRun();
+        const signal = run && run.controller ? run.controller.signal : null;
+        return signal && typeof signal.addEventListener === "function" ? signal : null;
+    }
+
+    function untilRunStops(promise, signal, toolName) {
+        return raceRunSignal(promise, signal, {
+            waitMs: host().settings.get("TOOL_CANCEL_WAIT_MS"),
+            stopError: () => {
+                try {
+                    host().assertRunActive(`tool ${toolName}`);
+                } catch (error) {
+                    return error;
+                }
+                return new Error(`Run cancelled: tool ${toolName}`);
+            }
+        });
+    }
+
+    return { currentRunSignal, untilRunStops };
+}
+
+
 module.exports = {
+    runStopsFor,
     raceRunSignal
 };

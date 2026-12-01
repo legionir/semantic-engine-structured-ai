@@ -145,15 +145,8 @@ async function test(name, fn) {
 }
 
 
-function alive(pid) {
-
-    try {
-        process.kill(pid, 0);
-        return true;
-    } catch (error) {
-        return error.code === "EPERM";
-    }
-}
+/* a zombie left by a container without an init counts as stopped */
+const { isProcessAlive: alive } = require("../helpers/process-alive");
 
 
 async function main() {

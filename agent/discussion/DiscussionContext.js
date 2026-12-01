@@ -72,7 +72,7 @@ function resolveDiscussionContext(runtime, { projectContext, projectId } = {}) {
         workspaceRoot,
         dataRoot:
             project?.dataRoot ||
-            dataRoot.legacyDataRoot(),
+            dataRoot.defaultDataRoot(),
         workspaceContext:
             project
                 ? `Project: ${project.projectName || project.name || resolvedProjectId}\nWorkspace root: ${workspaceRoot}`
@@ -92,7 +92,6 @@ function withProjectId(payload, projectId) {
 
 module.exports = {
     projectIdOf,
-    projectFromRuntime,
     resolveDiscussionContext,
     withProjectId
 };

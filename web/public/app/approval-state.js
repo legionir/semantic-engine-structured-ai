@@ -21,6 +21,7 @@ import { html, mount, effect } from "./dom.js";
 import { watch } from "./store.js";
 import { shorten } from "./formatters.js";
 import { apiFetch } from "./auth-transport.js";
+import { ApprovalArguments } from "./approval-args.js";
 
 
 export function pendingApprovals(state) {
@@ -43,13 +44,30 @@ function Definition({ label, value }) {
 }
 
 
-function ApprovalBody({ state, error }) {
+/* plan S7: "Approve all" first shows every request in full */
+function ConfirmAll({ pending }) {
+    return html`
+        <p class="approval-confirm-note">${`You are approving all ${pending.length} requests below, exactly as shown.`}</p>
+        <ol class="approval-confirm-list">
+            ${pending.map(item => html`<li key=${item.id}>
+                <strong>${item.tool}</strong> <span class="muted">· ${item.agent}${item.reason ? ` · ${item.reason}` : ""}</span>
+                <${ApprovalArguments} request=${item} />
+            </li>`)}
+        </ol>`;
+}
+
+
+function ApprovalBody({ state, error, confirming }) {
 
     const pending = pendingApprovals(state);
     const current = pending[0];
 
     if (!current) {
         return null;
+    }
+
+    if (confirming() && pending.length > 1) {
+        return html`<${ConfirmAll} pending=${pending} />${error() ? html`<p class="bad approval-error">${error()}</p>` : null}`;
     }
 
     return html`
@@ -60,8 +78,8 @@ function ApprovalBody({ state, error }) {
             <${Definition} label="groups" value=${(current.groups || []).join(", ")} />
         </dl>
         <div class="detail-block">
-            <h3>Arguments</h3>
-            <pre>${JSON.stringify(current.arguments ?? {}, null, 2)}</pre>
+            <h3>What it will do</h3>
+            <${ApprovalArguments} request=${current} />
         </div>
         ${pending.length > 1 && html`<div class="detail-block">
             <h3>Also waiting</h3>
@@ -76,7 +94,7 @@ function ApprovalBody({ state, error }) {
 }
 
 
-function ApprovalFooter({ state, answer, approveAll }) {
+function ApprovalFooter({ state, answer, approveAll, confirming, setConfirming }) {
 
     const pending = pendingApprovals(state);
     const current = pending[0];
@@ -85,11 +103,18 @@ function ApprovalFooter({ state, answer, approveAll }) {
         return null;
     }
 
+    if (confirming() && pending.length > 1) {
+        return html`
+            <button type="button" class="ghost" onClick=${() => setConfirming(false)}>Back</button>
+            <button type="button" class="allow" onClick=${() => approveAll()}>${`Approve these ${pending.length}`}</button>
+        `;
+    }
+
     return html`
         <button type="button" class="refuse" onClick=${() => answer(current.id, false)}>Deny</button>
         <button type="button" class="allow" onClick=${() => answer(current.id, true)}>Approve</button>
         ${pending.length > 1
-            ? html`<button type="button" class="ghost" onClick=${() => approveAll()}>${`Approve all (${pending.length})`}</button>`
+            ? html`<button type="button" class="ghost" onClick=${() => setConfirming(true)}>${`Approve all (${pending.length})…`}</button>`
             : null}
     `;
 }
@@ -105,6 +130,16 @@ export function createApprovals({ Modal, state, touch }) {
     let dismissedWith = null;
 
     const error = () => lastError;
+
+    /* the "Approve all" review step; a new request ends it */
+    let confirmingAll = false;
+    let confirmedIds = new Set();
+    const confirming = () => confirmingAll && [...state.approvals.keys()].every(id => confirmedIds.has(id));
+    const setConfirming = on => {
+        confirmingAll = on;
+        confirmedIds = new Set(on ? state.approvals.keys() : []);
+        touch("approvals");
+    };
 
     function close(reason) {
 
@@ -125,6 +160,7 @@ export function createApprovals({ Modal, state, touch }) {
         const opened = Modal.open({
             title: "Approval required",
             size: "medium",
+            className: "approval-modal",
             dismissible: true,
             onClose: reason => {
                 disposers.forEach(dispose => dispose());
@@ -149,8 +185,8 @@ export function createApprovals({ Modal, state, touch }) {
         opened.setFooter(foot);
 
         disposers = [
-            mount(body, ApprovalBody, ["approvals"], { state, error }),
-            mount(foot, ApprovalFooter, ["approvals"], { state, answer, approveAll }),
+            mount(body, ApprovalBody, ["approvals"], { state, error, confirming }),
+            mount(foot, ApprovalFooter, ["approvals"], { state, answer, approveAll, confirming, setConfirming }),
             effect(() => {
                 watch("approvals");
                 const pending = pendingApprovals(state);
@@ -237,10 +273,14 @@ export function createApprovals({ Modal, state, touch }) {
 
     async function approveAll() {
 
-        const entries = [...state.approvals.entries()];
+        /* only what the operator reviewed: a request that arrived after
+           the review list opened is left for its own answer */
+        const entries = [...state.approvals.entries()].filter(([id]) => !confirmingAll || confirmedIds.has(id));
+        confirmingAll = false;
+        confirmedIds = new Set();
 
         lastError = null;
-        state.approvals.clear();
+        for (const [id] of entries) state.approvals.delete(id);
         touch("approvals");
 
         const failed = [];

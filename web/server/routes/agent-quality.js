@@ -31,10 +31,11 @@
 | ServerImplementation.
 */
 
+const core = require("../../../agent");
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
-const RunSnapshots = require("../../../agent/runtime/RunSnapshots");
-const ReviewRunner = require("../../../agent/review/ReviewRunner");
+const RunSnapshots = core.RunSnapshots;
+const ReviewRunner = core.ReviewRunner;
 
 
 function rootFor(shared, projectId) {

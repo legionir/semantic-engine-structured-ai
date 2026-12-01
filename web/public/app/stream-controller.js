@@ -17,6 +17,7 @@ import { refreshSystemWarnings } from "./system-view.js";
 import { refreshInterrupted } from "./interrupted-controller.js";
 import { onMcpEvent } from "./mcp-controller.js";
 import { authenticatedUrl } from "./auth-transport.js";
+import { loadGatewayHealth } from "./health-controller.js";
 
 
 /*
@@ -110,7 +111,79 @@ function eventsUrl() {
 }
 
 
+/*
+| Resuming (plan U5): the last stored event this page drew on a stream
+| (its SSE id also names the configuration the page holds). The browser's
+| own retry sends it as Last-Event-ID; when the page reconnects itself to
+| the same stream it names it as `since`. Either way the server sends only
+| what is new. Another stream (another project) starts from a full
+| snapshot.
+*/
+const resume = { url: null, id: null };
+let retryTimer = null;
+let retryDelay = 1000;
+
+
+function streamUrl() {
+
+    const url = eventsUrl();
+
+    if (resume.url !== url) {
+        Object.assign(resume, { url, id: null });
+        return url;
+    }
+
+    return resume.id ? `${url}${url.includes("?") ? "&" : "?"}since=${encodeURIComponent(resume.id)}` : url;
+}
+
+
+/* the browser gave up on a stream (an error status): the page retries */
+function scheduleReconnect() {
+
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (typeof document === "undefined" || !document.hidden) connect();
+    }, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 15000);
+}
+
+
+/* plan U4: a hidden tab lets go of its stream; showing it again resumes */
+let hiddenTimer = null;
+
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+
+    document.addEventListener("visibilitychange", () => {
+
+        clearTimeout(hiddenTimer);
+
+        if (document.hidden) {
+            hiddenTimer = setTimeout(() => disconnect(), state.hiddenStreamGraceMs ?? 60000);
+        } else if (!state.eventSource) {
+            connect();
+        }
+    });
+}
+
+
+export function disconnect() {
+
+    const source = state.eventSource;
+    state.eventSource = null;
+    clearTimeout(retryTimer);
+
+    try {
+        if (source && typeof source.close === "function") source.close();
+    } catch {
+        /* already closed */
+    }
+}
+
+
 export function connect() {
+
+    clearTimeout(retryTimer);
 
     if (state.eventSource && typeof state.eventSource.close === "function") {
 
@@ -122,7 +195,7 @@ export function connect() {
     }
 
     const source =
-        new EventSource(authenticatedUrl(eventsUrl()));
+        new EventSource(authenticatedUrl(streamUrl()));
 
     state.eventSource = source;
 
@@ -145,7 +218,14 @@ export function connect() {
             return;
         }
 
+        if (message.lastEventId) {
+            resume.id = message.lastEventId;
+        }
+
         if (payload.type === "snapshot") {
+            retryDelay = 1000;
+            /* plan U7: back from a dropped connection, the server's health is read again */
+            if (state.reconnecting) void loadGatewayHealth();
             applySnapshot(payload.snapshot);
             applySummary(state.conversations);
             /* a question a server asked before this page loaded */
@@ -188,5 +268,11 @@ export function connect() {
 
         state.reconnecting = true;
         touch("run", "header");
+
+        /* a dropped connection the browser retries itself (with Last-Event-ID) */
+        if (source.readyState === 2) {
+            disconnect();
+            scheduleReconnect();
+        }
     };
 }

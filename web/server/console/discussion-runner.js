@@ -13,8 +13,9 @@
 |
 */
 
+const core = require("../../../agent");
 const path = require("path");
-const { DiscussionService } = require("../../../agent/discussion/DiscussionService");
+const { DiscussionService } = core.DiscussionService;
 
 
 module.exports = function createDiscussionRunner(shared) {

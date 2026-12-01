@@ -287,6 +287,5 @@ module.exports = {
     clearModelCatalogCache,
     modelNames,
     requestFor,
-    appendPath,
     ROLES
 };

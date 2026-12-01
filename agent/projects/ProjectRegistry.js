@@ -395,7 +395,5 @@ function cloneProject(record) {
 module.exports = {
     ProjectRegistry,
     canonicalizeRoot,
-    projectIdFor,
-    projectRootHash,
-    DEFAULT_PERMISSIONS
+    projectRootHash
 };

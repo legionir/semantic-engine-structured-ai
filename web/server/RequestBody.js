@@ -93,6 +93,5 @@ function readBody(req, { maxBytes = defaultMaxBytes } = {}) {
 
 
 module.exports = {
-    DEFAULT_MAX_BYTES: defaultMaxBytes,
     readBody
 };

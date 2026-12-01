@@ -13,10 +13,11 @@
 | is not one of its routes, so the next group gets it.
 */
 
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
+const core = require("../../../agent");
+const consoleAuth = core.ConsoleAuth;
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
-const { listModels, listModelCatalog, clearModelCatalogCache } = require("../../../agent/providers/ModelCatalog");
+const { listModels, listModelCatalog, clearModelCatalogCache } = core.ModelCatalog;
 
 
 /* the id of the project a run without an explicit project runs in */

@@ -95,7 +95,8 @@
   "error_cases": [
     {
       "name": "malformed_text",
-      "input_content": "not json at all",
+      "note": "plan P3: text with no JSON at all is a plain-text final; text with a JSON object that is not an action is still unreadable",
+      "input_content": "Here: {\"foo\": 1}",
       "expected": {
         "read_model_action": "THROWS",
         "message_prefix": "AI returned neither structured JSON nor a native tool call.",
@@ -118,7 +119,7 @@
       },
       "expected": {
         "validate_action": "THROWS",
-        "message_prefix": "Tool call is missing required field(s): id."
+        "message_prefix": "Tool call is missing required field(s): id"
       }
     },
     {

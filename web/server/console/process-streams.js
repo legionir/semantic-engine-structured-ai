@@ -18,9 +18,10 @@
 |--------------------------------------------------------------------------
 */
 
-const ProcessManager = require("../../../agent/tools/process/ProcessManager");
-const ProcessOutputBus = require("../../../agent/tools/process/ProcessOutputBus");
-const { maskText } = require("../../../agent/events/EventRedactor");
+const core = require("../../../agent");
+const ProcessManager = core.ProcessManager;
+const ProcessOutputBus = core.ProcessOutputBus;
+const { maskText } = core.EventRedactor;
 const { SseHub } = require("../SseHub");
 
 const SIGNALS = Object.freeze(["SIGINT", "SIGTERM", "SIGKILL"]);

@@ -23,7 +23,16 @@ async function main() {
     let started;
     const results = [];
 
-    async function test(name, fn) {
+    /* plan I1: node-pty is optional; without it the PTY cases are skipped
+       with the reason instead of failing on a missing native module */
+    const hasPty = require("../../agent/tools/process/PtySession").ptyAvailable();
+
+    async function test(name, fn, { needsPty = true } = {}) {
+        if (needsPty && !hasPty) {
+            results.push(true);
+            console.log(`  skip ${name} (node-pty is not installed on this system)`);
+            return;
+        }
         try {
             await fn();
             results.push(true);
@@ -129,6 +138,25 @@ async function main() {
             assert.equal(second.status, "running");
         });
 
+        await test("plan I1: without node-pty, interactive: true is refused with a readable message", async () => {
+
+            const Module = require("module");
+            const original = Module._load;
+            Module._load = function (request, ...rest) {
+                if (request === "node-pty") throw new Error("Cannot find module '../build/Release/pty.node'");
+                return original.call(this, request, ...rest);
+            };
+
+            try {
+                await assert.rejects(
+                    run("process_start", { command: `${quote(process.execPath)} -e "1"`, interactive: true, wait_ms: 50 }),
+                    /not available on this system[\s\S]*without interactive/
+                );
+            } finally {
+                Module._load = original;
+            }
+        }, { needsPty: false });
+
         await test("non-PTY sessions reject terminal resize", async () => {
 
             const plain = await run("process_start", {
@@ -144,7 +172,7 @@ async function main() {
             } finally {
                 await run("process_terminate", { process_id: plain.process_id, grace_ms: 100 });
             }
-        });
+        }, { needsPty: false });
 
         await test("PTY dimensions are bounded", async () => {
 

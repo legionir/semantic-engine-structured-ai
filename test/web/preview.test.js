@@ -335,7 +335,7 @@ async function main() {
 
         const overview = await api("GET", "/api/preview");
         assert.strictEqual(overview.status, 200, overview.text);
-        assert.strictEqual(overview.json.path, true);
+        assert.strictEqual(overview.json.path, false, "path previews are off by default (plan S1)");
         assert.strictEqual(overview.json.subdomain, null);
         assert.strictEqual(overview.json.public_links, false);
         assert.deepStrictEqual(overview.json.providers, ["cloudflared", "ngrok"]);
@@ -349,6 +349,19 @@ async function main() {
 
         assert.strictEqual((await api("GET", "/api/preview", null, { authorization: `Bearer ${SCOPED}` })).status, 403);
         assert.strictEqual((await api("GET", "/api/preview", null, {})).status, 401);
+    });
+
+    await test("plan S1: path previews are off until the operator trusts them", async () => {
+
+        const signedIn = { cookie: `structured_ai_console=${server.token}` };
+        const refused = await raw(consolePort, "GET", `/preview/${app.port}/`, { headers: signedIn });
+        assert.strictEqual(refused.status, 403);
+        assert.match(refused.text, /PREVIEW_PATH_TRUSTED/);
+        assert.match(await upgrade(consolePort, `/preview/${app.port}/hmr`, { Host: `127.0.0.1:${consolePort}`, Cookie: `structured_ai_console=${server.token}` }), /^HTTP\/1\.1 403/);
+        assert.strictEqual((await api("POST", "/api/preview/links", { port: app.port, kind: "path" })).status, 409);
+        assert.strictEqual((await api("GET", "/api/preview")).json.path, false);
+        settings.set("PREVIEW_PATH_TRUSTED", true);
+        assert.strictEqual((await api("GET", "/api/preview")).json.path, true);
     });
 
     await test("path mode: the signed-in admin gets the app under /preview/<port>/", async () => {

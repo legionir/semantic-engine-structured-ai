@@ -227,4 +227,3 @@ module.exports = function createConversationRewind(shared) {
 };
 
 
-module.exports.planRewind = planRewind;

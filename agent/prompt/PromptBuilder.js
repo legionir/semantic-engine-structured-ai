@@ -100,7 +100,20 @@ class PromptBuilder {
 
     request(args) {
 
-        return this.requests.build(args);
+        /* plan P1: lite sends native tool declarations and no schema */
+        const lite = args.responseFormat !== null && require("./LiteProfile").isLite();
+        const request = this.requests.build(lite ? { ...args, withSchema: false } : args);
+
+        /* plan P2: the changing counters go last, after the history, so
+           every earlier message is byte-identical to the previous request */
+        if (args.responseFormat !== null && Array.isArray(request.messages) && typeof this.runtimeContext.status === "function") {
+            request.messages = [
+                ...request.messages,
+                { role: "user", content: JSON.stringify(this.runtimeContext.status()) }
+            ];
+        }
+
+        return request;
 
     }
 

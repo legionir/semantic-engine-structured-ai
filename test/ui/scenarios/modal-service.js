@@ -207,4 +207,46 @@ module.exports = async function ModalService({ test, Modal, backdrops }) {
             "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"
         );
     });
+
+    /* plan U2: beforeClose guards the operator's closes, not the code's */
+    await test("beforeClose can keep a modal open on ✕, backdrop, Escape and closeTop; close() from code is not asked", async () => {
+
+        const asked = [];
+        let allow = false;
+        const handle = Modal.open({ title: "guarded", beforeClose: reason => { asked.push(reason); return allow; } });
+
+        handle.element.querySelector(".modal-close").dispatch("click");
+        handle.backdrop.dispatch("mousedown", { target: handle.backdrop });
+        document.dispatch("keydown", { key: "Escape" });
+        assert.equal(Modal.closeTop("tab"), false);
+        assert.ok(handle.isOpen(), "kept open");
+        assert.deepEqual(asked.filter(reason => reason !== "backdrop"), ["close-button", "escape", "tab"]);
+
+        allow = true;
+        assert.equal(Modal.closeTop("tab"), true);
+        assert.equal(handle.isOpen(), false);
+
+        const forced = Modal.open({ title: "forced", beforeClose: () => false });
+        forced.close("saved");
+        assert.equal(forced.isOpen(), false, "code closes without asking");
+    });
+
+    await test("a beforeClose promise closes on true, stays on false, and asks once at a time", async () => {
+
+        let answer = null;
+        let asked = 0;
+        const handle = Modal.open({ title: "async", beforeClose: () => { asked++; return new Promise(resolve => { answer = resolve; }); } });
+
+        assert.equal(Modal.closeTop("escape"), false, "waiting for the answer");
+        assert.equal(Modal.closeTop("escape"), false);
+        assert.equal(asked, 1, "a second Escape does not ask again");
+        answer(false);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.ok(handle.isOpen());
+
+        Modal.closeTop("escape");
+        answer(true);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(handle.isOpen(), false);
+    });
 };

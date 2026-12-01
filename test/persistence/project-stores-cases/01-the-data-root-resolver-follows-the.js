@@ -176,7 +176,7 @@ module.exports = async function theDataRootResolverFollowsTheCases(ctx) {
     });
 
 
-    await test("the project-awareness gate lifted for stores, kept for runtime_stats", async () => {
+    await test("the project-awareness gate lifted for stores and runtime_stats", async () => {
 
 
         try {
@@ -197,14 +197,11 @@ module.exports = async function theDataRootResolverFollowsTheCases(ctx) {
 
             assert.equal(searched.path, ".");
 
-            /* runtime_stats is process-global: still loudly refused on
-               a foreign root instead of silently mis-scoped */
-
-            await expectThrow(
-                tools.executeTool("runtime_stats", {}, ctxA),
-                /process-scoped/,
-                "runtime_stats on a foreign root"
-            );
+            /* plan D7: runtime_stats reports the calling run's own
+               figures, so a foreign root no longer sees process totals */
+            const stats = await tools.executeTool("runtime_stats", {}, ctxA);
+            assert.ok(!stats.files_changed.some(file => /beta/.test(file)), JSON.stringify(stats.files_changed));
+            assert.ok(!JSON.stringify(stats.recent_calls || []).includes("search_start"), "prj-b's search is not in prj-a's stats");
 
         } finally {
 

@@ -367,7 +367,7 @@ async function finalize(ctx) {
 
         const continuationFloor =
             Math.min(
-                h.settings.get("MAX_REQUEST_MS"),
+                h.settings.get("MAX_REQUEST_MS") || Infinity,
                 Math.max(5000, h.settings.get("MAX_RUN_MS") * 0.1)
             );
 
@@ -419,7 +419,7 @@ async function finalize(ctx) {
         action.action === "final" &&
         !progress.wrapup &&
         RunState.isUnfinishedFinal(action, progress) &&
-        progress.nudges < h.settings.get("MAX_EMPTY_FINAL_NUDGES");
+        progress.nudges < RunState.emptyFinalNudgeLimit(h, ctx);
 
     if (nudgeGuard) {
 
@@ -611,8 +611,5 @@ async function process(ctx) {
 
 
 module.exports = {
-    process,
-    processToolCall,
-    processDelegate,
-    finalize
+    process
 };

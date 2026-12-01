@@ -163,8 +163,6 @@ function load(schemaFileName) {
 
 
 module.exports = {
-    TOOL_SCHEMA_FILES,
-    TOOL_SCHEMA_DIR,
     registryFiles,
     toolSchemaPaths,
     signatureOf,

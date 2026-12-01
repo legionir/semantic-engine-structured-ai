@@ -25,6 +25,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const AtomicFile = require("../persistence/AtomicFile");
 
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -376,7 +377,9 @@ function openApiNodeTools(spec) {
 | an API that needs a token. Edit freely, then mcp_build {action: "reload"}.
 */
 
-const BASE_URL = process.env["OPENAPI_BASE_URL"] || ${JSON.stringify(spec.baseUrl)};
+/* the generated server is its own program: its environment is its configuration */
+const ENVIRONMENT = process.env;
+const BASE_URL = ENVIRONMENT.OPENAPI_BASE_URL || ${JSON.stringify(spec.baseUrl)};
 
 const OPERATIONS = ${JSON.stringify(table, null, 4)};
 
@@ -393,10 +396,10 @@ async function call(operation, args) {
         if (where === "header") headers[key] = String(args[key]);
         if (where === "body") { body = JSON.stringify(args[key]); headers["content-type"] = "application/json"; }
     }
-    if (process.env["OPENAPI_BEARER_TOKEN"]) headers.authorization = "Bearer " + process.env["OPENAPI_BEARER_TOKEN"];
+    if (ENVIRONMENT.OPENAPI_BEARER_TOKEN) headers.authorization = "Bearer " + ENVIRONMENT.OPENAPI_BEARER_TOKEN;
     const target = new URL(pathname.replace(/^\\//, ""), url);
     target.search = url.search;
-    const response = await fetch(target, { method, headers, body });
+    const response = await fetch(target, { method, headers, body, signal: AbortSignal.timeout(60000) });
     const text = await response.text();
     let payload = text;
     try { payload = JSON.parse(text); } catch { /* not JSON */ }
@@ -455,9 +458,9 @@ function scaffold({ workspaceRoot, name, language = "node", tools = null, openap
         toolNames = checked.map(tool => tool.name);
     }
 
-    fs.writeFileSync(serverFile, protocol, "utf8");
-    fs.writeFileSync(toolsFile, toolsSource, "utf8");
-    fs.writeFileSync(path.join(dir, "README.md"), `# ${name}\n\nAn MCP server built by structured-ai (mcp_build, ${language}).\n\n- protocol: \`${path.basename(serverFile)}\` (do not edit)\n- tools: \`${path.basename(toolsFile)}\`\n\nRun it by hand with \`${language === "node" ? "node server.js" : "python3 server.py"}\`; it speaks newline-delimited JSON-RPC on stdin/stdout.\n`, "utf8");
+    AtomicFile.writeFile(serverFile, protocol, "utf8");
+    AtomicFile.writeFile(toolsFile, toolsSource, "utf8");
+    AtomicFile.writeFile(path.join(dir, "README.md"), `# ${name}\n\nAn MCP server built by structured-ai (mcp_build, ${language}).\n\n- protocol: \`${path.basename(serverFile)}\` (do not edit)\n- tools: \`${path.basename(toolsFile)}\`\n\nRun it by hand with \`${language === "node" ? "node server.js" : "python3 server.py"}\`; it speaks newline-delimited JSON-RPC on stdin/stdout.\n`, "utf8");
 
     return { dir, serverFile, toolsFile, language, tools: toolNames };
 }
@@ -470,7 +473,9 @@ function definitionFor({ dir, serverFile, language, name, description }) {
         command: language === "node" ? process.execPath : (process.platform === "win32" ? "python" : "python3"),
         args: [serverFile],
         cwd: dir,
-        description: description || `built by the agent (${language})`
+        description: description || `built by the agent (${language})`,
+        /* plan S6: only these exact files start; an edit needs mcp_build reload */
+        integrity: require("./ServerIntegrity").pin(dir)
     };
 }
 

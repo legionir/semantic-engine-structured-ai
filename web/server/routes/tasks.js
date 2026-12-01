@@ -18,16 +18,39 @@
 | is not one of its routes, so the next group gets it.
 */
 
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
+const core = require("../../../agent");
+const consoleAuth = core.ConsoleAuth;
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { readMultipart } = require("../Multipart");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
-const { resolvePathInRoot } = require("../../../agent/context/WorkspaceBoundary");
+const { resolvePathInRoot } = core.WorkspaceBoundary;
+const Retention = core.Retention;
+const BestEffort = core.BestEffort;
 
 const MENTION_SKIP = new Set([".git", "node_modules", "upload_tmp"]);
+
+
+/*
+| Attachments live in <project>/upload_tmp so the model can read them, but
+| they are not project files: a .gitignore keeps `git add .` from staging
+| them (plan S5) and day-old ones are swept on the next upload (plan D3).
+*/
+function prepareUploadDirectory(directory, now = Date.now()) {
+
+    const ignore = path.join(directory, ".gitignore");
+
+    try {
+        if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, "*\n", { mode: 0o644 });
+    } catch {
+        /* a read-only project still accepts the upload */
+    }
+
+    /* attachments older than a day go (plan D3 also sweeps them daily) */
+    Retention.sweepUploads(directory, now);
+}
 
 
 function workspaceRootFor(runtime, projectId) {
@@ -169,6 +192,9 @@ module.exports = async function TasksRoutes(shared, request) {
             if (realUploadDirectory === realRoot || !realUploadDirectory.startsWith(rootPrefix)) {
                 throw new Error("upload_tmp must remain inside the project root");
             }
+            /* only after the check: a symlinked upload_tmp must not get a
+               .gitignore or a sweep outside the project */
+            prepareUploadDirectory(realUploadDirectory);
 
             for (const file of files) {
                 const suppliedName = path.win32.basename(path.basename(file.filename || "file"));
@@ -194,7 +220,8 @@ module.exports = async function TasksRoutes(shared, request) {
             sendJson(res, 201, { files: saved, project_id: projectId });
         } catch (error) {
             for (const file of saved) {
-                try { fs.unlinkSync(file.path); } catch { /* cleanup best-effort */ }
+                /* cleanup best-effort */
+                BestEffort.removeFile(file.path);
             }
             sendJson(res, error.status || 400, { error: error.message || "file upload failed" });
         }
@@ -306,3 +333,6 @@ module.exports = async function TasksRoutes(shared, request) {
 
     return false;
 };
+
+
+module.exports.prepareUploadDirectory = prepareUploadDirectory;

@@ -26,6 +26,7 @@
 const { spawn } = require("child_process");
 const crypto = require("crypto");
 const path = require("path");
+const fs = require("fs");
 const childEnvironment = require("./ChildEnvironment");
 
 
@@ -38,6 +39,44 @@ const DEFAULT_CONTAINER_LIMITS = Object.freeze({
     pidsLimit: 256,
     tmpMb: 512
 });
+
+
+/*
+| Inside the workspace, the version-control metadata and the agent's own
+| control directory stay read-only for a sandboxed command (plan S3): the
+| host runs git on .git after every turn, and loads hooks, MCP servers and
+| settings from .agent. A missing .agent is created first, so a command
+| cannot create one with planted contents either. Missing .git is left
+| alone: the host git ignores its programs anyway (SafeGit).
+*/
+const PROTECTED_ENTRIES = [".git", ".agent"];
+
+function protectedEntries(root, platform = process.platform) {
+
+    const pathApi = containerPathApi(platform);
+    const found = [];
+
+    for (const name of PROTECTED_ENTRIES) {
+
+        const full = pathApi.join(root, name);
+
+        try {
+
+            if (!fs.existsSync(full)) {
+                if (name !== ".agent") continue;
+                fs.mkdirSync(full, { recursive: true });
+            }
+
+            found.push({ name, full });
+
+        } catch (error) {
+            /* an unreadable or uncreatable entry is simply not protected */
+            require("../../runtime/LogStore").logs.warn("sandbox", `a protected entry could not be prepared and is not protected: ${error && error.message}`); /* plan D9 */
+        }
+    }
+
+    return found;
+}
 
 
 function bwrapLaunchSpec({ ctx, command, cwd, platform = process.platform, environment = process.env, detached = platform !== "win32" }) {
@@ -65,6 +104,7 @@ function bwrapLaunchSpec({ ctx, command, cwd, platform = process.platform, envir
             "--dev", "/dev",
             "--tmpfs", "/tmp",
             "--bind", ctx.root, ctx.root,
+            ...protectedEntries(ctx.root, platform).flatMap(entry => ["--ro-bind", entry.full, entry.full]),
             "--chdir", cwd,
             "--unshare-pid",
             "--unshare-uts",
@@ -245,6 +285,9 @@ function containerLaunchSpec({
         "--network", network,
         "--tmpfs", `/tmp:rw,nosuid,nodev,size=${limits.tmpMb}m`,
         "--mount", `type=bind,source=${ctx.root},target=/workspace`,
+        ...protectedEntries(ctx.root, platform).flatMap(entry => [
+            "--mount", `type=bind,source=${entry.full},target=/workspace/${entry.name},readonly`
+        ]),
         "--workdir", workdir,
         "--user", user,
         "--env", "HOME=/tmp",
@@ -340,15 +383,13 @@ function spawnInSandbox(options, spawnImpl = spawn) {
 
 
 module.exports = {
-    BWRAP_PATH,
-    DEFAULT_IMAGE,
     DEFAULT_CONTAINER_LIMITS,
     bwrapLaunchSpec,
-    testLaunchSpec,
     workspaceContainerPath,
     validateContainerLimits,
     containerLaunchSpec,
     buildLaunchSpec,
     cleanupContainer,
-    spawnInSandbox
+    spawnInSandbox,
+    protectedEntries
 };

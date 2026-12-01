@@ -91,15 +91,8 @@ function readTreePids(pidFile) {
         .filter(Number.isInteger);
 }
 
-function isProcessAlive(pid) {
-
-    try {
-        process.kill(pid, 0);
-        return true;
-    } catch (error) {
-        return error.code === "EPERM";
-    }
-}
+/* a zombie left by a container without an init counts as stopped */
+const { isProcessAlive } = require("../helpers/process-alive");
 
 async function waitForTreeStopped(pidFile) {
 

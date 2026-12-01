@@ -64,8 +64,9 @@ function write(processes) {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         AtomicFile.writeFile(file, `${JSON.stringify({ processes }, null, 2)}\n`, "utf8");
 
-    } catch {
+    } catch (error) {
         /* a data home that cannot be written must not stop a process */
+        require("../../runtime/LogStore").logs.warn("process", `the process ledger could not be written: ${error && error.message}`); /* plan D9 */
     }
 }
 

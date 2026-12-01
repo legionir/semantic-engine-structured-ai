@@ -3,6 +3,7 @@ const https = require("https");
 
 const protocol = require("../protocol");
 const { normalizeEndpoint } = require("./HttpTransport");
+const BestEffort = require("../../runtime/BestEffort");
 
 
 /*
@@ -566,25 +567,11 @@ class SseTransport {
 
     destroyStream() {
 
-        try {
+        /* already gone */
+        BestEffort.destroy(this.stream);
 
-            if (this.stream) {
-                this.stream.destroy();
-            }
-
-        } catch {
-            /* already gone */
-        }
-
-        try {
-
-            if (this.streamRequest) {
-                this.streamRequest.destroy();
-            }
-
-        } catch {
-            /* already gone */
-        }
+        /* already gone */
+        BestEffort.destroy(this.streamRequest);
 
         this.stream = null;
 

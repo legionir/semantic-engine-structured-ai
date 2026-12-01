@@ -15,7 +15,7 @@ import { bind, mountInModal } from "./dom.js";
 import { el } from "./console-core.js";
 import { createLogsState, LogsBody, logsSubtitle } from "./logs-view.js";
 import { apiRequest, confirmDialog, query } from "./operator-api.js";
-import { createEventSource } from "./auth-transport.js";
+import { openSideStream } from "./side-streams.js";
 
 
 let stream = null;
@@ -109,7 +109,7 @@ function openStream() {
     const target = logs();
     let first = true;
 
-    stream = createEventSource("/api/logs/stream");
+    stream = openSideStream("/api/logs/stream");
 
     stream.onmessage = message => {
 

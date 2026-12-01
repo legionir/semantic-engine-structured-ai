@@ -63,8 +63,8 @@ module.exports = async function endToEndCases(ctx) {
                                     id: "call_2",
                                     name: "fs_read",
                                     arguments: {
-                                        /* journal creates .agent; entries are .agent, bulk.txt, notes.txt */
-                                        path: "${call_1.result.entries.2.name}"
+                                        /* plan S5: no .agent in the workspace; entries are bulk.txt, notes.txt */
+                                        path: "${call_1.result.entries.1.name}"
                                     },
                                     depends_on: ["call_1"]
                                 }
@@ -118,7 +118,7 @@ module.exports = async function endToEndCases(ctx) {
                                 id: `call_${number}`,
                                 name: "terminal_exec",
                                 arguments: {
-                                    command: `"${process.execPath}" -e "setTimeout(() => {}, 600)"`
+                                    command: `"${process.execPath}" -e "setTimeout(() => {}, 1500)"`
                                 },
                                 depends_on: []
                             }))
@@ -160,9 +160,10 @@ module.exports = async function endToEndCases(ctx) {
             );
         }
 
-        /* three sleeps of 600 ms in sequence could not finish this fast */
+        /* three sleeps of 1500 ms in sequence take 4500 ms; the margin
+           leaves room for a slow runner (Windows CI) starting the agent */
         assert.ok(
-            elapsed < 1600,
+            elapsed < 3800,
             `three parallel sleeps took ${elapsed} ms, they were not parallel`
         );
 

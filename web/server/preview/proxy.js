@@ -329,7 +329,6 @@ module.exports = {
     rewriteCookie,
     rewriteLocation,
     sendPage,
-    upstreamHeaders,
     upstreamPath,
     withoutPrivateCookies
 };

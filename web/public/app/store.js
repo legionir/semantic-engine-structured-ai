@@ -52,13 +52,15 @@ export const REGIONS = Object.freeze([
     "preview",
     "interrupted",
     "quality",
-    "review"
+    "review",
+    "health"
 ]);
 
 
 /* the caps the console has always enforced */
 export const LIMITS = Object.freeze({
-    events: 5000,
+    /* MAX_CONSOLE_EVENTS' default; the server's value wins (plan U5) */
+    events: 500,
     logRows: 400,
     archivedRuns: 50
 });

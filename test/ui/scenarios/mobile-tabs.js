@@ -259,6 +259,77 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
         assert.equal(document.querySelector(".composer #discussionButton"), null, "Discussion is not under the composer");
     });
 
+    await test("plan S7: tapping Chat, Terminal or Files never closes an approval; a new one reopens it", async () => {
+
+        closeAll();
+        tab("chat").dispatch("click");
+        await sleep(10);
+
+        const approvalOpen = () => backdrops().some(item => item.querySelector(".approval-modal"));
+        const ask = id => console_.send({ type: "approval:request", id, agent: "main_agent", tool: "fs_write", reason: "r", groups: [], arguments: { path: `${id}.md` } });
+
+        ask("mobile_a");
+        await sleep(5);
+        assert.ok(approvalOpen());
+
+        for (const name of ["chat", "terminal", "files", "chat"]) {
+            tab(name).dispatch("click");
+            await sleep(15);
+            assert.ok(approvalOpen(), `tapping ${name} closed the approval`);
+        }
+
+        /* dismissed by the operator, a new request opens it again */
+        backdrops().find(item => item.querySelector(".approval-modal")).querySelector(".modal-close").dispatch("click");
+        await sleep(5);
+        assert.equal(approvalOpen(), false);
+        ask("mobile_b");
+        await sleep(5);
+        assert.ok(approvalOpen(), "a new approval reopens the dialog");
+
+        for (const id of ["mobile_a", "mobile_b"]) console_.send({ type: "approval:resolved", id, approved: false });
+        await sleep(5);
+        assert.equal(approvalOpen(), false);
+        closeAll();
+    });
+
+    /* plan U2: an editor with unsaved text asks before a tab or Escape closes it */
+    await test("plan U2: with unsaved edits, a tab switch or Escape asks Discard? first", async () => {
+
+        closeAll();
+        const editorOpen = () => Boolean(document.querySelector(".modal.file-editor-modal"));
+        const confirm = () => document.querySelector(".modal.confirm-modal");
+        const choose = label => [...confirm().querySelectorAll(".modal-foot button")].find(button => button.textContent === label).dispatch("click");
+
+        byId("filesButton").dispatch("click");
+        await sleep(20);
+        const files = document.querySelector(".modal.files-modal");
+        [...files.querySelectorAll(".file-entry-open")].find(button => button.querySelector(".file-name").textContent === "README.md").dispatch("click");
+        await sleep(20);
+        const editorModal = document.querySelector(".modal.file-editor-modal");
+        [...editorModal.querySelectorAll('.files-mode [role="radio"]')].find(button => button.textContent === "Edit").dispatch("click");
+        await sleep(10);
+        const area = editorModal.querySelector(".files-textarea");
+        area.value = "unsaved draft\n";
+        area.dispatch("input");
+
+        tab("chat").dispatch("click");
+        await sleep(15);
+        assert.ok(editorOpen(), "the tab did not close the dirty editor");
+        assert.match(confirm().textContent, /Discard the unsaved changes to README\.md\?/);
+        choose("Cancel");
+        await sleep(15);
+        assert.ok(editorOpen());
+        assert.equal(editorModal.querySelector(".files-textarea").value, "unsaved draft\n", "the draft is kept");
+
+        document.dispatch("keydown", { key: "Escape" });
+        await sleep(15);
+        assert.ok(editorOpen() && confirm(), "Escape asks too");
+        choose("Discard");
+        await sleep(15);
+        assert.equal(editorOpen(), false, "discarded: the editor closes");
+        closeAll();
+    });
+
     await test("More counts waiting approvals, or shows a dot for new log errors", async () => {
 
         const badge = byId("tabMoreBadge");

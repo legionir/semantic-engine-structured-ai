@@ -36,6 +36,7 @@ const path = require("path");
 
 const settings = require("../config");
 const { httpTransport } = require("../providers/HttpTransport");
+const BestEffort = require("../runtime/BestEffort");
 
 const CLIENT_NAME = "structured-ai";
 /* one OAuth round trip: MCP_OAUTH_TIMEOUT_MS, or MAX_REQUEST_MS when smaller */
@@ -695,35 +696,19 @@ function signOut(server, { forgetClient = false } = {}) {
 
 function emitEvent(type, payload) {
 
-    try {
-        require("../events").emit(type, payload);
-    } catch {
-        /* best-effort */
-    }
-}
-
-
-function resetFlows() {
-
-    flows.clear();
-    refreshing.clear();
+    /* best-effort */
+    BestEffort.emit(type, payload);
 }
 
 
 module.exports = {
-    metadataFile,
     secretName,
-    resourceMetadataFrom,
-    canonicalResource,
     discover,
     register,
-    pkce,
-    redirectUriFor,
     start,
     complete,
     refresh,
     providerFor,
     status,
-    signOut,
-    resetFlows
+    signOut
 };

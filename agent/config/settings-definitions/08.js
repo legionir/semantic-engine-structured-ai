@@ -1,0 +1,116 @@
+"use strict";
+
+/* Hardening and efficiency settings (docs/audit-remediation-plan.md). */
+
+module.exports = [
+    {
+        "key": "AGENT_PROFILE",
+        "group": "endpoint",
+        "type": "enum",
+        "values": ["full", "lite"],
+        "default": "full",
+        "description": "lite is for small and local models: the main agent gets 12 core tools, one short prompt, no skill/agent lists, no delegation and no response schema, so the first request is about 15 KB instead of about 80 KB."
+    },
+    {
+        "key": "GIT_RUN_REPO_HOOKS",
+        "group": "tools",
+        "type": "boolean",
+        "default": false,
+        "description": "Let the repository's own git hooks (pre-commit, post-checkout, ...) run when the agent commits or checks out. Off by default: hooks live in files the agent can change and run outside the sandbox."
+    },
+    {
+        "key": "GIT_TRUSTED_FILTERS",
+        "group": "tools",
+        "type": "string",
+        "default": "",
+        "description": "Comma-separated filter/diff driver names from the repository's own git config that the agent's git may run (git-lfs and git-crypt with standard commands always run). Any other locally configured filter, merge driver or program is switched off for the agent's git commands."
+    },
+    {
+        "key": "PREVIEW_PATH_TRUSTED",
+        "group": "console",
+        "type": "boolean",
+        "default": false,
+        "description": "Allow path previews (/preview/<port>/). The app is served from the console's own origin, so its scripts act with your admin session: turn this on only for apps you trust. Subdomain and tunnel previews are separate origins and need no trust."
+    },
+    {
+        "key": "CONSOLE_FRAME_ANCESTORS",
+        "group": "console",
+        "type": "string",
+        "default": "'none'",
+        "description": "Which sites may show the console inside a frame (the CSP frame-ancestors value). 'none' stops clickjacking; list origins (for example https://portal.example.com) only if you embed the console."
+    },
+    {
+        "key": "SECRET_STORE_KEY_FILE",
+        "group": "mcp",
+        "type": "string",
+        "default": "",
+        "fixed": true,
+        "description": "Where the secret store's key file is kept. Empty: <data home>/secrets.key. Put it outside the data home (for example on another volume) so a copy of the data home alone cannot open the store. Not used when SECRET_STORE_KEY is set."
+    },
+    {
+        "key": "MODEL_STREAM",
+        "group": "endpoint",
+        "type": "boolean",
+        "default": true,
+        "description": "Ask the model to stream its answer. The console shows the text as it is written, and a slow model is judged by its silences, not by one total timeout. A server that ignores it still works."
+    },
+    {
+        "key": "MODEL_FIRST_TOKEN_TIMEOUT_MS",
+        "group": "endpoint",
+        "type": "number",
+        "default": 300000,
+        "min": 1000,
+        "description": "How long to wait for the first part of an answer, in milliseconds. Generous by default because a model on a CPU can read a long prompt for minutes. Without streaming it bounds the whole answer."
+    },
+    {
+        "key": "MODEL_IDLE_TIMEOUT_MS",
+        "group": "endpoint",
+        "type": "number",
+        "default": 60000,
+        "min": 1000,
+        "description": "The longest silence allowed once a streamed answer has started, in milliseconds."
+    },
+    {
+        "key": "EVENTSTORE_RETENTION_DAYS",
+        "group": "persistence",
+        "type": "number",
+        "default": 30,
+        "min": 0,
+        "max": 3650,
+        "description": "Days of event store files kept per project; older days are removed when the console starts and once a day. 0 keeps them all."
+    },
+    {
+        "key": "JOURNAL_RETENTION_DAYS",
+        "group": "journal",
+        "type": "number",
+        "default": 30,
+        "min": 0,
+        "max": 3650,
+        "description": "Days of journal folders kept per project; older days are removed when the console starts and once a day. 0 keeps them all."
+    },
+    {
+        "key": "RUN_SNAPSHOT_MAX",
+        "group": "persistence",
+        "type": "number",
+        "default": 50,
+        "min": 0,
+        "max": 10000,
+        "description": "Runs whose before/after snapshots are kept in a project's git repository; older ones are dropped. 0 keeps them all."
+    },
+    {
+        "key": "DIRECT_CHAT_MAX",
+        "group": "persistence",
+        "type": "number",
+        "default": 200,
+        "min": 0,
+        "max": 100000,
+        "description": "Direct chats kept on the dashboard; creating one past the limit deletes the least recently used. 0 keeps them all."
+    },
+    {
+        "key": "CONSOLE_BASE_PATH",
+        "group": "console",
+        "type": "string",
+        "default": "",
+        "description": "The sub-path the console is published under behind a reverse proxy that passes the path on unchanged (nginx `location /ai { proxy_pass http://127.0.0.1:7791; }` needs /ai). Requests under it are served with it removed and the pages link back through it; requests without it still work. Empty: the console sits at the root."
+    }
+];

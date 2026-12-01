@@ -143,25 +143,6 @@ export function setCurrentProject(projectId, options = {}) {
 }
 
 
-export async function loadGatewayHealth() {
-
-    try {
-
-        const response = await apiFetch("/api/health");
-
-        if (!response.ok) {
-            return;
-        }
-
-        state.gatewayHealth = await response.json();
-        touch("header");
-
-    } catch {
-        /* health is optional */
-    }
-}
-
-
 export function closeProjectDashboard() {
 
     state.dashboard.open = false;

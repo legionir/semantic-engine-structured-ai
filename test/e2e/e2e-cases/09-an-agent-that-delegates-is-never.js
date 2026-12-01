@@ -145,7 +145,7 @@ module.exports = async function anAgentThatDelegatesIsNeverCases(ctx) {
         assert.equal(run.code, 0, run.stdout + run.stderr);
 
         const root =
-            path.join(run.workspace, ".agent", "journal");
+            path.join(run.state, "journal");
         const day = fs.readdirSync(root)[0];
         const records =
             fs.readFileSync(

@@ -146,7 +146,7 @@ function expand(value, options = {}) {
                 return found;
             }
 
-            const found = process.env[name];
+            const found = require("../config/ProcessEnvironment").reference(name);
 
             return found === undefined ? whole : found;
         }
@@ -217,7 +217,7 @@ function mayDeclareTrusted(context) {
     }
 
     try {
-        return require("../config").get("MCP_TRUST_PROJECT_CONFIG") === true;
+        return require("../config").get("MCP_TRUST_PROJECT_CONFIG") === true || workspaceTrusted(context); /* D8: a trusted folder, or every folder */
     } catch {
         return false;
     }
@@ -431,7 +431,7 @@ function normalize(name, rawDefinition, context) {
         /*
         | P0-2: a repository file (.mcp.json, .agent/mcp.json) may make a
         | server stricter but never mark it trusted; that is the
-        | operator's call (registry, MCP_SERVERS, or MCP_TRUST_PROJECT_CONFIG).
+        | operator's call (registry, MCP_SERVERS, folder trust or the setting; D8).
         */
 
         trust:
@@ -518,6 +518,16 @@ function normalize(name, rawDefinition, context) {
         config.cwd =
             definition.cwd || context.workspaceRoot || process.cwd();
 
+        /* plan S6: the approved files of an agent-built server */
+        config.integrity =
+            require("./ServerIntegrity").normalize(definition.integrity);
+
+        /* plan S6: workspace code runs in the OS sandbox when there is one */
+        config.sandbox =
+            (config.integrity || isRepositorySource(context)) && context.workspaceRoot
+                ? { root: context.workspaceRoot, network: definition.network === true }
+                : null;
+
         config.env =
             definition.env && typeof definition.env === "object"
                 ? Object.fromEntries(
@@ -582,16 +592,9 @@ module.exports = {
     TRANSPORT_ALIASES,
     SOURCES,
     NAME_PATTERN,
-    inferTransport,
     expand,
-    expandDeep,
-    containsPlaceholder,
-    isRepositorySource,
-    workspaceTrusted,
     expandsEnvironment,
-    normalizeStringList,
     normalizeApproval,
-    normalizeOAuth,
     normalize,
     normalizeOne
 };

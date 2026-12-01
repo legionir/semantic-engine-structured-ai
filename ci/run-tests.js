@@ -8,13 +8,16 @@
 |
 | `npm test` used to be a long `node a && node b && ...` chain: the first
 | failure hid every later file, and the shell chain behaves differently
-| under cmd.exe. This runner reads the same list of files from
-| package.json (scripts.test, or scripts["test:files"] when present), runs
-| each in its own Node process with empty stdin and a time limit, and
-| reports every file:
+| under cmd.exe. This runner reads the files from ci/test-groups.js (plan
+| T2: one list; --package reads a package.json chain instead), runs each
+| in its own Node process with empty stdin and a time limit, and reports
+| every file:
 |
-|   node ci/run-tests.js [--out out.txt] [--junit junit.xml]
+|   node ci/run-tests.js [--group <name>] [--out out.txt] [--junit junit.xml]
 |                        [--timeout-ms 600000] [--only <substring>]
+|
+| A run over the groups also fails when it changed a tracked file of the
+| checkout (plan T1, ci/tracked-files.js).
 |
 | Exit code 0 only when every file passed. Nothing here needs a POSIX
 | shell, `sleep`, `cat` or `timeout`.
@@ -47,7 +50,7 @@ const ROOT = path.resolve(__dirname, "..");
 
 function parseArguments(argv) {
 
-    const options = { out: null, junit: null, timeoutMs: 600000, only: null, packageFile: path.join(ROOT, "package.json") };
+    const options = { out: null, junit: null, timeoutMs: 600000, only: null, group: null, packageFile: null };
 
     for (let index = 0; index < argv.length; index += 1) {
 
@@ -58,6 +61,7 @@ function parseArguments(argv) {
         else if (arg === "--junit") options.junit = value();
         else if (arg === "--timeout-ms") options.timeoutMs = Number(value()) || options.timeoutMs;
         else if (arg === "--only") options.only = value();
+        else if (arg === "--group") options.group = value();
         else if (arg === "--package") options.packageFile = path.resolve(value());
         else if (arg === "--help" || arg === "-h") options.help = true;
         else throw new Error(`unknown option ${arg}`);
@@ -137,7 +141,7 @@ function canonicalTemp() {
 }
 
 
-function childEnvironment(base = process.env, platform = process.platform) {
+function childEnvironment(base = process.env, platform = process.platform, dataHome = null) {
 
     const env = {};
 
@@ -157,6 +161,13 @@ function childEnvironment(base = process.env, platform = process.platform) {
     }
 
     env.CI = base.CI || "true";
+
+    /* the default project's state lives in the data home (plan S5); a test
+       file never writes into the developer's real one */
+    env.STRUCTURED_AI_DATA_HOME = dataHome || path.join(temp, "structured-ai-test-data");
+
+    /* nor reads the developer's .env (agent/config/EnvFile.js) */
+    env.AGENT_ENV_FILE = "none";
 
     return env;
 }
@@ -215,17 +226,20 @@ function summaryOf(text) {
 function runOne(entry, options) {
 
     const started = Date.now();
+    const dataHome = fs.mkdtempSync(path.join(canonicalTemp(), "structured-ai-data-"));
 
     const child = spawnSync(process.execPath, [entry.file, ...entry.args], {
-        cwd: path.dirname(options.packageFile),
+        cwd: options.packageFile ? path.dirname(options.packageFile) : ROOT,
         input: "",
         encoding: "utf8",
         timeout: options.timeoutMs,
         killSignal: "SIGKILL",
         maxBuffer: 64 * 1024 * 1024,
         windowsHide: true,
-        env: childEnvironment()
+        env: childEnvironment(process.env, process.platform, dataHome)
     });
+
+    fs.rmSync(dataHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     const seconds = (Date.now() - started) / 1000;
     const output = `${child.stdout || ""}${child.stderr ? `\n${child.stderr}` : ""}`;
@@ -276,16 +290,19 @@ function main() {
         return 0;
     }
 
-    const packageJson = JSON.parse(fs.readFileSync(options.packageFile, "utf8"));
+    let entries = options.packageFile
+        ? testFiles(JSON.parse(fs.readFileSync(options.packageFile, "utf8")))
+        : require("./test-groups").entries(options.group);
 
-    let entries = testFiles(packageJson);
+    const tracked = require("./tracked-files");
+    const before = options.packageFile ? null : tracked.snapshot(ROOT);
 
     if (options.only) {
         entries = entries.filter(entry => entry.file.includes(options.only));
     }
 
     if (!entries.length) {
-        throw new Error("no test files found in package.json scripts.test");
+        throw new Error("no test files selected");
     }
 
     const started = Date.now();
@@ -306,6 +323,12 @@ function main() {
         results.push(result);
 
         log(`${result.ok ? "ok  " : "FAIL"} ${entry.file} (${result.ok ? "" : `${result.status}, `}${result.seconds.toFixed(1)}s)`);
+    }
+
+    const touched = tracked.changed(before, tracked.snapshot(ROOT));
+
+    if (touched.length) {
+        results.push({ file: "(tracked files)", ok: false, status: "changed by the tests", seconds: 0, output: `the suite changed tracked files of the checkout:\n${touched.join("\n")}` });
     }
 
     const seconds = (Date.now() - started) / 1000;

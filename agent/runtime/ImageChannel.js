@@ -266,7 +266,6 @@ module.exports = {
     ImageChannel,
     channel,
     decodedBytes,
-    imageInputEnabled,
     isImageMessage,
     withoutImages,
     IMAGE_MESSAGE_MARKER

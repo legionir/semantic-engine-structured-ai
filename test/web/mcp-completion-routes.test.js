@@ -553,6 +553,13 @@ async function main() {
         /* the agent edits tools.js, then reloads */
         const toolsFile = path.join(WORKSPACE, ".agent", "mcp-servers", "calc", "tools.js");
         fs.writeFileSync(toolsFile, fs.readFileSync(toolsFile, "utf8").replace("args.a * args.b", "args.a * args.b + 1"));
+
+        /* plan S6: the edited server does not start again without mcp_build reload */
+        const manager = require(path.join(REPO, "agent", "tools")).mcp._manager;
+        await manager.client("calc").close();
+        const unapproved = await run("mcp_call", { tool: "mcp__calc__mul", arguments: { a: 6, b: 7 } }).then(value => JSON.stringify(value), error => error.message);
+        assert.match(unapproved, /changed since approval/);
+
         const reloaded = await run("mcp_build", { action: "reload", name: "calc" });
         assert.strictEqual(reloaded.ok, true, JSON.stringify(reloaded));
         assert.strictEqual((await run("mcp_call", { tool: "mcp__calc__mul", arguments: { a: 6, b: 7 } })).result.product, 43);

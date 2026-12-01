@@ -67,8 +67,9 @@ module.exports = async function aRefusalWithoutAnyWorkIsCases(ctx) {
                 };
             });
 
+        /* plan P4: the nudge is opt-in for runs without an open plan */
         const run =
-            await runAgent(stub.port);
+            await runAgent(stub.port, { MAX_EMPTY_FINAL_NUDGES: "1" });
 
         await stub.close();
 
@@ -79,7 +80,7 @@ module.exports = async function aRefusalWithoutAnyWorkIsCases(ctx) {
         /* the nudge carried a budget so the model can size its slice */
         const second =
             stub.state.requests[1].messages
-                .filter(message => message.role === "user")
+                .filter(message => message.role === "user" && !message.content.includes('"run_status"'))
                 .pop();
 
         const notice =
@@ -137,7 +138,7 @@ module.exports = async function aRefusalWithoutAnyWorkIsCases(ctx) {
             }));
 
         const run =
-            await runAgent(stub.port);
+            await runAgent(stub.port, { MAX_EMPTY_FINAL_NUDGES: "1" });
 
         await stub.close();
 

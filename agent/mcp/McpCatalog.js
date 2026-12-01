@@ -28,6 +28,7 @@ const path = require("path");
 const loader = require("./McpConfigLoader");
 const prerequisites = require("./McpPrerequisites");
 const store = require("../secrets/SecretStore");
+const BestEffort = require("../runtime/BestEffort");
 
 
 let override = null;
@@ -410,19 +411,16 @@ async function activate(manager, id, options = {}) {
     }
 
     manager.lastDiscoveryAt = null;
-    await manager.discover({ force: true }).catch(() => {});
+    await manager.discover({ force: true }).catch(require("../runtime/LogStore").logs.failed("mcp", "MCP discovery failed"));
 
-    try {
-        require("../events").emit("mcp:added", {
+    /* best effort */
+    BestEffort.emit("mcp:added", {
             server: name,
             transport: client.config.transport,
             persisted: true,
             catalog: item.id,
             scope: effectiveScope
         });
-    } catch {
-        /* best effort */
-    }
 
     return {
         server: name,
@@ -524,6 +522,5 @@ module.exports = {
     list,
     buildDefinition,
     activate,
-    deactivate,
-    secretsStillUsed
+    deactivate
 };

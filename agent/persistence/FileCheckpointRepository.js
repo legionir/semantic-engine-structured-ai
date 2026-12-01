@@ -7,6 +7,7 @@ const path = require("path");
 const settings = require("../config");
 const dataRoot = require("./DataRoot");
 const AtomicFile = require("./AtomicFile");
+const BestEffort = require("../runtime/BestEffort");
 
 
 function checkpointDirectory(context) {
@@ -40,33 +41,7 @@ function checkpointFile(id, context) {
 
 function writePrivateJson(file, value) {
 
-    const temporary = `${file}.tmp-${process.pid}-${crypto.randomUUID()}`;
-    let descriptor = null;
-
-    try {
-        descriptor = fs.openSync(temporary, "wx", 0o600);
-        fs.writeFileSync(descriptor, JSON.stringify(value, null, 2), "utf8");
-        fs.fsyncSync(descriptor);
-        fs.closeSync(descriptor);
-        descriptor = null;
-        fs.renameSync(temporary, file);
-        let directoryDescriptor = null;
-        try {
-            directoryDescriptor = fs.openSync(path.dirname(file), "r");
-            fs.fsyncSync(directoryDescriptor);
-        } catch { /* directory fsync is not supported on every platform */ }
-        finally {
-            if (directoryDescriptor !== null) {
-                try { fs.closeSync(directoryDescriptor); } catch { /* best effort */ }
-            }
-        }
-    } catch (error) {
-        if (descriptor !== null) {
-            try { fs.closeSync(descriptor); } catch { /* best effort */ }
-        }
-        try { fs.unlinkSync(temporary); } catch { /* best effort */ }
-        throw error;
-    }
+    AtomicFile.writeFile(file, JSON.stringify(value, null, 2), { mode: 0o600, syncDir: true });
 }
 
 
@@ -185,7 +160,8 @@ function pruneCheckpoints(directory) {
     records.sort((a, b) => a.created_at.localeCompare(b.created_at));
     while (records.length > retention) {
         const oldest = records.shift();
-        try { fs.unlinkSync(oldest.file); } catch { /* best effort cleanup */ }
+        /* best effort cleanup */
+        BestEffort.removeFile(oldest.file);
     }
 }
 
@@ -229,7 +205,8 @@ function createCheckpoint(targets, context, reason = "before file mutation") {
         }
     }
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-    try { fs.chmodSync(directory, 0o700); } catch { /* Windows ACLs differ */ }
+    /* Windows ACLs differ */
+    BestEffort.setMode(directory, 0o700);
 
     const budget = { remaining: settings.get("FILE_CHECKPOINT_MAX_TOTAL_BYTES") };
     const entries = [];
@@ -381,7 +358,8 @@ function restoreRecord(record, context) {
     for (const entry of directories) {
         const target = resolveCheckpointPath(entry.path, context);
         fs.mkdirSync(target, { recursive: true, mode: entry.mode & 0o777 });
-        try { fs.chmodSync(target, entry.mode & 0o777); } catch { /* Windows ACLs differ */ }
+        /* Windows ACLs differ */
+        BestEffort.setMode(target, entry.mode & 0o777);
     }
 
     for (const entry of record.entries) {
@@ -409,7 +387,8 @@ function restoreRecord(record, context) {
         context.assertSafe(target, { rejectSymlinks: true });
         AtomicFile.writeFile(target, bytes);
         if (Number.isInteger(entry.mode)) {
-            try { fs.chmodSync(target, entry.mode & 0o777); } catch { /* Windows ACLs differ */ }
+            /* Windows ACLs differ */
+            BestEffort.setMode(target, entry.mode & 0o777);
         }
     }
 }
@@ -446,6 +425,5 @@ function undoCheckpoint(id, context) {
 module.exports = {
     createCheckpoint,
     withMissingParents,
-    undoCheckpoint,
-    checkpointDirectory
+    undoCheckpoint
 };

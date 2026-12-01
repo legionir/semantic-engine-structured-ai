@@ -103,7 +103,8 @@ module.exports = async function settingsStorageCases(ctx) {
             runtime.createRuntimeContext();
 
         assert.equal(context.runtime.max_total_agents, 42);
-        assert.equal(context.runtime.agents_remaining, 42);
+        const request = runtime.buildAgentRequest({ messages: [{ role: "user", content: "x" }], tools: [], role: "MAIN" });
+        assert.equal(JSON.parse(request.messages.at(-1).content).agents_remaining, 42);
 
         settings.reset("MAX_TOTAL_AGENTS");
     });
@@ -162,40 +163,45 @@ module.exports = async function settingsStorageCases(ctx) {
         const known =
             new Set(settings.definitions.map(item => item.key));
 
-        /* variables that belong to the process, not to the runtime */
-        const external =
-            new Set([
-                "COMSPEC", "SHELL", "NO_COLOR",
-                "AGENT_TASK", "AGENT_LOG_STREAM", "AGENT_PRINT_FINAL",
-                "npm_config_workspace"
-            ]);
+        /* plan D8: outside the settings layer (agent/config) only the
+           user's terminal is read directly; settings go through the store,
+           other process variables through config/ProcessEnvironment */
+        const allowed = new Set(["COMSPEC", "SHELL", "NO_COLOR"]);
+        const settingsLayer = path.join(__dirname, "..", "..", "..", "agent", "config") + path.sep;
+        const { INVOCATION, PLATFORM } = require(path.join(__dirname, "..", "..", "..", "agent", "config", "ProcessEnvironment.js"));
 
-        const missing = new Set();
+        const direct = new Set();
 
         for (const file of files) {
+
+            if (file.startsWith(settingsLayer) || file.includes(`${path.sep}vendor${path.sep}`)) continue;
 
             const source =
                 fs.readFileSync(file, "utf8");
 
             for (
                 const match
-                of source.matchAll(/process\.env\.([A-Z_][A-Z0-9_]*)/g)
+                of source.matchAll(/process\.env(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*["'`]([^"'`]+)["'`]\s*\])/g)
             ) {
 
-                if (
-                    !known.has(match[1]) &&
-                    !external.has(match[1])
-                ) {
-                    missing.add(`${match[1]} in ${path.basename(file)}`);
+                const key = match[1] || match[2];
+
+                if (!allowed.has(key)) {
+                    direct.add(`${key} in ${path.relative(path.join(__dirname, "..", "..", ".."), file)}`);
                 }
             }
         }
 
         assert.deepEqual(
-            [...missing],
+            [...direct],
             [],
-            "these values are read straight from the environment instead of the store"
+            "these values are read straight from the environment instead of the settings layer"
         );
+
+        /* the declared process variables are not settings in disguise */
+        for (const key of [...INVOCATION, ...PLATFORM]) {
+            assert.ok(!known.has(key), `${key} is a setting: read it with settings.get`);
+        }
     });
 
     await test("the run deadline follows the setting while a run is in flight", async () => {

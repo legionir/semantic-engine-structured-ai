@@ -17,7 +17,7 @@
 |--------------------------------------------------------------------------
 */
 
-import { h, render, Fragment } from "../vendor/preact.module.js";
+import { Component, h, render, Fragment } from "../vendor/preact.module.js";
 import htm from "../vendor/htm.module.js";
 import { effect, untracked } from "../vendor/signals-core.module.js";
 import { watch } from "./store.js";
@@ -27,6 +27,27 @@ export { h, render, Fragment, effect, untracked };
 export const html = htm.bind(h);
 
 export const byId = id => document.getElementById(id);
+
+
+/*
+| A component that is drawn again only when `same(previous, next)` says its
+| props changed (plan U3): a long conversation does not redraw every bubble
+| for one tool event. Handlers are not compared; they must read the store,
+| not a value captured at render time.
+*/
+export function memo(component, same) {
+
+    return class Memo extends Component {
+
+        shouldComponentUpdate(next) {
+            return !same(this.props, next);
+        }
+
+        render(props) {
+            return component(props);
+        }
+    };
+}
 
 
 /*

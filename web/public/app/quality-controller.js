@@ -145,7 +145,7 @@ export function RunStatusNote({ state: view }) {
     if (!goal && !cap) return null;
 
     return html`
-        ${cap ? html`<span class="run-cap-reached">stopped at the $${cap.max_cost_usd} cost cap</span>` : null}
+        ${cap ? html`<span class="run-cap-reached">${cap.max_tokens ? `stopped at the ${cap.max_tokens}-token budget` : `stopped at the $${cap.max_cost_usd} cost cap`}</span>` : null}
         ${goal ? html`
             <span class=${`run-goal ${goal.met ? "met" : "open"}`} title=${goal.reason || ""}>
                 goal: ${goal.met ? "met" : goal.outcome === "stopped" ? "not met" : "not yet"}

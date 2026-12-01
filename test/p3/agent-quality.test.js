@@ -495,7 +495,7 @@ async function main() {
         assert.match(toolTexts[0], /plan mode: the plan has not been approved yet/);
         assert.match(toolTexts[0], /PolicyDenied|policy/i);
         assert.ok(!/plan mode/.test(toolTexts[1]), "a read-only command runs in plan mode");
-        assert.ok(last.some(message => message.role === "system" && textOf(message).includes("Plan mode is on")), "the agent is told it plans");
+        assert.ok(last.some(message => textOf(message).includes("\"run_status\"") && textOf(message).includes("Plan mode is on")), "the agent is told it plans");
 
         const plan = runtime.currentPlanSummary();
         assert.equal(plan.exists, true);
@@ -510,7 +510,7 @@ async function main() {
         assert.equal(read(path.join(WORKSPACE, "planned.txt")), "yes\n");
 
         const body = requests.filter(item => (item.messages || []).map(textOf).join("\n").includes("[approved]"))[0];
-        const context = body.messages.map(textOf).find(text => text.includes("\"runtime_context\""));
+        const context = body.messages.map(textOf).find(text => text.includes("\"run_status\""));
         assert.ok(context.includes("Write planned.txt"), "the approved run sees the plan");
         assert.ok(!context.includes("Plan mode is on"));
         fs.rmSync(path.join(WORKSPACE, "planned.txt"));
@@ -702,7 +702,7 @@ async function main() {
         assert.equal(action.error, null);
 
         const runRequests = requests.slice(before).filter(body => (body.messages || []).map(textOf).join("\n").includes("[rules]"));
-        const contextOf = body => body.messages.map(textOf).find(text => text.includes("\"runtime_context\"")) || "";
+        const contextOf = body => body.messages.map(textOf).find(text => text.includes("\"run_status\"")) || "";
 
         assert.ok(contextOf(runRequests[0]).includes("RULE-ALWAYS"));
         assert.ok(!contextOf(runRequests[0]).includes("RULE-WEB"));

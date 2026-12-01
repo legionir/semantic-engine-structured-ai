@@ -21,6 +21,9 @@ const WORKSPACE =
     fs.mkdtempSync(path.join(os.tmpdir(), "phase18-persist-"));
 
 process.env.WORKSPACE_ROOT = WORKSPACE;
+/* plan S5: the default project's state lives in the data home */
+process.env.STRUCTURED_AI_DATA_HOME = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "agent-state-"));
+const AGENT_STATE = require("../../agent/persistence/DataRoot").defaultDataRootFor(WORKSPACE);
 process.env.AGENT_VERBOSE = "0";
 process.env.SESSIONS_ENABLED = "1";
 process.env.EVENTSTORE_ENABLED = "1";
@@ -153,7 +156,7 @@ async function main() {
 
     await test("an existing session file is replayed without a manual migration", async () => {
 
-        const dir = path.join(WORKSPACE, ".agent", "sessions");
+        const dir = path.join(AGENT_STATE, "sessions");
         fs.mkdirSync(dir, { recursive: true });
 
         const historical = {
@@ -194,7 +197,7 @@ async function main() {
 
     await test("a crash mid-write leaves the original JSON file intact", async () => {
 
-        const file = path.join(WORKSPACE, ".agent", "crash.json");
+        const file = path.join(AGENT_STATE, "crash.json");
         const original = { version: "1", value: "keep-me" };
 
         JsonRepository.writeJson(file, original);
@@ -269,7 +272,7 @@ async function main() {
     await test("eventstore skips a truncated last line after a crash mid-append", async () => {
 
         const day = "2026-08-26";
-        const file = path.join(WORKSPACE, ".agent", "eventstore", `${day}.jsonl`);
+        const file = path.join(AGENT_STATE, "eventstore", `${day}.jsonl`);
 
         fs.mkdirSync(path.dirname(file), { recursive: true });
 

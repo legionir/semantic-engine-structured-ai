@@ -2,7 +2,7 @@
 
 /* Async, bounded and cached git context discovery (roadmap P1-6). */
 
-const { execFile } = require("child_process");
+const { execGit } = require("../tools/git/SafeGit");
 const path = require("path");
 
 
@@ -23,9 +23,15 @@ function runGit(root, args, timeoutMs, execFileImpl) {
 }
 
 
+/* the real git, hardened (plan S2); a test passes its own execFileImpl */
+function hardenedExecFile(_command, args, options, callback) {
+    return execGit(args, options, callback);
+}
+
+
 class RepositoryDetector {
 
-    constructor({ timeoutMs = 1500, execFileImpl = execFile } = {}) {
+    constructor({ timeoutMs = 1500, execFileImpl = hardenedExecFile } = {}) {
         this.timeoutMs = timeoutMs;
         this.execFileImpl = execFileImpl;
         this.cache = new Map();
@@ -38,7 +44,7 @@ class RepositoryDetector {
         const cached = this.cache.get(canonicalRoot);
 
         if (!cached) {
-            this.refresh(canonicalRoot, declared).catch(() => {});
+            this.refresh(canonicalRoot, declared).catch(require("./LogStore").logs.failed("runtime", "repository detection failed", "debug"));
             return {
                 ...declared,
                 type: "none",
@@ -99,6 +105,5 @@ class RepositoryDetector {
 
 
 module.exports = {
-    RepositoryDetector,
-    runGit
+    RepositoryDetector
 };

@@ -1,6 +1,8 @@
 "use strict";
 
-const settings = require("../../agent/config");
+
+const core = require("../../agent");
+const settings = core.config;
 
 
 function tooLarge(message) {
@@ -155,6 +157,5 @@ function readMultipart(req, {
 
 
 module.exports = {
-    parseMultipart,
     readMultipart
 };

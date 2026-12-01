@@ -161,7 +161,6 @@ function assertSeparate(folder, label = "the folder") {
 
 
 module.exports = {
-    RUNTIME_ROOT,
     assertSeparate,
     defaultWorkspace,
     describeOverlap,

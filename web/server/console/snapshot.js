@@ -1,5 +1,6 @@
 "use strict";
 
+
 /*
 |--------------------------------------------------------------------------
 | State snapshot
@@ -14,8 +15,9 @@
 |
 */
 
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
-const { isImageMessage } = require("../../../agent/runtime/ImageChannel");
+const core = require("../../../agent");
+const consoleAuth = core.ConsoleAuth;
+const { isImageMessage } = core.ImageChannel;
 
 
 module.exports = function createSnapshot(shared) {

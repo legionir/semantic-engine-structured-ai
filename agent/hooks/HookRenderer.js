@@ -153,11 +153,7 @@ function render(value, context) {
 
 
 module.exports = {
-    TEMPLATE,
-    ALLOWED_ROOTS,
     templateReferences,
     assertTemplateReferences,
-    readPath,
-    renderString,
     render
 };

@@ -22,6 +22,7 @@ const os = require("os");
 const path = require("path");
 
 const settings = require("../config");
+const Boundary = require("../context/WorkspaceBoundary");
 
 
 function megabytes(bytes) {
@@ -140,7 +141,7 @@ function dataHome() {
 function workspaceRoot() {
 
     try {
-        return require("../context/WorkspaceBoundary").WORKSPACE_ROOT;
+        return Boundary.WORKSPACE_ROOT;
     } catch {
         return process.cwd();
     }
@@ -380,9 +381,38 @@ function startMonitor(emit) {
 }
 
 
+/*
+| What the server is carrying while these tools run (roadmap P1-07): CPU,
+| memory, the console's own footprint and the runs in flight or waiting.
+| No process command lines: they can carry anything the agent typed.
+*/
+function figures() {
+    try {
+        const sample = snapshot();
+        const mb = bytes => Math.round(bytes / (1024 * 1024));
+
+        return {
+            cpu_cores: sample.cpu.cores,
+            cpu_percent: sample.cpu.percent,
+            load: sample.cpu.load,
+            memory_total_mb: mb(sample.memory.total_bytes),
+            memory_available_mb: mb(sample.memory.available_bytes),
+            console_rss_mb: mb(sample.memory.process_rss_bytes),
+            console_heap_mb: mb(sample.memory.process_heap_bytes),
+            runs: sample.runs,
+            background_processes: sample.processes.length,
+            warnings: sample.warnings.map(item => item.message)
+        };
+
+    } catch {
+        return null; /* no figures beats a failed runtime_stats */
+    }
+}
+
+
 module.exports = {
     snapshot,
+    figures,
     warningsFor,
-    startMonitor,
-    diskOf
+    startMonitor
 };

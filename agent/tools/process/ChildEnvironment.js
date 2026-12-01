@@ -1,5 +1,7 @@
 "use strict";
 
+const Settings = require("../../config");
+
 /*
 |--------------------------------------------------------------------------
 | Child Environment (P0-5: secret isolation)
@@ -63,7 +65,7 @@ function extraNames() {
     let raw = "";
 
     try {
-        raw = require("../../config").get("CHILD_ENV_PASSTHROUGH") || "";
+        raw = Settings.get("CHILD_ENV_PASSTHROUGH") || "";
     } catch {
         raw = "";
     }
@@ -135,10 +137,5 @@ function build(explicit = {}, source = process.env) {
 
 
 module.exports = {
-    inheritedNames,
-    inheritedPrefixes,
-    looksLikeCredential,
-    isInherited,
-    extraNames,
     build
 };

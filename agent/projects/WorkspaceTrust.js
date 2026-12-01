@@ -42,6 +42,8 @@ const os = require("os");
 const path = require("path");
 
 const settings = require("../config");
+const AtomicFile = require("../persistence/AtomicFile");
+const BestEffort = require("../runtime/BestEffort");
 
 
 const LOCKED_KEYS = new Set([
@@ -278,24 +280,10 @@ function writeStore(store) {
 
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
 
-    const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    AtomicFile.writeFile(file, `${JSON.stringify(store, null, 2)}\n`, { mode: 0o600 }); /* plan D1 */
 
-    fs.writeFileSync(
-        temp,
-        `${JSON.stringify(store, null, 2)}\n`,
-        { encoding: "utf8", mode: 0o600 }
-    );
-
-    fs.renameSync(temp, file);
-
-    try {
-
-        fs.chmodSync(file, 0o600);
-
-    } catch {
-
-        /* best effort on file systems without POSIX modes */
-    }
+    /* best effort on file systems without POSIX modes */
+    BestEffort.setMode(file, 0o600);
 
     return file;
 }
@@ -368,8 +356,6 @@ function list() {
 
 
 module.exports = {
-    LOCKED_KEYS,
-    LOCKED_PATTERNS,
     TRUST_GATED_KEYS,
     classify,
     isLocked,

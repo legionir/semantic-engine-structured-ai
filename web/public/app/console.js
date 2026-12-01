@@ -281,7 +281,7 @@ function registerConsoleSlashCommands() {
             }
         },
         { name: "settings", description: "Open runtime settings", category: "Settings", execute: () => openSettings() },
-        { name: "llm", description: "Open LLM provider settings", category: "Settings", execute: () => openLlmSettings() },
+        { name: "llm", aliases: ["model"], description: "Open LLM provider and model settings", category: "Settings", execute: () => openLlmSettings() },
         { name: "mcp", description: "Open MCP servers dialog", category: "Integration", execute: () => openMcp() },
         { name: "logs", description: "Open application logs", category: "System", execute: () => openLogs() },
         { name: "system", description: "Open system resource monitor", category: "System", execute: () => openSystem() },
@@ -294,6 +294,7 @@ function registerConsoleSlashCommands() {
         { name: "review", description: "Open code review dialog", category: "Actions", execute: () => el("reviewButton")?.click() },
         { name: "projects", description: "Open project manager", category: "Projects", execute: () => el("projectsButton")?.click() },
         { name: "new-project", description: "Register or clone a new project", category: "Projects", execute: () => el("newProjectButton")?.click() },
+        { name: "init", description: "Write AGENTS.md: instructions for agents working on this project", category: "Actions", execute: () => submitTask("/init", selectedReasoningEffort()) },
         { name: "clear", aliases: ["new"], description: "Start a new conversation", category: "Actions", execute: () => el("clearButton")?.click() },
         {
             name: "stop",
@@ -307,6 +308,7 @@ function registerConsoleSlashCommands() {
         },
         {
             name: "mode",
+            aliases: ["approve"],
             description: "Switch approval or plan mode (auto, prompt, deny, plan)",
             usage: "/mode <auto|prompt|deny|plan>",
             category: "Settings",

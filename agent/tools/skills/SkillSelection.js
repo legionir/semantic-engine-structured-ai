@@ -25,6 +25,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const AtomicFile = require("../../persistence/AtomicFile");
 
 const FILE_NAME = "skills-prompt.json";
 
@@ -90,12 +91,8 @@ function readOverrides() {
 
 function writeOverrides({ enabled, disabled }) {
 
-    const file = selectionFile();
-    const temporary = `${file}.${process.pid}.tmp`;
-
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(temporary, `${JSON.stringify({ enabled: cleanList([...enabled]), disabled: cleanList([...disabled]) }, null, 2)}\n`);
-    fs.renameSync(temporary, file);
+    /* plan D1: a unique temp name, so two processes never share one */
+    AtomicFile.writeFile(selectionFile(), `${JSON.stringify({ enabled: cleanList([...enabled]), disabled: cleanList([...disabled]) }, null, 2)}\n`);
 
     CACHE.file = null;
 }
@@ -107,9 +104,11 @@ function defaultEnabled(skill) {
 }
 
 
-function isPromptEnabled(skill) {
+/* overrides: pass readOverrides() once when checking many skills (plan P7),
+   so the file is not stat'ed and the data home not resolved per skill */
+function isPromptEnabled(skill, overrides = readOverrides()) {
 
-    const { enabled, disabled } = readOverrides();
+    const { enabled, disabled } = overrides && overrides.enabled ? overrides : readOverrides();
 
     if (disabled.has(skill.name)) return false;
     if (enabled.has(skill.name)) return true;
@@ -149,6 +148,7 @@ module.exports = {
     FILE_NAME,
     defaultEnabled,
     isPromptEnabled,
+    readOverrides,
     setPromptEnabled,
     resetPromptSelection
 };

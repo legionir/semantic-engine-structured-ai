@@ -88,7 +88,9 @@ function createExecutionRules({
     }
 
     function systemPrompt() {
-        return readTextLive(path.join(configDir, "system_prompt.txt"));
+        /* plan P1: the lite profile has its own short prompt */
+        const file = require("./LiteProfile").isLite() ? "system_prompt_lite.txt" : "system_prompt.txt";
+        return readTextLive(path.join(configDir, file));
     }
 
     return { executionRules, systemPrompt, filterExecutionRules };

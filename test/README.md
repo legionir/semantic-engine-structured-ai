@@ -50,6 +50,29 @@ prints the same lines and exits the same way. This applies to `runtime`,
 - `discussion.test.js` → `discussion/discussion.test.js`
 - `web.test.js` → `web/web.test.js`
 
-`npm test` retains the established serial order. Focused domain commands are
-available through the `test:*` scripts in `package.json`; `test:contracts`
-executes all public-boundary contract suites.
+Every test file is listed once in `ci/test-groups.js` (a new file goes
+there; `test/ci/test-groups.test.js` fails until it is). `npm test` runs
+every non-integration group in order, each file in its own process
+(`ci/run-tests.js`), and fails if a test changed a tracked file of the
+checkout. `npm run test:<group>` runs one group; `test:contracts` executes
+all public-boundary contract suites. A test that needs to edit a shipped
+file (a registry catalogue, a prompt) edits a copy made by
+`test/helpers/agent-copy.js`.
+
+A test waits for a state, never for a guessed time: `test/helpers/wait-for.js`
+polls a condition with a deadline, and `test/ci/fixed-waits.test.js` fails on
+a bare sleep over 200 ms in `test/web` or `test/ui`. The nightly
+`nightly-slow-git.yml` workflow runs the suite with every git call slowed.
+
+`npm run lint` also runs two repository checks:
+
+- `ci/check-file-size.js` — no source file over 500 lines unless it is in
+  `ci/file-size-baseline.json`, and a listed file may only shrink
+  (`--update` lowers the baseline after a split).
+- `ci/check-architecture.js` — no load-time require cycle among
+  `agent/runtime`, `agent/policy`, `agent/prompt` and `agent/mcp`;
+  `web/server` reaches `agent/` only through the lazy facade
+  `agent/index.js`; the in-function require count stays within its budget;
+  every export is used somewhere (or allowlisted with a reason in
+  `ci/architecture-allowlist.json`); legacy identifiers stay in the
+  migration modules.

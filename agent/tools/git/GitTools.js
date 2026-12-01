@@ -1,4 +1,4 @@
-const { execFile } = require("child_process");
+const { execGit } = require("./SafeGit");
 const path = require("path");
 
 const settings = require("../../config");
@@ -70,13 +70,12 @@ function gitExec(ctx, inputCwd, argv) {
 
     return new Promise((resolve, reject) => {
 
-        execFile(
-            "git",
+        execGit(
             argv,
             {
                 cwd,
-                /* a hook or core.fsmonitor in the repository runs with this
-                   environment, and the model can write both (roadmap P2-02) */
+                /* SafeGit switches off fsmonitor, hooks and external diff
+                   drivers, which the repository could otherwise run here */
                 env: childEnvironment.build({ GIT_TERMINAL_PROMPT: "0" }),
                 timeout: settings.get("GIT_TIMEOUT_MS"),
                 maxBuffer: 10 * 1024 * 1024,

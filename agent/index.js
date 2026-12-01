@@ -1,0 +1,77 @@
+"use strict";
+
+/*
+|--------------------------------------------------------------------------
+| The runtime's public surface for the web server (plan A1)
+|--------------------------------------------------------------------------
+|
+| web/server reaches into agent/ through this one module (plus the runtime
+| object it is handed), so the server's dependency on the runtime is a
+| list that can be read and kept short, not 49 deep paths.
+|
+| Every entry is a lazy getter: the module is required on first use,
+| exactly like the in-function requires it replaces. Loading this file
+| loads nothing, so the server can require it at the top without pulling
+| the runtime in early or creating a require cycle.
+|--------------------------------------------------------------------------
+*/
+
+const MODULES = {
+    config: "./config",
+    ConsoleAuth: "./config/ConsoleAuth",
+    WorkspaceBoundary: "./context/WorkspaceBoundary",
+    DirectChat: "./dashboard/DirectChat",
+    WidgetSource: "./dashboard/WidgetSource",
+    WidgetStore: "./dashboard/WidgetStore",
+    discussion: "./discussion",
+    DiscussionService: "./discussion/DiscussionService",
+    EventRedactor: "./events/EventRedactor",
+    events: "./events",
+    EventTypes: "./events/EventTypes",
+    McpCatalog: "./mcp/McpCatalog",
+    McpConfigImport: "./mcp/McpConfigImport",
+    McpConfigLoader: "./mcp/McpConfigLoader",
+    McpConfigValidator: "./mcp/McpConfigValidator",
+    McpInteractions: "./mcp/McpInteractions",
+    McpOAuth: "./mcp/McpOAuth",
+    McpOverrides: "./mcp/McpOverrides",
+    McpPrerequisites: "./mcp/McpPrerequisites",
+    McpRegistryClient: "./mcp/McpRegistryClient",
+    McpServerHost: "./mcp/McpServerHost",
+    McpWorkspaceTools: "./mcp/McpWorkspaceTools",
+    ArchiveRepository: "./persistence/ArchiveRepository",
+    Retention: "./persistence/Retention",
+    SessionResume: "./persistence/SessionResume",
+    PathForms: "./policy/PathForms",
+    policy: "./policy",
+    PolicyEngine: "./policy/PolicyEngine",
+    ProjectClone: "./projects/ProjectClone",
+    ModelCatalog: "./providers/ModelCatalog",
+    ReviewRunner: "./review/ReviewRunner",
+    BestEffort: "./runtime/BestEffort",
+    ImageChannel: "./runtime/ImageChannel",
+    LogStore: "./runtime/LogStore",
+    ProjectOverride: "./runtime/ProjectOverride",
+    RunCorrections: "./runtime/RunCorrections",
+    RunManager: "./runtime/RunManager",
+    RunSnapshots: "./runtime/RunSnapshots",
+    SystemResources: "./runtime/SystemResources",
+    SecretStore: "./secrets/SecretStore",
+    ChildEnvironment: "./tools/process/ChildEnvironment",
+    McpProtocolTools: "./tools/mcp/McpProtocolTools",
+    ProcessLedger: "./tools/process/ProcessLedger",
+    ProcessManager: "./tools/process/ProcessManager",
+    ProcessOutputBus: "./tools/process/ProcessOutputBus",
+    SafeGit: "./tools/git/SafeGit",
+    SkillCatalog: "./tools/skills/SkillCatalog",
+    SkillLibrary: "./tools/skills/SkillLibrary",
+    tools: "./tools"
+};
+
+
+for (const [name, file] of Object.entries(MODULES)) {
+    Object.defineProperty(module.exports, name, {
+        enumerable: true,
+        get: () => require(file)
+    });
+}

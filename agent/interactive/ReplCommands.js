@@ -4,12 +4,12 @@
 
 const COMMANDS = `
 Commands
-  /help                 show this list
+  /help, /commands      show this list
   /exit, /quit          leave the session
-  /clear                start a new conversation, keeping the settings
+  /clear, /new          start a new conversation, keeping the settings
   /history              show the conversation so far
-  /approve [mode]       show or set auto | prompt | deny
-  /model [name]         show or set the model for the next task
+  /approve, /mode [m]   show or set auto | prompt | deny
+  /model, /llm [name]   show or set the model for the next task
   /workspace            show the directory the agent may act in
   /limits               show the execution limits
   /stats                show what the runtime has executed

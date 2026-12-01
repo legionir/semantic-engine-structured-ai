@@ -317,7 +317,6 @@ function chatResponse({ id, model, provider, text, toolCalls, finishReason, usag
 
 
 module.exports = {
-    parseDataUrl,
     partsOf,
     textOf,
     systemText,

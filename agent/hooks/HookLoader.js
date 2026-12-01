@@ -274,7 +274,5 @@ class HookLoader {
 module.exports = {
     HookLoader,
     fileStamp,
-    readJson,
-    availableNames,
-    mergeConfig
+    readJson
 };

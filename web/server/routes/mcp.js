@@ -13,12 +13,13 @@
 | is not one of its routes, so the next group gets it.
 */
 
+const core = require("../../../agent");
 const path = require("path");
 const fs = require("fs");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
-const { maskDeep } = require("../../../agent/events/EventRedactor");
-const workspaceTools = require("../../../agent/mcp/McpWorkspaceTools");
+const { maskDeep } = core.EventRedactor;
+const workspaceTools = core.McpWorkspaceTools;
 
 
 module.exports = async function McpRoutes(shared, request) {
@@ -47,7 +48,7 @@ module.exports = async function McpRoutes(shared, request) {
 
         const manager = toolRuntime.mcp._manager;
         manager.load();
-        const loader = require(path.join(__dirname, "..", "..", "..", "agent", "mcp", "McpConfigLoader"));
+        const loader = core.McpConfigLoader;
         /* P4-02: ?target=user is the operator's own file in the data home */
         const target = url.searchParams.get("target") === "user" ? "user" : "workspace";
         const file = target === "user" ? loader.userFile() : loader.workspaceFile(manager.workspaceRoot);
@@ -78,8 +79,8 @@ module.exports = async function McpRoutes(shared, request) {
                 throw new Error("MCP config must be a JSON object");
             }
 
-            const loader = require(path.join(__dirname, "..", "..", "..", "agent", "mcp", "McpConfigLoader"));
-            const validator = require(path.join(__dirname, "..", "..", "..", "agent", "mcp", "McpConfigValidator"));
+            const loader = core.McpConfigLoader;
+            const validator = core.McpConfigValidator;
             const manager = toolRuntime.mcp._manager;
             manager.load();
             const root = manager.workspaceRoot;
@@ -89,7 +90,7 @@ module.exports = async function McpRoutes(shared, request) {
             /* P4-01: a repository file may never reference the secret store */
             if (
                 target === "workspace" &&
-                require(path.join(__dirname, "..", "..", "..", "agent", "secrets", "SecretStore")).referencesIn(document).size > 0
+                core.SecretStore.referencesIn(document).size > 0
             ) {
                 throw new Error(
                     "${secret:NAME} references are not allowed in the workspace file (.agent/mcp.json), which the agent can edit; " +
@@ -133,7 +134,7 @@ module.exports = async function McpRoutes(shared, request) {
             }
             manager.invalidate();
             manager.load();
-            await toolRuntime.discoverMcpTools({ force: true }).catch(() => {});
+            await toolRuntime.discoverMcpTools({ force: true }).catch(core.LogStore.logs.failed("mcp", "MCP discovery failed"));
 
             sendJson(res, 200, { ok: true, path: file, target });
         } catch (error) {
@@ -155,7 +156,7 @@ module.exports = async function McpRoutes(shared, request) {
 
             await toolRuntime
                 .discoverMcpTools({ force: true })
-                .catch(() => {});
+                .catch(core.LogStore.logs.failed("mcp", "MCP discovery failed"));
         }
 
         const manager =
@@ -172,7 +173,7 @@ module.exports = async function McpRoutes(shared, request) {
 
             serve: {
                 enabled: runtime.settings.get("MCP_SERVE_ENABLED") !== false,
-                path: "/mcp",
+                path: `${req.basePath || ""}/mcp`, /* under a proxy sub-path too */
                 workspace: serveLevel,
                 groups: Object.fromEntries(Object.entries(workspaceTools.GROUPS).map(([group, names]) => [group, names.filter(name => offered.has(name))]))
             },
@@ -369,7 +370,7 @@ module.exports = async function McpRoutes(shared, request) {
 
             await toolRuntime
                 .discoverMcpTools({ force: true })
-                .catch(() => {});
+                .catch(core.LogStore.logs.failed("mcp", "MCP discovery failed"));
         }
 
         sendJson(res, 200, {

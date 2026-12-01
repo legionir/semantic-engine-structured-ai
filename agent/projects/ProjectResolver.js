@@ -6,6 +6,7 @@ const {
     projectRootHash
 } = require("./ProjectRegistry");
 const { createProjectContext, normalizeProjectInput } = require("./ProjectContext");
+const Settings = require("../config");
 
 /*
 |--------------------------------------------------------------------------
@@ -175,7 +176,7 @@ function resolveProjectForRun(options = {}, { registry, workspaceRoot } = {}) {
 
     const defaultRecord =
         activeRegistry.resolveDefault(
-            workspaceRoot || process.env.WORKSPACE_ROOT || process.cwd()
+            workspaceRoot || Settings.get("WORKSPACE_ROOT") || process.cwd()
         );
 
     /*

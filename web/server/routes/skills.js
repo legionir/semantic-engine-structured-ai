@@ -19,7 +19,8 @@
 | needs the admin token; reading it needs project:read.
 */
 
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
+const core = require("../../../agent");
+const consoleAuth = core.ConsoleAuth;
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 
@@ -28,7 +29,7 @@ const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
 function skillTools() {
 
-    return require("../../../agent/tools/skills/SkillCatalog");
+    return core.SkillCatalog;
 }
 
 
@@ -51,7 +52,7 @@ function withProject(runtime, projectId, fn) {
         throw Object.assign(new Error(`Unknown project: ${projectId}`), { status: 404 });
     }
 
-    const { runWithProject } = require("../../../agent/runtime/ProjectOverride");
+    const { runWithProject } = core.ProjectOverride;
 
     return runWithProject({ ...record, projectId, workspaceRoot }, fn);
 }
@@ -62,7 +63,7 @@ function listing(runtime) {
     const tools = skillTools();
     const skills = tools.listAllSkills();
     const index = tools.promptIndex();
-    const libraries = require("../../../agent/tools/skills/SkillLibrary").libraries().map(library => ({
+    const libraries = core.SkillLibrary.libraries().map(library => ({
         name: library.name,
         title: library.title,
         license: library.license,

@@ -170,7 +170,6 @@ module.exports = {
     STORE_VERSION,
     resolveDataHome,
     resolveRegistryPath,
-    emptyRegistry,
     load,
     save
 };

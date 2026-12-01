@@ -23,7 +23,7 @@ export function reduceRunExtras(state, event, regions) {
             break;
 
         case "run:cost_cap":
-            state.costCap = { max_cost_usd: event.max_cost_usd };
+            state.costCap = { max_cost_usd: event.max_cost_usd, max_tokens: event.limit === "tokens" ? event.max_tokens : null };
             regions.add("quality");
             break;
 

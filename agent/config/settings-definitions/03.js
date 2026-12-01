@@ -84,10 +84,10 @@ module.exports = [
         "key": "MAX_EMPTY_FINAL_NUDGES",
         "group": "persistence",
         "type": "number",
-        "default": 1,
+        "default": 0,
         "min": 0,
         "max": 10,
-        "description": "Times a final answer with no work is handed back."
+        "description": "Times a final answer with no work is handed back. With 0 it is still handed back once when a plan has open steps or AUTO_CONTINUE is on."
     },
     {
         "key": "DELEGATION_NUDGE_AFTER",

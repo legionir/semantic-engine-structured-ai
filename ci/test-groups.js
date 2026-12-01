@@ -1,0 +1,366 @@
+"use strict";
+
+/*
+|--------------------------------------------------------------------------
+| Test groups (plan T2)
+|--------------------------------------------------------------------------
+|
+| The one list of test files. Every *.test.js under test/ is in exactly one
+| group (test/ci/test-groups.test.js checks it). `npm test` runs every
+| group not marked integration, in this order; `npm run test:<group>`
+| runs one group. Integration groups run in their own CI jobs (the P0
+| matrix, the sandbox job), because they need a real sandbox or a matrix.
+|
+|   node ci/run-tests.js                 every non-integration group
+|   node ci/run-tests.js --group web     one group
+|--------------------------------------------------------------------------
+*/
+
+const GROUPS = [
+    {
+        name: "contracts",
+        description: "wire contracts and fixtures",
+        files: [
+            "test/helpers/normalize.test.js",
+            "test/contracts/actions.contract.test.js",
+            "test/contracts/events.contract.test.js",
+            "test/contracts/commands.contract.test.js",
+            "test/contracts/prompt.contract.test.js",
+            "test/contracts/tool.contract.test.js",
+            "test/contracts/api.contract.test.js",
+            "test/contracts/persistence.contract.test.js",
+            "test/contracts/discussion.contract.test.js",
+            "test/contracts/rollout.contract.test.js"
+        ]
+    },
+    {
+        name: "policy",
+        description: "policy engine",
+        files: [
+            "test/policy/policy.test.js"
+        ]
+    },
+    {
+        name: "events",
+        description: "event bus and types",
+        files: [
+            "test/events/events.test.js"
+        ]
+    },
+    {
+        name: "projects",
+        description: "projects, trust and the registry",
+        files: [
+            "test/projects/projects.test.js",
+            "test/projects/project-api.test.js",
+            "test/projects/workspace-trust.test.js",
+            "test/projects/project-run.test.js",
+            "test/projects/project-continue.test.js"
+        ]
+    },
+    {
+        name: "runs",
+        description: "run manager, queue and concurrency",
+        files: [
+            "test/runs/run-context.test.js",
+            "test/runs/run-terminal.test.js",
+            "test/runs/queued-cancel.test.js",
+            "test/runs/concurrency.test.js",
+            "test/runs/run-scope.test.js",
+            "test/runs/delegation-projects.test.js"
+        ]
+    },
+    {
+        name: "tools",
+        description: "tool runtime and tools",
+        files: [
+            "test/tools/project-tools.test.js",
+            "test/tools/tool-runtime.test.js",
+            "test/tools/process-reliability.test.js",
+            "test/tools/tools.test.js"
+        ]
+    },
+    {
+        name: "p1",
+        description: "portability and sandbox (no root needed)",
+        files: [
+            "test/p1/p11.test.js",
+            "test/p1/p12.test.js",
+            "test/p1/p13.test.js",
+            "test/p1/p14.test.js",
+            "test/p1/p15.test.js",
+            "test/p1/p16.test.js"
+        ]
+    },
+    {
+        name: "providers",
+        description: "model providers and proxy",
+        files: [
+            "test/providers/proxy.test.js",
+            "test/providers/compatibility.test.js",
+            "test/providers/streaming.test.js",
+            "test/providers/model-catalog.test.js",
+            "test/providers/ollama-context.test.js"
+        ]
+    },
+    {
+        name: "p3",
+        description: "agent quality",
+        files: [
+            "test/p3/agent-quality.test.js"
+        ]
+    },
+    {
+        name: "prompt",
+        description: "prompt builders",
+        files: [
+            "test/prompt/builder.test.js",
+            "test/prompt/stable-prefix.test.js",
+            "test/prompt/lite-profile.test.js",
+            "test/prompt/agent-context.test.js"
+        ]
+    },
+    {
+        name: "application",
+        description: "application facade",
+        files: [
+            "test/application/application.test.js"
+        ]
+    },
+    {
+        name: "actions",
+        description: "action parser",
+        files: [
+            "test/actions/parser.test.js",
+            "test/actions/shapes.test.js"
+        ]
+    },
+    {
+        name: "runtime",
+        description: "runtime core",
+        files: [
+            "test/runtime/engine.test.js",
+            "test/runtime/log-store.test.js",
+            "test/runtime/swallowed-errors.test.js",
+            "test/runtime/image-channel.test.js",
+            "test/runtime/runtime.test.js",
+            "test/runtime/token-budget.test.js"
+        ]
+    },
+    {
+        name: "skills",
+        description: "skills",
+        files: [
+            "test/skills/skills.test.js"
+        ]
+    },
+    {
+        name: "context",
+        description: "context and archive",
+        files: [
+            "test/context/context.test.js",
+            "test/context/archive.test.js"
+        ]
+    },
+    {
+        name: "hooks",
+        description: "hooks",
+        files: [
+            "test/hooks/legacy.test.js",
+            "test/hooks/hooks.test.js",
+            "test/hooks/hooks-stop-lifecycle.test.js",
+            "test/hooks/project-scope.test.js"
+        ]
+    },
+    {
+        name: "persistence",
+        description: "stores on disk",
+        files: [
+            "test/persistence/journal.test.js",
+            "test/persistence/eventstore.test.js",
+            "test/persistence/project-stores.test.js",
+            "test/persistence/repositories.test.js",
+            "test/persistence/atomic-saves.test.js",
+            "test/persistence/concurrent-saves.test.js",
+            "test/persistence/run-lock.test.js",
+            "test/persistence/retention.test.js",
+            "test/persistence/session-size.test.js",
+            "test/persistence/append-path.test.js"
+        ]
+    },
+    {
+        name: "mcp",
+        description: "MCP client and server",
+        files: [
+            "test/mcp/mcp.test.js",
+            "test/mcp/layer.test.js",
+            "test/mcp/project-scope.test.js",
+            "test/mcp/platform.test.js",
+            "test/mcp/completion.test.js",
+            "test/mcp/trust-tie.test.js"
+        ]
+    },
+    {
+        name: "e2e",
+        description: "end-to-end CLI and interactive",
+        files: [
+            "test/e2e/e2e.test.js",
+            "test/e2e/cli.test.js",
+            "test/e2e/interactive.test.js"
+        ]
+    },
+    {
+        name: "cli",
+        description: "CLI modules",
+        files: [
+            "test/cli/modules.test.js"
+        ]
+    },
+    {
+        name: "ui",
+        description: "console UI (DOM harness)",
+        files: [
+            "test/ui/ui.test.js",
+            "test/ui/reactive.test.js",
+            "test/ui/modules.test.js"
+        ]
+    },
+    {
+        name: "discussion",
+        description: "discussion mode",
+        files: [
+            "test/discussion/discussion.test.js",
+            "test/discussion/project-discussion.test.js"
+        ]
+    },
+    {
+        name: "web",
+        description: "web server and routes",
+        files: [
+            "test/web/web.test.js",
+            "test/web/routes.test.js",
+            "test/web/static-cache.test.js",
+            "test/web/reconnect.test.js",
+            "test/web/project-concurrency.test.js",
+            "test/web/project-conversations.test.js",
+            "test/web/conversation-edit.test.js",
+            "test/web/stop-button.test.js",
+            "test/web/interrupted-resume.test.js",
+            "test/web/server-readiness.test.js",
+            "test/web/console-navigation.test.js",
+            "test/web/mcp-routes.test.js",
+            "test/web/mcp-completion-routes.test.js",
+            "test/web/home-routes.test.js",
+            "test/web/preview.test.js",
+            "test/web/console-routes.test.js",
+            "test/web/operator-units.test.js",
+            "test/web/file-transfer.test.js",
+            "test/web/operator-routes.test.js",
+            "test/web/base-path.test.js"
+        ]
+    },
+    {
+        name: "mvp",
+        description: "MVP acceptance",
+        files: [
+            "test/mvp/mvp.test.js"
+        ]
+    },
+    {
+        name: "security",
+        description: "security regressions",
+        files: [
+            "test/security/safe-git.test.js",
+            "test/security/policy-paths.test.js",
+            "test/security/sandbox-mounts.test.js",
+            "test/security/mcp-integrity.test.js",
+            "test/security/auth-hardening.test.js",
+            "test/security/default-data-root.test.js",
+            "test/security/upload-tmp.test.js",
+            "test/security/fetch-timeouts.test.js"
+        ]
+    },
+    {
+        name: "install",
+        description: "install and doctor",
+        files: [
+            "test/install/install.test.js",
+            "test/install/env-file.test.js"
+        ]
+    },
+    {
+        name: "ci",
+        description: "the test runner, its groups and the CI checks",
+        files: [
+            "test/ci/test-groups.test.js",
+            "test/ci/workflows.test.js",
+            "test/ci/fixed-waits.test.js",
+            "test/ci/file-size.test.js",
+            "test/ci/architecture.test.js"
+        ]
+    },
+    {
+        name: "p0",
+        description: "P0 regressions (run per OS and Node version by p0-regression.yml)",
+        integration: true,
+        files: [
+            "test/p0/p01.test.js",
+            "test/p0/p02.test.js",
+            "test/p0/p02ttl.test.js",
+            "test/p0/p03.test.js",
+            "test/p0/p04.test.js",
+            "test/p0/p04matrix.test.js",
+            "test/p0/p05.test.js",
+            "test/p0/p05data.test.js",
+            "test/p0/p06.test.js",
+            "test/p0/p07.test.js",
+            "test/p0/p08.test.js",
+            "test/p0/p0review.test.js"
+        ]
+    },
+    {
+        name: "sandbox",
+        description: "real OS sandbox (bwrap; p1-sandbox-integration.yml)",
+        integration: true,
+        files: [
+            "test/p1/p12.integration.test.js"
+        ]
+    }
+];
+
+
+function byName(name) {
+
+    const group = GROUPS.find(entry => entry.name === name);
+
+    if (!group) {
+        throw new Error(`unknown test group "${name}"; known: ${GROUPS.map(entry => entry.name).join(", ")}`);
+    }
+
+    return group;
+}
+
+
+/* [{ file, args }] for one group, or for every non-integration group */
+function entries(name = null) {
+
+    const groups = name ? [byName(name)] : GROUPS.filter(group => !group.integration);
+
+    return groups.flatMap(group => group.files.map(file => ({ file, args: [], group: group.name })));
+}
+
+
+/* the package.json scripts these groups imply */
+function scripts() {
+
+    const result = { test: "node ci/run-tests.js" };
+
+    for (const group of GROUPS) {
+        result[`test:${group.name}`] = `node ci/run-tests.js --group ${group.name}`;
+    }
+
+    return result;
+}
+
+
+module.exports = { GROUPS, byName, entries, scripts };

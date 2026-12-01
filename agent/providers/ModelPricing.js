@@ -179,7 +179,5 @@ function costOf(model, usage) {
 
 
 module.exports = {
-    BUILT_IN_PRICES,
-    priceOf,
     costOf
 };

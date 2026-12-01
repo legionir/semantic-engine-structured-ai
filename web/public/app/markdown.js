@@ -427,7 +427,32 @@ export function markdownBlocks(value) {
 /* <Markdown class="message-content" text=…/> */
 export function Markdown({ text, class: className = "message-content" }) {
 
-    return h("div", { class: className }, markdownBlocks(text));
+    return h("div", { class: className }, cachedBlocks(text));
+}
+
+
+/*
+| Parsed messages, by text (plan U3): a bubble drawn again does not parse
+| its markdown again. Preact clones a vnode already in the tree, so the
+| same blocks can be handed out twice. The oldest entries go first.
+*/
+const parsed = new Map();
+
+function cachedBlocks(text) {
+
+    const key = String(text ?? "");
+
+    if (parsed.has(key)) {
+        const blocks = parsed.get(key);
+        parsed.delete(key);
+        parsed.set(key, blocks);
+        return blocks;
+    }
+
+    const blocks = markdownBlocks(key);
+    parsed.set(key, blocks);
+    if (parsed.size > 400) parsed.delete(parsed.keys().next().value);
+    return blocks;
 }
 
 

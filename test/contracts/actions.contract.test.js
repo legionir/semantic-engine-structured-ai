@@ -159,7 +159,7 @@ async function main() {
 
     });
 
-    await test("a tool call without id is rejected with the documented message", async () => {
+    await test("a tool call without id gets one from the reader; the validator still names it", async () => {
 
         const item = fixture.error_cases.find(entry => entry.name === "tool_call_missing_id");
 
@@ -168,11 +168,15 @@ async function main() {
 
         let thrown = null;
 
+        /* plan P3: readModelAction gives the call an id (one request, no
+           correction); the validator itself still requires one */
+        const repaired = runtime.readModelAction(envelopeOf(item.input));
+
+        assert.equal(repaired.structured.tool_calls[0].id, "call_1");
+
         try {
 
-            const action = runtime.readModelAction(envelopeOf(item.input));
-
-            runtime.validateAction(action.structured);
+            runtime.validateAction(item.input);
 
         } catch (error) {
 
@@ -265,11 +269,12 @@ async function main() {
 
             }
 
-            if (field === "depends_on") {
+            if (field === "depends_on" || field === "id") {
 
-                /* readModelAction injects depends_on: [] — documented rule */
+                /* readModelAction injects depends_on: [] and, since plan P3,
+                   a missing id (call_<n>) — documented rules */
 
-                assert.equal(thrown, null, "depends_on was not auto-injected");
+                assert.equal(thrown, null, `${field} was not auto-injected`);
 
                 continue;
 

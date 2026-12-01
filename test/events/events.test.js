@@ -151,6 +151,43 @@ async function main() {
     assert.equal(snapshot.gateway.gateway_active_runs, 0);
   });
 
+  await test("plan D5: the bus's seq, type and at win over a payload's", () => {
+    const bus = new eventKit.EventBus();
+    const event = bus.emit("x", { seq: 1, type: "bogus", at: -5, value: 7 });
+    assert.equal(event.type, "x");
+    assert.equal(event.seq, bus.sequence);
+    assert.notEqual(event.at, -5);
+    assert.equal(event.value, 7);
+    const again = bus.emit("x", { seq: 1 });
+    assert.equal(again.seq, event.seq + 1, "the sequence is the bus's own");
+  });
+
+  await test("plan D5: a listener that throws breaks neither the others nor the emitter, and is logged", () => {
+    const { logs } = require(path.join(REPO, "agent", "runtime", "LogStore.js"));
+    const bus = new eventKit.EventBus();
+    const seen = [];
+    bus.bus.on("event", () => { throw new Error("listener exploded"); });
+    bus.bus.on("event", event => seen.push(`event:${event.type}`));
+    bus.bus.on("y", () => { throw new Error("typed listener exploded"); });
+    bus.bus.on("y", event => seen.push(`y:${event.seq}`));
+    let once = 0;
+    bus.bus.once("y", () => once++);
+    const recorded = [];
+    const original = logs.error;
+    logs.error = (source, message) => recorded.push(`${source}: ${message}`);
+    try {
+      const event = bus.emit("y", {});
+      bus.emit("y", {});
+      assert.ok(event.seq > 0, "emit returned normally");
+    } finally {
+      logs.error = original;
+    }
+    assert.deepEqual(seen, ["event:y", "y:1", "event:y", "y:2"]);
+    assert.equal(once, 1, "a once() listener still runs once");
+    assert.ok(recorded.some(line => /listener failed: listener exploded/.test(line)), JSON.stringify(recorded));
+    assert.ok(recorded.some(line => /typed listener exploded/.test(line)));
+  });
+
   const failed = results.filter(item => !item.ok);
   console.log(`\n${results.length - failed.length}/${results.length} passed`);
   process.exit(failed.length === 0 ? 0 : 1);

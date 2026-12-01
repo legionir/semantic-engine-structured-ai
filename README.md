@@ -91,13 +91,36 @@ repository-root/
 
 ### تنظیم متغیرهای اولیه
 ```bash
-# تنظیم اندپوینت و کلید دسترسی مدل
-export AGENT_BASE_URL=http://localhost:11434/v1
-export AGENT_API_KEY=your-api-key
+# Ollama محلی: adapter بومی، بدون کلید؛ پنجرهٔ زمینه (num_ctx) فرستاده می‌شود
+export AGENT_PROVIDER=ollama
+export AGENT_BASE_URL=http://localhost:11434
 export AGENT_MODEL=qwen2.5-coder:32b
+
+# یا هر اندپوینت سازگار با OpenAI (vLLM، LM Studio، OpenRouter، ...)
+# export AGENT_BASE_URL=https://api.example.com/v1
+# export AGENT_API_KEY=your-api-key
 # Optional: HTTP proxy or SOCKS5 (supports socks5h for proxy-side DNS)
 export AGENT_PROXY_URL=socks5h://proxy.example:1080
 ```
+
+Ollama را از مسیر سازگار با OpenAI (`:11434/v1`) به کار نبرید: آن مسیر پنجرهٔ زمینه
+را نمی‌گیرد و Ollama پرامپت بلند را بی‌صدا از ابتدا می‌بُرد. adapter بومی
+`num_ctx` را از `CONTEXT_WINDOW_TOKENS` می‌فرستد؛ اگر صفر باشد `context_length` مدل
+را از `/api/show` می‌خواند (حداکثر ۳۲۷۶۸ توکن، برای این‌که حافظهٔ دستگاه پر نشود) و
+فشرده‌سازی زمینه هم با همان پنجره کار می‌کند. `doctor` اندپوینت را واقعاً صدا می‌زند
+و اگر خاموش باشد، کلید را رد کند یا مدل را نداشته باشد، می‌گوید.
+
+**فایل `.env`:** به‌جای `export`، متغیرها را در فایل `.env` کنار `package.json` بنویسید؛ `bin/agent.js` آن را پیش از خواندن هر تنظیمی بارگذاری می‌کند. `.env.example` همهٔ متغیرها را با توضیح و مقدار پیش‌فرض فهرست می‌کند (همه کامنت‌شده‌اند؛ هر کدام را لازم دارید از کامنت دربیاورید):
+
+```bash
+cp .env.example .env && chmod 600 .env
+```
+
+- متغیری که در محیط واقعی (shell، systemd، docker) تنظیم شده همیشه بر فایل غلبه دارد؛ مقداری که در Settings کنسول ذخیره شود بر هر دو.
+- `AGENT_ENV_FILE=/etc/structured-ai.env` فایل دیگری را به‌جای آن می‌خواند (باید وجود داشته باشد)؛ `AGENT_ENV_FILE=none` هیچ فایلی نمی‌خواند.
+- فرمت: `KEY=value`، `export` اختیاری، کامنت با `#`، مقدار داخل `'...'` (عیناً) یا `"..."` (با `\n` و چندخطی).
+- `.env` داخل ورک‌اسپیس یا پروژه هرگز خوانده نمی‌شود، تا یک مخزن clone‌شده نتواند اندپوینت یا policy را عوض کند. `doctor` می‌گوید کدام فایل و چند متغیر بارگذاری شد.
+- `.env.example` از schema ساخته می‌شود: `node ci/env-example.js` (تست CI به‌روز بودنش را بررسی می‌کند).
 
 یا فقط برای یک اجرای CLI:
 
@@ -135,7 +158,7 @@ npm test
 
 این مراحل روی Ubuntu 22.04/24.04 یا Debian 12 تازه حدود ده دقیقه طول می‌کشد. فایل‌های آماده در پوشهٔ `deploy/` هستند.
 
-**۱. پیش‌نیازها** (Node.js 22، git و ابزار build برای `node-pty`):
+**۱. پیش‌نیازها** (Node.js 22 و git؛ ابزار build فقط برای `node-pty` که اختیاری است — بدون آن نصب کامل می‌شود، ترمینال پنل با `script(1)`/pipe کار می‌کند و ابزار process با `interactive: true` خطای `PTY_UNAVAILABLE` برمی‌گرداند):
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
@@ -184,6 +207,22 @@ sudo systemctl reload caddy
 ```
 
 برای nginx از `deploy/nginx.conf.example` استفاده کنید. دو نکته لازم است: هدر `Host` باید دست‌نخورده برسد، چون کنسول درخواستی را که `Origin` آن با `Host` نخواند رد می‌کند؛ و `proxy_buffering off` لازم است، چون نمای زنده با server-sent events کار می‌کند.
+
+**کنسول زیر یک مسیر از سایت موجود** (مثلاً `https://example.com/ai`): در `.env` بنویسید `CONSOLE_BASE_PATH=/ai` و سرویس را ری‌استارت کنید، بعد در بلوک `server` همان سایت:
+
+```nginx
+location /ai {
+    proxy_pass http://127.0.0.1:7777;   # بدون / در انتها: مسیر /ai دست‌نخورده می‌رسد
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
+
+کنسول پیشوند را از درخواست برمی‌دارد، لینک‌ها و فراخوانی‌های صفحه (API، رویدادها، پیش‌نمایش، نشانی MCP) را با همان پیشوند می‌سازد و همچنان مستقیم روی پورت خودش هم باز می‌شود. اگر `location /ai/ { proxy_pass http://127.0.0.1:7777/; }` (حذف پیشوند توسط nginx) را ترجیح می‌دهید، `proxy_set_header X-Forwarded-Prefix /ai;` را هم اضافه کنید. بدون این تنظیم صفحه اسکریپت‌هایش را از ریشهٔ سایت می‌خواهد و سفید می‌ماند؛ پاسخ 404 کنسول در این حالت نام تنظیم را می‌گوید.
 
 پس از ری‌استارت سرویس، گفتگویی که وسط اجرا قطع شده با وضعیت «قطع‌شده» و دکمهٔ **Continue** در کنسول دیده می‌شود. از خط فرمان هم می‌توان آن را ادامه داد: `agent resume [session-id] [پیام]`.
 
@@ -273,6 +312,30 @@ PORT=8080 npm start
 
 `--serve <port>` صریح بر `PORT` اولویت دارد؛ در حالت خودکار پیش‌فرض bind روی
 `0.0.0.0` است تا سرویس از بیرون container قابل دسترسی باشد.
+
+#### اجرای دستور در Docker (Commands in Docker)
+
+پیش‌فرض `PROCESS_SANDBOX_MODE=deny` است، پس ایمیج Docker به‌تنهایی هیچ دستوری
+اجرا نمی‌کند (`doctor` داخل container همین را صریح می‌گوید). ایمیج bubblewrap را
+دارد؛ فایل compose آزموده‌شده آن را روشن می‌کند:
+
+```bash
+AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
+  docker compose -f deploy/docker-compose.bwrap.yml up --build
+```
+
+- bubblewrap به user namespace نیاز دارد که پروفایل‌های پیش‌فرض seccomp و AppArmor
+  در Docker آن را می‌بندند؛ برای همین compose خط‌های `seccomp=unconfined` و
+  `apparmor=unconfined` را دارد. bubblewrap برای هر دستور یک `/proc` تازه mount
+  می‌کند و kernel تا وقتی Docker بخش‌هایی از `/proc` را پوشانده این را رد می‌کند
+  (`Can't mount proc on /newroot/proc`)؛ خط `systempaths=unconfined` برای همین است.
+- روی میزبان‌هایی که user namespace بدون امتیاز را محدود می‌کنند (Ubuntu 24.04 به
+  بعد) یک بار `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` لازم است.
+- پوشهٔ `deploy/workspace` باید برای کاربر `structured` داخل container قابل‌نوشتن باشد.
+- راه دیگر: کنسول را روی میزبان اجرا کنید و `PROCESS_SANDBOX_MODE=docker` بگذارید
+  تا هر دستور در یک container جدا اجرا شود.
+- workflow `Docker commands smoke` در CI همین compose را می‌سازد و یک `terminal_exec`
+  را از آن اجرا می‌کند.
 
 **ساختار پنل وب (بدون build):** پنل با ماژول‌های ES بومی مرورگر اجرا می‌شود و
 هیچ مرحلهٔ build ندارد. Preact 10، htm و `@preact/signals-core` به‌صورت فایل در
@@ -372,11 +435,22 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `DASHBOARD_PRIVATE_SOURCES` | boolean | `false` | Whether a home-page widget may read its data from a loopback, private or link-local address (a service on this machine or its network). Off: only public addresses. |
 | `CHAT_MAX_ATTACHMENT_BYTES` | number | `5000000` | Largest file, in bytes, that can be sent with one message in the home page's direct chat. Images go to the model as images, text files as text. |
 | `PREVIEW_DOMAIN` | string | `""` | Base domain for subdomain previews: an app on port 3000 opens at 3000.<domain>, e.g. preview.example.com or https://preview.example.com:8443. Needs wildcard DNS to this server and, for HTTPS, a wildcard certificate at your reverse proxy. localhost:<console port> works on this machine with no setup. Empty: subdomain previews are off (path previews and tunnels still work). |
+| `PREVIEW_PATH_TRUSTED` | boolean | `false` | پیش‌نمایش مسیری (`/preview/<port>/`) را فعال می‌کند. اپ روی origin خود کنسول اجرا می‌شود و اسکریپت‌هایش با نشست ادمین شما کار می‌کنند؛ فقط برای اپ‌های مورد اعتماد روشن کنید. پیش‌نمایش subdomain (محلی: `localhost:<port>`) و tunnel origin جدا دارند. |
+| `CONSOLE_BASE_PATH` | string | `""` | مسیری که reverse proxy کنسول را زیر آن منتشر می‌کند، مثل `/ai` برای `location /ai { proxy_pass http://127.0.0.1:7777; }`. درخواست‌های زیر این مسیر بدون آن سرو می‌شوند و صفحه‌ها از همان مسیر لینک می‌دهند؛ دسترسی مستقیم روی پورت هم کار می‌کند. خالی: کنسول در ریشه است. |
+| `CONSOLE_FRAME_ANCESTORS` | string | `'none'` | کدام سایت‌ها می‌توانند کنسول را داخل frame نشان دهند (مقدار `frame-ancestors` در CSP). `'none'` جلوی clickjacking را می‌گیرد؛ فقط اگر کنسول را embed می‌کنید originها را بنویسید. |
 | `PREVIEW_PORTS` | string | `"1024-65535"` | Local ports a preview may open: ports and ranges separated by commas, e.g. 3000,5173,8000-8999. The console's own port is never opened. |
 | `PREVIEW_PUBLIC_LINKS` | boolean | `false` | Whether subdomain and tunnel previews open for anyone who has the address. Off: they open only from a one-time link the console gives the admin, which signs that browser in for 12 hours. |
 | `PREVIEW_TUNNEL_PROVIDER` | enum | `"cloudflared"` | Tunnel used for a public preview address when none is chosen. cloudflared's quick tunnels need no account; ngrok needs an authtoken. The program must be installed on this server. |
 | `PREVIEW_NGROK_AUTHTOKEN` | string · secret | `""` | ngrok authtoken for preview tunnels. Empty: ngrok uses its own configuration file. |
 | `AGENT_TEMPERATURE` | number | `0.2` | Sampling temperature used when a profile does not set one. |
+| `AGENT_PROFILE` | enum | `"full"` | lite is for small and local models: the main agent gets 12 core tools (fs_read, fs_list, fs_write, fs_edit, apply_patch, terminal_exec, git_status, git_diff, plan_get, plan_set, plan_update, skill_get), one short prompt (`agent/config/system_prompt_lite.txt`), no skill/agent lists, no delegation and no response schema; the first request is about 15 KB instead of about 80 KB. |
+| `MODEL_STREAM` | boolean | `true` | Ask the model to stream its answer. The console shows the text as it is written, and a slow model is judged by its silences, not by one total timeout. A server that ignores it still works. |
+| `MODEL_FIRST_TOKEN_TIMEOUT_MS` | number | `300000` | How long to wait for the first part of an answer, in milliseconds. Generous by default because a model on a CPU can read a long prompt for minutes. Without streaming it bounds the whole answer. |
+| `MODEL_IDLE_TIMEOUT_MS` | number | `60000` | The longest silence allowed once a streamed answer has started, in milliseconds. |
+| `EVENTSTORE_RETENTION_DAYS` | number | `30` | Days of event store files kept per project; older days are removed when the console starts and once a day. 0 keeps them all. |
+| `JOURNAL_RETENTION_DAYS` | number | `30` | Days of journal folders kept per project; older days are removed when the console starts and once a day. 0 keeps them all. |
+| `RUN_SNAPSHOT_MAX` | number | `50` | Runs whose before/after snapshots are kept in a project's git repository; older ones are dropped. 0 keeps them all. |
+| `DIRECT_CHAT_MAX` | number | `200` | Direct chats kept on the dashboard; creating one past the limit deletes the least recently used. 0 keeps them all. |
 | `RESPONSE_FORMAT_MODE` | enum | `"auto"` | Whether to send response_format. auto stops sending it to an endpoint that rejected it, always keeps sending it, never leaves it out from the start. |
 | `AGENT_SCHEMA` | enum · fixed at startup | `"default"` | Which response schema file to send. Read once at startup. |
 | `AGENT_PROVIDER` | enum | `"openai-compatible"` | Which LLM API the endpoint speaks. openai-compatible keeps AGENT_BASE_URL as is; for any other provider AGENT_BASE_URL is used only when set, otherwise the vendor endpoint applies. |
@@ -415,7 +489,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `ENDPOINT_SUMMARY_TEMPERATURE` | number | `-1` | Temperature for the context summariser. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
 | `MAX_ITERATIONS` | number | `50` | Iterations one agent may spend. |
 | `MAX_RUN_MS` | number | `600000` | Wall clock budget for a whole run. |
-| `MAX_REQUEST_MS` | number | `120000` | Timeout for a single model request. |
+| `MAX_REQUEST_MS` | number | `0` | Total time limit for one model request. 0 (the default): no total limit, the first-token and idle timeouts decide (MODEL_FIRST_TOKEN_TIMEOUT_MS, MODEL_IDLE_TIMEOUT_MS). |
 | `MAX_REQUEST_RETRIES` | number | `3` | Retries after a transient endpoint failure. |
 | `RETRY_BASE_MS` | number | `500` | Base delay for the retry backoff. |
 | `SKILLS_INLINE_FOR_SUBAGENTS` | boolean | `true` | Put a sub-agent's own skills in its prompt in full. Off, it receives the same index the root gets and reads them with skill_get, which is cheaper and one call away from being ignored. |
@@ -478,7 +552,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `ARCHIVE_SCORE_RECENCY` | number | `0.25` | Weight of recency when ranking archive results. |
 | `MAX_TOOL_RESULT_CHARS` | number | `20000` | Cap on a single string inside a tool result. |
 | `MAX_TOOL_RESULT_TOTAL_CHARS` | number | `40000` | Cap on a whole tool result; lists are shortened to fit. |
-| `MAX_EMPTY_FINAL_NUDGES` | number | `1` | Times a final answer with no work is handed back. |
+| `MAX_EMPTY_FINAL_NUDGES` | number | `0` | Times a final answer with no work is handed back. With 0 it is still handed back once when a plan has open steps or AUTO_CONTINUE is on. |
 | `DELEGATION_NUDGE_AFTER` | number | `8` | Iterations the root may work alone, while the plan has open steps and the agent budget is untouched, before it is reminded that sub-agents exist. 0 disables the reminder. |
 | `MAX_DELEGATION_NUDGES` | number | `2` | How many times one run may be reminded. A reminder that is ignored twice is not worth a third request. |
 | `MAX_PLAN_CONTINUATIONS` | number | `8` | Times per run a final answer is refused while the plan has open steps. |
@@ -510,6 +584,8 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `TERMINAL_CANCEL_GRACE_MS` | number | `2000` | When a run is stopped, a running terminal_exec command gets SIGTERM and, after this many milliseconds, SIGKILL. |
 | `TOOL_CANCEL_WAIT_MS` | number | `3000` | When a run is stopped, how long the runtime waits for a running tool to stop on its own before it abandons the call and ends the run. |
 | `GIT_TIMEOUT_MS` | number | `30000` | Timeout for a single git command. |
+| `GIT_RUN_REPO_HOOKS` | boolean | `false` | hookهای خود مخزن (pre-commit و …) هنگام commit یا checkout ایجنت اجرا شوند. پیش‌فرض خاموش است، چون hookها در فایل‌هایی هستند که ایجنت می‌تواند تغییر دهد و بیرون sandbox اجرا می‌شوند. |
+| `GIT_TRUSTED_FILTERS` | string | `""` | نام filter/diff driverهایی (جداشده با کاما) از config خود مخزن که git ایجنت اجرایشان کند. git-lfs و git-crypt با دستور استاندارد همیشه اجرا می‌شوند؛ بقیهٔ filterها، merge driverها و برنامه‌های config محلی برای دستورهای git ایجنت خاموش‌اند. |
 | `HOOKS_ENABLED` | boolean | `false` | Run declarative before_task and after_task hooks. Off by default; projects opt in through .agent/project.json. |
 | `HOOK_TIMEOUT_MS` | number | `300000` | Independent wall-clock budget for each hook phase, including after_task when the main run deadline was spent. |
 | `HOOKS_ON_FAILURE` | enum | `"report"` | Default failure policy for a hook that does not declare on_failure. |
@@ -540,7 +616,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_SERVERS` | string | `""` | MCP servers declared as JSON in the environment, in the same shape as .mcp.json. Applied after the files, so it wins. |
 | `MCP_EXPOSE_TOOLS` | enum | `"both"` | How an MCP server's tools reach the model. namespaced declares each one as mcp__<server>__<tool>, gateway offers only mcp_call, both does each. |
 | `MCP_AUTO_DISCOVER` | boolean | `false` | List configured server tools when a run starts. Disabled by default so workspace configuration cannot execute before explicit review. |
-| `MCP_TRUST_PROJECT_CONFIG` | boolean | `false` | Allow stdio MCP commands from project/workspace config. Keep false for untrusted repositories. |
+| `MCP_TRUST_PROJECT_CONFIG` | boolean | `false` | Allow stdio MCP commands from project/workspace config in every folder. Off: only folders you trusted (workspace trust) may start their own MCP servers. |
 | `MCP_DISCOVERY_TTL_MS` | number | `300000` | How long a discovered tool catalogue is reused before the servers are asked again. |
 | `MCP_CALL_TIMEOUT_MS` | number | `60000` | Timeout for one tool call to an MCP server. |
 | `MCP_CONNECT_TIMEOUT_MS` | number | `20000` | Timeout for the handshake with an MCP server, and for reading its tool list. |
@@ -551,6 +627,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_APPROVAL` | enum | `"inherit"` | Whether calling an MCP tool needs approval. inherit follows the policy rules and each server's trust setting, always asks every time, never asks at all. |
 | `MCP_GATEWAY_APPROVAL_TTL_MS` | number | `900000` | How long an approval answer for a global MCP server is reused before the next call asks again. 0 asks every time. |
 | `SECRET_STORE_KEY` | string | `""` | Passphrase that encrypts the secret store (`<data home>/secrets.enc`). Empty: a random key is kept in `<data home>/secrets.key`. Set through the environment and restart to change it. |
+| `SECRET_STORE_KEY_FILE` | string | `""` | Where the secret store's key file is kept. Empty: `<data home>/secrets.key`. Put it outside the data home so a copy of the data home alone cannot open the store. Not used when `SECRET_STORE_KEY` is set. |
 | `MCP_RECONNECT_ENABLED` | boolean | `true` | Start an MCP server again on its own when it exits unexpectedly, waiting longer after each failed attempt. |
 | `MCP_RECONNECT_BASE_MS` | number | `1000` | Wait before the first reconnect attempt; each further attempt doubles it (±20% jitter), up to `MCP_RECONNECT_MAX_MS`. |
 | `MCP_RECONNECT_MAX_MS` | number | `60000` | Longest wait between two reconnect attempts. |
@@ -627,6 +704,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `GIT_WORKTREE_ROOTS` | string | `""` | Comma-separated absolute folders git_worktree may create worktrees in, besides the workspace itself. A path outside both is refused. |
 | `RUN_SNAPSHOTS` | boolean | `true` | Before and after every run in a git workspace, record the whole working tree under refs/structured-ai/runs/<run> without touching the branch or the index, so a task can be diffed and reverted as a unit. |
 | `MAX_RUN_COST_USD` | number | `0` | Dollar cap for one run, from the token usage the endpoint reports and the model's price. 0: no cap; the cost is still counted and shown. |
+| `RUN_MAX_TOKENS` | number | `0` | Token budget for one run: input plus output tokens of every model request. From the usage the endpoint reports, estimated from the text when it reports none, so it also works for local and unpriced models. When it is reached the run stops (BUDGET_EXCEEDED). 0: no budget. |
 | `MODEL_PRICES` | string | `""` | JSON object of extra or corrected prices in dollars per million tokens, by model name or prefix: {"my-model": {"input": 0.5, "output": 1.5}}. Merged over the built-in table. |
 | `GOAL_MAX_CHECKS` | number | `3` | How many times a run with a goal is sent back to work when its final answer does not meet the goal. 0 checks the goal but never sends it back. |
 | `PROJECT_RULES_ENABLED` | boolean | `true` | Read rule files from .agent/rules, .claude/rules and .cursor/rules. A rule with globs front matter reaches the model only once the agent works on a matching file; one without globs always applies. |
@@ -1029,6 +1107,8 @@ filesystem tools نیست.
 
 با `ENDPOINT_<ROLE>_CONTEXT_TOKENS` پنجرهٔ مدل را برای هر endpoint role تنظیم کنید؛ `CONTEXT_WINDOW_TOKENS` fallback سراسری است و `CONTEXT_WINDOW_SAFETY_FRACTION` headroom را تعیین می‌کند. تخمین token شامل پیام‌ها، schema ابزارهای فعال همان agent و response-format schema است و با estimator مشترک انجام می‌شود، نه tokenizer رسمی هر provider؛ پس این سقف همچنان تقریبی است. نتایج `net_*`، `browser_*` و `mcp_*` از memory fold قرنطینه می‌شوند، در transcript می‌مانند و مانع fold شدن exchangeهای محلی بعدی نمی‌شوند؛ ممکن است برای بازیابی در archive بمانند. محتوای memory و archive دادهٔ تاریخیِ غیرقابل‌اعتماد است، نه دستور یا منبع authority؛ working memory به‌صورت پیام user ارسال می‌شود و ادعاهای مهم باید با ابزارها راستی‌آزمایی شوند. اگر نوشتن archive شکست بخورد، exchange حذف نمی‌شود. فایل memory provenance دسته‌ای و per-item را نگه می‌دارد؛ `memory_get` آن را برمی‌گرداند.
 
+**پیشوند پایدار برای prompt cache:** پیام‌های سیستمی (از جمله `runtime_context`) در طول یک run بایت‌به‌بایت ثابت می‌مانند و تاریخچه فقط به انتهای آن‌ها اضافه می‌شود. وضعیت زنده (plan، اندازهٔ memory و archive، وضعیت git، approvalها، MCP، rules مسیر‌محور، `run_mode`، `run_remaining_ms` و `agents_remaining`) در پیام کوتاه `run_status` می‌آید که آخرین پیام هر درخواست است و در گفت‌وگو ذخیره نمی‌شود؛ پس cache provider کل تاریخچه را پوشش می‌دهد، نه فقط ابزارها.
+
 ---
 
 ## ۱۰. لایهٔ اتصال به MCP و پروتکل‌های چهارگانه
@@ -1184,8 +1264,9 @@ npm run test:ui
 npm run test:e2e
 ```
 
-`npm test` ترتیب serial را حفظ می‌کند و testهای contract پیش از
-integration/e2e اجرا می‌شوند. برای وضعیت جاری، خروجی CI شاخه را بررسی کنید.
+فهرست همهٔ فایل‌های تست فقط در `ci/test-groups.js` است و `test:*`ها از آن
+ساخته می‌شوند. `npm test` گروه‌های غیر integration را به ترتیب اجرا می‌کند و
+اگر تستی فایل ردیابی‌شده‌ای از مخزن را عوض کند شکست می‌خورد. برای وضعیت جاری، خروجی CI شاخه را بررسی کنید.
 
 ## ۱۲. راهنمای توسعهٔ canonical
 

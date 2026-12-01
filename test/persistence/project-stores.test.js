@@ -16,8 +16,8 @@
 |      from project B, and an unscoped (legacy) flow never touches a
 |      central store
 |   3. the plan/memory/search families lost their "not yet
-|      project-aware" gate (runtime_stats deliberately keeps it —
-|      process-global telemetry has no project root)
+|      project-aware" gate, and runtime_stats now reports only the
+|      calling run's figures (plan D7)
 |   4. the settings overlay (گام ۲): the workspace .agent/project.json
 |      stays the read floor, the central project.json the cap, and new
 |      writes only flow to the central target
@@ -102,9 +102,10 @@ function centralRoot(id) {
 }
 
 
+/* the unscoped (default project) root: in the data home since plan S5 */
 function legacyRoot() {
 
-    return path.join(WORKSPACE, ".agent");
+    return require(path.join(ROOT, "agent", "persistence", "DataRoot")).defaultDataRootFor(WORKSPACE);
 
 }
 

@@ -108,6 +108,5 @@ class EventContext {
 
 
 module.exports = {
-    CONTEXT_FIELDS,
     EventContext
 };

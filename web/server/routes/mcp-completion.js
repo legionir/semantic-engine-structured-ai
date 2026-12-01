@@ -27,16 +27,14 @@
 | token allowed on every project. Every answer is masked by value.
 */
 
+const core = require("../../../agent");
 const { isTrustedProxy } = require("../Middleware");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
-const { maskDeep } = require("../../../agent/events/EventRedactor");
+const { maskDeep } = core.EventRedactor;
 
-const importer = require("../../../agent/mcp/McpConfigImport");
-const overrides = require("../../../agent/mcp/McpOverrides");
-const oauth = require("../../../agent/mcp/McpOAuth");
-const interactions = require("../../../agent/mcp/McpInteractions");
-const registryClient = require("../../../agent/mcp/McpRegistryClient");
+const { McpConfigImport: importer, McpOverrides: overrides, McpOAuth: oauth } = core;
+const { McpInteractions: interactions, McpRegistryClient: registryClient } = core;
 
 
 function serverSegment(pathname, suffix) {
@@ -71,7 +69,7 @@ function requestBase(req, trustedProxies = "") {
         ? String(rawHost).trim()
         : null;
 
-    return host ? `${proto}://${host}` : null;
+    return host ? `${proto}://${host}${req.basePath || ""}` : null; /* + a proxy sub-path (BasePath.js) */
 }
 
 
@@ -125,7 +123,7 @@ module.exports = async function McpCompletionRoutes(shared, request) {
     const reload = async () => {
         manager().invalidate();
         manager().load();
-        await toolRuntime.discoverMcpTools({ force: true }).catch(() => {});
+        await toolRuntime.discoverMcpTools({ force: true }).catch(core.LogStore.logs.failed("mcp", "MCP discovery failed"));
     };
 
     /* ------------------------------------------------------- P4-05 import */
@@ -263,8 +261,8 @@ module.exports = async function McpCompletionRoutes(shared, request) {
             const client = manager().client(done.server);
 
             if (client && typeof client.reconnectNow === "function") {
-                await client.reconnectNow().catch(() => {});
-                await toolRuntime.discoverMcpTools({ force: true }).catch(() => {});
+                await client.reconnectNow().catch(core.LogStore.logs.failed("mcp", "MCP reconnect failed"));
+                await toolRuntime.discoverMcpTools({ force: true }).catch(core.LogStore.logs.failed("mcp", "MCP discovery failed"));
             } else {
                 await reload();
             }
@@ -429,7 +427,7 @@ module.exports = async function McpCompletionRoutes(shared, request) {
             const client = manager().usableClient(server, { agent: "web_console" });
             const values = body.arguments && typeof body.arguments === "object" ? body.arguments : {};
             const result = await client.getPrompt(name, Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)])));
-            const messages = require("../../../agent/tools/mcp/McpProtocolTools").renderPrompt(result);
+            const messages = core.McpProtocolTools.renderPrompt(result);
 
             sendJson(res, 200, maskDeep({
                 server,
@@ -497,7 +495,7 @@ module.exports = async function McpCompletionRoutes(shared, request) {
 
             const server = await registryClient.get(String(body.name || ""), body.version || "latest");
             const localName = String(body.server_name || registryClient.localName(server.name));
-            const validator = require("../../../agent/mcp/McpConfigValidator");
+            const validator = core.McpConfigValidator;
 
             if (!validator.NAME_PATTERN.test(localName)) {
                 throw new Error(`"${localName}" is not a usable server name`);
@@ -509,7 +507,7 @@ module.exports = async function McpCompletionRoutes(shared, request) {
             }
 
             /* secret inputs go to the secret store; the file keeps a reference */
-            const secretStore = require("../../../agent/secrets/SecretStore");
+            const secretStore = core.SecretStore;
             const inputs = { ...(body.inputs || {}) };
             const secretInputs = [
                 ...server.packages.flatMap(item => item.env),
@@ -549,7 +547,7 @@ module.exports = async function McpCompletionRoutes(shared, request) {
 
             await runtime.policyEngine.enforce("mcp_add", { name: localName, ...stored }, "web_console");
 
-            const file = require("../../../agent/mcp/McpConfigLoader").writeUserServer(localName, JSON.parse(JSON.stringify(stored)));
+            const file = core.McpConfigLoader.writeUserServer(localName, JSON.parse(JSON.stringify(stored)));
 
             await reload();
 

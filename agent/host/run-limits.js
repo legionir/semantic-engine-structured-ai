@@ -70,6 +70,18 @@ module.exports = function createRunLimits(host) {
             } spent on ${spent.requests} model request(s) (${spent.prompt_tokens} input, ${spent.completion_tokens} output tokens)`;
         }
 
+        /* plan P6: the token budget, with what was spent */
+        if (currentRun().cancelled_reason === "token_cap" && currentRun().cost) {
+
+            const spent = currentRun().cost.snapshot(settings.get("MAX_RUN_COST_USD"));
+
+            return `the token budget of ${settings.get("RUN_MAX_TOKENS")} (RUN_MAX_TOKENS) was reached: ${
+                spent.prompt_tokens + spent.completion_tokens
+            } tokens on ${spent.requests} model request(s) (${spent.prompt_tokens} input, ${spent.completion_tokens} output${
+                spent.estimated_tokens > 0 ? `; ${spent.estimated_tokens} estimated where the endpoint sent no usage` : ""
+            })`;
+        }
+
         if (currentRun().inHook) {
 
             return `the ${currentRun().hook_phase || "hook"} budget of ${
@@ -83,29 +95,31 @@ module.exports = function createRunLimits(host) {
     }
 
 
+    /* a limit the operator set (time, dollars, tokens), not a stop button */
+    const BUDGET_REASONS = new Set(["deadline", "cost_cap", "token_cap"]);
+
+    function budgetError(message) {
+        return Object.assign(new Error(message), { code: "BUDGET_EXCEEDED" });
+    }
+
     function assertRunActive(what) {
 
         if (isRunCancelled()) {
 
-            throw new Error(
-                `Run cancelled${
-                    currentRun().cancelled_reason
-                        ? ` (${currentRun().cancelled_reason})`
-                        : ""
-                }: ${what}${
-                    currentRun().cancelled_reason === "deadline" ||
-                    currentRun().cancelled_reason === "cost_cap"
-                        ? ` — ${budgetSentence()}`
-                        : ""
-                }`
-            );
+            const reason = currentRun().cancelled_reason;
+            const message =
+                `Run cancelled${reason ? ` (${reason})` : ""}: ${what}${
+                    BUDGET_REASONS.has(reason) ? ` — ${budgetSentence()}` : ""
+                }`;
+
+            throw BUDGET_REASONS.has(reason) ? budgetError(message) : new Error(message);
         }
 
         if (runRemainingMs() <= 0) {
 
             cancelRun("deadline");
 
-            throw new Error(
+            throw budgetError(
                 `Run stopped at ${what}: ${budgetSentence()}`
             );
         }
@@ -125,9 +139,11 @@ module.exports = function createRunLimits(host) {
         const remainingMs =
             runRemainingMs();
 
+        /* 0: no total cap (plan P5); the stream's own clocks decide */
         const requestCeiling =
             timeoutOverride ||
-            settings.get("MAX_REQUEST_MS");
+            settings.get("MAX_REQUEST_MS") ||
+            Infinity;
 
         /*
         | Whichever limit is closer decides both the timer and the message,
@@ -138,12 +154,14 @@ module.exports = function createRunLimits(host) {
         const boundedByRun =
             remainingMs < requestCeiling;
 
+        /* setTimeout fires at once past 2^31-1 ms, so a far deadline waits that long */
         const timeoutMs =
             Math.max(
                 1,
                 Math.min(
                     requestCeiling,
-                    remainingMs
+                    remainingMs,
+                    2147483647
                 )
             );
 
@@ -177,8 +195,7 @@ module.exports = function createRunLimits(host) {
             */
 
             state.reason =
-                currentRun().cancelled_reason === "deadline" ||
-                currentRun().cancelled_reason === "cost_cap"
+                BUDGET_REASONS.has(currentRun().cancelled_reason)
                     ? budgetSentence()
                     : `run cancelled (${
                         currentRun().cancelled_reason || "unknown"

@@ -34,9 +34,10 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { spawn } = require("child_process");
+const { spawnGit } = require("../tools/git/SafeGit");
 
 const settings = require("../config");
+const BestEffort = require("../runtime/BestEffort");
 
 
 const JOBS = new Map();
@@ -397,8 +398,9 @@ function finish(job, status, extra = {}) {
 
         try {
             fs.rmSync(job.path, { recursive: true, force: true });
-        } catch {
+        } catch (error) {
             /* left behind; the next clone into it is refused until removed */
+            require("../runtime/LogStore").logs.warn("projects", `could not remove a failed clone's folder: ${error && error.message}`); /* plan D9 */
         }
     }
 
@@ -442,7 +444,7 @@ function start(options = {}) {
         ...authEnvironment(target, token)
     });
 
-    const args = ["clone", "--progress"];
+    const args = ["clone", "--progress", "--no-recurse-submodules"];
 
     if (branch) {
         args.push("--branch", branch);
@@ -506,7 +508,9 @@ function start(options = {}) {
 
     try {
 
-        child = spawn(options.gitCommand || "git", args, {
+        /* SafeGit adds no-hooks, no fsmonitor and no ext:: transport (plan S2) */
+        child = spawnGit(args, {
+            gitCommand: options.gitCommand,
             cwd: path.dirname(destination),
             env,
             stdio: ["ignore", "pipe", "pipe"],
@@ -568,11 +572,8 @@ function start(options = {}) {
 
     job.timer = setTimeout(() => {
 
-        try {
-            child.kill("SIGKILL");
-        } catch {
-            /* already gone */
-        }
+        /* already gone */
+        BestEffort.kill(child, "SIGKILL");
 
         finish(job, "failed", {
             error: `the clone did not finish within ${Math.round(settings.get("GIT_CLONE_TIMEOUT_MS") / 1000)}s (GIT_CLONE_TIMEOUT_MS)`
@@ -693,8 +694,6 @@ module.exports = {
     checkFolderName,
     checkBranch,
     parseProgress,
-    resolveToken,
-    authEnvironment,
     start,
     get,
     list,

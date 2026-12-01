@@ -24,7 +24,9 @@
 | returns what the later ones and the request handler use.
 */
 
-const { withoutImages } = require("../../../agent/runtime/ImageChannel");
+const core = require("../../../agent");
+const { withoutImages } = core.ImageChannel;
+const { liveTurnsOf, trimEvents } = require("./event-retention");
 
 
 module.exports = function createConversations(shared) {
@@ -226,8 +228,9 @@ module.exports = function createConversations(shared) {
 
         const cap = eventCap();
 
+        /* plan U5: the project's turns keep their steps and changes */
         if (conv.events.length > cap) {
-            conv.events.splice(0, conv.events.length - cap);
+            conv.events = trimEvents(conv.events, cap, liveTurnsOf(conv.messages));
         }
     }
 
@@ -308,7 +311,7 @@ module.exports = function createConversations(shared) {
     | A background conversation is saved under its project's data root, so
     | it appears in that project's history like a foreground one.
     */
-    function saveConversation(conv) {
+    function saveConversation(conv, options = {}) {
 
         if (!conv.session || runtime.settings.get("SESSIONS_ENABLED") !== true) {
             return;
@@ -330,11 +333,11 @@ module.exports = function createConversations(shared) {
             conv.session.turns =
                 conv.messages.filter(message => message.role === "user").length;
 
-            runtime.sessions.saveSession(conv.session, context.dataRoot);
+            runtime.sessions.saveSession(conv.session, context.dataRoot, options);
 
-        } catch {
-
+        } catch (error) {
             /* a project whose data root cannot be written is not fatal */
+            core.LogStore.logs.warn("sessions", `could not save a project conversation: ${error && error.message}`); /* plan D9 */
         }
     }
 

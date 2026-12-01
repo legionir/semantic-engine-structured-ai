@@ -13,9 +13,11 @@
 | is not one of its routes, so the next group gets it.
 */
 
-const consoleAuth = require("../../../agent/config/ConsoleAuth");
+const core = require("../../../agent");
+const consoleAuth = core.ConsoleAuth;
 const { CONSOLE_COOKIE } = require("../Middleware");
 const { clearConsoleCookies, sendJson, setConsoleCookie } = require("../Response");
+const { parseSince, resumeSnapshot } = require("../console/event-retention");
 const { readBody } = require("../RequestBody");
 
 
@@ -148,13 +150,16 @@ module.exports = async function AuthAndStateRoutes(shared, request) {
                             .filter(Boolean)
                 };
 
+        /* plan U5: a reconnecting browser gets only what it has not drawn */
+        const resume = parseSince(req.headers["last-event-id"] || url.searchParams.get("since"));
+
         sseHub.attach(
             req,
             res,
             client,
             {
                 type: "snapshot",
-                snapshot: snap
+                snapshot: resumeSnapshot(snap, resume)
             }
         );
 

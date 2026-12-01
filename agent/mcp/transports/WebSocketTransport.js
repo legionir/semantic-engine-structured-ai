@@ -5,6 +5,7 @@ const https = require("https");
 const settings = require("../../config");
 
 const protocol = require("../protocol");
+const BestEffort = require("../../runtime/BestEffort");
 
 
 /*
@@ -777,13 +778,8 @@ class WebSocketTransport {
         const timer =
             setTimeout(() => {
 
-                try {
-
-                    socket.destroy();
-
-                } catch {
-                    /* already destroyed */
-                }
+                /* already destroyed */
+                BestEffort.destroy(socket);
             }, 1000);
 
         if (typeof timer.unref === "function") {

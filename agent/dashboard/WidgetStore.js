@@ -36,6 +36,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const AtomicFile = require("../persistence/AtomicFile");
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const FORMATS = ["text", "number", "currency", "percent", "date", "time", "datetime", "relative"];
@@ -46,7 +47,10 @@ const listeners = new Set();
 
 function changed(id) {
     for (const listener of listeners) {
-        try { listener(id); } catch { /* a listener's failure is its own */ }
+        try { listener(id); } catch (error) {
+            /* a listener's failure is its own */
+            require("../runtime/LogStore").logs.warn("dashboard", `a widget change listener failed: ${error && error.message}`); /* plan D9 */
+        }
     }
 }
 const LIMITS = { fields: 12, label: 60, title: 80, section: 40, text: 2000, url: 2000, path: 200, map: 100 };
@@ -251,7 +255,24 @@ function validate(raw, idHint) {
 }
 
 
-async function seedIfNew(dir) {
+/* first-use seeding per folder, shared by calls that arrive together */
+const seeding = new Map();
+
+
+function seedIfNew(dir) {
+
+    if (!seeding.has(dir)) {
+        const pending = seedOnce(dir);
+        seeding.set(dir, pending);
+        const forget = () => seeding.delete(dir);
+        pending.then(forget, forget);
+    }
+
+    return seeding.get(dir);
+}
+
+
+async function seedOnce(dir) {
 
     try {
         await fs.promises.access(path.dirname(dir));
@@ -265,7 +286,9 @@ async function seedIfNew(dir) {
 
     for (const name of await fs.promises.readdir(SAMPLES_DIR)) {
         if (name.endsWith(".json")) {
-            await fs.promises.copyFile(path.join(SAMPLES_DIR, name), path.join(dir, name));
+            /* never over a widget another process wrote meanwhile */
+            await fs.promises.copyFile(path.join(SAMPLES_DIR, name), path.join(dir, name), fs.constants.COPYFILE_EXCL)
+                .catch(error => { if (error.code !== "EEXIST") throw error; });
         }
     }
 }
@@ -332,11 +355,8 @@ async function save(raw, options = {}) {
 
     await seedIfNew(dir);
 
-    const file = path.join(dir, `${widget.id}.json`);
-    const temp = `${file}.${process.pid}.tmp`;
-
-    await fs.promises.writeFile(temp, `${JSON.stringify(widget, null, 2)}\n`, "utf8");
-    await fs.promises.rename(temp, file);
+    /* plan D1: unique temp name, writes to one widget queued in order */
+    await AtomicFile.writeFileAsync(path.join(dir, `${widget.id}.json`), `${JSON.stringify(widget, null, 2)}\n`);
 
     changed(widget.id);
 
@@ -365,8 +385,6 @@ async function remove(id, options = {}) {
 
 module.exports = {
     onChange: listener => { listeners.add(listener); return () => listeners.delete(listener); },
-    FORMATS,
-    DISPLAYS,
     ID_PATTERN,
     dashboardDir,
     validate,

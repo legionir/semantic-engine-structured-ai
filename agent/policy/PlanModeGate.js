@@ -108,7 +108,6 @@ function isPlanModeRun(run) {
 
 
 module.exports = {
-    ALWAYS_BLOCKED,
     planModeRefusal,
     isPlanModeRun
 };

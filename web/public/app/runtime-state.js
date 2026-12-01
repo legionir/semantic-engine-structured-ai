@@ -16,6 +16,7 @@
 */
 
 import { LIMITS } from "./store.js";
+import { eventCap, trimEvents } from "./event-retention.js";
 import { agentNode, graphNode, archiveCurrentExecution, resetRun } from "./execution-model.js";
 import { normalizeConversationMessage, normalizeConversationMessages, rewindTranscript, TURN_REFRESH_TYPES } from "./conversation-model.js";
 import { reduceDiscussion } from "./discussion-model.js";
@@ -118,9 +119,7 @@ export function reduce(state, event) {
     /* every event is kept so a turn's execution block can be redrawn */
     state.events.push(event);
 
-    if (state.events.length > LIMITS.events) {
-        state.events = state.events.slice(-LIMITS.events);
-    }
+    state.events = trimEvents(state.events, eventCap(state, LIMITS.events), state.messages); /* plan U5 */
 
     if (TURN_REFRESH_TYPES.has(event.type)) {
         regions.add("chat");
@@ -349,7 +348,6 @@ export function reduce(state, event) {
             tree();
             break;
 
-
         case "run:status":
             setRunStatus(state, event.status);
             state.waiting = null;
@@ -363,6 +361,10 @@ export function reduce(state, event) {
             state.waiting = { agent: event.agent, role: event.role, model: event.model || null, since: Date.now() };
             regions.add("chat");
             break;
+
+        case "model:delta": /* plan P5: the answer as it is written, tail only */
+            if (state.waiting) state.waiting = { ...state.waiting, text: ((state.waiting.text || "") + (event.text || "")).slice(-4000), reasoning: ((state.waiting.reasoning || "") + (event.reasoning || "")).slice(-4000) };
+            regions.add("chat"); break;
 
         case "request:end":
             state.waiting = null;
@@ -442,7 +444,6 @@ export function reduce(state, event) {
     return { regions, effects };
 }
 
-
 /*
 | A snapshot replaces the picture: the conversation and the settings come
 | from the snapshot itself, the run is redrawn by replaying its events
@@ -451,6 +452,7 @@ export function reduce(state, event) {
 */
 export function applySnapshot(state, snapshot) {
 
+    const kept = /* plan U5: a resumed stream sends only the events after events_since */ Number.isInteger(snapshot.events_since) ? state.events.filter(event => event.seq <= snapshot.events_since) : [];
     resetRun(state, true);
     state.events = [];
     state.logRows = [];
@@ -479,7 +481,7 @@ export function applySnapshot(state, snapshot) {
     }
     state.waiting = null;
 
-    for (const event of snapshot.events || []) {
+    for (const event of [...kept, ...(snapshot.events || [])]) {
         /* messages are authoritative in snapshot.messages; replaying their
            transport events would duplicate every bubble */
         if (event.type !== "session:message") {

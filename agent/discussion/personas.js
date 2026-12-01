@@ -86,7 +86,5 @@ You must output JSON in this exact shape:
 
 module.exports = {
   PERSONAS,
-  OBSERVER,
-  getPersonaById: (id) => PERSONAS.find(p => p.id === id),
-  listPersonaIds: () => PERSONAS.map(p => p.id)
+  OBSERVER
 };

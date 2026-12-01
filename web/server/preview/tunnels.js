@@ -19,8 +19,10 @@
 |--------------------------------------------------------------------------
 */
 
+const core = require("../../../agent");
 const crypto = require("crypto");
 const childProcess = require("child_process");
+const BestEffort = core.BestEffort;
 
 const LIMITS = Object.freeze({ tunnels: 5, startMs: 30_000, outputLines: 20 });
 
@@ -103,11 +105,8 @@ function createTunnels({ settings, startGateway, logs = null, spawn = childProce
         tunnel.error = error;
 
         if (tunnel.child && tunnel.child.exitCode === null && !tunnel.child.killed) {
-            try {
-                tunnel.child.kill("SIGTERM");
-            } catch {
-                /* already gone */
-            }
+            /* already gone */
+            BestEffort.kill(tunnel.child, "SIGTERM");
         }
 
         tunnel.gateway?.close();

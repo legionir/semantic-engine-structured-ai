@@ -1,5 +1,6 @@
 "use strict";
 
+
 /*
 |--------------------------------------------------------------------------
 | Turn checkpoints (roadmap P1-06)
@@ -17,6 +18,7 @@
 | cut off by a restart (interrupted-runs.js).
 */
 
+const core = require("../../../agent");
 module.exports = function startCheckpoint(runtime, save, signature) {
 
     let last = null;
@@ -39,8 +41,9 @@ module.exports = function startCheckpoint(runtime, save, signature) {
 
         try {
             save();
-        } catch {
+        } catch (error) {
             /* a checkpoint that cannot be written is not fatal */
+            core.LogStore.logs.warn("sessions", `a turn checkpoint could not be written: ${error && error.message}`); /* plan D9 */
         }
     };
 

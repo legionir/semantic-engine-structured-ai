@@ -43,12 +43,6 @@ const RISK = Object.freeze({ LOW: "low", MEDIUM: "medium", HIGH: "high" });
 const ORDER = { low: 0, medium: 1, high: 2 };
 
 
-function maxRisk(a, b) {
-
-    return ORDER[b] > ORDER[a] ? b : a;
-}
-
-
 /* --------------------------------------------------------------- lexer */
 
 /*
@@ -532,6 +526,5 @@ module.exports = {
     splitCommands,
     guessDialect,
     commandName,
-    isRootLike,
-    maxRisk
+    isRootLike
 };

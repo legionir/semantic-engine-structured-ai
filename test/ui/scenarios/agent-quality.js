@@ -233,6 +233,32 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
         await close();
     });
 
+    await test("plan U5: 600 events and a resumed snapshot keep a turn's steps and its changed-files button", async () => {
+
+        let seq = 0;
+        const events = [
+            { type: "tool:start", id: "u5", name: "fs_write", turn_id: "turn-u5", agent: "main_agent", arguments_preview: "{\"path\": \"a.js\"}" },
+            { type: "tool:end", id: "u5", name: "fs_write", turn_id: "turn-u5", agent: "main_agent", success: true, duration_ms: 10 },
+            { type: "run:snapshot", phase: "after", run_id: "run-u5", turn_id: "turn-u5", files: 2, added: 5, removed: 1 }
+        ].map(event => ({ seq: ++seq, ...event }));
+        const messages = [
+            { role: "user", kind: "message", content: "go", turn_id: "turn-u5", at: Date.now() },
+            { role: "assistant", kind: "response", content: "Done.", turn_id: "turn-u5", at: Date.now() }
+        ];
+        console_.snapshot({ status: "idle", turns: 1, messages, events, approvals: [] });
+        for (let index = 0; index < 600; index++) {
+            console_.send({ seq: ++seq, type: "request:start", turn_id: "turn-other" });
+        }
+        console_.snapshot({ status: "idle", turns: 1, messages, events: [], events_since: seq, config_unchanged: true, approvals: [] });
+        await settle();
+
+        const chat = byId("chat");
+        const steps = [...chat.querySelectorAll(".turn-execution")].at(-1).querySelectorAll(".step");
+        assert.equal(steps.length, 1, "the turn's step survived the trim and the reconnect");
+        const changed = [...chat.querySelectorAll(".turn-actions")].at(-1).querySelector(".turn-changes");
+        assert.match(changed.textContent, /2 files changed/);
+    });
+
     await test("Review draws the findings and fixes the selected ones", async () => {
 
         console_.reply("POST /api/review", {

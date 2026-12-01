@@ -6,12 +6,14 @@
 |--------------------------------------------------------------------------
 |
 | Locks the phase-5 acceptance criteria:
-|   1. normalized Main/Sub-Agent prompts from the injected builders
-|      (PROMPT_BUILDER_MODE=modular) equal the legacy inline builders
-|      (the phase-1 baseline behaviour), message for message
-|   2. the modular output also satisfies the phase-1 prompt fixture
+|   1. the one canonical builder is deterministic: two builds of the
+|      Main/Sub-Agent prompts and the runtime context are message-for-
+|      message equal (no clock or random value leaks in), and refreshing
+|      the context touches only the context message
+|   2. its output satisfies the phase-1 prompt fixture
 |   3. dynamic behaviour kept: editing system_prompt.txt or skills.json
-|      is visible in the next build without a restart
+|      is visible in the next build without a restart (on a copy of
+|      agent/, plan T1)
 |   4. a registry skill gated on the Semantic MCP disappears while the
 |      engine has no active Semantic connection
 |   5. additive project_context: present with the active project and its
@@ -76,8 +78,6 @@ const fixture =
         )
     );
 
-const CONFIG_DIR = path.join(ROOT, "agent", "config");
-const REGISTRY_DIR = path.join(ROOT, "agent", "registry");
 
 
 /* Fields that legitimately change between two builds seconds apart. */
@@ -178,74 +178,62 @@ function matchesFixture(messages, structure, task) {
 }
 
 
-function withMode(mode, fn) {
-
-    /* Phase 30 has one canonical builder; retain the helper name so the
-       differential scenarios still document their comparison points. */
-    void mode;
-    return fn();
-}
-
-
 async function main() {
 
-    await test("modular main/sub prompts are message-for-message the legacy ones", async () => {
+    await test("two builds of the main/sub prompts and the runtime context are message-for-message equal", async () => {
 
         const profile = subAgentProfile();
 
         assert.ok(profile, "fixture profile is missing from agents.json");
 
-        const legacyMain =
-            withMode("legacy", () => runtime.createMainAgentMessages("fixture task"));
+        const firstMain =
+            runtime.createMainAgentMessages("fixture task");
 
-        const legacySub =
-            withMode("legacy", () =>
-                runtime.createSubAgentMessages(profile, "fixture task", { origin: "probe" }));
+        const firstSub =
+            runtime.createSubAgentMessages(profile, "fixture task", { origin: "probe" });
 
-        const legacyContext =
-            withMode("legacy", () => runtime.createRuntimeContext());
+        const firstContext =
+            runtime.createRuntimeContext();
 
-        const modularMain =
-            withMode("modular", () => runtime.createMainAgentMessages("fixture task"));
+        const secondMain =
+            runtime.createMainAgentMessages("fixture task");
 
-        const modularSub =
-            withMode("modular", () =>
-                runtime.createSubAgentMessages(profile, "fixture task", { origin: "probe" }));
+        const secondSub =
+            runtime.createSubAgentMessages(profile, "fixture task", { origin: "probe" });
 
-        const modularContext =
-            withMode("modular", () => runtime.createRuntimeContext());
+        const secondContext =
+            runtime.createRuntimeContext();
 
-        assert.deepStrictEqual(stableCopy(modularMain), stableCopy(legacyMain));
-        assert.deepStrictEqual(stableCopy(modularSub), stableCopy(legacySub));
-        assert.deepStrictEqual(stableCopy(modularContext), stableCopy(legacyContext));
+        assert.deepStrictEqual(stableCopy(secondMain), stableCopy(firstMain));
+        assert.deepStrictEqual(stableCopy(secondSub), stableCopy(firstSub));
+        assert.deepStrictEqual(stableCopy(secondContext), stableCopy(firstContext));
 
-        /* refresh must track the same message in both modes */
+        /* refreshing the context rewrites the same message in both builds */
 
-        const legacyMessages =
-            withMode("legacy", () => runtime.createMainAgentMessages("fixture task"));
+        const firstMessages =
+            runtime.createMainAgentMessages("fixture task");
 
-        const modularMessages =
-            withMode("modular", () => runtime.createMainAgentMessages("fixture task"));
+        const secondMessages =
+            runtime.createMainAgentMessages("fixture task");
 
-        assert.equal(withMode("modular", () => runtime.refreshRuntimeContext(modularMessages)), true);
-        assert.equal(runtime.refreshRuntimeContext(legacyMessages), true);
+        assert.equal(runtime.refreshRuntimeContext(secondMessages), true);
+        assert.equal(runtime.refreshRuntimeContext(firstMessages), true);
 
         assert.deepStrictEqual(
-            stableCopy(modularMessages[2]),
-            stableCopy(legacyMessages[2])
+            stableCopy(secondMessages[2]),
+            stableCopy(firstMessages[2])
         );
 
     });
 
 
-    await test("the modular builders still satisfy the phase-1 prompt fixture", async () => {
+    await test("the builders satisfy the phase-1 prompt fixture", async () => {
 
         const main =
-            withMode("modular", () => runtime.createMainAgentMessages("fixture task"));
+            runtime.createMainAgentMessages("fixture task");
 
         const sub =
-            withMode("modular", () =>
-                runtime.createSubAgentMessages(subAgentProfile(), "fixture task", null));
+            runtime.createSubAgentMessages(subAgentProfile(), "fixture task", null);
 
         matchesFixture(main, fixture.main.structure, "fixture task");
         matchesFixture(sub, fixture.sub_agent.structure, "fixture task");
@@ -253,7 +241,7 @@ async function main() {
     });
 
 
-    await test("RequestBuilder body equals the legacy body in every variant", async () => {
+    await test("RequestBuilder builds the same body twice in every variant, with the request contract", async () => {
 
         const profile = subAgentProfile();
         const mainDef =
@@ -298,23 +286,23 @@ async function main() {
 
         for (const [name, options] of variants) {
 
-            const legacyBody =
-                withMode("legacy", () => runtime.buildAgentRequest(options));
+            const firstBody =
+                runtime.buildAgentRequest(options);
 
-            const modularBody =
-                withMode("modular", () => runtime.buildAgentRequest(options));
+            const secondBody =
+                runtime.buildAgentRequest(options);
 
             assert.deepStrictEqual(
-                modularBody,
-                legacyBody,
-                `${name}: modular request body drifted from legacy`
+                secondBody,
+                firstBody,
+                `${name}: two builds of the same request differ`
             );
         }
 
         /* contract spot checks on the tool variant */
 
         const probe =
-            withMode("modular", () => runtime.buildAgentRequest(variants[0][1]));
+            runtime.buildAgentRequest(variants[0][1]);
 
         assert.ok(Array.isArray(probe.tools) && probe.tools.length > 0);
         assert.equal(probe.parallel_tool_calls, true);
@@ -325,7 +313,7 @@ async function main() {
         assert.equal(typeof probe.temperature, "number");
 
         const summary =
-            withMode("modular", () => runtime.buildAgentRequest(variants[1][1]));
+            runtime.buildAgentRequest(variants[1][1]);
 
         assert.ok(!("tools" in summary) || summary.tools === undefined);
         assert.ok(!("response_format" in summary));
@@ -335,69 +323,48 @@ async function main() {
 
     await test("live edits to prompt text and skills registry are visible without restart", async () => {
 
-        const promptFile = path.join(CONFIG_DIR, "system_prompt.txt");
-        const skillsFile = path.join(REGISTRY_DIR, "skills.json");
+        /* plan T1: the edits happen on a copy of agent/, in its own process */
 
-        const originalPrompt = fs.readFileSync(promptFile, "utf8");
-        const originalSkills = fs.readFileSync(skillsFile, "utf8");
-
-        const parsedSkills = JSON.parse(originalSkills);
-
-        parsedSkills.push({
-            name: "zz_phase5_probe_skill",
-            description: "phase 5 dynamic probe",
-            instructions: "probe"
-        });
+        const { agentCopy } = require("../helpers/agent-copy");
+        const copy = agentCopy();
 
         try {
 
-            fs.writeFileSync(promptFile, `${originalPrompt}\nPHASE5-DYNAMIC-PROBE`);
-            fs.writeFileSync(skillsFile, JSON.stringify(parsedSkills, null, 2));
-
-            /* let the mtime advance past the cache stamp */
-
-            await new Promise(resolve => setTimeout(resolve, 25));
-
-            for (const mode of ["legacy", "modular"]) {
-
-                const messages =
-                    withMode(mode, () => runtime.createMainAgentMessages("fixture task"));
-
-                assert.ok(
-                    messages[0].content.includes("PHASE5-DYNAMIC-PROBE"),
-                    `${mode}: system prompt edit not live`
-                );
-
-                const skillsMessage =
-                    messages.find(message => {
-
-                        try {
-                            return JSON.parse(message.content).type === "available_skills";
-                        } catch {
-                            return false;
-                        }
+            const answer = copy.run(`
+                const fs = require("fs");
+                const runtime = require(AGENT);
+                const promptFile = "agent/config/system_prompt.txt";
+                const skillsFile = "agent/registry/skills.json";
+                const skillsOf = messages => {
+                    const found = messages.find(message => {
+                        try { return JSON.parse(message.content).type === "available_skills"; } catch { return false; }
                     });
+                    return JSON.parse(found.content).skills.map(skill => skill.name);
+                };
+                const before = runtime.createMainAgentMessages("fixture task");
+                const skills = JSON.parse(fs.readFileSync(skillsFile, "utf8"));
+                skills.push({ name: "zz_phase5_probe_skill", description: "phase 5 dynamic probe", instructions: "probe" });
+                fs.writeFileSync(promptFile, fs.readFileSync(promptFile, "utf8") + "\\nPHASE5-DYNAMIC-PROBE");
+                fs.writeFileSync(skillsFile, JSON.stringify(skills, null, 2));
+                /* let the mtime advance past the cache stamp */
+                await new Promise(resolve => setTimeout(resolve, 25));
+                const after = runtime.createMainAgentMessages("fixture task");
+                console.log(JSON.stringify({
+                    promptBefore: before[0].content.includes("PHASE5-DYNAMIC-PROBE"),
+                    promptAfter: after[0].content.includes("PHASE5-DYNAMIC-PROBE"),
+                    skillBefore: skillsOf(before).includes("zz_phase5_probe_skill"),
+                    skillAfter: skillsOf(after).includes("zz_phase5_probe_skill")
+                }));
+            `);
 
-                assert.ok(
-                    JSON.parse(skillsMessage.content)
-                        .skills.some(skill => skill.name === "zz_phase5_probe_skill"),
-                    `${mode}: registry skill edit not live`
-                );
-            }
+            assert.deepEqual(answer, { promptBefore: false, promptAfter: true, skillBefore: false, skillAfter: true });
 
         } finally {
-
-            fs.writeFileSync(promptFile, originalPrompt);
-            fs.writeFileSync(skillsFile, originalSkills);
-
-            await new Promise(resolve => setTimeout(resolve, 25));
-
-            /* prove the restore is what the cache now serves */
-            const restored =
-                withMode("legacy", () => runtime.createMainAgentMessages("fixture task"));
-
-            assert.ok(!restored[0].content.includes("PHASE5-DYNAMIC-PROBE"));
+            copy.remove();
         }
+
+        /* the checkout's own files were never touched */
+        assert.ok(!runtime.createMainAgentMessages("fixture task")[0].content.includes("PHASE5-DYNAMIC-PROBE"));
 
     });
 

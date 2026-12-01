@@ -173,7 +173,6 @@ function hookReportText(report) {
 
 module.exports = {
     stoppedResult,
-    hookResultSummary,
     skippedResult,
     completedResult,
     failedResult,

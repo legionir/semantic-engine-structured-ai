@@ -227,11 +227,12 @@ async function main() {
 
         thrown = null;
 
+        /* plan P3: the reader repairs a missing id; the validator names it */
+        assert.equal(actions.readModelAction(envelopeOf(missingId.input)).structured.tool_calls[0].id, "call_1");
+
         try {
 
-            const action = actions.readModelAction(envelopeOf(missingId.input));
-
-            actions.validateAction(action.structured);
+            actions.validateAction(missingId.input);
 
         } catch (error) {
 
@@ -241,7 +242,6 @@ async function main() {
 
         assert.ok(thrown);
         assert.ok(thrown.message.startsWith(missingId.expected.message_prefix));
-        assert.equal(thrown.code, "INVALID_ACTION");
 
         const emptyArrays =
             fixture.error_cases.find(

@@ -291,9 +291,10 @@ async function main() {
         const stub =
             await startStub(request => {
 
+                /* the last message is run_status (plan P2), not a turn */
                 const users =
                     request.messages.filter(
-                        message => message.role === "user"
+                        message => message.role === "user" && !message.content.includes('"run_status"')
                     );
 
                 return finalAction(`saw ${users.length} user messages`);
@@ -338,7 +339,7 @@ async function main() {
                 finalAction(
                     `saw ${
                         request.messages.filter(
-                            message => message.role === "user"
+                            message => message.role === "user" && !message.content.includes('"run_status"')
                         ).length
                     } user messages`
                 )

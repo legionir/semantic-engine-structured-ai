@@ -29,6 +29,36 @@ server {
     }
 }
 
+# --- Or: the console under a path of an existing site --------------------
+#
+# Set CONSOLE_BASE_PATH=/ai (in .env, or Settings → Console) and restart,
+# then inside that site's server { } block:
+#
+#   location /ai {
+#       proxy_pass http://127.0.0.1:7777;      # no trailing slash: /ai is kept
+#       proxy_http_version 1.1;
+#       proxy_set_header Host $host;
+#       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#       proxy_set_header X-Forwarded-Proto $scheme;
+#       proxy_set_header Upgrade $http_upgrade;  # path previews' websockets (HMR)
+#       proxy_set_header Connection $connection_upgrade;
+#       proxy_buffering off;
+#       proxy_cache off;
+#       proxy_read_timeout 1h;
+#   }
+#
+# with, at the http level (once per nginx):
+#
+#   map $http_upgrade $connection_upgrade { default upgrade; '' ""; }
+#
+# A location that removes the prefix (location /ai/ { proxy_pass
+# http://127.0.0.1:7777/; }) works too when it says which one:
+#
+#       proxy_set_header X-Forwarded-Prefix /ai;
+#
+# Without CONSOLE_BASE_PATH the page loads its scripts from /app/... at the
+# site's root and stays blank; the console's 404 then names the setting.
+
 server {
     listen 80;
     server_name agent.example.com;

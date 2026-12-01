@@ -280,7 +280,5 @@ const httpTransport = {
 
 
 module.exports = {
-    httpTransport,
-    proxyAgentFor,
-    sanitizeProxyError
+    httpTransport
 };

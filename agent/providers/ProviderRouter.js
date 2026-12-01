@@ -29,6 +29,27 @@ const { createProvider } = require("./ProviderRegistry");
 const { ProviderError, asProviderError } = require("./ProviderError");
 const { fromSettings, inherit } = require("./ProviderConfig");
 
+const warnedOllamaUrls = new Set();
+
+
+/* plan I4: Ollama's OpenAI-compatible /v1 ignores the context window, so
+   long prompts are cut silently; say so once per address */
+function warnOllamaByCompat(spec) {
+
+    const base = String(spec.baseUrl || "");
+
+    if (spec.provider === "ollama" || !/:11434(\/v1)?\/?$/.test(base) || warnedOllamaUrls.has(base)) {
+        return false;
+    }
+
+    warnedOllamaUrls.add(base);
+    require("../runtime/LogStore").logs.warn(
+        "ai",
+        `${base} looks like Ollama used through the OpenAI-compatible route: the context window is not sent and Ollama cuts long prompts without saying so. Set AGENT_PROVIDER=ollama and AGENT_BASE_URL=http://localhost:11434.`
+    );
+    return true;
+}
+
 
 function abortedError(provider) {
 
@@ -98,6 +119,7 @@ class ProviderRouter {
         const key = JSON.stringify(plain);
 
         if (!this.instances.has(key)) {
+            warnOllamaByCompat(plain);
             this.instances.set(key, createProvider(plain, { transport: this.transport }));
         }
 
@@ -289,5 +311,6 @@ class ProviderRouter {
 
 
 module.exports = {
+    warnOllamaByCompat,
     ProviderRouter
 };

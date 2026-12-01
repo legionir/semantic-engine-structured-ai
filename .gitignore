@@ -2,6 +2,9 @@
 # Runtime state of any demo/test workspace, never source
 **/.agent/
 
+# The workspace folder of deploy/docker-compose.bwrap.yml
+deploy/workspace/
+
 # User-provided chat uploads are temporary runtime input, never source
 **/upload_tmp/
 

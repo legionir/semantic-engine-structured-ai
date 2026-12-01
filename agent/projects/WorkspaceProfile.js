@@ -7,6 +7,7 @@ const settings = require("../config");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 
 const WorkspaceTrust = require("./WorkspaceTrust");
+const Scope = require("../runtime/RunScope");
 
 
 /*
@@ -428,11 +429,10 @@ function persist() {
         return null;
     }
 
-    const { workspaceFile, centralFile } =
-        overlayFor(openedProjectId);
-
-    const project = loadOverlay(openedProjectId);
-
+    /* plan D7: a run's change goes to its own project, not the boot's */
+    const projectId = Scope.currentProjectId() || openedProjectId;
+    const { workspaceFile, centralFile } = overlayFor(projectId);
+    const project = loadOverlay(projectId);
     project.version = PROJECT_VERSION;
 
     /* A security setting is never written to a project file: it would
@@ -605,7 +605,6 @@ function openProject(projectId) {
 
 module.exports = {
     PROJECT_VERSION,
-    agentDirectory,
     projectPath,
     emptyProject,
     loadProject,
@@ -618,10 +617,8 @@ module.exports = {
 
     /* Phase 8 گام ۲ overlay surface */
     overlayFor,
-    centralProjectPath,
     loadOverlay,
 
     /* P0-1 workspace trust */
-    isWorkspaceTrusted,
     WorkspaceTrust
 };

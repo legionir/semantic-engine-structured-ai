@@ -17,6 +17,7 @@
 const { LLMProvider, trimSlash } = require("./LLMProvider");
 const { ProviderError } = require("./ProviderError");
 const { readNdjson } = require("./StreamReaders");
+const ModelWindows = require("./ModelWindows");
 const {
     partsOf,
     textOf,
@@ -160,11 +161,79 @@ class OllamaProvider extends LLMProvider {
             options.num_predict = request.maxTokens;
         }
 
+        /* plan I4: without num_ctx Ollama keeps its small default window and
+           cuts a longer prompt from the front without saying so */
+        if (request.contextTokens > 0) {
+            options.num_ctx = request.contextTokens;
+        }
+
         if (Object.keys(options).length > 0) {
             body.options = options;
         }
 
         return body;
+    }
+
+
+    /*
+    | The window to send as num_ctx: the configured one, else the model's
+    | context_length from /api/show, capped at 32768 tokens so a model that
+    | advertises 128k does not reserve memory the machine may not have (set
+    | CONTEXT_WINDOW_TOKENS to go higher). Asked once per model and server.
+    */
+    async contextWindow(model, options = {}) {
+
+        const configured = Number(this.spec.contextTokens);
+
+        if (configured > 0) {
+            return configured;
+        }
+
+        const key = `${this.baseUrl}|${model}`;
+        const cache = OllamaProvider.windowCache;
+
+        if (!cache.has(key)) {
+            cache.set(key, this.showContextLength(model, options).catch(() => 0)); /* unknown window: the configured one */
+        }
+
+        const tokens = await cache.get(key);
+
+        if (tokens > 0) {
+            ModelWindows.remember(model, tokens);
+        }
+
+        return tokens;
+    }
+
+
+    async showContextLength(model, options = {}) {
+
+        const response = await this.send({
+            url: `${this.requireBaseUrl()}/api/show`,
+            headers: {
+                "content-type": "application/json",
+                accept: "application/json",
+                ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
+                ...this.headers
+            },
+            body: JSON.stringify({ model })
+        }, { signal: options.signal, timeoutMs: 10000 });
+
+        const body = JSON.parse(await response.text());
+        const info = (body && body.model_info) || {};
+        const found = Object.keys(info).find(name => /(^|\.)context_length$/.test(name));
+        const length = found ? Math.floor(Number(info[found])) : 0;
+        const autoMax = 32768;
+
+        return length > 0 ? Math.min(length, autoMax) : 0;
+    }
+
+
+    async completePrepared(prepared, options = {}) {
+
+        const contextTokens = await this.contextWindow(prepared.model, options);
+
+        return super.completePrepared(contextTokens > 0 ? { ...prepared, contextTokens } : prepared, options);
     }
 
 
@@ -276,6 +345,7 @@ class OllamaProvider extends LLMProvider {
 }
 
 OllamaProvider.providerName = "ollama";
+OllamaProvider.windowCache = new Map();
 
 
 module.exports = {

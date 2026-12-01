@@ -461,8 +461,14 @@ module.exports = async function registriesAndSchemaCases(ctx) {
         const limits =
             runtime.createRuntimeContext().runtime;
 
-        assert.equal(limits.agents_spawned, 0);
-        assert.equal(limits.agents_remaining, limits.max_total_agents);
+        /* plan P2: the balance travels in the run_status message, last in
+           every request */
+        const request = runtime.buildAgentRequest({ messages: [{ role: "user", content: "x" }], tools: [], role: "MAIN" });
+        const status = JSON.parse(request.messages.at(-1).content);
+
+        assert.equal(status.type, "run_status");
+        assert.equal(status.agents_spawned, 0);
+        assert.equal(status.agents_remaining, limits.max_total_agents);
         assert.equal(limits.iterations_per_agent, limits.max_iterations);
     });
 

@@ -1,5 +1,7 @@
 "use strict";
 
+const SettingsModule = require("../config");
+
 /*
 |--------------------------------------------------------------------------
 | Conversation size (EXECUTION_PLAN Phase 17)
@@ -21,7 +23,7 @@
 function partSize(part) {
 
     if (part && typeof part === "object" && (part.type === "image_url" || part.type === "image" || part.type === "input_image")) {
-        return require("../config").get("IMAGE_CONTEXT_CHARS");
+        return SettingsModule.get("IMAGE_CONTEXT_CHARS");
     }
 
     return JSON.stringify(part === undefined ? null : part).length;

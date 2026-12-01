@@ -85,7 +85,9 @@ function primarySpec(store = settings) {
         secretAccessKey: store.get("BEDROCK_SECRET_ACCESS_KEY"),
         sessionToken: store.get("BEDROCK_SESSION_TOKEN"),
         promptCaching: store.get("PROMPT_CACHING"),
-        timeoutMs: store.get("MAX_REQUEST_MS")
+        timeoutMs: store.get("MAX_REQUEST_MS"),
+        /* plan I4: Ollama sends it as num_ctx; 0 asks the server */
+        contextTokens: store.get("ENDPOINT_MAIN_CONTEXT_TOKENS") || store.get("CONTEXT_WINDOW_TOKENS") || 0
     };
 
     const explicitBaseUrl =
@@ -133,7 +135,7 @@ function inherit(entry, primary, origin) {
         out.model = primary.model;
     }
 
-    for (const key of ["temperature", "promptCaching", "timeoutMs", "region", "apiVersion"]) {
+    for (const key of ["temperature", "promptCaching", "timeoutMs", "region", "apiVersion", "contextTokens"]) {
 
         if (out[key] === undefined && provider === primary.provider) {
             out[key] = primary[key];
@@ -199,7 +201,6 @@ function fromSettings(store = settings) {
 
 module.exports = {
     fromSettings,
-    primarySpec,
     inherit,
     parseShort
 };

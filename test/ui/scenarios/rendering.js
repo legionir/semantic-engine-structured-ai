@@ -190,4 +190,59 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
         delete chat.scrollHeight;
         delete chat.clientHeight;
     });
+
+    /* plan P5: a streamed answer is shown in the waiting bubble as it is written */
+    await test("a streamed answer appears in the waiting bubble and goes when the request ends", async () => {
+        const chat = byId("chat");
+        console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "slow-cpu-model" });
+        const bubble = chat.querySelector(".pending");
+        assert.ok(bubble);
+        console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", reasoning: "Let me look", text: "" });
+        assert.match(chat.querySelector(".pending .partial.reasoning").textContent, /Let me look/);
+        console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text: "{\"type\":\"final\",\"content\":\"سلام، the fix is" });
+        console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text: " ready\\n- tests pass" });
+        const partial = chat.querySelector(".pending .partial");
+        assert.equal(partial.textContent, "سلام، the fix is ready\n- tests pass", "the content field, not the JSON");
+        assert.equal(partial.getAttribute("dir"), "auto");
+        assert.match(chat.querySelector(".pending .who").textContent, /slow-cpu-model · writing/);
+        assert.equal(chat.querySelector(".pending"), bubble, "the bubble is updated, not rebuilt");
+        console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 9000 });
+        assert.equal(chat.querySelector(".pending"), null);
+    });
+
+    await test("plan U3: with 250 messages one tool event redraws fewer than 5 bubbles; 50 turns keep the DOM bounded", async () => {
+        const { pathToFileURL } = require("url");
+        const chatModule = await import(pathToFileURL(path.join(APP, "chat.js")).href);
+        const messages = [];
+        for (let turn = 0; turn < 125; turn++) {
+            messages.push({ role: "user", kind: "message", content: `question ${turn} with **bold**`, turn_id: `t${turn}`, at: turn });
+            messages.push({ role: "assistant", kind: "response", content: `answer ${turn}\n\n- one\n- two`, turn_id: `t${turn}`, at: turn });
+        }
+        console_.snapshot({ status: "running", turns: 125, messages, events: [], approvals: [] });
+        await settle();
+        const chat = byId("chat");
+        assert.equal(chat.querySelectorAll(".bubble").length, 250);
+
+        const before = chatModule.renderCounts.bubbles;
+        console_.send({ type: "tool:start", id: "u3", name: "fs_read", turn_id: "t124", agent: "main_agent", arguments_preview: "{}" });
+        await settle();
+        const redrawn = chatModule.renderCounts.bubbles - before;
+        assert.ok(redrawn < 5, `one tool event redrew ${redrawn} bubbles`);
+        assert.ok(chat.querySelector(".turn-execution"), "the event is drawn");
+
+        /* 50 more turns: nodes grow with the messages, not with the redraws */
+        const perTurn = [];
+        for (let turn = 125; turn < 175; turn++) {
+            console_.send({ type: "session:message", message: { role: "user", kind: "message", content: `q${turn}`, turn_id: `t${turn}`, at: turn } });
+            console_.send({ type: "tool:start", id: `c${turn}`, name: "fs_read", turn_id: `t${turn}`, agent: "main_agent", arguments_preview: "{}" });
+            console_.send({ type: "tool:end", id: `c${turn}`, name: "fs_read", turn_id: `t${turn}`, agent: "main_agent", success: true, duration_ms: 1 });
+            console_.send({ type: "session:message", message: { role: "assistant", kind: "response", content: `a${turn}`, turn_id: `t${turn}`, at: turn } });
+            await settle();
+            perTurn.push(chat.querySelectorAll("*").length);
+        }
+        const growth = perTurn.slice(1).map((count, index) => count - perTurn[index]);
+        assert.ok(Math.max(...growth) === Math.min(...growth), `each turn adds the same nodes (${[...new Set(growth)].join(", ")})`);
+        assert.equal(chat.querySelectorAll(".bubble").length, 350);
+        console_.send({ type: "run:status", status: "idle" });
+    });
 };

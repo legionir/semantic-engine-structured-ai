@@ -22,7 +22,7 @@
 | stays open, a selection survives, and an execution block keeps its state.
 */
 
-import { html } from "./dom.js";
+import { html, memo } from "./dom.js";
 import { clock, eventLabel, WHO } from "./formatters.js";
 import { directionOf } from "./direction.js";
 import { Markdown } from "./markdown.js";
@@ -64,8 +64,13 @@ export function authorOf(message, model) {
 }
 
 
+/* how many bubbles were drawn: the U3 performance test reads it */
+export const renderCounts = { bubbles: 0 };
+
+
 export function Bubble({ message, rawMode = false, stamp = true, model = null, open = true }) {
 
+    renderCounts.bubbles++;
     const kind = message.kind || "message";
     const content = String(message.content || "");
     const direction = directionOf(content);
@@ -251,14 +256,77 @@ export function waitingText(waiting, now = Date.now()) {
 }
 
 
+/*
+| What a streamed answer has said so far (plan P5). A structured answer is
+| a JSON action, so the text of its content field is shown rather than the
+| braces; anything else is shown as it arrives.
+*/
+export function partialAnswer(text) {
+
+    const raw = String(text || "");
+
+    if (!raw.trimStart().startsWith("{")) return raw.trim();
+
+    const field = /"(?:content|message|answer)"\s*:\s*"/g;
+    let start = -1;
+    for (let match; (match = field.exec(raw)) !== null;) start = field.lastIndex;
+    if (start === -1) return "";
+
+    const rest = raw.slice(start);
+    const end = rest.search(/(?<!\\)"/);
+    return (end === -1 ? rest : rest.slice(0, end))
+        .replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\(["\\/])/g, "$1").trim();
+}
+
+
+function PendingBubble({ waiting }) {
+
+    const answer = partialAnswer(waiting.text);
+    const live = answer || String(waiting.reasoning || "").trim();
+
+    return html`<div class="bubble assistant pending" key="pending">
+        <span class="who">${`${waiting.model || waiting.agent} · ${answer ? "writing" : "thinking"}`}</span>
+        <span class="text">${waitingText(waiting)}</span>
+        ${live ? html`<div class=${`partial${answer ? "" : " reasoning"}`} dir="auto">${live.slice(-1500)}</div>` : null}
+    </div>`;
+}
+
+
+/*
+| Plan U3: a bubble, an answer or an execution block is drawn again only
+| when what it shows changed. Messages are appended, not edited, so the
+| message object (and its content) is what a bubble shows; an execution
+| block's events only grow, so their count and newest event name it.
+*/
+const sameMessage = (a, b) => a.message === b.message && a.message.content === b.message.content &&
+    a.rawMode === b.rawMode && a.model === b.model && a.open === b.open;
+
+const sameChanges = (a, b) => a === b || Boolean(a && b && a.run_id === b.run_id &&
+    a.files === b.files && a.added === b.added && a.removed === b.removed);
+
+const MemoBubble = memo(Bubble, sameMessage);
+
+const MemoSent = memo(SentMessage, (a, b) => sameMessage(a, b) && a.rewindable === b.rewindable);
+
+const MemoAnswer = memo(
+    ({ message, rawMode, model, changes, onOpenChanges, onReview }) => html`<div class="answer">
+        <${Bubble} message=${message} rawMode=${rawMode} model=${model} />
+        <${TurnActions} message=${message} changes=${changes} onOpenChanges=${onOpenChanges} onReview=${onReview} />
+    </div>`,
+    (a, b) => sameMessage(a, b) && sameChanges(a.changes, b.changes)
+);
+
+const MemoExecution = memo(
+    ExecutionBlock,
+    (a, b) => a.executionKey === b.executionKey && a.opened === b.opened && a.closed === b.closed &&
+        a.events.length === b.events.length && a.events.at(-1) === b.events.at(-1) &&
+        a.events[0] === b.events[0] && a.calls === b.calls && a.callCount === b.callCount
+);
+
+
 export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpenCall, onEditMessage, onDeleteMessage, canRewind }) {
 
-    const pending = state.waiting
-        ? html`<div class="bubble assistant pending" key="pending">
-            <span class="who">${`${state.waiting.model || state.waiting.agent} · thinking`}</span>
-            <span class="text">${waitingText(state.waiting)}</span>
-        </div>`
-        : null;
+    const pending = state.waiting ? html`<${PendingBubble} key="pending" waiting=${state.waiting} />` : null;
 
     if (state.messages.length === 0) {
         return html`<p class="empty" key="empty">No messages yet. Describe a task to start.</p>${pending}`;
@@ -271,12 +339,11 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
     const lastThinking = items.findLastIndex(item => item.type === "message" && item.message.kind === "thinking");
     /* only a call this page still holds can be opened in full */
     const openCall = key => (key && onOpenCall && state.calls?.has(key) ? () => onOpenCall(key) : null);
-    const sentActions = message => (canRewind && onEditMessage && canRewind(message)
-        ? html`<${SentActions} message=${message} onEdit=${onEditMessage} onDelete=${onDeleteMessage} />`
-        : null);
+    const rewindable = message => Boolean(canRewind && onEditMessage && canRewind(message));
+    const sentActions = message => html`<${SentActions} message=${message} onEdit=${onEditMessage} onDelete=${onDeleteMessage} />`;
 
     return html`${items.map((item, index) => item.type === "execution"
-        ? html`<${ExecutionBlock}
+        ? html`<${MemoExecution}
             key=${`x${item.key}`}
             executionKey=${item.key}
             events=${item.events}
@@ -284,18 +351,20 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
             closed=${state.closedExecutionKeys.has(item.key)}
             onToggle=${onToggleExecution}
             openCall=${openCall}
+            calls=${state.calls}
+            callCount=${state.calls?.size ?? 0}
         />`
         : isAnswer(item.message)
-            ? html`<div class="answer" key=${item.key}>
-                <${Bubble} message=${item.message} rawMode=${rawMode} model=${modelOf(item.message)} />
-                <${TurnActions}
-                    message=${item.message}
-                    changes=${changesOf(item.message.turn_id)}
-                    onOpenChanges=${onOpenChanges}
-                    onReview=${onReview}
-                />
-            </div>`
+            ? html`<${MemoAnswer}
+                key=${item.key}
+                message=${item.message}
+                rawMode=${rawMode}
+                model=${modelOf(item.message)}
+                changes=${changesOf(item.message.turn_id)}
+                onOpenChanges=${onOpenChanges}
+                onReview=${onReview}
+            />`
             : item.message.role === "user"
-                ? html`<${SentMessage} key=${item.key} message=${item.message} rawMode=${rawMode} actions=${sentActions(item.message)} />`
-                : html`<${Bubble} key=${item.key} message=${item.message} rawMode=${rawMode} model=${modelOf(item.message)} open=${index === lastThinking} />`)}${pending}`;
+                ? html`<${MemoSent} key=${item.key} message=${item.message} rawMode=${rawMode} rewindable=${rewindable(item.message)} actions=${rewindable(item.message) ? sentActions(item.message) : null} />`
+                : html`<${MemoBubble} key=${item.key} message=${item.message} rawMode=${rawMode} model=${modelOf(item.message)} open=${index === lastThinking} />`)}${pending}`;
 }

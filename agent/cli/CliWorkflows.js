@@ -1,5 +1,7 @@
 "use strict";
 
+const ProcessEnv = require("../config/ProcessEnvironment");
+
 /* CLI listing, auto-run cycles, and discussion workflows. */
 
 function createCliWorkflows({ EXIT, fail, readStdin, fs, path }) {
@@ -289,8 +291,9 @@ async function runDiscussion(runtime, options) {
         }
     }
 
-    if (!task && process.env.AGENT_TASK) {
-        task = process.env.AGENT_TASK.trim();
+    const fromEnvironment = ProcessEnv.read("AGENT_TASK");
+    if (!task && fromEnvironment) {
+        task = fromEnvironment.trim();
     }
 
     if (!task) {
@@ -345,7 +348,7 @@ async function runDiscussion(runtime, options) {
 
     const discussionDataRoot =
         projectContext?.dataRoot ||
-        require(path.join(REPO_ROOT, "agent", "persistence", "DataRoot")).legacyDataRoot();
+        require(path.join(REPO_ROOT, "agent", "persistence", "DataRoot")).defaultDataRoot();
 
     const workspaceContext =
         projectContext

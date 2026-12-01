@@ -1,0 +1,38 @@
+# The console in Docker with the agent's commands sandboxed by bubblewrap
+# inside the container (plan I2). From the repository root:
+#
+#   AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
+#     docker compose -f deploy/docker-compose.bwrap.yml up --build
+#
+# bubblewrap needs user namespaces, which Docker's default seccomp and
+# AppArmor profiles block, hence the seccomp and apparmor lines. It also
+# mounts a fresh /proc for the command, which the kernel refuses while
+# Docker masks parts of the container's /proc ("Can't mount proc on
+# /newroot/proc"), hence systempaths=unconfined. On hosts that
+# restrict unprivileged user namespaces (Ubuntu 24.04+), also run once:
+#   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+services:
+  structured-ai:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: structured-ai:local
+    command: ["--serve", "7777", "--host", "0.0.0.0", "-w", "/workspace"]
+    ports:
+      - "127.0.0.1:7777:7777"
+    environment:
+      PROCESS_SANDBOX_MODE: bwrap
+      AGENT_APPROVAL: prompt
+      AGENT_CONSOLE_TOKEN: ${AGENT_CONSOLE_TOKEN:?set AGENT_CONSOLE_TOKEN to 24+ random characters}
+      STRUCTURED_AI_DATA_HOME: /home/structured/data
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+    volumes:
+      - ./workspace:/workspace
+      - structured-ai-data:/home/structured
+
+volumes:
+  structured-ai-data:

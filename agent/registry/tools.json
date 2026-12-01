@@ -1905,6 +1905,10 @@
           "overwrite": {
             "type": "boolean",
             "description": "Replace a server of the same name already in the workspace."
+          },
+          "network": {
+            "type": "boolean",
+            "description": "The server needs the network (default: true for openapi, else false). Without it the server runs with no network in the bwrap sandbox."
           }
         },
         "required": [

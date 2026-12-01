@@ -8,6 +8,7 @@
 
 import { html } from "./dom.js";
 import { markdownParagraph } from "./markdown.js";
+import { directionOf } from "./direction.js";
 import { composerDiscussionText, discussionStatusLine, discussionTimeline } from "./discussion-model.js";
 import { SkeletonRows } from "./skeleton-view.js";
 
@@ -18,21 +19,21 @@ function Report({ report }) {
 
     return html`<div class="discussion-report">
         <h3>Final report</h3>
-        ${report.summary ? html`<p class="discussion-summary">${markdownParagraph([report.summary])}</p>` : null}
+        ${report.summary ? html`<p class="discussion-summary" dir=${directionOf(report.summary)}>${markdownParagraph([report.summary])}</p>` : null}
         ${report.agreed_points?.length ? html`
             <h4>Agreed</h4>
             <ul class="discussion-points">
-                ${report.agreed_points.map((point, index) => html`<li key=${index}>${point}</li>`)}
+                ${report.agreed_points.map((point, index) => html`<li key=${index} dir=${directionOf(point)}>${point}</li>`)}
             </ul>` : null}
         ${report.unresolved?.length ? html`
             <h4>Unresolved</h4>
             ${report.unresolved.map((item, index) => html`<div class="discussion-unresolved" key=${index}>
-                <strong>${item.topic || "(topic)"}</strong>
-                ${(item.sides || []).map((side, position) => html`<p key=${position}>${`${side.persona}: ${side.reasoning}`}</p>`)}
+                <strong dir=${directionOf(item.topic)}>${item.topic || "(topic)"}</strong>
+                ${(item.sides || []).map((side, position) => html`<p key=${position} dir=${directionOf(side.reasoning)}>${`${side.persona}: ${side.reasoning}`}</p>`)}
             </div>`)}` : null}
         ${steps.length ? html`
             <h4>Next steps</h4>
-            ${steps.map((step, index) => html`<p class="discussion-step" key=${index}>${
+            ${steps.map((step, index) => html`<p class="discussion-step" key=${index} dir=${directionOf(step.action)}>${
                 `${step.order}. [${step.layer}] ${step.action}`
             }</p>`)}` : null}
     </div>`;
@@ -44,7 +45,7 @@ function Message({ message }) {
     /* closed by default; one the operator opened stays open */
     return html`<details class="discussion-message">
         <summary>${`${message.persona_name || message.persona} · round ${message.round}`}</summary>
-        <div class="discussion-message-body">${markdownParagraph([message.content || "(empty)"])}</div>
+        <div class="discussion-message-body" dir=${directionOf(message.content)}>${markdownParagraph([message.content || "(empty)"])}</div>
     </details>`;
 }
 
@@ -53,10 +54,10 @@ function Observer({ decision }) {
 
     return html`<div class=${`discussion-observer ${decision.decision === "FINISH" ? "finish" : "continue"}`}>
         <strong>${`observer · round ${decision.round} → ${decision.decision}`}</strong>
-        ${(decision.open_points || []).map((point, index) => html`<p key=${`p${index}`}>${
+        ${(decision.open_points || []).map((point, index) => html`<p key=${`p${index}`} dir=${directionOf(point.topic)}>${
             `${point.topic}${point.disagreeing?.length ? ` — ${point.disagreeing.join("; ")}` : ""}`
         }</p>`)}
-        ${Object.values(decision.instructions || {}).map((instruction, index) => html`<p class="muted" key=${`i${index}`}>${instruction}</p>`)}
+        ${Object.values(decision.instructions || {}).map((instruction, index) => html`<p class="muted" key=${`i${index}`} dir=${directionOf(instruction)}>${instruction}</p>`)}
     </div>`;
 }
 
@@ -71,7 +72,7 @@ function DiscussionTranscript({ discussion }) {
 
     return html`
         <div class="discussion-status" id="discussionStatus">${discussionStatusLine(discussion)}</div>
-        <p class="discussion-task">${discussion.task}</p>
+        <p class="discussion-task" dir=${directionOf(discussion.task)}>${discussion.task}</p>
         ${items.map(item => {
             switch (item.type) {
                 case "round":

@@ -98,7 +98,7 @@ export function openRootSheet({ files, projects, choose }) {
 
 
 
-export function openWithFooter({ title, subtitle, className, contentClass, footerClass, regions, Body, Footer, Head = null, onClose }) {
+export function openWithFooter({ title, subtitle, className, contentClass, footerClass, regions, Body, Footer, Head = null, onClose, beforeClose = null }) {
 
     let dispose = () => {};
     let disposeFooter = () => {};
@@ -113,6 +113,7 @@ export function openWithFooter({ title, subtitle, className, contentClass, foote
         size: "large",
         className,
         footer,
+        beforeClose,
         onClose: () => {
             onClose?.();
             dispose();

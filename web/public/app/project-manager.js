@@ -14,7 +14,8 @@ import { CloneForm, loadCloneContext, startClone, suggestedFolder } from "./proj
 import { el, failureText, notifyError } from "./console-core.js";
 import { navigateConsole, projectById } from "./project-routing.js";
 import { renderAttachments } from "./composer-controller.js";
-import { applyProjectRoute, bindProjectHeader, closeProjectDashboard, loadGatewayHealth, loadProjects, openProjectDashboard, setCurrentProject } from "./projects-controller.js";
+import { startHealth } from "./health-controller.js";
+import { applyProjectRoute, bindProjectHeader, closeProjectDashboard, loadProjects, openProjectDashboard, setCurrentProject } from "./projects-controller.js";
 import { apiFetch } from "./auth-transport.js";
 
 
@@ -317,6 +318,8 @@ function openProjectsManager() {
         /* a page on phones (mobile-tabs.js), a dialog from 640px up */
         className: "projects-modal",
         footer: Modal.row(
+            /* back to the home page (widgets, chat, every project), also from the phone's Projects page */
+            Modal.button("Home", "ghost projects-home", () => globalThis.location.assign(homeHref())),
             Modal.button("New Project", "ghost", () => {
                 handle.close("new");
                 openNewProjectModal();
@@ -353,6 +356,13 @@ function openProjectsManager() {
     });
 
     return handle;
+}
+
+
+/* "/" through the proxy sub-path when there is one (base-path.js) */
+export function homeHref() {
+
+    return globalThis.StructuredAiBasePath?.prefixed("/") || "/";
 }
 
 
@@ -409,5 +419,5 @@ export async function initProjects() {
     bindProjectControls();
     await loadProjects();
     applyProjectRoute(false);
-    loadGatewayHealth();
+    startHealth();
 }
