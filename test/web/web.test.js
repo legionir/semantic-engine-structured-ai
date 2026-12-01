@@ -221,12 +221,15 @@ function collectEvents() {
 
                 for (const chunk of chunks) {
 
-                    if (!chunk.startsWith("data: ")) {
+                    /* an SSE block may carry an id line beside its data (plan U5) */
+                    const data = chunk.split("\n").find(line => line.startsWith("data: "));
+
+                    if (!data) {
                         continue;
                     }
 
                     seen.push(
-                        JSON.parse(chunk.slice(6))
+                        JSON.parse(data.slice(6))
                     );
                 }
             }

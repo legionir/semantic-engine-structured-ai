@@ -25,6 +25,7 @@
 */
 
 const { withoutImages } = require("../../../agent/runtime/ImageChannel");
+const { liveTurnsOf, trimEvents } = require("./event-retention");
 
 
 module.exports = function createConversations(shared) {
@@ -226,8 +227,9 @@ module.exports = function createConversations(shared) {
 
         const cap = eventCap();
 
+        /* plan U5: the project's turns keep their steps and changes */
         if (conv.events.length > cap) {
-            conv.events.splice(0, conv.events.length - cap);
+            conv.events = trimEvents(conv.events, cap, liveTurnsOf(conv.messages));
         }
     }
 

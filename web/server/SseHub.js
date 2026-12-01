@@ -1,6 +1,8 @@
 "use strict";
 
 const { sendSseHeaders, writeSse } = require("./Response");
+const { TRANSIENT_EVENT_TYPES } = require("../../agent/events/EventTypes");
+const { lastStreamId, streamId } = require("./console/event-retention");
 
 
 /*
@@ -54,7 +56,9 @@ class SseHub {
     attach(req, res, client, snapshot) {
 
         sendSseHeaders(res);
-        writeSse(res, snapshot);
+        const snap = snapshot && snapshot.snapshot;
+        if (snap && snap.config_tag) client.configTag = snap.config_tag;
+        writeSse(res, snapshot, snap ? lastStreamId(snap) : undefined);
         this.clients.add(client);
 
         const timer = setInterval(
@@ -100,7 +104,9 @@ class SseHub {
             }
 
             try {
-                writeSse(client.res, visible);
+                /* a stored event is a resume point; a live-only one is not (plan U5) */
+                const resumable = typeof visible.seq === "number" && !TRANSIENT_EVENT_TYPES.has(visible.type);
+                writeSse(client.res, visible, resumable ? streamId(visible.seq, client.configTag) : undefined);
             } catch {
                 this.remove(client);
             }

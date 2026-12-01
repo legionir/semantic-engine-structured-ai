@@ -34,8 +34,9 @@ function sendSseHeaders(res) {
 }
 
 
-function writeSse(res, value) {
-    res.write(`data: ${JSON.stringify(value)}\n\n`);
+/* `id` (plan U5) is the resume point a reconnecting browser names */
+function writeSse(res, value, id) {
+    res.write(`${id ? `id: ${id}\n` : ""}data: ${JSON.stringify(value)}\n\n`);
 }
 
 

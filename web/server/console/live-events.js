@@ -16,6 +16,7 @@
 */
 
 const ProcessOutputBus = require("../../../agent/tools/process/ProcessOutputBus");
+const { liveTurnsOf, trimEvents } = require("./event-retention");
 
 
 module.exports = function createLiveEvents(shared) {
@@ -147,8 +148,10 @@ module.exports = function createLiveEvents(shared) {
             state.session.events.push(event);
         }
 
-        while (state.events.length > runtime.settings.get("MAX_CONSOLE_EVENTS")) {
-            state.events.shift();
+        /* plan U5: a turn still on screen keeps its steps and changes */
+        const cap = runtime.settings.get("MAX_CONSOLE_EVENTS");
+        if (state.events.length > cap) {
+            state.events = trimEvents(state.events, cap, liveTurnsOf(state.session && state.session.messages));
         }
 
         sseHub.broadcast(
