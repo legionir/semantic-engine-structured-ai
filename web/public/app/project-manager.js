@@ -14,7 +14,8 @@ import { CloneForm, loadCloneContext, startClone, suggestedFolder } from "./proj
 import { el, failureText, notifyError } from "./console-core.js";
 import { navigateConsole, projectById } from "./project-routing.js";
 import { renderAttachments } from "./composer-controller.js";
-import { applyProjectRoute, bindProjectHeader, closeProjectDashboard, loadGatewayHealth, loadProjects, openProjectDashboard, setCurrentProject } from "./projects-controller.js";
+import { startHealth } from "./health-controller.js";
+import { applyProjectRoute, bindProjectHeader, closeProjectDashboard, loadProjects, openProjectDashboard, setCurrentProject } from "./projects-controller.js";
 import { apiFetch } from "./auth-transport.js";
 
 
@@ -409,5 +410,5 @@ export async function initProjects() {
     bindProjectControls();
     await loadProjects();
     applyProjectRoute(false);
-    loadGatewayHealth();
+    startHealth();
 }

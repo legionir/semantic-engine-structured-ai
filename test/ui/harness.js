@@ -297,6 +297,7 @@ function createEventSource() {
 
         constructor(url) {
             box.url = url || "/api/events";
+            this.url = box.url;
             box.stream = this;
             box.opened.push(this);
             this.readyState = 1;
@@ -348,7 +349,9 @@ async function bootConsole({ Modal, defaults }) {
 
     await import(pathToFileURL(path.join(PUBLIC_DIR, "app", "main.js")).href);
 
-    const deliver = event => box.stream.onmessage({ data: JSON.stringify(event) });
+    /* the newest stream still listening (a closed dialog's stream is not) */
+    const live = () => [...box.opened].reverse().find(stream => !stream.closed && stream.onmessage) || box.stream;
+    const deliver = event => live().onmessage({ data: JSON.stringify(event) });
 
     return {
         posted,

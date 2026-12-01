@@ -52,7 +52,8 @@ export const REGIONS = Object.freeze([
     "preview",
     "interrupted",
     "quality",
-    "review"
+    "review",
+    "health"
 ]);
 
 

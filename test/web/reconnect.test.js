@@ -230,6 +230,29 @@ async function main() {
         assert.equal(stale.snapshot.events_since, undefined);
     });
 
+    test("plan U4: two clients with two streams each still get API answers", async () => {
+
+        const controllers = [];
+        const streams = [];
+        for (let index = 0; index < 4; index++) {
+            const controller = new AbortController();
+            controllers.push(controller);
+            streams.push(fetch(`${base}/api/events`, { headers, signal: controller.signal }));
+        }
+        const opened = await Promise.all(streams);
+        assert.ok(opened.every(response => response.status === 200));
+
+        try {
+            const started = Date.now();
+            const answers = await Promise.all([1, 2, 3, 4].map(() => fetch(`${base}/api/state`, { headers })));
+            assert.ok(answers.every(response => response.status === 200));
+            await Promise.all(answers.map(response => response.json()));
+            assert.ok(Date.now() - started < 5000, "the API answers while the streams are open");
+        } finally {
+            controllers.forEach(controller => controller.abort());
+        }
+    });
+
     let failed = 0;
     try {
         for (const { name, fn } of tests) {

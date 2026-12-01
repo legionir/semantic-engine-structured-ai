@@ -106,6 +106,14 @@ async function main() {
 
     await require("./scenarios/skills")({ test, backdrops, console_ });
 
+    console.log("\nserver health chip");
+
+    await require("./scenarios/health-chip")({ test, backdrops, console_ });
+
+    console.log("\ntext direction outside the chat");
+
+    await require("./scenarios/direction-views")({ test });
+
     console.log("\nphone tab bar");
 
     await require("./scenarios/mobile-tabs")({ test, backdrops, console_ });

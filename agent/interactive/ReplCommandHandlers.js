@@ -2,6 +2,8 @@
 
 /* Interactive-session slash command handlers. */
 
+const { CLI_ALIASES } = require("./CommandTable");
+
 function createReplCommandHandlers({ runtime, options, session, rl, context, toolRuntime, colours, COMMANDS, splitCommand, fs, path }) {
     let exitRequested = false;
 
@@ -45,8 +47,11 @@ function showHistory() {
 
 async function handleCommand(line) {
 
-    const { command, argument } =
+    const { command: typed, argument } =
         splitCommand(line);
+
+    /* the web console's names work here too (plan U7, CommandTable.js) */
+    const command = CLI_ALIASES[typed] || typed;
 
     switch (command) {
 

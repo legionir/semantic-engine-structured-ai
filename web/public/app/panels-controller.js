@@ -19,6 +19,7 @@ import { currentRun, runProgress, treeSummary } from "./execution-model.js";
 import { ExecutionPanel } from "./execution-view.js";
 import { Plan, planSummary } from "./plan-view.js";
 import { Chat, waitingText } from "./chat.js";
+import { directionOf } from "./direction.js";
 import { EventsPanel } from "./event-view.js";
 import { approvals, el, openCallByKey, openCallDetail } from "./console-core.js";
 import { mountDiscussionComposer } from "./discussion-controller.js";
@@ -195,6 +196,8 @@ export function mountViews() {
 
         set("workspace", state.workspace ?? "");
         set("sessionTitle", state.session ? state.session.title || "new conversation" : "");
+        const sessionTitle = el("sessionTitle");
+        if (sessionTitle) sessionTitle.dir = directionOf(sessionTitle.textContent); /* plan U6 */
 
         const formatToggle = el("chatFormatToggle");
         if (formatToggle) {

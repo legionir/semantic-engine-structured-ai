@@ -115,7 +115,8 @@ function showTab(tab, { push = false, focus = false } = {}) {
     }
 
     document.body.dataset.tab = tab;
-    document.title = tab === "home" ? "structured-ai" : `${TITLES[tab]} · structured-ai`;
+    /* plan U7: the home page's chat is the direct chat, not the console's */
+    document.title = tab === "home" ? "structured-ai" : `${tab === "chat" ? "Direct chat" : TITLES[tab]} · structured-ai`;
 
     if (push) {
         try {

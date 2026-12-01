@@ -17,7 +17,7 @@
 import { state, touch } from "./store.js";
 import { mount } from "./dom.js";
 import { apiRequest, confirmDialog } from "./operator-api.js";
-import { createEventSource } from "./auth-transport.js";
+import { openSideStream } from "./side-streams.js";
 import { createScreen } from "./terminal-controller.js";
 import { installTouchScroll } from "./terminal-touch.js";
 import { createProcessesState, ProcessHead, ProcessInput, ProcessList } from "./processes-view.js";
@@ -154,7 +154,7 @@ function updateItem(id, patch) {
 function connect(current) {
 
     const target = view();
-    const stream = createEventSource(`/api/system/processes/${encodeURIComponent(current.id)}/stream`);
+    const stream = openSideStream(`/api/system/processes/${encodeURIComponent(current.id)}/stream`);
 
     current.stream = stream;
     target.connection = "connecting";

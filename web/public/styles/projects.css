@@ -206,3 +206,16 @@
     transition-duration: .01ms !important;
   }
 }
+
+/* plan U7: the health summary the chip opens */
+.health-summary { display: grid; gap: 12px; }
+.health-overall { margin: 0; font-weight: 600; }
+.health-overall.health-ok, .health-project.health-ok .health-project-status { color: var(--ok); }
+.health-overall.health-degraded, .health-project.health-degraded .health-project-status { color: var(--warn, #e0a030); }
+.health-project.health-down .health-project-status { color: var(--bad, #e05555); }
+.health-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.health-facts dt { color: var(--muted); }
+.health-facts dd { margin: 0; }
+.health-projects { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.health-project { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.health-project-error { flex-basis: 100%; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }

@@ -8,6 +8,7 @@
 */
 
 import { html } from "./dom.js";
+import { directionOf } from "./direction.js";
 
 
 export function planSummary(plan) {
@@ -27,11 +28,11 @@ function Step({ step }) {
     return html`<li class=${`plan-step ${status}`}>
         <div class="plan-step-head">
             <span class="plan-step-id">${step.id}</span>
-            <span class="plan-step-title">${step.title}</span>
+            <span class="plan-step-title" dir=${directionOf(step.title)}>${step.title}</span>
             <span class=${`badge ${status}`}>${status}</span>
             ${step.agent ? html`<span class="plan-step-agent">${`@${step.agent}`}</span>` : null}
         </div>
-        ${step.evidence ? html`<div class="plan-evidence">${step.evidence}</div>` : null}
+        ${step.evidence ? html`<div class="plan-evidence" dir=${directionOf(step.evidence)}>${step.evidence}</div>` : null}
     </li>`;
 }
 
@@ -43,10 +44,10 @@ function Phase({ phase, index, open }) {
 
     return html`<details class="plan-phase" open=${open}>
         <summary>
-            <span>${`${phase.id || `phase ${index + 1}`} · ${phase.title || "Untitled phase"}`}</span>
+            <span dir=${directionOf(phase.title)}>${`${phase.id || `phase ${index + 1}`} · ${phase.title || "Untitled phase"}`}</span>
             <span class=${`badge ${status}`}>${status}</span>
         </summary>
-        ${phase.goal ? html`<div class="plan-goal">${phase.goal}</div>` : null}
+        ${phase.goal ? html`<div class="plan-goal" dir=${directionOf(phase.goal)}>${phase.goal}</div>` : null}
         <ol class="plan-steps">
             ${steps.map((step, position) => html`<${Step} key=${step.id || position} step=${step} />`)}
             ${steps.length === 0 ? html`<li class="empty">No steps defined.</li>` : null}
@@ -65,7 +66,7 @@ export function Plan({ plan }) {
     const anyInProgress = phases.some(item => item.status === "in_progress");
 
     return html`
-        ${plan.objective ? html`<p class="plan-objective">${plan.objective}</p>` : null}
+        ${plan.objective ? html`<p class="plan-objective" dir=${directionOf(plan.objective)}>${plan.objective}</p>` : null}
         ${phases.map((phase, index) => html`<${Phase}
             key=${phase.id || `phase-${index}`}
             phase=${phase}

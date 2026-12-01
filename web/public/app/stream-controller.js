@@ -17,6 +17,7 @@ import { refreshSystemWarnings } from "./system-view.js";
 import { refreshInterrupted } from "./interrupted-controller.js";
 import { onMcpEvent } from "./mcp-controller.js";
 import { authenticatedUrl } from "./auth-transport.js";
+import { loadGatewayHealth } from "./health-controller.js";
 
 
 /*
@@ -223,6 +224,8 @@ export function connect() {
 
         if (payload.type === "snapshot") {
             retryDelay = 1000;
+            /* plan U7: back from a dropped connection, the server's health is read again */
+            if (state.reconnecting) void loadGatewayHealth();
             applySnapshot(payload.snapshot);
             applySummary(state.conversations);
             /* a question a server asked before this page loaded */
