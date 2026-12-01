@@ -318,6 +318,8 @@ function openProjectsManager() {
         /* a page on phones (mobile-tabs.js), a dialog from 640px up */
         className: "projects-modal",
         footer: Modal.row(
+            /* back to the home page (widgets, chat, every project), also from the phone's Projects page */
+            Modal.button("Home", "ghost projects-home", () => globalThis.location.assign(homeHref())),
             Modal.button("New Project", "ghost", () => {
                 handle.close("new");
                 openNewProjectModal();
@@ -354,6 +356,13 @@ function openProjectsManager() {
     });
 
     return handle;
+}
+
+
+/* "/" through the proxy sub-path when there is one (base-path.js) */
+export function homeHref() {
+
+    return globalThis.StructuredAiBasePath?.prefixed("/") || "/";
 }
 
 

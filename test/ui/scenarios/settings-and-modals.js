@@ -539,6 +539,11 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         /* the header is one row: the name, then health and the run status */
         const brand = document.querySelector(".brand");
         assert.deepEqual([...brand.children].filter(child => child.tagName !== "BUTTON").map(child => child.id || child.tagName), ["STRONG", "gatewayHealth", "statusText"]);
+        /* the name is the logo, one image per theme, linking home */
+        const logo = brand.querySelector("strong a.brand-home");
+        assert.equal(logo.getAttribute("href"), "/");
+        assert.equal(logo.textContent.trim(), "");
+        assert.deepEqual([...logo.querySelectorAll("img")].map(img => img.getAttribute("src")), ["/assets/brand/light-logo.webp", "/assets/brand/dark-logo.webp"]);
         for (const gone of ["model", "turns", "autoSwitchStatus", "statusDot"]) {
             assert.equal(document.getElementById(gone), null, `#${gone} is no longer in the header`);
         }

@@ -133,8 +133,13 @@ input:focus-visible, textarea:focus-visible, summary:focus-visible,
   color: transparent;
 }
 
-/* the name leads back to the home page */
-.brand .brand-home { color: inherit; text-decoration: none; }
+/* the logo leads back to the home page; one image per theme */
+.brand-home { display: inline-flex; align-items: center; color: inherit; text-decoration: none; border-radius: 8px; }
+.brand-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.brand-logo { display: block; width: 30px; height: 30px; object-fit: contain; }
+.brand-logo-light,
+[data-theme="light"] .brand-logo-dark { display: none; }
+[data-theme="light"] .brand-logo-light { display: block; }
 
 .brand .status-pill { padding: 2px 7px; font-size: 9.5px; flex: 0 0 auto; }
 .brand #gatewayHealth { padding: 2px 8px; font-size: 10.5px; flex: 0 0 auto; }

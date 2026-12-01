@@ -259,8 +259,10 @@
 .options-sheet .effort-control .segmented-host { flex: 0 1 300px; }
 .options-sheet .effort-control input { max-width: 140px; }
 
-/* the quick settings are rows of the sheet, not a card inside it */
-.options-sheet .quick-settings { gap: 0; }
+/* the quick settings are rows of the sheet, not a card inside it: no
+   inset of the Settings dialog's list, flush with the task options above */
+.options-sheet .quick-settings,
+.options-sheet .quick-settings.settings { gap: 0; padding: 0; }
 .options-sheet .quick-settings .setting,
 .options-sheet .quick-settings .setting:hover {
   padding: 10px 0;
