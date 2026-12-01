@@ -321,7 +321,11 @@ async function main() {
             env: { PROCESS_SANDBOX_MODE: "deny" }
         });
 
-        assert.strictEqual(run.code, 0);
+        /* plan I3: the configured endpoint (127.0.0.1:1) is really asked, and
+           its silence is the one problem reported */
+        assert.strictEqual(run.code, 1, run.stdout);
+        assert.match(run.stdout, /FAIL\s+model endpoint\s+http:\/\/127\.0\.0\.1:1\/v1 did not answer/);
+        assert.match(run.stdout, /^1 problem\(s\) must be fixed/m);
         assert.match(run.stdout, /Structured AI sandbox diagnostics/);
         assert.match(run.stdout, /Mode: deny/);
         assert.match(run.stdout, /Process tools are denied/);
@@ -333,7 +337,7 @@ async function main() {
             env: { PROCESS_SANDBOX_MODE: "deny" }
         });
 
-        assert.strictEqual(run.code, 0);
+        assert.strictEqual(run.code, 1, "the unreachable endpoint, as with doctor");
         assert.match(run.stdout, /Status: disabled/);
     });
 

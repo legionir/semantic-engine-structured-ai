@@ -137,7 +137,7 @@ function canonicalTemp() {
 }
 
 
-function childEnvironment(base = process.env, platform = process.platform) {
+function childEnvironment(base = process.env, platform = process.platform, dataHome = null) {
 
     const env = {};
 
@@ -157,6 +157,10 @@ function childEnvironment(base = process.env, platform = process.platform) {
     }
 
     env.CI = base.CI || "true";
+
+    /* the default project's state lives in the data home (plan S5); a test
+       file never writes into the developer's real one */
+    env.STRUCTURED_AI_DATA_HOME = dataHome || path.join(temp, "structured-ai-test-data");
 
     return env;
 }
@@ -215,6 +219,7 @@ function summaryOf(text) {
 function runOne(entry, options) {
 
     const started = Date.now();
+    const dataHome = fs.mkdtempSync(path.join(canonicalTemp(), "structured-ai-data-"));
 
     const child = spawnSync(process.execPath, [entry.file, ...entry.args], {
         cwd: path.dirname(options.packageFile),
@@ -224,8 +229,10 @@ function runOne(entry, options) {
         killSignal: "SIGKILL",
         maxBuffer: 64 * 1024 * 1024,
         windowsHide: true,
-        env: childEnvironment()
+        env: childEnvironment(process.env, process.platform, dataHome)
     });
+
+    fs.rmSync(dataHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     const seconds = (Date.now() - started) / 1000;
     const output = `${child.stdout || ""}${child.stderr ? `\n${child.stderr}` : ""}`;

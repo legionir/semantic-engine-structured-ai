@@ -119,5 +119,5 @@ module.exports = {
     savePlan,
     displayPath,
 
-    _planPath: path.join(dataRoot.legacyDataRoot(), "plan.json")
+    get _planPath() { return path.join(dataRoot.defaultDataRoot(), "plan.json"); }
 };

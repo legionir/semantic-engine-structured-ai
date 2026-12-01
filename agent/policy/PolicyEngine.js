@@ -658,6 +658,7 @@ module.exports = {
     PolicyEngine,
     DECISIONS,
     currentProjectId,
+    currentWorkspaceRoot,
     mcpServerOf,
     globalMcpServer,
     mcpEscalation

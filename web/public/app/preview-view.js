@@ -55,7 +55,8 @@ function ModeLine({ data }) {
 
     return html`
         <div class="preview-modes">
-            ${chip("Path", "/preview/<port>/", true, "Works with no setup, for you while signed in. Apps that use absolute URLs need their base path set to /preview/<port>/.")}
+            ${chip("Path", data.path ? "/preview/<port>/" : "off", Boolean(data.path),
+                data.path ? "Trusted apps only: the app runs with the console's origin. Apps that use absolute URLs need their base path set to /preview/<port>/." : "Off: a path preview would run the app with your admin session. Set PREVIEW_PATH_TRUSTED for apps you trust.")}
             ${chip("Subdomain", data.subdomain ? data.subdomain.example : "off", Boolean(data.subdomain),
                 data.subdomain ? "The app at the root of its own address." : "Set PREVIEW_DOMAIN in Settings (localhost:<console port> works on this machine).")}
             ${chip("Links", data.public_links ? "public" : "private", !data.public_links,
@@ -101,7 +102,8 @@ function PortRow({ entry, view, actions }) {
             ${entry.allowed
                 ? html`
                     <div class="preview-port-actions">
-                        <button type="button" class="chip button" title="open /preview/${entry.port}/ in a new tab"
+                        <button type="button" class="chip button" disabled=${!data.path}
+                            title=${data.path ? `open /preview/${entry.port}/ in a new tab` : "path previews are off (PREVIEW_PATH_TRUSTED)"}
                             onClick=${() => actions.open(entry.port, "path")}>Open</button>
                         <button type="button" class="chip button" disabled=${!data.subdomain}
                             title=${data.subdomain ? `open ${entry.port}.${data.subdomain.domain}` : "set PREVIEW_DOMAIN to use subdomains"}

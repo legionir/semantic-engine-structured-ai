@@ -17,9 +17,9 @@ module.exports = async function sessionsAndTheArchiveAreSeparatedCases(ctx) {
     const {
         ROOT_A,
         ROOT_B,
+        WORKSPACE,
         archive,
         centralRoot,
-        legacyRoot,
         projectFile,
         sessions,
         settings,
@@ -121,7 +121,7 @@ module.exports = async function sessionsAndTheArchiveAreSeparatedCases(ctx) {
 
             /* a decoy in the process workspace: a DIFFERENT project's settings
                that must never contaminate prj-a */
-            const decoyFloorFile = path.join(legacyRoot(), "project.json");
+            const decoyFloorFile = path.join(WORKSPACE, ".agent", "project.json");
 
             const ownFloor = {
 

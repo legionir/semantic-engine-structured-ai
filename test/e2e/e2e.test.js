@@ -3,6 +3,7 @@ const os = require("os");
 const http = require("http");
 const path = require("path");
 const { spawn } = require("child_process");
+const crypto = require("crypto");
 
 /*
 | These tests drive the real agent loop against a stub OpenAI-compatible
@@ -185,6 +186,17 @@ function runAgent(port, env = {}, setupWorkspace = null) {
         setupWorkspace(workspace);
     }
 
+    /* plan S5: the run's own data home; the workspace's state lives at
+       <dataHome>/workspaces/<folder>-<hash> (DataRoot.defaultDataRootFor) */
+    const dataHome = env.STRUCTURED_AI_DATA_HOME ||
+        fs.mkdtempSync(path.join(os.tmpdir(), "agent-e2e-home-"));
+    const real = fs.realpathSync.native(workspace);
+    const state = path.join(
+        dataHome,
+        "workspaces",
+        `${path.basename(real).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 40)}-${crypto.createHash("sha256").update(real).digest("hex").slice(0, 12)}`
+    );
+
     return new Promise(resolve => {
 
         const child =
@@ -198,6 +210,8 @@ function runAgent(port, env = {}, setupWorkspace = null) {
                         ...process.env,
 
                         WORKSPACE_ROOT: workspace,
+
+                        STRUCTURED_AI_DATA_HOME: dataHome,
 
                         AGENT_BASE_URL:
                             `http://127.0.0.1:${port}/v1`,
@@ -233,15 +247,12 @@ function runAgent(port, env = {}, setupWorkspace = null) {
                 stdout,
                 stderr,
                 workspace,
+                state,
 
-                cleanup: () =>
-                    fs.rmSync(
-                        workspace,
-                        {
-                            recursive: true,
-                            force: true
-                        }
-                    )
+                cleanup: () => {
+                    fs.rmSync(workspace, { recursive: true, force: true });
+                    fs.rmSync(dataHome, { recursive: true, force: true });
+                }
             });
         });
     });

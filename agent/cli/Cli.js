@@ -97,6 +97,8 @@ Options
                             the running task instead of the session
   -s, --serve [port]        Serve the web console (default port 7777)
       --host <address>      Address to bind the console to (default 127.0.0.1)
+      --allow-weak-token    Serve on a non-loopback address even with an
+                            AGENT_CONSOLE_TOKEN shorter than 24 characters
   PORT=<port>               Automatically start the web console and bind 0.0.0.0
   -w, -C, --workspace <dir> Directory the agent may act in (default: cwd, or
                             <data home>/workspace when cwd is part of

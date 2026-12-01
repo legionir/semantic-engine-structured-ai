@@ -62,9 +62,13 @@ function readOpenApi(source, ctx) {
 }
 
 
-async function register({ name, written, description, persist, projectId }) {
+async function register({ name, written, description, persist, projectId, network }) {
 
     const definition = builder.definitionFor({ ...written, name, description });
+
+    /* plan S6: in bwrap a built server has no network unless it asked */
+    const previous = manager.client(name);
+    definition.network = typeof network === "boolean" ? network : Boolean(previous && previous.config && previous.config.sandbox && previous.config.sandbox.network);
 
     if (persist && projectId) {
         definition.scope = "project";
@@ -108,7 +112,7 @@ async function mcpBuild(args = {}, context) {
             throw new Error(`there is no server called "${name}" in ${path.join(".agent", "mcp-servers")}; create it first`);
         }
 
-        const { tools } = await register({ name, written: found, description: args.description, persist: args.persist, projectId: ctx.projectId });
+        const { tools } = await register({ name, written: found, description: args.description, persist: args.persist, projectId: ctx.projectId, network: args.network });
 
         return {
             ok: true,
@@ -152,7 +156,7 @@ async function mcpBuild(args = {}, context) {
     let registered;
 
     try {
-        registered = await register({ name, written, description: args.description, persist: args.persist, projectId: ctx.projectId });
+        registered = await register({ name, written, description: args.description, persist: args.persist, projectId: ctx.projectId, network: typeof args.network === "boolean" ? args.network : Boolean(openapi) });
     } catch (error) {
         return {
             ok: false,

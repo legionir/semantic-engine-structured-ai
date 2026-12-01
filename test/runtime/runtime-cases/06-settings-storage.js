@@ -167,7 +167,9 @@ module.exports = async function settingsStorageCases(ctx) {
             new Set([
                 "COMSPEC", "SHELL", "NO_COLOR",
                 "AGENT_TASK", "AGENT_LOG_STREAM", "AGENT_PRINT_FINAL",
-                "npm_config_workspace"
+                "npm_config_workspace",
+                /* set by Kubernetes in every pod: container detection (plan I2) */
+                "KUBERNETES_SERVICE_HOST"
             ]);
 
         const missing = new Set();

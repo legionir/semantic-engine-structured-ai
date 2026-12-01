@@ -156,8 +156,30 @@ function strictest(list) {
 }
 
 
+/*
+| Plan S7: where each path argument of a call really lands, for the
+| approval prompt. { "<raw>": "<resolved>" } only for paths whose real
+| location differs from what the call wrote (symlinks, "./", "..").
+*/
+function resolvedPaths(args, root) {
+
+    const found = {};
+    const visit = (value, key) => {
+        if (Array.isArray(value)) return value.forEach(item => visit(item, key));
+        if (typeof value !== "string" || !/^(path|paths|source|destination|target|file|files|from|to|dir|directory)$|_path$/i.test(key)) return;
+        const real = canonical(value, root);
+        if (real !== null && real !== slashes(value)) found[value] = real;
+    };
+
+    for (const [key, value] of Object.entries(args && typeof args === "object" ? args : {})) visit(value, key);
+
+    return found;
+}
+
+
 module.exports = {
     forms,
     strictest,
+    resolvedPaths,
     _internal: { realLocation, canonical }
 };

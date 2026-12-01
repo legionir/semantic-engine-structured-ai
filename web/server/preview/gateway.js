@@ -82,6 +82,18 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
 
     const setting = key => settings?.get?.(key);
     const publicLinks = () => setting("PREVIEW_PUBLIC_LINKS") === true;
+
+    /*
+    | A path preview is served from the console's own origin, so the app's
+    | scripts act with the signed-in admin's session (plan S1). A CSP
+    | sandbox would take the origin away, but an opaque origin sends no
+    | cookie for ES modules, so every modern dev server would break. Path
+    | previews are therefore off unless the operator trusts the apps they
+    | run here; subdomains (<port>.localhost works locally) and tunnels
+    | are separate origins and stay the default.
+    */
+    const pathTrusted = () => setting("PREVIEW_PATH_TRUSTED") === true;
+    const PATH_OFF = "Path previews run the app with the console's origin and your admin session, so they are off. Use Subdomain (set PREVIEW_DOMAIN; localhost:<console port> works on this machine) or a Tunnel, or set PREVIEW_PATH_TRUSTED for apps you trust.";
     const domain = () => parseDomain(setting("PREVIEW_DOMAIN"));
 
     const tunnels = createTunnels({ settings, logs, spawn, now, startGateway });
@@ -236,6 +248,11 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
             const [, portText, rest] = PATH_PREFIX.exec(new URL(req.url || "/", "http://x").pathname);
             const port = Number(portText);
 
+            if (!pathTrusted()) {
+                sendPage(res, 403, "Path previews are off", PATH_OFF);
+                return;
+            }
+
             if (!admin) {
                 sendPage(res, 401, "Sign in to the console", "Path previews are for the console's admin. Sign in to the console in this browser, then open the preview again.");
                 return;
@@ -263,6 +280,7 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
             const match = PATH_PREFIX.exec(new URL(req.url || "/", "http://x").pathname);
             const port = Number(match[1]);
 
+            if (!pathTrusted()) return refuseUpgrade(socket, 403, "Forbidden");
             if (!admin) return refuseUpgrade(socket, 401, "Unauthorized");
             if (!allowed(port).ok) return refuseUpgrade(socket, 403, "Forbidden");
 
@@ -276,7 +294,7 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
             const base = domain();
 
             return {
-                path: true,
+                path: pathTrusted(),
                 subdomain: base ? { domain: setting("PREVIEW_DOMAIN"), example: `<port>.${base.hostname}${base.port ? `:${base.port}` : ""}` } : null,
                 public_links: publicLinks(),
                 provider: setting("PREVIEW_TUNNEL_PROVIDER") || "cloudflared",
@@ -301,7 +319,10 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
 
             if (kind !== "tunnel" && !check.ok) throw Object.assign(new Error(check.error), { status: 403 });
 
-            if (kind === "path") return { url: `/preview/${check.port}/`, public_url: null };
+            if (kind === "path") {
+                if (!pathTrusted()) throw Object.assign(new Error(PATH_OFF), { status: 409 });
+                return { url: `/preview/${check.port}/`, public_url: null };
+            }
 
             if (kind === "subdomain") {
 

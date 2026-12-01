@@ -133,7 +133,7 @@ function createProjectContext(project, { syntheticDefault = false } = {}) {
     const dataRoot =
         record.dataRoot ||
         (synthetic
-            ? path.join(record.rootPath, ".agent")
+            ? require("../persistence/DataRoot").defaultDataRootFor(record.rootPath)
             : path.join(
                   ProjectStore.resolveDataHome(),
                   "projects",

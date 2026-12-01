@@ -196,8 +196,23 @@ class StdioTransport {
                 const { command, args } =
                     this.resolveCommand();
 
-                const child =
-                    spawn(command, args, {
+                /* plan S6: a pinned (agent-built) server starts only as approved */
+                const changed =
+                    require("../ServerIntegrity").mismatch(this.config.integrity);
+
+                if (changed) {
+                    throw new Error(
+                        `MCP server "${this.name}" was not started: its files ${changed}. ` +
+                        `Review them and call mcp_build {action: "reload", name: "${this.name}"} to approve the new version.`
+                    );
+                }
+
+                const sandboxed =
+                    require("../SandboxedServer").launchSpec(this.config, command, args, { mode: require("../SandboxedServer").sandboxMode() });
+
+                const child = sandboxed
+                    ? spawn(sandboxed.command, sandboxed.args, sandboxed.options)
+                    : spawn(command, args, {
 
                         cwd:
                             this.config.cwd ||

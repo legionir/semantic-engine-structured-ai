@@ -68,7 +68,18 @@ function readSandboxSettings(store) {
 }
 
 
-function diagnose({ settingsStore = settings, platform = process.platform, runner = spawnSync } = {}) {
+/* plan I2: is this process inside a Docker/Podman/Kubernetes container? */
+function insideContainer(exists = require("fs").existsSync) {
+
+    try {
+        return exists("/.dockerenv") || exists("/run/.containerenv") || Boolean(process.env.KUBERNETES_SERVICE_HOST);
+    } catch {
+        return false;
+    }
+}
+
+
+function diagnose({ settingsStore = settings, platform = process.platform, runner = spawnSync, container = insideContainer() } = {}) {
 
     let configured;
 
@@ -98,6 +109,13 @@ function diagnose({ settingsStore = settings, platform = process.platform, runne
     if (configured.mode === "deny") {
         report.status = "disabled";
         report.capabilities.push("Process tools are denied by configuration.");
+        if (container) {
+            report.warnings.push(
+                "Commands will not run: this is a container and PROCESS_SANDBOX_MODE is deny (the default). " +
+                "Use the image with bubblewrap and PROCESS_SANDBOX_MODE=bwrap (see README, \"Commands in Docker\": " +
+                "docker compose -f deploy/docker-compose.bwrap.yml up), or run the console on the host with a Docker sandbox."
+            );
+        }
         return report;
     }
 
@@ -196,6 +214,7 @@ function formatReport(report) {
 
 
 module.exports = {
+    insideContainer,
     probe,
     diagnose,
     formatReport

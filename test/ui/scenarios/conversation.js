@@ -171,7 +171,7 @@ module.exports = async function Conversation({ test, card, console_ }) {
 
         assert.deepEqual(
             labels,
-            ["Deny", "Approve", "Approve all (3)"]
+["Deny", "Approve", "Approve all (3)…"]
         );
 
         /* approving one advances the queue instead of closing it */
@@ -196,6 +196,20 @@ module.exports = async function Conversation({ test, card, console_ }) {
             )[0].children[0].children[2];
 
         remaining.children[0].children[2].dispatch("click");
+
+        /* plan S7: approve all first lists every request in full */
+        const review =
+            [...document.body.children].filter(
+                child => child.classList.contains("modal-backdrop")
+            )[0].children[0];
+
+        assert.match(review.textContent, /approving all 2 requests/);
+        assert.match(review.textContent, /file2\.md/);
+        assert.match(review.textContent, /file3\.md/);
+        assert.deepEqual([...review.children[2].children[0].children].map(button => button.textContent), ["Back", "Approve these 2"]);
+        assert.equal(console_.posted.filter(item => item.url.startsWith("/api/approvals/")).length, 1, "nothing sent before the review is confirmed");
+
+        review.children[2].children[0].children[1].dispatch("click");
 
         assert.equal(
             document.getElementById("approvalsCount").textContent,
@@ -224,6 +238,42 @@ module.exports = async function Conversation({ test, card, console_ }) {
                 .filter(item => item.url.startsWith("/api/approvals/"))
                 .every(item => item.body.approved === true)
         );
+    });
+
+    await test("plan S7: a patch is a diff, a command a code block, a symlinked path shows where it lands", async () => {
+
+        console_.send({
+            type: "approval:request",
+            id: "approval_patch",
+            agent: "main_agent",
+            tool: "apply_patch",
+            reason: "edits files",
+            groups: ["filesystem.write"],
+            arguments: { paths: ["link/config"], patch: "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old line\n+new line" },
+            resolved_paths: { "link/config": ".git/config" }
+        });
+
+        const dialog = () => [...document.body.children].filter(child => child.classList.contains("modal-backdrop"))[0].children[0];
+        const rows = [...dialog().querySelectorAll(".approval-diff .diff-line")];
+        assert.equal(rows.length, 5, "one row per diff line");
+        assert.ok(rows[3].classList.contains("del") && rows[3].textContent.includes("old line"));
+        assert.ok(rows[4].classList.contains("add") && rows[4].textContent.includes("new line"));
+        assert.match(dialog().querySelector(".approval-paths").textContent, /link\/config → really \.git\/config/);
+        dialog().children[2].children[0].children[0].dispatch("click");
+
+        console_.send({
+            type: "approval:request",
+            id: "approval_cmd",
+            agent: "main_agent",
+            tool: "terminal_exec",
+            reason: "commands",
+            groups: ["process.exec"],
+            arguments: { command: "npm test\nrm -rf build" }
+        });
+
+        assert.equal(dialog().querySelector(".approval-command").textContent, "npm test\nrm -rf build");
+        dialog().children[2].children[0].children[0].dispatch("click");
+        await new Promise(resolve => setTimeout(resolve, 5));
     });
 
     await test("the conversation is drawn as bubbles, reasoning folded away", () => {

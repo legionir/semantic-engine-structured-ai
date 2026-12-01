@@ -296,7 +296,7 @@ module.exports = async function agentHooksUseRegisteredProfilesAndCases(ctx) {
         const plan =
             JSON.parse(
                 fs.readFileSync(
-                    path.join(run.workspace, ".agent", "plan.json"),
+                    path.join(run.state, "plan.json"),
                     "utf8"
                 )
             );

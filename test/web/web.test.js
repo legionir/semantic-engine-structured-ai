@@ -17,6 +17,10 @@ const WORKSPACE =
         path.join(os.tmpdir(), "agent-web-")
     );
 
+/* plan S5: the default project's state goes to the data home; keep it temporary */
+process.env.STRUCTURED_AI_DATA_HOME =
+    fs.mkdtempSync(path.join(os.tmpdir(), "agent-web-home-"));
+
 fs.writeFileSync(
     path.join(WORKSPACE, "app.js"),
     "const value = 1;\n"

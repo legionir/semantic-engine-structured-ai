@@ -108,6 +108,11 @@ function append(event) {
         return null;
     }
 
+    /* plan S5: as appendQueued, the require-time registry load is not stored */
+    if (event.type === "registry:loaded" && !event.forced) {
+        return null;
+    }
+
     try {
 
         const root = eventRoot(event);
@@ -133,6 +138,9 @@ function append(event) {
 async function appendQueued(event) {
     if (!event || typeof event.type !== "string") return false;
     if (settings.get("EVENTSTORE_ENABLED") !== true) return false;
+    /* plan S5: loading the registries at require time is not worth a
+       file; only an operator's forced reload is recorded */
+    if (event.type === "registry:loaded" && !event.forced) return false;
 
     const root = eventRoot(event);
     const file = fileFor(event.at, root);

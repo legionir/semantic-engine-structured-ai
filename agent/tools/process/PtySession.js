@@ -117,7 +117,37 @@ class PtyChild extends EventEmitter {
 }
 
 
-function spawnTerminal(options, ptyModule = require("node-pty")) {
+/*
+| Plan I1: node-pty is an optional dependency (it needs a native build
+| on Linux). Without it a PTY session is refused with a message a model
+| and an operator can act on, instead of a "Cannot find module" trace.
+*/
+function loadPty() {
+
+    try {
+        return require("node-pty");
+    } catch (error) {
+        throw Object.assign(
+            new Error("An interactive terminal (interactive: true) is not available on this system: the optional node-pty module is not installed or not built. Run the command without interactive (a piped process), or install build tools and run npm install."),
+            { code: "PTY_UNAVAILABLE", cause: error }
+        );
+    }
+}
+
+
+function ptyAvailable() {
+
+    try {
+        require.resolve("node-pty");
+        require("node-pty");
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+
+function spawnTerminal(options, ptyModule = loadPty()) {
 
     const spec = launchSpec(options);
     const args = spec.args || [];
@@ -151,5 +181,7 @@ module.exports = {
     PtyChild,
     shellFor,
     launchSpec,
-    spawnTerminal
+    spawnTerminal,
+    loadPty,
+    ptyAvailable
 };

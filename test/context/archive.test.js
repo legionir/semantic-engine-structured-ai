@@ -9,6 +9,9 @@ const WORKSPACE =
     );
 
 process.env.WORKSPACE_ROOT = WORKSPACE;
+/* plan S5: the default project's state lives in the data home */
+process.env.STRUCTURED_AI_DATA_HOME = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "agent-state-"));
+const AGENT_STATE = require("../../agent/persistence/DataRoot").defaultDataRootFor(WORKSPACE);
 
 const settings = require("../../agent/config");
 const archive = require("../../agent/persistence/ArchiveRepository");
@@ -42,7 +45,7 @@ async function test(name, fn) {
 function reset() {
 
     fs.rmSync(
-        path.join(WORKSPACE, ".agent"),
+        AGENT_STATE,
         { recursive: true, force: true }
     );
 }

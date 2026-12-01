@@ -218,8 +218,7 @@ module.exports = async function theConversationStaysInsideTheContextCases(ctx) {
             JSON.parse(
                 fs.readFileSync(
                     path.join(
-                        run.workspace,
-                        ".agent",
+                        run.state,
                         "archive",
                         "index.json"
                     ),

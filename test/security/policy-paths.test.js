@@ -118,6 +118,14 @@ async function main() {
         }
     });
 
+    await test("plan S7: the approval learns where a path really lands", () => {
+        const resolved = PathForms.resolvedPaths({ path: "agent/x/../registry/policy.json", content: "a/../b", paths: ["src/app.js"] }, workspace);
+        assert.equal(resolved["agent/x/../registry/policy.json"], "agent/registry/policy.json");
+        assert.equal(resolved["src/app.js"], undefined, "a path that lands where it says is not repeated");
+        assert.equal(resolved["a/../b"], undefined, "content is not a path");
+        if (linked) assert.equal(PathForms.resolvedPaths({ path: "g/config" }, workspace)["g/config"], ".git/config");
+    });
+
     fs.rmSync(workspace, { recursive: true, force: true });
     console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
     process.exit(results.every(Boolean) ? 0 : 1);

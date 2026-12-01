@@ -8,6 +8,9 @@ const WORKSPACE =
     fs.mkdtempSync(path.join(os.tmpdir(), "agent-journal-test-"));
 
 process.env.WORKSPACE_ROOT = WORKSPACE;
+/* plan S5: the default project's state lives in the data home */
+process.env.STRUCTURED_AI_DATA_HOME = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "agent-state-"));
+const AGENT_STATE = require("../../agent/persistence/DataRoot").defaultDataRootFor(WORKSPACE);
 
 const settings = require("../../agent/config");
 const journal = require("../../agent/persistence/JournalRepository");
@@ -133,9 +136,7 @@ async function main() {
 
         const main =
             readLines(
-                path.join(
-                    WORKSPACE,
-                    ".agent",
+                path.join(AGENT_STATE,
                     "journal",
                     "2026-08-17",
                     "main_agent.jsonl"
@@ -144,9 +145,7 @@ async function main() {
 
         const child =
             readLines(
-                path.join(
-                    WORKSPACE,
-                    ".agent",
+                path.join(AGENT_STATE,
                     "journal",
                     "2026-08-17",
                     "code_analysis.jsonl"

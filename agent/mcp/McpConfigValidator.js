@@ -518,6 +518,16 @@ function normalize(name, rawDefinition, context) {
         config.cwd =
             definition.cwd || context.workspaceRoot || process.cwd();
 
+        /* plan S6: the approved files of an agent-built server */
+        config.integrity =
+            require("./ServerIntegrity").normalize(definition.integrity);
+
+        /* plan S6: workspace code runs in the OS sandbox when there is one */
+        config.sandbox =
+            (config.integrity || isRepositorySource(context)) && context.workspaceRoot
+                ? { root: context.workspaceRoot, network: definition.network === true }
+                : null;
+
         config.env =
             definition.env && typeof definition.env === "object"
                 ? Object.fromEntries(

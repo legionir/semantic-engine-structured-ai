@@ -345,7 +345,7 @@ async function runDiscussion(runtime, options) {
 
     const discussionDataRoot =
         projectContext?.dataRoot ||
-        require(path.join(REPO_ROOT, "agent", "persistence", "DataRoot")).legacyDataRoot();
+        require(path.join(REPO_ROOT, "agent", "persistence", "DataRoot")).defaultDataRoot();
 
     const workspaceContext =
         projectContext

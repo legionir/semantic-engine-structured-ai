@@ -248,6 +248,15 @@ module.exports = function createLiveEvents(shared) {
     | to the console's event stream and response endpoint.
     */
 
+    const resolvedPathsOf = args => {
+        try {
+            const root = require("../../../agent/policy/PolicyEngine").currentWorkspaceRoot() || process.cwd();
+            return require("../../../agent/policy/PathForms").resolvedPaths(args, root);
+        } catch {
+            return {};
+        }
+    };
+
     runtime.setApprovalHandler(
         runtime.policyEngine.approvalManager.createPendingHandler({
             store: approvalStore,
@@ -288,6 +297,8 @@ module.exports = function createLiveEvents(shared) {
                     reason: request.reason,
                     groups: request.groups,
                     arguments: args,
+                    /* plan S7: where a path really lands, when that differs */
+                    resolved_paths: resolvedPathsOf(args),
                     project_id: request.project_id,
                     turn_id: request.ownerTurnId
                 });

@@ -393,13 +393,14 @@ async function main() {
 
         const registry = freshRegistry();
 
-        /* unregistered workspace: synthetic, .agent dataRoot (legacy layout) */
+        /* unregistered workspace: synthetic, its state in the data home (plan S5) */
 
         const synthetic =
             runtime.projects.resolveProjectForRun({}, { registry, workspaceRoot: WORKSPACE });
 
         assert.equal(synthetic.synthetic, true);
-        assert.equal(synthetic.dataRoot, path.join(canonicalizeRoot(WORKSPACE), ".agent"));
+        assert.equal(synthetic.dataRoot, require(path.join(ROOT, "agent", "persistence", "DataRoot")).defaultDataRootFor(WORKSPACE));
+        assert.ok(!synthetic.dataRoot.startsWith(canonicalizeRoot(WORKSPACE)), "nothing of the agent's own state in the workspace");
         assert.match(synthetic.projectId, /^prj-/);
 
         /* after registering the very same root, default resolves the record
@@ -489,7 +490,7 @@ async function main() {
         assert.equal(synthetic.synthetic, true);
         assert.equal(
             runtime.projects.createProjectContext(synthetic).dataRoot,
-            path.join(canonicalizeRoot(WORKSPACE), ".agent")
+            synthetic.dataRoot
         );
 
     });

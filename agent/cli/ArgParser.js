@@ -103,6 +103,9 @@ function parseArguments(argv, { fail = defaultFail } = {}) {
             case "--host":
                 options.host = requireValue(argument, argv[++index]);
                 break;
+            case "--allow-weak-token":
+                options.allowWeakToken = true;
+                break;
             case "--json":
                 options.json = true;
                 break;

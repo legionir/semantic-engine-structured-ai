@@ -269,7 +269,10 @@ module.exports = async function discussionCases(ctx) {
             const crossOrigin = await fetch(`${protectedUrl}/auth/logout`, { method: "POST", headers: { cookie, origin: "https://evil.example" } });
             assert.equal(crossOrigin.status, 403, "a cross-origin page cannot sign the operator out");
             assert.equal((await fetch(`${protectedUrl}/api/state`, { headers: { cookie } })).status, 200, "the refused sign-out changed nothing");
-            const logout = await fetch(`${protectedUrl}/auth/logout`, { method: "POST", headers: { cookie } });
+            /* plan S8: a cookie-only write needs the browser's same-origin marker */
+            assert.equal((await fetch(`${protectedUrl}/auth/logout`, { method: "POST", headers: { cookie } })).status, 403);
+            const sameOrigin = { cookie, "sec-fetch-site": "same-origin" };
+            const logout = await fetch(`${protectedUrl}/auth/logout`, { method: "POST", headers: sameOrigin });
             assert.equal(logout.status, 200);
             assert.deepEqual(await logout.json(), { ok: true, revoked: true });
             const cleared = logout.headers.getSetCookie();
@@ -278,7 +281,7 @@ module.exports = async function discussionCases(ctx) {
             assert.equal(logout.headers.get("cache-control"), "no-store");
             assert.equal((await fetch(`${protectedUrl}/api/state`, { headers: { cookie } })).status, 401, "a copy of the old cookie no longer works");
             assert.deepEqual(await fetch(`${protectedUrl}/auth/status`, { headers: { cookie } }).then(response => response.json()), { passwordRequired: true, authenticated: false });
-            const again = await fetch(`${protectedUrl}/auth/logout`, { method: "POST", headers: { cookie } });
+            const again = await fetch(`${protectedUrl}/auth/logout`, { method: "POST", headers: sameOrigin });
             assert.deepEqual([again.status, (await again.json()).revoked], [200, false], "signing out twice is harmless");
             assert.equal((await fetch(`${protectedUrl}/auth/logout`)).status !== 200, true, "GET does not sign out");
         } finally {

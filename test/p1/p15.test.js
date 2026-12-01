@@ -169,6 +169,7 @@ async function main() {
 
             const posix = runner.childEnvironment({ PATH: "x", TMPDIR: "c" }, "linux");
             assert.equal(posix.TMPDIR, runner.canonicalTemp());
+            assert.equal(runner.childEnvironment({ STRUCTURED_AI_DATA_HOME: "/home/me/.local/share/structured-ai" }, "linux", "/tmp/d").STRUCTURED_AI_DATA_HOME, "/tmp/d", "a test file never sees the real data home");
 
         } finally {
 

@@ -173,7 +173,11 @@ export function syncMoreBadge() {
 }
 
 
-/* closes dialogs from the top while `keep` says no; an approval (not dismissible) stops it */
+/* plan S7: a pending approval is never closed by switching tabs */
+const isApproval = backdrop => Boolean(backdrop.querySelector?.(".approval-modal"));
+
+
+/* closes dialogs from the top while `keep` says no; an approval stops it */
 function closeDialogs(keep = () => false) {
 
     /* modal.js is a classic script: `const Modal` is a global binding, not a
@@ -182,7 +186,7 @@ function closeDialogs(keep = () => false) {
 
     for (let guard = 0; modal && modal.openCount > 0 && guard < 20; guard++) {
         const top = backdrops().pop();
-        if (top && keep(top)) break;
+        if (top && (isApproval(top) || keep(top))) break;
         if (!modal.closeTop("tab")) break;
     }
 }

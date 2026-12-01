@@ -190,7 +190,10 @@ module.exports = async function filesystemCases(ctx) {
             path: "checkpoint-tamper.txt",
             content: "must remain intact"
         });
-        const checkpointPath = path.join(WORKSPACE, ".agent", "checkpoints", `${tamperWrite.checkpoint_id}.json`);
+        /* plan S5: the default project's checkpoints live in the data home */
+        const checkpointDir = path.join(require("../../../agent/persistence/DataRoot").resolveRoot(), "checkpoints");
+        assert.ok(!checkpointDir.startsWith(WORKSPACE + path.sep), "checkpoints are kept out of the workspace");
+        const checkpointPath = path.join(checkpointDir, `${tamperWrite.checkpoint_id}.json`);
         const checkpointRecord = JSON.parse(fs.readFileSync(checkpointPath, "utf8"));
         checkpointRecord.roots = ["."];
         fs.writeFileSync(checkpointPath, JSON.stringify(checkpointRecord));
@@ -200,18 +203,7 @@ module.exports = async function filesystemCases(ctx) {
         );
         assert.equal(fs.readFileSync(tamperTarget, "utf8"), "must remain intact");
 
-        await rejects(
-            run("fs_delete", { path: ".agent", recursive: true }),
-            /checkpoint repository/
-        );
-        assert.equal(fs.existsSync(path.join(WORKSPACE, ".agent", "checkpoints")), true);
-
-        await run("fs_write", { path: "move-blocker.txt", content: "temp" });
-        await rejects(
-            run("fs_move", { source: "move-blocker.txt", destination: ".agent", overwrite: true }),
-            /secret store|checkpoint/i
-        );
-        await run("fs_delete", { path: "move-blocker.txt" });
+        assert.equal(fs.existsSync(checkpointDir), true);
 
         await rejects(
             run("fs_write", {

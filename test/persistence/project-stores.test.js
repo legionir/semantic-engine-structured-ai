@@ -102,9 +102,10 @@ function centralRoot(id) {
 }
 
 
+/* the unscoped (default project) root: in the data home since plan S5 */
 function legacyRoot() {
 
-    return path.join(WORKSPACE, ".agent");
+    return require(path.join(ROOT, "agent", "persistence", "DataRoot")).defaultDataRootFor(WORKSPACE);
 
 }
 

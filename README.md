@@ -91,13 +91,24 @@ repository-root/
 
 ### تنظیم متغیرهای اولیه
 ```bash
-# تنظیم اندپوینت و کلید دسترسی مدل
-export AGENT_BASE_URL=http://localhost:11434/v1
-export AGENT_API_KEY=your-api-key
+# Ollama محلی: adapter بومی، بدون کلید؛ پنجرهٔ زمینه (num_ctx) فرستاده می‌شود
+export AGENT_PROVIDER=ollama
+export AGENT_BASE_URL=http://localhost:11434
 export AGENT_MODEL=qwen2.5-coder:32b
+
+# یا هر اندپوینت سازگار با OpenAI (vLLM، LM Studio، OpenRouter، ...)
+# export AGENT_BASE_URL=https://api.example.com/v1
+# export AGENT_API_KEY=your-api-key
 # Optional: HTTP proxy or SOCKS5 (supports socks5h for proxy-side DNS)
 export AGENT_PROXY_URL=socks5h://proxy.example:1080
 ```
+
+Ollama را از مسیر سازگار با OpenAI (`:11434/v1`) به کار نبرید: آن مسیر پنجرهٔ زمینه
+را نمی‌گیرد و Ollama پرامپت بلند را بی‌صدا از ابتدا می‌بُرد. adapter بومی
+`num_ctx` را از `CONTEXT_WINDOW_TOKENS` می‌فرستد؛ اگر صفر باشد `context_length` مدل
+را از `/api/show` می‌خواند (حداکثر ۳۲۷۶۸ توکن، برای این‌که حافظهٔ دستگاه پر نشود) و
+فشرده‌سازی زمینه هم با همان پنجره کار می‌کند. `doctor` اندپوینت را واقعاً صدا می‌زند
+و اگر خاموش باشد، کلید را رد کند یا مدل را نداشته باشد، می‌گوید.
 
 یا فقط برای یک اجرای CLI:
 
@@ -274,6 +285,27 @@ PORT=8080 npm start
 `--serve <port>` صریح بر `PORT` اولویت دارد؛ در حالت خودکار پیش‌فرض bind روی
 `0.0.0.0` است تا سرویس از بیرون container قابل دسترسی باشد.
 
+#### اجرای دستور در Docker (Commands in Docker)
+
+پیش‌فرض `PROCESS_SANDBOX_MODE=deny` است، پس ایمیج Docker به‌تنهایی هیچ دستوری
+اجرا نمی‌کند (`doctor` داخل container همین را صریح می‌گوید). ایمیج bubblewrap را
+دارد؛ فایل compose آزموده‌شده آن را روشن می‌کند:
+
+```bash
+AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
+  docker compose -f deploy/docker-compose.bwrap.yml up --build
+```
+
+- bubblewrap به user namespace نیاز دارد که پروفایل‌های پیش‌فرض seccomp و AppArmor
+  در Docker آن را می‌بندند؛ برای همین compose دو خط `security_opt` دارد.
+- روی میزبان‌هایی که user namespace بدون امتیاز را محدود می‌کنند (Ubuntu 24.04 به
+  بعد) یک بار `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` لازم است.
+- پوشهٔ `deploy/workspace` باید برای کاربر `structured` داخل container قابل‌نوشتن باشد.
+- راه دیگر: کنسول را روی میزبان اجرا کنید و `PROCESS_SANDBOX_MODE=docker` بگذارید
+  تا هر دستور در یک container جدا اجرا شود.
+- workflow `Docker commands smoke` در CI همین compose را می‌سازد و یک `terminal_exec`
+  را از آن اجرا می‌کند.
+
 **ساختار پنل وب (بدون build):** پنل با ماژول‌های ES بومی مرورگر اجرا می‌شود و
 هیچ مرحلهٔ build ندارد. Preact 10، htm و `@preact/signals-core` به‌صورت فایل در
 `web/public/vendor/` قرار دارند (نسخه و sha256 در `manifest.json`). state در
@@ -372,6 +404,8 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `DASHBOARD_PRIVATE_SOURCES` | boolean | `false` | Whether a home-page widget may read its data from a loopback, private or link-local address (a service on this machine or its network). Off: only public addresses. |
 | `CHAT_MAX_ATTACHMENT_BYTES` | number | `5000000` | Largest file, in bytes, that can be sent with one message in the home page's direct chat. Images go to the model as images, text files as text. |
 | `PREVIEW_DOMAIN` | string | `""` | Base domain for subdomain previews: an app on port 3000 opens at 3000.<domain>, e.g. preview.example.com or https://preview.example.com:8443. Needs wildcard DNS to this server and, for HTTPS, a wildcard certificate at your reverse proxy. localhost:<console port> works on this machine with no setup. Empty: subdomain previews are off (path previews and tunnels still work). |
+| `PREVIEW_PATH_TRUSTED` | boolean | `false` | پیش‌نمایش مسیری (`/preview/<port>/`) را فعال می‌کند. اپ روی origin خود کنسول اجرا می‌شود و اسکریپت‌هایش با نشست ادمین شما کار می‌کنند؛ فقط برای اپ‌های مورد اعتماد روشن کنید. پیش‌نمایش subdomain (محلی: `localhost:<port>`) و tunnel origin جدا دارند. |
+| `CONSOLE_FRAME_ANCESTORS` | string | `'none'` | کدام سایت‌ها می‌توانند کنسول را داخل frame نشان دهند (مقدار `frame-ancestors` در CSP). `'none'` جلوی clickjacking را می‌گیرد؛ فقط اگر کنسول را embed می‌کنید originها را بنویسید. |
 | `PREVIEW_PORTS` | string | `"1024-65535"` | Local ports a preview may open: ports and ranges separated by commas, e.g. 3000,5173,8000-8999. The console's own port is never opened. |
 | `PREVIEW_PUBLIC_LINKS` | boolean | `false` | Whether subdomain and tunnel previews open for anyone who has the address. Off: they open only from a one-time link the console gives the admin, which signs that browser in for 12 hours. |
 | `PREVIEW_TUNNEL_PROVIDER` | enum | `"cloudflared"` | Tunnel used for a public preview address when none is chosen. cloudflared's quick tunnels need no account; ngrok needs an authtoken. The program must be installed on this server. |
@@ -553,6 +587,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_APPROVAL` | enum | `"inherit"` | Whether calling an MCP tool needs approval. inherit follows the policy rules and each server's trust setting, always asks every time, never asks at all. |
 | `MCP_GATEWAY_APPROVAL_TTL_MS` | number | `900000` | How long an approval answer for a global MCP server is reused before the next call asks again. 0 asks every time. |
 | `SECRET_STORE_KEY` | string | `""` | Passphrase that encrypts the secret store (`<data home>/secrets.enc`). Empty: a random key is kept in `<data home>/secrets.key`. Set through the environment and restart to change it. |
+| `SECRET_STORE_KEY_FILE` | string | `""` | Where the secret store's key file is kept. Empty: `<data home>/secrets.key`. Put it outside the data home so a copy of the data home alone cannot open the store. Not used when `SECRET_STORE_KEY` is set. |
 | `MCP_RECONNECT_ENABLED` | boolean | `true` | Start an MCP server again on its own when it exits unexpectedly, waiting longer after each failed attempt. |
 | `MCP_RECONNECT_BASE_MS` | number | `1000` | Wait before the first reconnect attempt; each further attempt doubles it (±20% jitter), up to `MCP_RECONNECT_MAX_MS`. |
 | `MCP_RECONNECT_MAX_MS` | number | `60000` | Longest wait between two reconnect attempts. |

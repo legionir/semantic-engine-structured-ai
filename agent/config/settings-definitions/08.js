@@ -16,5 +16,27 @@ module.exports = [
         "type": "string",
         "default": "",
         "description": "Comma-separated filter/diff driver names from the repository's own git config that the agent's git may run (git-lfs and git-crypt with standard commands always run). Any other locally configured filter, merge driver or program is switched off for the agent's git commands."
+    },
+    {
+        "key": "PREVIEW_PATH_TRUSTED",
+        "group": "console",
+        "type": "boolean",
+        "default": false,
+        "description": "Allow path previews (/preview/<port>/). The app is served from the console's own origin, so its scripts act with your admin session: turn this on only for apps you trust. Subdomain and tunnel previews are separate origins and need no trust."
+    },
+    {
+        "key": "CONSOLE_FRAME_ANCESTORS",
+        "group": "console",
+        "type": "string",
+        "default": "'none'",
+        "description": "Which sites may show the console inside a frame (the CSP frame-ancestors value). 'none' stops clickjacking; list origins (for example https://portal.example.com) only if you embed the console."
+    },
+    {
+        "key": "SECRET_STORE_KEY_FILE",
+        "group": "mcp",
+        "type": "string",
+        "default": "",
+        "fixed": true,
+        "description": "Where the secret store's key file is kept. Empty: <data home>/secrets.key. Put it outside the data home (for example on another volume) so a copy of the data home alone cannot open the store. Not used when SECRET_STORE_KEY is set."
     }
 ];

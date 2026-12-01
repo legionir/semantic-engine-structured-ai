@@ -63,8 +63,8 @@ module.exports = async function endToEndCases(ctx) {
                                     id: "call_2",
                                     name: "fs_read",
                                     arguments: {
-                                        /* journal creates .agent; entries are .agent, bulk.txt, notes.txt */
-                                        path: "${call_1.result.entries.2.name}"
+                                        /* plan S5: no .agent in the workspace; entries are bulk.txt, notes.txt */
+                                        path: "${call_1.result.entries.1.name}"
                                     },
                                     depends_on: ["call_1"]
                                 }

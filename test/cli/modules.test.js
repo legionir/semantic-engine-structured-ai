@@ -183,6 +183,33 @@ async function main() {
     assert.ok(patchOutput.value.length > 200, "patch preview was truncated to the generic 200-character limit");
   });
 
+  await test("plan S7: a 5000-character command is marked, and y is refused until v showed it all", async () => {
+    const { createApprovalHandler } = require(path.join(INTERACTIVE_DIR, "ApprovalPrompt"));
+    const colours = { yellow: value => value, bold: value => value, green: value => value, red: value => value };
+    const command = "echo start && " + "x".repeat(4980) + " && rm -rf /tmp/zzz-end";
+    const run = async answers => {
+      const output = { value: "", write(value) { this.value += value; } };
+      const queue = [...answers];
+      const allowed = await createApprovalHandler({ readAnswer: async () => queue.shift() || "n", colours, output })(
+        { agent: "main", tool: "terminal_exec", reason: "commands need approval" }, { command });
+      return { allowed, text: output.value };
+    };
+
+    const early = await run(["y", "n"]);
+    assert.equal(early.allowed, false);
+    assert.match(early.text, /command:\n {4}echo start/);
+    assert.match(early.text, /\[\d+ more characters — v to show all\]/);
+    assert.match(early.text, /press v first/);
+    assert.ok(!early.text.includes("zzz-end"), "the tail is not printed before v");
+
+    const viewed = await run(["v", "y"]);
+    assert.equal(viewed.allowed, true);
+    assert.ok(viewed.text.includes("rm -rf /tmp/zzz-end"), "v prints the rest");
+
+    const stubborn = await run(["y", "y", "y", "y", "y", "y"]);
+    assert.equal(stubborn.allowed, false, "a reader that only says y never approves unseen text");
+  });
+
   await test("InteractiveCommand resolves the extracted REPL path", async () => {
     const { InteractiveCommand } = require(path.join(CLI_DIR, "InteractiveCommand"));
     const command = new InteractiveCommand({ repoRoot: REPO });

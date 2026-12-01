@@ -70,8 +70,25 @@ function contentSecurityPolicy(html) {
         "connect-src 'self'",
         "object-src 'none'",
         "base-uri 'none'",
-        "form-action 'self'"
+        "form-action 'self'",
+        `frame-ancestors ${frameAncestors()}`
     ].join("; ");
+}
+
+
+/* plan S8: no other site may frame the console (clickjacking); an
+   operator who embeds it lists the allowed origins in the setting */
+function frameAncestors() {
+
+    let value = "'none'";
+
+    try {
+        value = String(require("../../../agent/config").get("CONSOLE_FRAME_ANCESTORS") || "").trim() || "'none'";
+    } catch {
+        /* settings not loaded (unit contexts): the strict default */
+    }
+
+    return /^[A-Za-z0-9\s'.:*\/-]+$/.test(value) ? value : "'none'";
 }
 
 

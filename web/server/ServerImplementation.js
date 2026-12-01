@@ -26,6 +26,7 @@ const {
     requestPasswordSession,
     requestToken,
     sameOrigin,
+    cookieWriteWithoutOrigin,
     tokenMatches,
     RateLimiter
 } = require("./Middleware");
@@ -426,6 +427,11 @@ function createServer(runtime, options = {}) {
                 )
             ) {
                 sendJson(res, 403, { error: "cross-origin console request refused" });
+                return;
+            }
+
+            if ((isApiRequest || authLoginRoute || authLogoutRoute) && cookieWriteWithoutOrigin(req)) {
+                sendJson(res, 403, { error: "a cookie-authenticated write needs an Origin or Sec-Fetch-Site: same-origin header" });
                 return;
             }
 

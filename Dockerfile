@@ -8,6 +8,12 @@ RUN apt-get update \
 
 FROM node:22-bookworm-slim
 
+# bubblewrap is the OS sandbox for the agent's commands (PROCESS_SANDBOX_MODE=bwrap,
+# see deploy/docker-compose.bwrap.yml); git for the agent's git tools.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends bubblewrap git ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY package.json ./

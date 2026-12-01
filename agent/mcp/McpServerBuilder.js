@@ -470,7 +470,9 @@ function definitionFor({ dir, serverFile, language, name, description }) {
         command: language === "node" ? process.execPath : (process.platform === "win32" ? "python" : "python3"),
         args: [serverFile],
         cwd: dir,
-        description: description || `built by the agent (${language})`
+        description: description || `built by the agent (${language})`,
+        /* plan S6: only these exact files start; an edit needs mcp_build reload */
+        integrity: require("./ServerIntegrity").pin(dir)
     };
 }
 

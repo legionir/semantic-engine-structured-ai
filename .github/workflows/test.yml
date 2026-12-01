@@ -34,3 +34,18 @@ jobs:
       - run: npm run check
       - run: npm test
 
+
+  # Plan I1: node-pty is optional. A slim image with no compiler installs
+  # without it and the whole suite passes (PTY cases are skipped with the
+  # reason, the web terminal falls back to script(1) or a pipe).
+  without-optional:
+    name: structured-ai (node:22-slim, no optional deps)
+    runs-on: ubuntu-latest
+    container: node:22-slim
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: npm ci --omit=optional
+      - run: test ! -e node_modules/node-pty
+      - run: npm test

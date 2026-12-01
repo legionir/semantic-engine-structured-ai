@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
@@ -13,9 +14,12 @@ const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 | piece of persisted state live", so memory/plan/sessions/archive/
 | journal/eventstore implement the rule in exactly one place. A registered
 | project resolves to <dataHome>/projects/<id>; the synthetic default
-| intentionally retains <workspace>/.agent so existing data remains
-| readable. Event stores derive registered routing from project_id; an
-| unknown or synthetic id stays on the default data root.
+| resolves to <dataHome>/workspaces/<folder>-<hash> (plan S5: the agent's
+| own state no longer lives in the workspace, where a command or a file
+| tool could rewrite it). State an older version left in
+| <workspace>/.agent is copied over once, the first time the new root is
+| needed, and never deleted. Event stores derive registered routing from
+| project_id; an unknown or synthetic id stays on the default data root.
 |
 |--------------------------------------------------------------------------
 */
@@ -36,9 +40,61 @@ const SCAFFOLD_DIRS = [
 const ensuredRoots = new Set();
 
 
-function legacyDataRoot() {
+/* where an older version kept the default project's state */
+function legacyDataRoot(workspaceRoot = WORKSPACE_ROOT) {
 
-    return path.join(WORKSPACE_ROOT, ".agent");
+    return path.join(workspaceRoot, ".agent");
+
+}
+
+
+const migratedRoots = new Set();
+
+
+/* <dataHome>/workspaces/<folder>-<hash of the real path> */
+function defaultDataRootFor(workspaceRoot = WORKSPACE_ROOT) {
+
+    let real = path.resolve(workspaceRoot);
+
+    try {
+        real = fs.realpathSync.native(real);
+    } catch {
+        /* not created yet: the resolved spelling */
+    }
+
+    const folder = (path.basename(real) || "root").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 40);
+    const hash = crypto.createHash("sha256").update(real).digest("hex").slice(0, 12);
+    const root = path.join(require("../projects/ProjectStore").resolveDataHome(), "workspaces", `${folder}-${hash}`);
+
+    migrateLegacyOnce(workspaceRoot, root);
+
+    return root;
+}
+
+
+function migrateLegacyOnce(workspaceRoot, root) {
+
+    if (migratedRoots.has(root)) {
+        return;
+    }
+
+    migratedRoots.add(root);
+
+    if (fs.existsSync(root) || !fs.existsSync(legacyDataRoot(workspaceRoot))) {
+        return;
+    }
+
+    try {
+        require("../projects/ProjectMigration").migrateProject({ id: "default", rootPath: workspaceRoot, dataRoot: root });
+    } catch {
+        /* a failed copy leaves the old files where they were */
+    }
+}
+
+
+function defaultDataRoot() {
+
+    return defaultDataRootFor(WORKSPACE_ROOT);
 
 }
 
@@ -107,12 +163,12 @@ function currentRoot() {
 
         return (
             (run && fromProject(run.project)) ||
-            legacyDataRoot()
+            defaultDataRoot()
         );
 
     } catch {
 
-        return legacyDataRoot();
+        return defaultDataRoot();
 
     }
 
@@ -182,6 +238,8 @@ function ensureRoot(root) {
 module.exports = {
     SCAFFOLD_DIRS,
     legacyDataRoot,
+    defaultDataRoot,
+    defaultDataRootFor,
     fromProject,
     fromContext,
     currentRoot,

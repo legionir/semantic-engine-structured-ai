@@ -259,6 +259,39 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
         assert.equal(document.querySelector(".composer #discussionButton"), null, "Discussion is not under the composer");
     });
 
+    await test("plan S7: tapping Chat, Terminal or Files never closes an approval; a new one reopens it", async () => {
+
+        closeAll();
+        tab("chat").dispatch("click");
+        await sleep(10);
+
+        const approvalOpen = () => backdrops().some(item => item.querySelector(".approval-modal"));
+        const ask = id => console_.send({ type: "approval:request", id, agent: "main_agent", tool: "fs_write", reason: "r", groups: [], arguments: { path: `${id}.md` } });
+
+        ask("mobile_a");
+        await sleep(5);
+        assert.ok(approvalOpen());
+
+        for (const name of ["chat", "terminal", "files", "chat"]) {
+            tab(name).dispatch("click");
+            await sleep(15);
+            assert.ok(approvalOpen(), `tapping ${name} closed the approval`);
+        }
+
+        /* dismissed by the operator, a new request opens it again */
+        backdrops().find(item => item.querySelector(".approval-modal")).querySelector(".modal-close").dispatch("click");
+        await sleep(5);
+        assert.equal(approvalOpen(), false);
+        ask("mobile_b");
+        await sleep(5);
+        assert.ok(approvalOpen(), "a new approval reopens the dialog");
+
+        for (const id of ["mobile_a", "mobile_b"]) console_.send({ type: "approval:resolved", id, approved: false });
+        await sleep(5);
+        assert.equal(approvalOpen(), false);
+        closeAll();
+    });
+
     await test("More counts waiting approvals, or shows a dot for new log errors", async () => {
 
         const badge = byId("tabMoreBadge");
