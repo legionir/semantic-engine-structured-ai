@@ -49,7 +49,7 @@ module.exports = function createCapabilities(host) {
     function readTask() {
 
         const provided =
-            process.env.AGENT_TASK;
+            require("../config/ProcessEnvironment").read("AGENT_TASK");
 
         return typeof provided === "string"
             ? provided

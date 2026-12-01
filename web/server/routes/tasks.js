@@ -27,6 +27,7 @@ const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const { resolvePathInRoot } = require("../../../agent/context/WorkspaceBoundary");
 const Retention = require("../../../agent/persistence/Retention");
+const BestEffort = require("../../../agent/runtime/BestEffort");
 
 const MENTION_SKIP = new Set([".git", "node_modules", "upload_tmp"]);
 
@@ -218,7 +219,8 @@ module.exports = async function TasksRoutes(shared, request) {
             sendJson(res, 201, { files: saved, project_id: projectId });
         } catch (error) {
             for (const file of saved) {
-                try { fs.unlinkSync(file.path); } catch { /* cleanup best-effort */ }
+                /* cleanup best-effort */
+                BestEffort.removeFile(file.path);
             }
             sendJson(res, error.status || 400, { error: error.message || "file upload failed" });
         }

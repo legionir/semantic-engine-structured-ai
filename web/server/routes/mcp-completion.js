@@ -125,7 +125,7 @@ module.exports = async function McpCompletionRoutes(shared, request) {
     const reload = async () => {
         manager().invalidate();
         manager().load();
-        await toolRuntime.discoverMcpTools({ force: true }).catch(() => {});
+        await toolRuntime.discoverMcpTools({ force: true }).catch(require("../../../agent/runtime/LogStore").logs.failed("mcp", "MCP discovery failed"));
     };
 
     /* ------------------------------------------------------- P4-05 import */
@@ -263,8 +263,8 @@ module.exports = async function McpCompletionRoutes(shared, request) {
             const client = manager().client(done.server);
 
             if (client && typeof client.reconnectNow === "function") {
-                await client.reconnectNow().catch(() => {});
-                await toolRuntime.discoverMcpTools({ force: true }).catch(() => {});
+                await client.reconnectNow().catch(require("../../../agent/runtime/LogStore").logs.failed("mcp", "MCP reconnect failed"));
+                await toolRuntime.discoverMcpTools({ force: true }).catch(require("../../../agent/runtime/LogStore").logs.failed("mcp", "MCP discovery failed"));
             } else {
                 await reload();
             }

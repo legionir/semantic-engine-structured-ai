@@ -93,9 +93,9 @@ function loadDirectorySkills() {
 
             skills.push(skill);
 
-        } catch {
-
+        } catch (error) {
             /* a broken skill is skipped, never fatal */
+            require("../../runtime/LogStore").logs.warn("skills", `a broken skill was skipped: ${error && error.message}`); /* plan D9 */
         }
     }
 

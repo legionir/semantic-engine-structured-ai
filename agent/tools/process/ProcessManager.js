@@ -8,6 +8,7 @@ const SandboxProvider = require("./SandboxProvider");
 const PtySession = require("./PtySession");
 const ProcessOutputBus = require("./ProcessOutputBus");
 const EventRedactor = require("../../events/EventRedactor");
+const BestEffort = require("../../runtime/BestEffort");
 
 
 /*
@@ -112,11 +113,8 @@ function killTree(child, signal, options = {}) {
 
     const killDirectly = () => {
 
-        try {
-            child.kill(signal);
-        } catch {
-            /* the process is already gone */
-        }
+        /* the process is already gone */
+        BestEffort.kill(child, signal);
     };
 
     if (platform !== "win32") {

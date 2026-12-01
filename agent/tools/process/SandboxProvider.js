@@ -69,8 +69,9 @@ function protectedEntries(root, platform = process.platform) {
 
             found.push({ name, full });
 
-        } catch {
+        } catch (error) {
             /* an unreadable or uncreatable entry is simply not protected */
+            require("../../runtime/LogStore").logs.warn("sandbox", `a protected entry could not be prepared and is not protected: ${error && error.message}`); /* plan D9 */
         }
     }
 

@@ -330,7 +330,7 @@ async function main() {
     if (options.positional[0] === "mcp-serve") {
 
         const url = options.positional[1] || `http://127.0.0.1:${options.port || 7777}`;
-        const token = process.env.AGENT_CONSOLE_TOKEN || "";
+        const token = require(path.join(REPO_ROOT, "agent", "config")).get("AGENT_CONSOLE_TOKEN") || "";
 
         if (!token) {
             fail("mcp-serve needs the console's token, or a project token, in AGENT_CONSOLE_TOKEN");
@@ -402,7 +402,7 @@ async function main() {
         (options.interactive || options.serve) &&
         !options.approve &&
         !options.dryRun &&
-        !process.env.AGENT_APPROVAL
+        require(path.join(REPO_ROOT, "agent", "config")).sourceOf("AGENT_APPROVAL") === "default"
     ) {
 
         /*
@@ -653,7 +653,7 @@ async function main() {
     }
 
     if (task) {
-        process.env.AGENT_TASK = task;
+        require(path.join(REPO_ROOT, "agent", "config", "ProcessEnvironment.js")).write("AGENT_TASK", task);
     }
 
     if (!runtime.readTask().trim()) {

@@ -47,7 +47,10 @@ const listeners = new Set();
 
 function changed(id) {
     for (const listener of listeners) {
-        try { listener(id); } catch { /* a listener's failure is its own */ }
+        try { listener(id); } catch (error) {
+            /* a listener's failure is its own */
+            require("../runtime/LogStore").logs.warn("dashboard", `a widget change listener failed: ${error && error.message}`); /* plan D9 */
+        }
     }
 }
 const LIMITS = { fields: 12, label: 60, title: 80, section: 40, text: 2000, url: 2000, path: 200, map: 100 };

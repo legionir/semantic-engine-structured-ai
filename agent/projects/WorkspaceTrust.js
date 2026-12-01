@@ -43,6 +43,7 @@ const path = require("path");
 
 const settings = require("../config");
 const AtomicFile = require("../persistence/AtomicFile");
+const BestEffort = require("../runtime/BestEffort");
 
 
 const LOCKED_KEYS = new Set([
@@ -281,14 +282,8 @@ function writeStore(store) {
 
     AtomicFile.writeFile(file, `${JSON.stringify(store, null, 2)}\n`, { mode: 0o600 }); /* plan D1 */
 
-    try {
-
-        fs.chmodSync(file, 0o600);
-
-    } catch {
-
-        /* best effort on file systems without POSIX modes */
-    }
+    /* best effort on file systems without POSIX modes */
+    BestEffort.setMode(file, 0o600);
 
     return file;
 }

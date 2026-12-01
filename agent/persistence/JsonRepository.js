@@ -33,12 +33,12 @@ function readJson(file, fallback) {
 }
 
 
-function writeJson(file, value) {
+function writeJson(file, value, { fsync = true } = {}) {
 
     AtomicFile.writeFile(
         file,
         `${JSON.stringify(value, null, 2)}\n`,
-        "utf8"
+        { encoding: "utf8", fsync }
     );
 
     return value;

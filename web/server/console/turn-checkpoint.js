@@ -39,8 +39,9 @@ module.exports = function startCheckpoint(runtime, save, signature) {
 
         try {
             save();
-        } catch {
+        } catch (error) {
             /* a checkpoint that cannot be written is not fatal */
+            require("../../../agent/runtime/LogStore").logs.warn("sessions", `a turn checkpoint could not be written: ${error && error.message}`); /* plan D9 */
         }
     };
 

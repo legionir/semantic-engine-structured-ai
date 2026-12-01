@@ -71,7 +71,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
         const stopCheckpoint =
             startCheckpoint(
                 runtime,
-                () => conversations.saveConversation(conv),
+                () => conversations.saveConversation(conv, { durable: false }),
                 () => `${conv.history.length}:${conv.messages.length}:${conv.events.length}`
             );
 
@@ -153,9 +153,9 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
                     await runtime.eventstore.flush();
                 }
 
-            } catch {
-
+            } catch (error) {
                 /* a report that cannot be made must not keep the turn open */
+                require("../../../agent/runtime/LogStore").logs.warn("console", `the git report of a background turn could not be made: ${error && error.message}`); /* plan D9 */
             }
 
             /* the project is free only now that its turn has unwound: a

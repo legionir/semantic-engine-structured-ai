@@ -44,7 +44,7 @@ class RepositoryDetector {
         const cached = this.cache.get(canonicalRoot);
 
         if (!cached) {
-            this.refresh(canonicalRoot, declared).catch(() => {});
+            this.refresh(canonicalRoot, declared).catch(require("./LogStore").logs.failed("runtime", "repository detection failed", "debug"));
             return {
                 ...declared,
                 type: "none",

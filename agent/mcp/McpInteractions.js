@@ -28,15 +28,14 @@
 const crypto = require("crypto");
 
 const settings = require("../config");
+const Scope = require("../runtime/RunScope");
+const BestEffort = require("../runtime/BestEffort");
 
 
 function emit(type, payload) {
 
-    try {
-        require("../events").emit(type, payload);
-    } catch {
-        /* events are best-effort */
-    }
+    /* events are best-effort */
+    BestEffort.emit(type, payload);
 }
 
 
@@ -133,7 +132,8 @@ function elicit(serverName, params = {}, options = {}) {
 
     const schema = checkSchema(params.requestedSchema);
 
-    if (!interactive && options.interactive !== true) {
+    /* plan D7: a run may set its own (RunScope.runWith({ mcpInteractive })) */
+    if (!Scope.scoped("mcpInteractive", interactive) && options.interactive !== true) {
         emit("mcp:elicitation_resolved", { id: null, server: serverName, action: "cancel", reason: "no console is attached to answer" });
         return Promise.resolve({ action: "cancel" });
     }
@@ -228,7 +228,8 @@ function setModelCaller(fn) {
 
 function callModel(request) {
 
-    if (modelCaller) return modelCaller(request);
+    const caller = Scope.scoped("mcpModelCaller", modelCaller); /* plan D7 */
+    if (caller) return caller(request);
 
     return require("../agent").callAI(request);
 }

@@ -180,7 +180,7 @@ module.exports = [
         "group": "mcp",
         "type": "boolean",
         "default": false,
-        "description": "Allow stdio MCP commands from project/workspace config. Keep false for untrusted repositories."
+        "description": "Allow stdio MCP commands from project/workspace config in every folder. Off: only folders you trusted (workspace trust) may start their own MCP servers."
     },
     {
         "key": "MCP_DISCOVERY_TTL_MS",

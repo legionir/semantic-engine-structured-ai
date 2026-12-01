@@ -27,6 +27,7 @@ const {
     assertNotSecretStoreOrAncestor
 } = require("../../../agent/context/WorkspaceBoundary");
 const { archiveKind, archiveStem, extractArchive } = require("./archive-extract");
+const BestEffort = require("../../../agent/runtime/BestEffort");
 
 
 
@@ -194,7 +195,7 @@ class FileManager {
             throw translate(error, relative);
         } finally {
             if (handle) {
-                await handle.close().catch(() => {});
+                await BestEffort.settle(handle.close());
             }
         }
     }
@@ -234,13 +235,13 @@ class FileManager {
                 await handle.sync();
                 await handle.close();
                 handle = null;
-                await fs.promises.chmod(temp, mode).catch(() => {});
+                await BestEffort.settle(fs.promises.chmod(temp, mode));
                 await fs.promises.rename(temp, target);
             } catch (error) {
                 if (handle) {
-                    await handle.close().catch(() => {});
+                    await BestEffort.settle(handle.close());
                 }
-                await fs.promises.rm(temp, { force: true }).catch(() => {});
+                await BestEffort.settle(fs.promises.rm(temp, { force: true }));
                 throw error;
             }
             const stats = await fs.promises.lstat(target);
@@ -290,13 +291,13 @@ class FileManager {
                 await handle.sync();
                 await handle.close();
                 handle = null;
-                await fs.promises.chmod(temp, mode).catch(() => {});
+                await BestEffort.settle(fs.promises.chmod(temp, mode));
                 await fs.promises.rename(temp, target);
             } catch (error) {
                 if (handle) {
-                    await handle.close().catch(() => {});
+                    await BestEffort.settle(handle.close());
                 }
-                await fs.promises.rm(temp, { force: true }).catch(() => {});
+                await BestEffort.settle(fs.promises.rm(temp, { force: true }));
                 throw error;
             }
             const stats = await fs.promises.lstat(target);
@@ -405,7 +406,7 @@ class FileManager {
             const written = await extractArchive(archive, destination, { kind, maxBytes, maxEntries });
             return { entry: this.describe(destination, await fs.promises.lstat(destination)), ...written };
         } catch (error) {
-            if (destination) await fs.promises.rm(destination, { recursive: true, force: true }).catch(() => {});
+            if (destination) await BestEffort.settle(fs.promises.rm(destination, { recursive: true, force: true }));
             throw translate(error, relative);
         }
     }

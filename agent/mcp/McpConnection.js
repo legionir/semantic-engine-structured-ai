@@ -7,6 +7,7 @@ const { StdioTransport } = require("./transports/StdioTransport");
 const { HttpTransport } = require("./transports/HttpTransport");
 const { SseTransport } = require("./transports/SseTransport");
 const { WebSocketTransport } = require("./transports/WebSocketTransport");
+const BestEffort = require("../runtime/BestEffort");
 
 
 /*
@@ -59,11 +60,8 @@ function setting(key, fallback) {
 
 
 function emit(type, payload) {
-    try {
-        require("../events").emit(type, payload);
-    } catch {
-        /* events are best effort: a client works without the bus */
-    }
+    /* events are best effort: a client works without the bus */
+    BestEffort.emit(type, payload);
 }
 
 

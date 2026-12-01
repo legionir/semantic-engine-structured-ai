@@ -18,7 +18,7 @@ const settings = require("../config");
 function resolveWorkspaceRoot() {
 
     const requested =
-        process.env.WORKSPACE_ROOT ||
+        require("../config").get("WORKSPACE_ROOT") ||
         process.cwd();
 
     const resolved =

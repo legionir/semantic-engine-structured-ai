@@ -7,6 +7,7 @@ const path = require("path");
 const settings = require("../config");
 const dataRoot = require("./DataRoot");
 const AtomicFile = require("./AtomicFile");
+const BestEffort = require("../runtime/BestEffort");
 
 
 function checkpointDirectory(context) {
@@ -159,7 +160,8 @@ function pruneCheckpoints(directory) {
     records.sort((a, b) => a.created_at.localeCompare(b.created_at));
     while (records.length > retention) {
         const oldest = records.shift();
-        try { fs.unlinkSync(oldest.file); } catch { /* best effort cleanup */ }
+        /* best effort cleanup */
+        BestEffort.removeFile(oldest.file);
     }
 }
 
@@ -203,7 +205,8 @@ function createCheckpoint(targets, context, reason = "before file mutation") {
         }
     }
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-    try { fs.chmodSync(directory, 0o700); } catch { /* Windows ACLs differ */ }
+    /* Windows ACLs differ */
+    BestEffort.setMode(directory, 0o700);
 
     const budget = { remaining: settings.get("FILE_CHECKPOINT_MAX_TOTAL_BYTES") };
     const entries = [];
@@ -355,7 +358,8 @@ function restoreRecord(record, context) {
     for (const entry of directories) {
         const target = resolveCheckpointPath(entry.path, context);
         fs.mkdirSync(target, { recursive: true, mode: entry.mode & 0o777 });
-        try { fs.chmodSync(target, entry.mode & 0o777); } catch { /* Windows ACLs differ */ }
+        /* Windows ACLs differ */
+        BestEffort.setMode(target, entry.mode & 0o777);
     }
 
     for (const entry of record.entries) {
@@ -383,7 +387,8 @@ function restoreRecord(record, context) {
         context.assertSafe(target, { rejectSymlinks: true });
         AtomicFile.writeFile(target, bytes);
         if (Number.isInteger(entry.mode)) {
-            try { fs.chmodSync(target, entry.mode & 0o777); } catch { /* Windows ACLs differ */ }
+            /* Windows ACLs differ */
+            BestEffort.setMode(target, entry.mode & 0o777);
         }
     }
 }

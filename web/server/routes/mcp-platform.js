@@ -308,7 +308,7 @@ module.exports = async function McpPlatformRoutes(shared, request) {
         try {
             await client.reconnectNow();
             manager.lastDiscoveryAt = null;
-            await manager.discover({ force: true }).catch(() => {});
+            await manager.discover({ force: true }).catch(require("../../../agent/runtime/LogStore").logs.failed("mcp", "MCP discovery failed"));
             sendJson(res, 200, maskValues({ ok: true, server: client.describe() }));
         } catch (error) {
             sendJson(res, 502, maskValues({ error: error.message, server: client.describe() }));

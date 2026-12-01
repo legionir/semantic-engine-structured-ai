@@ -21,15 +21,8 @@ async function shutdown({ tools, eventstore } = {}) {
 
     if (eventstore && typeof eventstore.flush === "function") {
 
-        try {
-
-            await eventstore.flush();
-
-        } catch {
-
-            /* a store flush must never hide the run result */
-
-        }
+        /* never rejects: a failed write is logged by the append queue (plan D6) */
+        await eventstore.flush();
 
     }
 

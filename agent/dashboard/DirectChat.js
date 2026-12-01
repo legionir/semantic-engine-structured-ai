@@ -117,8 +117,9 @@ async function list(options = {}) {
         try {
             const chat = JSON.parse(await fs.promises.readFile(path.join(dir, name), "utf8"));
             chats.push({ id: chat.id, title: chat.title, updated_at: chat.updated_at, messages: chat.messages.length });
-        } catch {
+        } catch (error) {
             /* a damaged file is skipped, not fatal */
+            require("../runtime/LogStore").logs.warn("dashboard", `a damaged direct chat file was skipped: ${error && error.message}`); /* plan D9 */
         }
     }
 
@@ -138,8 +139,29 @@ async function create(options = {}) {
     };
 
     await write(chat, options.dataHome);
+    await prune(options.dataHome, chat.id);
 
     return view(chat);
+}
+
+
+/* plan D3: at most DIRECT_CHAT_MAX chats; the least recently used go,
+   never the one just created or one waiting for an answer */
+async function prune(dataHome, keep) {
+
+    const max = Number(require("../config").get("DIRECT_CHAT_MAX")) || 0;
+    if (max <= 0) return [];
+
+    const chats = await list({ dataHome });
+    const dropped = [];
+
+    for (const chat of chats.slice(max).reverse()) {
+        if (chat.id === keep || pending.has(chat.id)) continue;
+        await fs.promises.rm(fileFor(chat.id, dataHome), { force: true });
+        dropped.push(chat.id);
+    }
+
+    return dropped;
 }
 
 

@@ -20,6 +20,7 @@ const { EventEmitter } = require("events");
 
 const settings = require("../config");
 const { redactSecrets, maskText } = require("../events/EventRedactor");
+const BestEffort = require("./BestEffort");
 
 const LEVELS = Object.freeze(["debug", "info", "warn", "error"]);
 const LEVEL_RANK = Object.freeze({ debug: 0, info: 1, warn: 2, error: 3 });
@@ -158,6 +159,8 @@ class LogStore extends EventEmitter {
     info(source, message, details) { return this.record("info", source, message, details); }
     warn(source, message, details) { return this.record("warn", source, message, details); }
     error(source, message, details) { return this.record("error", source, message, details); }
+    /* plan D9: a promise's .catch handler that logs instead of swallowing */
+    failed(source, what, level = "warn") { return error => { this.record(level, source, `${what}: ${error && error.message}`); return undefined; }; }
 
 
     push(entry) {
@@ -216,7 +219,7 @@ class LogStore extends EventEmitter {
     async clear() {
         this.entries = [];
         await this.flush();
-        if (this.file()) await this.rotate().catch(() => {});
+        if (this.file()) await BestEffort.settle(this.rotate()); /* nothing to rotate yet */
         this.emit("cleared");
     }
 
@@ -326,14 +329,14 @@ class LogStore extends EventEmitter {
         await fs.promises.access(this.file());
         const keep = Math.max(1, Number(setting("LOG_FILE_KEEP", 3)) || 3);
         /* .keep and anything older (left by a larger LOG_FILE_KEEP) is dropped */
-        for (const name of await fs.promises.readdir(this.dir).catch(() => [])) {
+        for (const name of (await BestEffort.settle(fs.promises.readdir(this.dir))) || []) {
             const index = name.startsWith(`${FILE_NAME}.`) ? Number(name.slice(FILE_NAME.length + 1)) : NaN;
             if (Number.isInteger(index) && index >= keep) {
-                await fs.promises.rm(path.join(this.dir, name), { force: true }).catch(() => {});
+                await BestEffort.settle(fs.promises.rm(path.join(this.dir, name), { force: true }));
             }
         }
         for (let index = keep - 1; index >= 1; index--) {
-            await fs.promises.rename(`${this.file()}.${index}`, `${this.file()}.${index + 1}`).catch(() => {});
+            await BestEffort.settle(fs.promises.rename(`${this.file()}.${index}`, `${this.file()}.${index + 1}`)); /* a gap in the numbering */
         }
         await fs.promises.rename(this.file(), `${this.file()}.1`);
     }

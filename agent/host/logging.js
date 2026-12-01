@@ -35,12 +35,12 @@ module.exports = function createLogging(host) {
     */
 
     const LOG_STREAM =
-        process.env.AGENT_LOG_STREAM === "stderr"
+        require("../config/ProcessEnvironment").read("AGENT_LOG_STREAM") === "stderr"
             ? console.error
             : console.log;
 
     const PRINT_FINAL =
-        process.env.AGENT_PRINT_FINAL !== "0";
+        require("../config/ProcessEnvironment").read("AGENT_PRINT_FINAL") !== "0";
 
 
     function logScope(scope) {

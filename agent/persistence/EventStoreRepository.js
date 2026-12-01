@@ -7,6 +7,8 @@ const settings = require("../config");
 const dataRoot = require("../persistence/DataRoot");
 const SchemaVersion = require("./SchemaVersion");
 const EventRedactor = require("../events/EventRedactor");
+const AppendQueue = require("./AppendQueue");
+const { StringDecoder } = require("string_decoder");
 
 
 /*
@@ -36,7 +38,6 @@ const EventRedactor = require("../events/EventRedactor");
 */
 
 const STORE_VERSION = "1";
-const pendingWrites = new Map();
 
 /* P0-5: the store holds tool arguments and output, so it is private to
    the user (ignored on Windows) and secrets are masked before writing. */
@@ -129,7 +130,9 @@ function append(event) {
 
     } catch (error) {
 
-        /* An event store must never break the work it observes. */
+        /* An event store must never break the work it observes; the
+           failure goes to the application log (plan D6) */
+        AppendQueue.report("eventstore", "the event store", error);
         return false;
     }
 }
@@ -152,65 +155,13 @@ async function appendQueued(event) {
     } catch {
         return false;
     }
-    const previous = pendingWrites.get(file) || Promise.resolve();
-    const next = previous
-        .then(async () => {
-            await fs.promises.mkdir(storeRoot(root), { recursive: true, mode: privateDirMode });
-            await fs.promises.appendFile(
-                file,
-                line,
-                { encoding: "utf8", mode: privateFileMode }
-            );
-            return true;
-        })
-        .catch(() => false);
-
-    pendingWrites.set(file, next);
-    void next.finally(() => {
-        if (pendingWrites.get(file) === next) pendingWrites.delete(file);
-    });
-    return next;
+    /* plan D6: the shared append queue, which logs a failed write */
+    return AppendQueue.append(file, line, { source: "eventstore", fileMode: privateFileMode, dirMode: privateDirMode });
 }
 
 
 async function flush() {
-    await Promise.all([...pendingWrites.values()]);
-}
-
-
-/*
-| Re-read every stored event for a day and run it through a matcher, so a
-| caller can filter by run_id, scope or seq without loading a whole file
-| into memory.
-*/
-
-function readDay(at) {
-
-    const file = fileFor(at);
-
-    if (!fs.existsSync(file)) {
-        return [];
-    }
-
-    const events = [];
-
-    for (const line of fs.readFileSync(file, "utf8").split("\n")) {
-
-        if (line.trim() === "") {
-            continue;
-        }
-
-        try {
-
-            events.push(JSON.parse(line));
-
-        } catch {
-
-            /* skip a corrupt line rather than killing the read */
-        }
-    }
-
-    return events;
+    await AppendQueue.flush();
 }
 
 
@@ -251,7 +202,7 @@ function query({
 
     for (const day of days) {
 
-        for (const event of readDay(day, root)) {
+        for (const event of eachEvent(day, root)) {
 
             if (run_id !== null && event.run_id !== run_id) {
                 continue;
@@ -291,52 +242,69 @@ function query({
 | explicit day keys.
 */
 
-function readDay(day, root) {
+/*
+| Plan D6: a day is read line by line, 64 KB at a time, and each event is
+| handed over as it is parsed, so query() holds only what matches, never
+| the whole file. A multi-byte character cut by a chunk edge is kept whole.
+*/
+function* eachEvent(day, root) {
 
     const file =
         typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)
             ? path.join(storeRoot(root), `${day}.jsonl`)
             : fileFor(day, root);
 
-    if (!fs.existsSync(file)) return [];
+    let fd;
+    try {
+        fd = fs.openSync(file, "r");
+    } catch (error) {
+        if (error.code === "ENOENT") return;
+        throw error;
+    }
 
-    const events = [];
-    const fd = fs.openSync(file, "r");
     const buffer = Buffer.allocUnsafe(64 * 1024);
+    const decoder = new StringDecoder("utf8");
     let carry = "";
+
+    const parse = line => {
+        if (!line.trim()) return undefined;
+        try {
+            return JSON.parse(line);
+        } catch {
+            return undefined; /* a corrupt or truncated line is skipped, not fatal */
+        }
+    };
 
     try {
         for (;;) {
             const bytes = fs.readSync(fd, buffer, 0, buffer.length, null);
             if (bytes === 0) break;
 
-            carry += buffer.subarray(0, bytes).toString("utf8");
-            const lines = carry.split("\n");
-            carry = lines.pop() || "";
-
-            for (const line of lines) {
-                if (!line.trim()) continue;
-                try {
-                    events.push(JSON.parse(line));
-                } catch {
-                    /* skip a corrupt line rather than killing the read */
-                }
+            carry += decoder.write(buffer.subarray(0, bytes));
+            let start = 0;
+            let end;
+            while ((end = carry.indexOf("\n", start)) !== -1) {
+                const event = parse(carry.slice(start, end));
+                if (event !== undefined) yield event;
+                start = end + 1;
             }
+            carry = carry.slice(start);
         }
 
-        if (carry.trim()) {
-            try {
-                events.push(JSON.parse(carry));
-            } catch {
-                /* skip a truncated/corrupt final line */
-            }
-        }
+        const event = parse(carry + decoder.end());
+        if (event !== undefined) yield event;
     } finally {
         fs.closeSync(fd);
     }
-
-    return events;
 }
+
+
+/* every event of a day, as an array (small days; query() streams) */
+function readDay(day, root) {
+
+    return [...eachEvent(day, root)];
+}
+
 
 function enumerateDays(start, end) {
 
@@ -406,6 +374,7 @@ module.exports = {
     appendQueued,
     flush,
     readDay,
+    eachEvent,
     query,
     listDays,
     attach,

@@ -1,5 +1,7 @@
 "use strict";
 
+const BestEffort = require("../../agent/runtime/BestEffort");
+
 /*
 |--------------------------------------------------------------------------
 | Web router — EXECUTION_PLAN Phase 23
@@ -94,11 +96,8 @@ function sendError(res, error) {
 
     if (res.headersSent || res.writableEnded) {
 
-        try {
-            res.end();
-        } catch {
-            /* the socket is already gone */
-        }
+        /* the socket is already gone */
+        BestEffort.end(res);
 
         return;
     }

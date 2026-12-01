@@ -25,6 +25,7 @@ const path = require("path");
 const { spawn } = require("child_process");
 
 const settings = require("../config");
+const BestEffort = require("../runtime/BestEffort");
 
 
 const HINTS = {
@@ -267,11 +268,8 @@ function tailLimit() {
 
 
 function emit(type, payload) {
-    try {
-        require("../events").emit(type, payload);
-    } catch {
-        /* best effort */
-    }
+    /* best effort */
+    BestEffort.emit(type, payload);
 }
 
 

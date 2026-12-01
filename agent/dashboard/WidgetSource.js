@@ -18,6 +18,7 @@
 
 const dns = require("dns");
 const net = require("net");
+const BestEffort = require("../runtime/BestEffort");
 
 /* one source answer: at most 1 MB, within 10 seconds */
 const LIMITS = Object.freeze({ bytes: 1024 * 1024, timeoutMs: 10000 });
@@ -132,7 +133,7 @@ async function readLimited(response) {
         if (done) break;
         size += value.length;
         if (size > LIMITS.bytes) {
-            await reader.cancel().catch(() => {});
+            await BestEffort.settle(reader.cancel());
             throw new Error("the source answered with more than 1 MB");
         }
         chunks.push(Buffer.from(value));

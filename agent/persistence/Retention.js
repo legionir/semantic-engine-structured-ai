@@ -175,8 +175,8 @@ function start(targets, { log = null, intervalMs = dayMs(), clock = Date } = {})
 
     const run = () => sweepAll(typeof targets === "function" ? targets() : targets, { now: clock.now(), log });
 
-    const done = Promise.resolve().then(run).catch(() => null);
-    const timer = setInterval(() => { run().catch(() => null); }, intervalMs);
+    const done = Promise.resolve().then(run).catch(require("../runtime/LogStore").logs.failed("retention", "retention sweep failed"));
+    const timer = setInterval(() => { run().catch(require("../runtime/LogStore").logs.failed("retention", "retention sweep failed")); }, intervalMs);
     if (typeof timer.unref === "function") timer.unref();
 
     return { done, stop: () => clearInterval(timer) };

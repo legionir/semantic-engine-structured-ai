@@ -1,6 +1,7 @@
 "use strict";
 
 const { Worker, isMainThread, parentPort, workerData } = require("worker_threads");
+const BestEffort = require("../../runtime/BestEffort");
 
 if (!isMainThread) {
     let matcher;
@@ -64,7 +65,7 @@ if (!isMainThread) {
                 const timer = setTimeout(() => {
                     this.pending.delete(id);
                     this.closed = true;
-                    this.worker.terminate().catch(() => {});
+                    BestEffort.settle(this.worker.terminate());
                     reject(new Error(`Regular expression evaluation exceeded ${this.timeoutMs} ms; search was stopped.`));
                 }, this.timeoutMs);
                 this.pending.set(id, { resolve, reject, timer });

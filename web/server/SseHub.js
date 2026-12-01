@@ -3,6 +3,7 @@
 const { sendSseHeaders, writeSse } = require("./Response");
 const { TRANSIENT_EVENT_TYPES } = require("../../agent/events/EventTypes");
 const { lastStreamId, streamId } = require("./console/event-retention");
+const BestEffort = require("../../agent/runtime/BestEffort");
 
 
 /*
@@ -43,11 +44,8 @@ class SseHub {
 
         this.remove(client);
 
-        try {
-            res.destroy();
-        } catch {
-            /* already gone */
-        }
+        /* already gone */
+        BestEffort.destroy(res);
 
         return true;
     }
@@ -118,11 +116,8 @@ class SseHub {
 
         for (const client of [...this.clients]) {
             this.remove(client);
-            try {
-                client.res.end();
-            } catch {
-                /* already closed */
-            }
+            /* already closed */
+            BestEffort.end(client.res);
         }
     }
 

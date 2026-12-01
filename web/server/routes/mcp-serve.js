@@ -150,7 +150,7 @@ function createAdapter(shared, claims) {
                 throw httpError(429, "run queue is full");
             }
 
-            const work = startTask(task, { projectId, runFlags }).catch(() => {});
+            const work = startTask(task, { projectId, runFlags }).catch(require("../../../agent/runtime/LogStore").logs.failed("mcp", "a task started over MCP failed"));
 
             running.set(projectId, work);
 

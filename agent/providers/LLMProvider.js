@@ -252,7 +252,7 @@ class LLMProvider {
 
         if (response.status < 200 || response.status >= 300) {
 
-            const text = await response.text().catch(() => "");
+            const text = await response.text().catch(() => ""); /* the status alone describes the failure */
 
             throw ProviderError.fromHttp(this.name, response.status, response.header, text);
         }

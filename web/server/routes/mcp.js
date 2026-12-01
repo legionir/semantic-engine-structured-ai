@@ -133,7 +133,7 @@ module.exports = async function McpRoutes(shared, request) {
             }
             manager.invalidate();
             manager.load();
-            await toolRuntime.discoverMcpTools({ force: true }).catch(() => {});
+            await toolRuntime.discoverMcpTools({ force: true }).catch(require("../../../agent/runtime/LogStore").logs.failed("mcp", "MCP discovery failed"));
 
             sendJson(res, 200, { ok: true, path: file, target });
         } catch (error) {
@@ -155,7 +155,7 @@ module.exports = async function McpRoutes(shared, request) {
 
             await toolRuntime
                 .discoverMcpTools({ force: true })
-                .catch(() => {});
+                .catch(require("../../../agent/runtime/LogStore").logs.failed("mcp", "MCP discovery failed"));
         }
 
         const manager =
@@ -369,7 +369,7 @@ module.exports = async function McpRoutes(shared, request) {
 
             await toolRuntime
                 .discoverMcpTools({ force: true })
-                .catch(() => {});
+                .catch(require("../../../agent/runtime/LogStore").logs.failed("mcp", "MCP discovery failed"));
         }
 
         sendJson(res, 200, {

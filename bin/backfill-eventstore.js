@@ -21,9 +21,10 @@
 
 const fs = require("fs");
 const path = require("path");
+const BestEffort = require("../agent/runtime/BestEffort");
 
 let workspace =
-    process.env.WORKSPACE_ROOT ||
+    require("../agent/config").get("WORKSPACE_ROOT") ||
     process.cwd();
 
 for (let i = 2; i < process.argv.length; i++) {
@@ -76,15 +77,9 @@ function existingKeys() {
                 continue;
             }
 
-            try {
-
-                const e = JSON.parse(line);
-                keys.add(`${e.run_id || ""}|${e.seq}`);
-
-            } catch {
-
-                /* skip corrupt */
-            }
+            /* a corrupt line is skipped */
+            const e = BestEffort.parseJson(line);
+            if (e) keys.add(`${e.run_id || ""}|${e.seq}`);
         }
     }
 

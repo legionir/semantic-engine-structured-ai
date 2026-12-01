@@ -96,5 +96,14 @@ module.exports = [
         "min": 0,
         "max": 10000,
         "description": "Runs whose before/after snapshots are kept in a project's git repository; older ones are dropped. 0 keeps them all."
+    },
+    {
+        "key": "DIRECT_CHAT_MAX",
+        "group": "persistence",
+        "type": "number",
+        "default": 200,
+        "min": 0,
+        "max": 100000,
+        "description": "Direct chats kept on the dashboard; creating one past the limit deletes the least recently used. 0 keeps them all."
     }
 ];

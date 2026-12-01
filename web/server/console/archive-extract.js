@@ -24,6 +24,7 @@ const path = require("path");
 const zlib = require("zlib");
 const { pipeline } = require("stream/promises");
 const { Readable, Transform } = require("stream");
+const BestEffort = require("../../../agent/runtime/BestEffort");
 
 
 function failure(status, message) {
@@ -208,7 +209,7 @@ async function extractZip(archive, extraction) {
             await extraction.file(name, streams, unixMode & 0o111 ? 0o755 : 0o644);
         }
     } finally {
-        await handle.close().catch(() => {});
+        await BestEffort.settle(handle.close());
     }
 }
 

@@ -68,7 +68,7 @@ async function mcpServers(args = {}) {
 
     if (args.refresh) {
 
-        await manager.discover({ force: true }).catch(() => {});
+        await manager.discover({ force: true }).catch(require("../../runtime/LogStore").logs.failed("mcp", "MCP discovery failed"));
     }
 
     const servers =

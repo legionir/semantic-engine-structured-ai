@@ -45,8 +45,9 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
                 });
             }
 
-        } catch {
+        } catch (error) {
             /* a data home that cannot be read is not fatal */
+            require("../../../agent/runtime/LogStore").logs.warn("process", `the orphan process sweep could not read the data home: ${error && error.message}`); /* plan D9 */
         }
     }
 

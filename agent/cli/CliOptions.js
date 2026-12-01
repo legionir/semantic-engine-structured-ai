@@ -266,7 +266,7 @@ function separateFromSystem(environment, options) {
         require(path.join(REPO_ROOT, "agent", "projects", "SystemOverlap.js"));
 
     const chosen =
-        environment.WORKSPACE_ROOT || process.env.WORKSPACE_ROOT;
+        environment.WORKSPACE_ROOT || require(path.join(REPO_ROOT, "agent", "config")).get("WORKSPACE_ROOT");
 
     if (chosen) {
 

@@ -54,8 +54,9 @@ module.exports = function createDashboardWatch() {
                 watcher?.close();
                 watcher = null;
             });
-        } catch {
+        } catch (error) {
             /* no watch (an unusual file system): saves still notify */
+            require("../../../agent/runtime/LogStore").logs.warn("dashboard", `the widget folder cannot be watched; saves still notify: ${error && error.message}`); /* plan D9 */
         }
     }
 

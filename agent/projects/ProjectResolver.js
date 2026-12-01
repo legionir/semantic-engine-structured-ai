@@ -175,7 +175,7 @@ function resolveProjectForRun(options = {}, { registry, workspaceRoot } = {}) {
 
     const defaultRecord =
         activeRegistry.resolveDefault(
-            workspaceRoot || process.env.WORKSPACE_ROOT || process.cwd()
+            workspaceRoot || require("../config").get("WORKSPACE_ROOT") || process.cwd()
         );
 
     /*

@@ -46,7 +46,8 @@ module.exports = function createSessionLog(shared) {
     }
 
 
-    function saveSession() {
+    /* { durable: false } while a turn runs (plan D4) */
+    function saveSession(options = {}) {
 
         if (!sessionsEnabled()) {
             return state.session;
@@ -60,7 +61,7 @@ module.exports = function createSessionLog(shared) {
 
         try {
 
-            return sessions.saveSession(state.session);
+            return sessions.saveSession(state.session, undefined, options);
 
         } catch {
 
@@ -91,7 +92,7 @@ module.exports = function createSessionLog(shared) {
             message
         });
 
-        saveSession();
+        saveSession({ durable: false });
 
         return message;
     }

@@ -42,14 +42,25 @@ function isUntrustedStdio(config) {
         return false;
     }
 
-    const trustProjectConfig =
-        settings.get("MCP_TRUST_PROJECT_CONFIG") === true;
+    if (config.transport !== "stdio" || !["project", "workspace"].includes(config.source)) {
+        return false;
+    }
 
-    return (
-        config.transport === "stdio" &&
-        ["project", "workspace"].includes(config.source) &&
-        !trustProjectConfig
-    );
+    /* plan D8: the folder's own trust (WorkspaceTrust) starts it; the
+       setting trusts project MCP configuration everywhere */
+    return settings.get("MCP_TRUST_PROJECT_CONFIG") !== true && !folderTrusted(config);
+}
+
+
+function folderTrusted(config) {
+
+    const root = config.sandbox && config.sandbox.root;
+
+    try {
+        return Boolean(root) && require("../projects/WorkspaceTrust").isTrusted(root) === true;
+    } catch {
+        return false; /* an unreadable trust store trusts nothing */
+    }
 }
 
 

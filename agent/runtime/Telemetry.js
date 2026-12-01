@@ -4,6 +4,7 @@ const nodePath = require("path");
 const settings = require("../config");
 const childEnvironment = require("../tools/process/ChildEnvironment");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
+const Scope = require("./RunScope");
 
 /*
 |--------------------------------------------------------------------------
@@ -220,7 +221,7 @@ function record({
     durationMs,
     agent,
     error,
-    run_id,
+    run_id = Scope.currentRunId(), /* plan D7: the emitting run's bucket */
     project_id,
     project_root,
     arguments: args
@@ -325,7 +326,7 @@ function record({
 }
 
 
-function changedFiles(runId) {
+function changedFiles(runId = Scope.currentRunId()) {
 
     const bucket = runId ? RUN_BUCKETS.get(runId) : null;
     const changed = new Set(bucket ? bucket.changed_files : STATE.changed_files);
@@ -363,7 +364,7 @@ function dirtyFiles(runId) {
 }
 
 
-function changeTrackingComplete(runId) {
+function changeTrackingComplete(runId = Scope.currentRunId()) {
     const bucket = runId ? RUN_BUCKETS.get(runId) : null;
     return bucket ? bucket.change_tracking_complete : STATE.change_tracking_complete;
 }
@@ -375,9 +376,7 @@ function changeTrackingComplete(runId) {
 | No process command lines: they can carry anything the agent typed.
 */
 function systemFigures() {
-
     try {
-
         const sample = require("./SystemResources").snapshot();
         const mb = bytes => Math.round(bytes / (1024 * 1024));
 
@@ -400,10 +399,13 @@ function systemFigures() {
 }
 
 
-async function runtimeStats(args) {
-
+/* plan D7: a run (or a project's tool context) sees only its own figures;
+   only a call outside any run or project gets the process's */
+async function runtimeStats(args, context) {
+    const runId = (context && context.runId) || Scope.currentRunId();
+    const view = (runId && bucketFor(runId)) || (context && context.scoped ? bucketFor(`scope:${context.projectId}`) : STATE);
     const perTool =
-        [...STATE.per_tool.entries()]
+        [...view.per_tool.entries()]
             .map(
                 ([name, stats]) => ({
                     tool: name,
@@ -417,10 +419,10 @@ async function runtimeStats(args) {
 
     const result = {
         uptime_ms: Date.now() - STATE.started_at,
-        total_calls: STATE.total_calls,
-        total_failures: STATE.total_failures,
-        files_changed: changedFiles(),
-        file_tracking_complete: changeTrackingComplete(),
+        total_calls: view.total_calls,
+        total_failures: view.total_failures,
+        files_changed: changedFiles(view === STATE ? null : runId),
+        file_tracking_complete: changeTrackingComplete(view === STATE ? null : runId),
         tools: perTool,
         system: systemFigures()
     };
@@ -432,7 +434,7 @@ async function runtimeStats(args) {
                 ? args.recent_limit
                 : 10;
 
-        result.recent_calls = STATE.recent.slice(-limit);
+        result.recent_calls = view.recent.slice(-limit);
     }
 
     return result;
@@ -445,7 +447,6 @@ async function runtimeStats(args) {
 function reset(runId, root) {
 
     if (runId) {
-
         RUN_BUCKETS.delete(runId);
         const bucket = bucketFor(runId);
         bucket.root = root || activeProjectRoot();
@@ -465,12 +466,13 @@ function reset(runId, root) {
 
 
 function runSummary() {
-
+    const runId = Scope.currentRunId();
+    const view = (runId && RUN_BUCKETS.get(runId)) || STATE;
     return {
-        calls: STATE.total_calls,
-        failures: STATE.total_failures,
-        files_changed: changedFiles(),
-        file_tracking_complete: changeTrackingComplete()
+        calls: view.total_calls,
+        failures: view.total_failures,
+        files_changed: changedFiles(view === STATE ? null : runId),
+        file_tracking_complete: changeTrackingComplete(view === STATE ? null : runId)
     };
 }
 
@@ -478,9 +480,7 @@ function runSummary() {
 /* With a run id, the tools that specific run executed; without one, the
    historical process-wide view. */
 function executedToolNames(runId) {
-
     if (runId) {
-
         const bucket = RUN_BUCKETS.get(runId);
 
         return bucket ? [...bucket.per_tool.keys()] : [];

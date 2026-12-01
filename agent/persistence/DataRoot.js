@@ -86,8 +86,9 @@ function migrateLegacyOnce(workspaceRoot, root) {
 
     try {
         require("../projects/ProjectMigration").migrateProject({ id: "default", rootPath: workspaceRoot, dataRoot: root });
-    } catch {
+    } catch (error) {
         /* a failed copy leaves the old files where they were */
+        require("../runtime/LogStore").logs.warn("persistence", `could not copy the legacy .agent data to the central data root: ${error && error.message}`); /* plan D9 */
     }
 }
 

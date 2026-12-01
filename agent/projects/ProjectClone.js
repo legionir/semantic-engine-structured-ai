@@ -37,6 +37,7 @@ const path = require("path");
 const { spawnGit } = require("../tools/git/SafeGit");
 
 const settings = require("../config");
+const BestEffort = require("../runtime/BestEffort");
 
 
 const JOBS = new Map();
@@ -397,8 +398,9 @@ function finish(job, status, extra = {}) {
 
         try {
             fs.rmSync(job.path, { recursive: true, force: true });
-        } catch {
+        } catch (error) {
             /* left behind; the next clone into it is refused until removed */
+            require("../runtime/LogStore").logs.warn("projects", `could not remove a failed clone's folder: ${error && error.message}`); /* plan D9 */
         }
     }
 
@@ -570,11 +572,8 @@ function start(options = {}) {
 
     job.timer = setTimeout(() => {
 
-        try {
-            child.kill("SIGKILL");
-        } catch {
-            /* already gone */
-        }
+        /* already gone */
+        BestEffort.kill(child, "SIGKILL");
 
         finish(job, "failed", {
             error: `the clone did not finish within ${Math.round(settings.get("GIT_CLONE_TIMEOUT_MS") / 1000)}s (GIT_CLONE_TIMEOUT_MS)`

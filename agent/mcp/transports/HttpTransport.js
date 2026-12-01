@@ -614,7 +614,7 @@ class HttpTransport {
 
                 request.end();
 
-            }).catch(() => {});
+            }).catch(() => {}); /* closing the session is a courtesy to the server */
         }
 
         this.sessionId = null;

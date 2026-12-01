@@ -136,6 +136,30 @@ test("start() sweeps at once and then on its interval, reading the clock each ti
 });
 
 
+test("direct chats past DIRECT_CHAT_MAX: the least recently used go, new ones stay", async () => {
+
+    const DirectChat = require(path.join(REPO, "agent", "dashboard", "DirectChat.js"));
+    const dataHome = path.join(HOME, "chats-home");
+    const dir = DirectChat.chatsDir(dataHome);
+    fs.mkdirSync(dir, { recursive: true });
+    for (let i = 0; i < 4; i++) {
+        const stamp = new Date(NOW - (10 - i) * DAY).toISOString();
+        fs.writeFileSync(path.join(dir, `chat-old00${i}.json`), JSON.stringify({ id: `chat-old00${i}`, title: `old ${i}`, created_at: stamp, updated_at: stamp, messages: [] }));
+    }
+    settings.set("DIRECT_CHAT_MAX", 3);
+    try {
+        const fresh = await DirectChat.create({ dataHome });
+        const kept = (await DirectChat.list({ dataHome })).map(chat => chat.id);
+        assert.deepEqual(kept, [fresh.id, "chat-old003", "chat-old002"], "the two oldest were removed");
+        settings.set("DIRECT_CHAT_MAX", 0);
+        await DirectChat.create({ dataHome });
+        assert.equal((await DirectChat.list({ dataHome })).length, 4, "0 keeps them all");
+    } finally {
+        settings.set("DIRECT_CHAT_MAX", 200);
+    }
+});
+
+
 (async () => {
     let failed = 0;
     for (const { name, fn } of tests) {

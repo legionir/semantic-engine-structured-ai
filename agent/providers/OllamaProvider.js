@@ -193,7 +193,7 @@ class OllamaProvider extends LLMProvider {
         const cache = OllamaProvider.windowCache;
 
         if (!cache.has(key)) {
-            cache.set(key, this.showContextLength(model, options).catch(() => 0));
+            cache.set(key, this.showContextLength(model, options).catch(() => 0)); /* unknown window: the configured one */
         }
 
         const tokens = await cache.get(key);

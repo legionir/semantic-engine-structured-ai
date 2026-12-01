@@ -3,6 +3,7 @@ const path = require("path");
 
 const protocol = require("../protocol");
 const childEnvironment = require("../../tools/process/ChildEnvironment");
+const BestEffort = require("../../runtime/BestEffort");
 
 
 /*
@@ -319,13 +320,8 @@ class StdioTransport {
 
         this.closeHandler({ code: null, signal: null, error: reason });
 
-        try {
-
-            child.kill("SIGTERM");
-
-        } catch {
-            /* the process is already gone */
-        }
+        /* the process is already gone */
+        BestEffort.kill(child, "SIGTERM");
     }
 
 
@@ -544,21 +540,11 @@ class StdioTransport {
             return;
         }
 
-        try {
+        /* the pipe is already gone */
+        BestEffort.end(child.stdin);
 
-            child.stdin.end();
-
-        } catch {
-            /* the pipe is already gone */
-        }
-
-        try {
-
-            child.kill("SIGTERM");
-
-        } catch {
-            /* the process is already gone */
-        }
+        /* the process is already gone */
+        BestEffort.kill(child, "SIGTERM");
 
         /*
         | A server that ignores SIGTERM must not keep the runtime alive,

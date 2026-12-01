@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const BestEffort = require("../runtime/BestEffort");
 
 
 /*
@@ -113,11 +114,8 @@ function writeFile(filePath, content, options) {
 
     } catch (error) {
 
-        try {
-            fs.unlinkSync(tempPath);
-        } catch {
-            /* the temp file may never have been created */
-        }
+        /* the temp file may never have been created */
+        BestEffort.removeFile(tempPath);
 
         throw error;
     }

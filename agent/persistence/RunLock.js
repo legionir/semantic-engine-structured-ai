@@ -22,6 +22,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const BestEffort = require("../runtime/BestEffort");
 
 const LOCK_NAME = "run.lock";
 const held = new Map(); /* resolved root → hold count */
@@ -144,11 +145,8 @@ function release(resolved) {
     const lock = read(resolved);
 
     if (lock && lock.pid === process.pid) {
-        try {
-            fs.unlinkSync(lockFile(resolved));
-        } catch {
-            /* already removed: nothing left to release */
-        }
+        /* already removed: nothing left to release */
+        BestEffort.removeFile(lockFile(resolved));
     }
 }
 

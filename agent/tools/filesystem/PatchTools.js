@@ -7,6 +7,7 @@ const PathBoundary = require("./PathBoundary");
 const settings = require("../../config");
 const checkpoints = require("../../persistence/FileCheckpointRepository");
 const AtomicFile = require("../../persistence/AtomicFile");
+const BestEffort = require("../../runtime/BestEffort");
 
 
 function patchPath(header) {
@@ -336,7 +337,8 @@ async function applyPatch(args = {}, context) {
             }
             AtomicFile.writeFile(file.target, file.updatedBytes);
             if (file.mode !== null) {
-                try { fs.chmodSync(file.target, file.mode); } catch { /* Windows ACLs differ */ }
+                /* Windows ACLs differ */
+                BestEffort.setMode(file.target, file.mode);
             }
         }
     } catch (error) {

@@ -1,5 +1,7 @@
 "use strict";
 
+const BestEffort = require("./BestEffort");
+
 /*
 |--------------------------------------------------------------------------
 | Run Signal Race
@@ -47,8 +49,8 @@ function raceRunSignal(promise, signal, { waitMs = 0, stopError } = {}) {
     });
 
     /* neither losing side may surface as an unhandled rejection */
-    stopped.catch(() => {});
-    work.catch(() => {});
+    BestEffort.observed(stopped);
+    BestEffort.observed(work);
 
     return Promise.race([work, stopped]).finally(() => {
 

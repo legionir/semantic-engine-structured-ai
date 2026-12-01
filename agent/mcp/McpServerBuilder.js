@@ -377,7 +377,9 @@ function openApiNodeTools(spec) {
 | an API that needs a token. Edit freely, then mcp_build {action: "reload"}.
 */
 
-const BASE_URL = process.env["OPENAPI_BASE_URL"] || ${JSON.stringify(spec.baseUrl)};
+/* the generated server is its own program: its environment is its configuration */
+const ENVIRONMENT = process.env;
+const BASE_URL = ENVIRONMENT.OPENAPI_BASE_URL || ${JSON.stringify(spec.baseUrl)};
 
 const OPERATIONS = ${JSON.stringify(table, null, 4)};
 
@@ -394,7 +396,7 @@ async function call(operation, args) {
         if (where === "header") headers[key] = String(args[key]);
         if (where === "body") { body = JSON.stringify(args[key]); headers["content-type"] = "application/json"; }
     }
-    if (process.env["OPENAPI_BEARER_TOKEN"]) headers.authorization = "Bearer " + process.env["OPENAPI_BEARER_TOKEN"];
+    if (ENVIRONMENT.OPENAPI_BEARER_TOKEN) headers.authorization = "Bearer " + ENVIRONMENT.OPENAPI_BEARER_TOKEN;
     const target = new URL(pathname.replace(/^\\//, ""), url);
     target.search = url.search;
     const response = await fetch(target, { method, headers, body, signal: AbortSignal.timeout(60000) });

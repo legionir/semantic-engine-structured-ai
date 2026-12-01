@@ -310,7 +310,7 @@ module.exports = function createConversations(shared) {
     | A background conversation is saved under its project's data root, so
     | it appears in that project's history like a foreground one.
     */
-    function saveConversation(conv) {
+    function saveConversation(conv, options = {}) {
 
         if (!conv.session || runtime.settings.get("SESSIONS_ENABLED") !== true) {
             return;
@@ -332,11 +332,11 @@ module.exports = function createConversations(shared) {
             conv.session.turns =
                 conv.messages.filter(message => message.role === "user").length;
 
-            runtime.sessions.saveSession(conv.session, context.dataRoot);
+            runtime.sessions.saveSession(conv.session, context.dataRoot, options);
 
-        } catch {
-
+        } catch (error) {
             /* a project whose data root cannot be written is not fatal */
+            require("../../../agent/runtime/LogStore").logs.warn("sessions", `could not save a project conversation: ${error && error.message}`); /* plan D9 */
         }
     }
 

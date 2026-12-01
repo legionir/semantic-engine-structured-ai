@@ -421,6 +421,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `EVENTSTORE_RETENTION_DAYS` | number | `30` | Days of event store files kept per project; older days are removed when the console starts and once a day. 0 keeps them all. |
 | `JOURNAL_RETENTION_DAYS` | number | `30` | Days of journal folders kept per project; older days are removed when the console starts and once a day. 0 keeps them all. |
 | `RUN_SNAPSHOT_MAX` | number | `50` | Runs whose before/after snapshots are kept in a project's git repository; older ones are dropped. 0 keeps them all. |
+| `DIRECT_CHAT_MAX` | number | `200` | Direct chats kept on the dashboard; creating one past the limit deletes the least recently used. 0 keeps them all. |
 | `RESPONSE_FORMAT_MODE` | enum | `"auto"` | Whether to send response_format. auto stops sending it to an endpoint that rejected it, always keeps sending it, never leaves it out from the start. |
 | `AGENT_SCHEMA` | enum · fixed at startup | `"default"` | Which response schema file to send. Read once at startup. |
 | `AGENT_PROVIDER` | enum | `"openai-compatible"` | Which LLM API the endpoint speaks. openai-compatible keeps AGENT_BASE_URL as is; for any other provider AGENT_BASE_URL is used only when set, otherwise the vendor endpoint applies. |
@@ -586,7 +587,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_SERVERS` | string | `""` | MCP servers declared as JSON in the environment, in the same shape as .mcp.json. Applied after the files, so it wins. |
 | `MCP_EXPOSE_TOOLS` | enum | `"both"` | How an MCP server's tools reach the model. namespaced declares each one as mcp__<server>__<tool>, gateway offers only mcp_call, both does each. |
 | `MCP_AUTO_DISCOVER` | boolean | `false` | List configured server tools when a run starts. Disabled by default so workspace configuration cannot execute before explicit review. |
-| `MCP_TRUST_PROJECT_CONFIG` | boolean | `false` | Allow stdio MCP commands from project/workspace config. Keep false for untrusted repositories. |
+| `MCP_TRUST_PROJECT_CONFIG` | boolean | `false` | Allow stdio MCP commands from project/workspace config in every folder. Off: only folders you trusted (workspace trust) may start their own MCP servers. |
 | `MCP_DISCOVERY_TTL_MS` | number | `300000` | How long a discovered tool catalogue is reused before the servers are asked again. |
 | `MCP_CALL_TIMEOUT_MS` | number | `60000` | Timeout for one tool call to an MCP server. |
 | `MCP_CONNECT_TIMEOUT_MS` | number | `20000` | Timeout for the handshake with an MCP server, and for reading its tool list. |

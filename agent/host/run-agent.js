@@ -258,11 +258,8 @@ module.exports = function createRunAgent(host) {
 
             toolRuntime.shutdown();
 
-            try {
-                await eventstore.flush();
-            } catch {
-                /* a store flush must never hide the run result */
-            }
+            /* never rejects: a failed write is logged by the append queue (plan D6) */
+            await eventstore.flush();
 
             /*
             | A final action that carries an error is a failed run,
@@ -279,11 +276,8 @@ module.exports = function createRunAgent(host) {
 
             toolRuntime.shutdown();
 
-            try {
-                await eventstore.flush();
-            } catch {
-                /* a store flush must never hide the run result */
-            }
+            /* never rejects: a failed write is logged by the append queue (plan D6) */
+            await eventstore.flush();
 
             console.error(
                 "\nAgent failed:\n"

@@ -289,8 +289,9 @@ async function runDiscussion(runtime, options) {
         }
     }
 
-    if (!task && process.env.AGENT_TASK) {
-        task = process.env.AGENT_TASK.trim();
+    const fromEnvironment = require("../config/ProcessEnvironment").read("AGENT_TASK");
+    if (!task && fromEnvironment) {
+        task = fromEnvironment.trim();
     }
 
     if (!task) {

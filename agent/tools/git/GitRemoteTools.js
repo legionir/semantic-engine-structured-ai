@@ -28,6 +28,7 @@ const settings = require("../../config");
 const ToolContext = require("../ToolContext");
 const { isInsideRoot } = require("../../context/WorkspaceBoundary");
 const { _internal } = require("./GitTools");
+const BestEffort = require("../../runtime/BestEffort");
 
 const { gitExec, gitCwd, assertString } = _internal;
 
@@ -111,13 +112,8 @@ function realTarget(target) {
         existing = parent;
     }
 
-    let base = existing;
-
-    try {
-        base = fs.realpathSync(existing);
-    } catch {
-        /* keep the textual path */
-    }
+    /* a path that cannot be resolved keeps its textual spelling */
+    const base = BestEffort.realpath(existing);
 
     return path.join(base, ...rest);
 }
@@ -134,13 +130,8 @@ function allowedWorktreePath(ctx, inputPath) {
 
     const inside = roots.some(root => {
 
-        let canonical = root;
-
-        try {
-            canonical = fs.realpathSync(root);
-        } catch {
-            /* a missing root can still be named; it is compared textually */
-        }
+        /* a missing root can still be named; it is compared textually */
+        const canonical = BestEffort.realpath(root);
 
         return isInsideRoot(canonical, real) && path.resolve(canonical) !== path.resolve(real);
     });
