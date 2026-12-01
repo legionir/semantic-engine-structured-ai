@@ -4,6 +4,14 @@
 
 module.exports = [
     {
+        "key": "AGENT_PROFILE",
+        "group": "endpoint",
+        "type": "enum",
+        "values": ["full", "lite"],
+        "default": "full",
+        "description": "lite is for small and local models: the main agent gets 12 core tools, one short prompt, no skill/agent lists, no delegation and no response schema, so the first request is about 15 KB instead of about 80 KB."
+    },
+    {
         "key": "GIT_RUN_REPO_HOOKS",
         "group": "tools",
         "type": "boolean",

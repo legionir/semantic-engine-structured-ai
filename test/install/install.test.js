@@ -49,6 +49,7 @@ async function main() {
         assert.match(compose, /PROCESS_SANDBOX_MODE: bwrap/);
         assert.match(compose, /seccomp=unconfined/);
         assert.match(compose, /apparmor=unconfined/);
+        assert.match(compose, /systempaths=unconfined/, "bwrap mounts its own /proc");
         assert.match(fs.readFileSync(path.join(REPO, "Dockerfile"), "utf8"), /bubblewrap/);
     });
 

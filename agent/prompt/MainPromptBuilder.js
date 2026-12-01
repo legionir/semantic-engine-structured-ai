@@ -17,6 +17,9 @@
 |   6. available_agents (JSON)
 |   7. task (user)
 |
+| Under AGENT_PROFILE=lite (plan P1, LiteProfile.js) only 1 (the lite
+| prompt), 3, 3a, 3b and 7 are sent.
+|
 | Every section arrives as an injected closure so registry edits and
 | text-file changes remain visible without a restart, exactly as
 | before.
@@ -43,6 +46,11 @@ class MainPromptBuilder {
     | `/skill`, which carries its own complete skill instead.
     */
     skillIndexMessage(task) {
+
+        /* lite: skills are found through skill_get, not listed */
+        if (this.lite()) {
+            return null;
+        }
 
         const skills =
             this.deps.skillIndex();
@@ -77,9 +85,16 @@ class MainPromptBuilder {
     }
 
 
+    lite() {
+
+        return typeof this.deps.isLite === "function" && this.deps.isLite();
+    }
+
+
     build(task, { project, omitSkillIndex = false } = {}) {
 
         const deps = this.deps;
+        const lite = this.lite();
 
         const projectMessage =
             deps.projectContextBuilder.build(project);
@@ -97,11 +112,13 @@ class MainPromptBuilder {
                     deps.systemPrompt()
             },
 
-            {
-                role: "system",
-                content:
-                    deps.executionRules()
-            },
+            lite
+                ? null
+                : {
+                    role: "system",
+                    content:
+                        deps.executionRules()
+                },
 
             jsonSystem({
                 type:
@@ -159,7 +176,7 @@ class MainPromptBuilder {
                   })
                 : null,
 
-            jsonSystem({
+            lite ? null : jsonSystem({
                 type:
                     "available_agents",
 

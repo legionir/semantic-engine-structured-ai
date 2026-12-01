@@ -237,8 +237,9 @@ async function runAgentCore(options = {}) {
                     }
                 };
 
+            /* plan P1: AGENT_PROFILE=lite narrows the tools, no delegation */
             return {
-                ...base,
+                ...require("../prompt/LiteProfile").applyToMainProfile(base),
 
                 model:
                     base.model || h.settings.get("AGENT_MODEL"),

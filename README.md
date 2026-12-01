@@ -297,7 +297,10 @@ AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
 ```
 
 - bubblewrap به user namespace نیاز دارد که پروفایل‌های پیش‌فرض seccomp و AppArmor
-  در Docker آن را می‌بندند؛ برای همین compose دو خط `security_opt` دارد.
+  در Docker آن را می‌بندند؛ برای همین compose خط‌های `seccomp=unconfined` و
+  `apparmor=unconfined` را دارد. bubblewrap برای هر دستور یک `/proc` تازه mount
+  می‌کند و kernel تا وقتی Docker بخش‌هایی از `/proc` را پوشانده این را رد می‌کند
+  (`Can't mount proc on /newroot/proc`)؛ خط `systempaths=unconfined` برای همین است.
 - روی میزبان‌هایی که user namespace بدون امتیاز را محدود می‌کنند (Ubuntu 24.04 به
   بعد) یک بار `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` لازم است.
 - پوشهٔ `deploy/workspace` باید برای کاربر `structured` داخل container قابل‌نوشتن باشد.
@@ -411,6 +414,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `PREVIEW_TUNNEL_PROVIDER` | enum | `"cloudflared"` | Tunnel used for a public preview address when none is chosen. cloudflared's quick tunnels need no account; ngrok needs an authtoken. The program must be installed on this server. |
 | `PREVIEW_NGROK_AUTHTOKEN` | string · secret | `""` | ngrok authtoken for preview tunnels. Empty: ngrok uses its own configuration file. |
 | `AGENT_TEMPERATURE` | number | `0.2` | Sampling temperature used when a profile does not set one. |
+| `AGENT_PROFILE` | enum | `"full"` | lite is for small and local models: the main agent gets 12 core tools (fs_read, fs_list, fs_write, fs_edit, apply_patch, terminal_exec, git_status, git_diff, plan_get, plan_set, plan_update, skill_get), one short prompt (`agent/config/system_prompt_lite.txt`), no skill/agent lists, no delegation and no response schema; the first request is about 15 KB instead of about 80 KB. |
 | `RESPONSE_FORMAT_MODE` | enum | `"auto"` | Whether to send response_format. auto stops sending it to an endpoint that rejected it, always keeps sending it, never leaves it out from the start. |
 | `AGENT_SCHEMA` | enum · fixed at startup | `"default"` | Which response schema file to send. Read once at startup. |
 | `AGENT_PROVIDER` | enum | `"openai-compatible"` | Which LLM API the endpoint speaks. openai-compatible keeps AGENT_BASE_URL as is; for any other provider AGENT_BASE_URL is used only when set, otherwise the vendor endpoint applies. |

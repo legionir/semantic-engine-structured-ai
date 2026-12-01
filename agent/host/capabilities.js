@@ -152,7 +152,8 @@ module.exports = function createCapabilities(host) {
 
     function mainAgentProfile() {
 
-        return (
+        /* plan P1: AGENT_PROFILE=lite narrows the tools and turns off delegation */
+        return require("../prompt/LiteProfile").applyToMainProfile(
             AGENTS_OF().find(
                 agent => agent.name === "main_agent"
             ) || {
