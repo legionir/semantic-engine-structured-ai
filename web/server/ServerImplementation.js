@@ -53,6 +53,8 @@ const createInterruptedRuns = require("./console/interrupted-runs");
 const createConversationRewind = require("./console/conversation-rewind");
 const { wellEncodedPath, serveStatic } = require("./console/static-files");
 const createDashboardWatch = require("./console/dashboard-watch");
+const createScheduler = require("./console/scheduler");
+const ScheduleRoutes = require("./routes/schedules");
 const { createPreview } = require("./preview/gateway");
 
 const ROUTE_GROUPS = [
@@ -75,7 +77,8 @@ const ROUTE_GROUPS = [
     require("./routes/skills"),
     require("./routes/home"),
     require("./routes/preview"),
-    require("./routes/agent-quality")
+    require("./routes/agent-quality"),
+    ScheduleRoutes
 ];
 
 /* keystrokes and resizes of an open terminal come in bursts */
@@ -241,12 +244,7 @@ function createServer(runtime, options = {}) {
     | what it needs from `shared` and adds what it returns, so the order
     | below is the dependency order (and keeps the bus listeners in place).
     */
-    const shared = {
-        approvalStore,
-        runtime,
-        sseHub,
-        state
-    };
+    const shared = { approvalStore, runtime, sseHub, state };
 
     Object.assign(shared, createCallLog(shared));
     Object.assign(shared, createConversations(shared));
@@ -259,6 +257,7 @@ function createServer(runtime, options = {}) {
     Object.assign(shared, createDiscussionRunner(shared));
     Object.assign(shared, createInterruptedRuns(shared));
     Object.assign(shared, createOperatorTools(shared, options.terminal));
+    Object.assign(shared, createScheduler(shared));
 
     const {
         DISCUSSION_MODULE,
@@ -315,6 +314,7 @@ function createServer(runtime, options = {}) {
         consolePasswordRequired,
         dashboardWatch,
         discussionService,
+        scheduler: shared.scheduler,
         preview,
         eventForClient,
         interrupted: shared.interrupted,
@@ -344,9 +344,7 @@ function createServer(runtime, options = {}) {
         projectRoot: shared.projectRoot,
         terminals: shared.terminals,
         toolRuntime,
-        verifyConsoleToken: candidate =>
-            typeof candidate === "string" && candidate.trim() !== "" &&
-            Boolean(consoleAuth.resolve(candidate.trim(), consoleToken)),
+        verifyConsoleToken: candidate => typeof candidate === "string" && candidate.trim() !== "" && Boolean(consoleAuth.resolve(candidate.trim(), consoleToken)),
         workspaceRoot: shared.workspaceRoot
     };
 
@@ -407,7 +405,8 @@ function createServer(runtime, options = {}) {
             const { pathname } = url;
             const isApiRequest = pathname.startsWith("/api/");
 
-            if (isApiRequest && !allowApiRequest(req, pathname)) {
+            /* a schedule's webhook (/hooks/) has no token, so it counts here too */
+            if ((isApiRequest || pathname.startsWith("/hooks/")) && !allowApiRequest(req, pathname)) {
                 sendJson(res, 429, { error: "console API rate limit exceeded" });
                 return;
             }
@@ -452,8 +451,7 @@ function createServer(runtime, options = {}) {
             | credential, because the console cookie may not travel on a
             | cross-site redirect.
             */
-            const oauthCallback =
-                pathname === "/api/mcp/oauth/callback" && req.method === "GET";
+            const oauthCallback = pathname === "/api/mcp/oauth/callback" && req.method === "GET";
 
             if (
                 pathname.startsWith("/api/") &&
@@ -671,9 +669,8 @@ function createServer(runtime, options = {}) {
             toolRuntime.shutdown();
 
             sseHub.close();
-
             dashboardWatch.close();
-
+            shared.scheduler.stop();
             preview.close();
 
             if (!server.listening) {

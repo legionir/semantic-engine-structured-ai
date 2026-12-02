@@ -19,6 +19,7 @@
 import { openSystem, refreshSystemWarnings } from "./system-view.js";
 import { openProcesses } from "./processes-controller.js";
 import { openPreview } from "./preview-controller.js";
+import { openSchedules } from "./schedules-controller.js";
 import { initInterrupted } from "./interrupted-controller.js";
 import { initQuality } from "./quality-controller.js";
 import { state, touch } from "./store.js";
@@ -217,6 +218,7 @@ el("systemButton").addEventListener("click", openSystem);
 el("terminalButton").addEventListener("click", openTerminal);
 el("processesButton").addEventListener("click", () => openProcesses());
 el("previewButton").addEventListener("click", () => openPreview());
+el("schedulesButton").addEventListener("click", () => openSchedules());
 el("filesButton").addEventListener("click", openFiles);
 el("historyButton").addEventListener("click", openHistory);
 el("executionButton").addEventListener("click", openExecutionModal);

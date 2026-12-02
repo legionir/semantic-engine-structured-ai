@@ -6,10 +6,8 @@ const { PolicyMatcher, DECISIONS } = require("./PolicyMatcher");
 const { PolicyRegistry } = require("./PolicyRegistry");
 const { ApprovalManager } = require("./ApprovalManager");
 const { planModeRefusal, isPlanModeRun } = require("./PlanModeGate");
-const { approvedByRisk } = require("./ActionRisk");
-const {
-    PolicyDeniedError
-} = require("./PolicyErrors");
+const { automaticAnswer } = require("./ActionRisk");
+const { PolicyDeniedError, ApprovalDeniedError } = require("./PolicyErrors");
 
 
 function currentRunContext() {
@@ -523,11 +521,12 @@ class PolicyEngine {
        same boundary as ordinary policy approvals. */
     async enforceApproval(evaluation, args) {
 
-        /* P2-03: below APPROVAL_RISK_THRESHOLD the rules approve, and say so */
-        if (approvedByRisk(evaluation, settings.get("APPROVAL_RISK_THRESHOLD"))) {
-
-            const approval = this.approvalManager.store.record({ tool: evaluation.tool, agent: evaluation.agent, reason: evaluation.reason, project_id: evaluation.project_id || null, risk: evaluation.risk, at: new Date().toISOString(), approved: true, mode: "risk" });
-            this.onDecision({ ...evaluation, approved: true, approval_mode: "risk" });
+        /* P2-03/P5-07: below the risk threshold, or under a scheduled job's policy, the rules answer */
+        const auto = automaticAnswer(evaluation, { threshold: settings.get("APPROVAL_RISK_THRESHOLD"), runPolicy: currentRunContext()?.approvalPolicy });
+        if (auto) {
+            const approval = this.approvalManager.store.record({ tool: evaluation.tool, agent: evaluation.agent, reason: evaluation.reason, project_id: evaluation.project_id || null, risk: evaluation.risk, at: new Date().toISOString(), approved: auto.approved, mode: auto.mode });
+            this.onDecision({ ...evaluation, approved: auto.approved, approval_mode: auto.mode, ...(auto.approved ? {} : { denial: true }) });
+            if (!auto.approved) throw new ApprovalDeniedError(evaluation.tool, `${evaluation.reason} (refused by the job's approval policy)`);
             return approval;
         }
 

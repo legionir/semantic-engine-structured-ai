@@ -114,7 +114,7 @@ export function Bubble({ message, rawMode = false, stamp = true, model = null, o
     }
 
     return html`<div class=${className} dir=${direction}>
-        <span class="who">${`${message.role === "assistant" ? authorOf(message, model) : WHO[message.role] || message.role}${kind === "error" ? " · failed" : ""}`}</span>
+        <span class="who">${`${message.role === "assistant" ? authorOf(message, model) : kind === "schedule" ? "scheduled job" : WHO[message.role] || message.role}${kind === "error" ? " · failed" : ""}`}</span>
         <${AgentBody} content=${content} rawMode=${showRaw} />
         ${stamp ? html`<${Stamp} at=${message.at} />` : null}
     </div>`;

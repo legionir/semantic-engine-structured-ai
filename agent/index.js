@@ -44,6 +44,7 @@ const MODULES = {
     SessionResume: "./persistence/SessionResume",
     PathForms: "./policy/PathForms",
     policy: "./policy",
+    ScheduleStore: "./schedule/ScheduleStore",
     AuditLog: "./policy/AuditLog",
     PolicyEngine: "./policy/PolicyEngine",
     ProjectClone: "./projects/ProjectClone",

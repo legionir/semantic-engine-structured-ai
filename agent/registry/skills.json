@@ -338,5 +338,28 @@
       "dashboard_widget_remove",
       "net_fetch"
     ]
+  },
+  {
+    "name": "scheduled_jobs",
+    "description": "Run a task on a schedule in this project: nightly tests, a daily report, a weekly cleanup.",
+    "when_to_use": "The user wants something done regularly or at a set time, without asking each time.",
+    "capabilities": [
+      "scheduling"
+    ],
+    "instructions": [
+      "Read the project's jobs with schedule_list first, so an existing job is changed rather than duplicated.",
+      "Write the task so it stands on its own: the scheduled run does not see this conversation.",
+      "Ask for the user's time zone when the time matters, and pass it as timezone; a cron is read in that zone.",
+      "Keep the default approval policy (deny, threshold medium) unless the user asks for more: a job runs with nobody watching."
+    ],
+    "constraints": [
+      "Creating or deleting a job needs the user's approval.",
+      "A job belongs to the project of the conversation that created it."
+    ],
+    "tools": [
+      "schedule_list",
+      "schedule_create",
+      "schedule_delete"
+    ]
   }
 ]

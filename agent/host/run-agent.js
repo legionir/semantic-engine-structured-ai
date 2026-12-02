@@ -69,7 +69,8 @@ module.exports = function createRunAgent(host) {
                 reasoningEffort: options.reasoning_effort || null,
                 planMode: options.plan_mode === true,
                 goal: options.goal || null,
-                maxCostUsd: options.max_cost_usd ?? null
+                maxCostUsd: options.max_cost_usd ?? null,
+                approvalPolicy: options.approval_policy || null
             });
 
         const projectId =

@@ -78,6 +78,7 @@ const EVENT_TYPES = Object.freeze([
     "run:start",
     "run:status",
     "run:wrapup",
+    "schedule:run",
     "secret:changed",
     "session:approval_mode",
     "session:cleared",

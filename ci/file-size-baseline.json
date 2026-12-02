@@ -16,7 +16,7 @@
   "agent/mcp/transports/WebSocketTransport.js": 800,
   "agent/persistence/JournalRepository.js": 567,
   "agent/policy/CommandRisk.js": 530,
-  "agent/policy/PolicyEngine.js": 650,
+  "agent/policy/PolicyEngine.js": 649,
   "agent/projects/ProjectClone.js": 701,
   "agent/projects/WorkspaceProfile.js": 624,
   "agent/runtime/ActionProcessor.js": 615,
@@ -28,6 +28,6 @@
   "agent/tools/network/NetworkTools.js": 591,
   "agent/tools/process/BackgroundSession.js": 600,
   "agent/tools/search/SearchTools.js": 644,
-  "web/server/ServerImplementation.js": 691,
+  "web/server/ServerImplementation.js": 688,
   "web/server/routes/mcp-completion.js": 564
 }

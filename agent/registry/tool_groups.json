@@ -175,5 +175,17 @@
       "dashboard_widget_save",
       "dashboard_widget_remove"
     ]
+  },
+  "schedule": {
+    "description": "List, create and delete the project's scheduled jobs.",
+    "note": "A job sends its task to the project's conversation on a cron schedule with nobody watching, under its own approval policy; creating or deleting one needs approval.",
+    "destructive": true,
+    "sensitive": true,
+    "default_policy": "mixed: listing is allowed, changes need approval",
+    "tools": [
+      "schedule_list",
+      "schedule_create",
+      "schedule_delete"
+    ]
   }
 }

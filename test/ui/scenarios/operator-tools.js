@@ -870,4 +870,67 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(backdrops().length, 0);
         assert.equal(state.previewModal, null);
     });
+
+    /* P5-07: the Schedules dialog */
+    let jobs = [{
+        id: "sch_0a1b2c3d", name: "Nightly tests", cron: "0 2 * * *", timezone: "Asia/Tehran", project_id: "default", task: "run the tests",
+        enabled: true, missed: "skip", approval: { mode: "deny", threshold: "medium" }, webhook: false, running: false,
+        next_run_at: "2026-11-25T22:30:00.000Z", last_run: { at: "2026-11-24T22:30:05.000Z", trigger: "schedule", status: "failed", detail: "model error" },
+        history: [{ at: "2026-11-24T22:30:05.000Z", trigger: "schedule", status: "failed", detail: "model error" }]
+    }];
+    server.on("GET", "/api/schedules", () => ({ jobs, timezone: "UTC", can_edit: true }));
+    server.on("POST", "/api/schedules", ({ body }) => {
+        jobs = [...jobs, { ...jobs[0], ...body, id: "sch_99999999", history: [], last_run: null }];
+        return { __status: 201, body: { job: jobs.at(-1) } };
+    });
+    server.on("POST", "/api/schedules/sch_0a1b2c3d/run", () => ({ __status: 202, body: { started: true } }));
+    server.on("POST", "/api/schedules/sch_0a1b2c3d/webhook", () => ({ enabled: true, secret: "f".repeat(48), path: "/hooks/schedules/sch_0a1b2c3d" }));
+    server.on("DELETE", "/api/schedules/sch_0a1b2c3d", () => {
+        jobs = jobs.filter(job => job.id !== "sch_0a1b2c3d");
+        return { deleted: true };
+    });
+
+    await test("the Schedules dialog lists jobs with their next run and last result, and runs, hooks, creates and deletes them", async () => {
+        document.getElementById("schedulesButton").dispatch("click");
+        await settle(10);
+        const modal = dialog("schedules");
+        assert.ok(modal, "the dialog opened");
+        const job = () => modal.querySelector(".schedule-job");
+        assert.equal(job().querySelector(".schedule-job-name").textContent, "Nightly tests");
+        assert.match(job().textContent, /Next: Thu 26 Nov, 02:00/, "the next run in the job's own time zone");
+        assert.ok(job().querySelector(".schedule-run.failed"), "a failed last run stands out");
+        const buttons = () => [...job().querySelectorAll(".schedule-job-actions button")];
+        assert.deepEqual(buttons().map(button => button.textContent), ["Run now", "Turn off", "Webhook", "Delete"]);
+
+        buttons()[0].dispatch("click");
+        await settle(10);
+        assert.equal(server.calls.filter(call => call.url === "/api/schedules/sch_0a1b2c3d/run").length, 1);
+
+        buttons()[2].dispatch("click");
+        await settle(10);
+        assert.equal(modal.querySelector(".schedule-secret-value").textContent, "f".repeat(48), "the secret is shown once");
+        assert.match(modal.querySelector(".schedule-secret").textContent, /\/hooks\/schedules\/sch_0a1b2c3d/);
+
+        [...modal.querySelectorAll(".schedule-toolbar button")].find(button => button.textContent === "New job").dispatch("click");
+        await settle();
+        const form = modal.querySelector(".schedule-form");
+        const name = form.querySelector("input");
+        name.value = "Weekly report";
+        name.dispatch("input");
+        form.dispatch("submit");
+        await settle(10);
+        const created = server.calls.find(call => call.method === "POST" && call.url === "/api/schedules").body;
+        assert.deepEqual([created.name, created.cron, created.approval], ["Weekly report", "0 9 * * *", { mode: "deny", threshold: "medium" }]);
+        assert.equal(modal.querySelector(".schedule-form"), null);
+
+        buttons()[3].dispatch("click");
+        await settle();
+        assert.equal(buttons()[3].textContent, "Delete?", "deleting asks twice");
+        buttons()[3].dispatch("click");
+        await settle(10);
+        assert.deepEqual([...modal.querySelectorAll(".schedule-job-name")].map(node => node.textContent), ["Weekly report"]);
+
+        close("schedules");
+        assert.equal(state.schedulesModal, null);
+    });
 };

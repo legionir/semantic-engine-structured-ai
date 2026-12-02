@@ -13,6 +13,7 @@ const telemetry = require("../runtime/Telemetry");
 const mcp = require("./mcp");
 const discussion = require("./discussion");
 const dashboard = require("./dashboard");
+const schedule = require("./schedule");
 const ToolContext = require("./ToolContext");
 
 const {
@@ -60,6 +61,7 @@ const IMPLEMENTATIONS = {
     ...publicTools(mcp),
     ...publicTools(discussion),
     ...publicTools(dashboard),
+    ...publicTools(schedule),
 
     search_start: search.search_start,
     search_get: search.search_get,

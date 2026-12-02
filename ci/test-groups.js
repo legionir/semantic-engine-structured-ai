@@ -37,7 +37,8 @@ const GROUPS = [
         name: "policy",
         description: "policy engine",
         files: [
-            "test/policy/policy.test.js"
+            "test/policy/policy.test.js",
+            "test/policy/schedule.test.js"
         ]
     },
     {
@@ -252,6 +253,7 @@ const GROUPS = [
             "test/web/mcp-routes.test.js",
             "test/web/mcp-completion-routes.test.js",
             "test/web/home-routes.test.js",
+            "test/web/schedule-routes.test.js",
             "test/web/preview.test.js",
             "test/web/console-routes.test.js",
             "test/web/operator-units.test.js",
