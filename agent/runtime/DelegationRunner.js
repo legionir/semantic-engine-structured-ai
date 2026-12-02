@@ -272,33 +272,23 @@ async function executeDelegations(
     const graph =
         require("./ToolGraphExecutor").describeGraph(tasks, maxParallel);
 
+    const parent = { parent: parentAgent?.name || "main_agent", parent_scope: parentScope || parentAgent?.name || "main_agent", depth };
+
     h.events.emit("delegation:graph", {
-        parent:
-            parentAgent?.name || "main_agent",
-
-        parent_scope:
-            parentScope || parentAgent?.name || "main_agent",
-
-        depth,
-
-        shape:
-            graph.shape,
-
-        waves:
-            graph.waves,
-
-        max_parallel:
-            maxParallel,
-
-        delegations:
-            tasks.map(task => ({
-                id: task.id,
-                agent: task.agent,
-                depends_on: task.depends_on,
-                projectId:
-                    h.requestedDelegationProjectId(task.delegation).value
-            }))
+        ...parent,
+        shape: graph.shape,
+        waves: graph.waves,
+        max_parallel: maxParallel,
+        delegations: tasks.map(task => ({ id: task.id, agent: task.agent, depends_on: task.depends_on, projectId: h.requestedDelegationProjectId(task.delegation).value }))
     });
+
+    /* every delegation reports exactly one end, also one that never ran
+       (an unknown project, a failed dependency): the console counts them */
+    const ended = new Set();
+    const end = fields => {
+        ended.add(fields.id);
+        h.events.emit("delegation:end", { ...parent, ...fields });
+    };
 
     return require("./ToolGraphExecutor").executeDependencyGraph({
 
@@ -443,18 +433,10 @@ async function executeDelegations(
                                 : findingsFromReport(report)
                     };
 
-                    h.events.emit("delegation:end", {
-                        parent:
-                            parentAgent?.name || "main_agent",
-
-                        parent_scope:
-                            parentScope || parentAgent?.name || "main_agent",
-
+                    end({
                         id: task.id,
 
                         agent: task.agent,
-
-                        depth,
 
                         success: true,
 
@@ -468,18 +450,10 @@ async function executeDelegations(
 
                 } catch (error) {
 
-                    h.events.emit("delegation:end", {
-                        parent:
-                            parentAgent?.name || "main_agent",
-
-                        parent_scope:
-                            parentScope || parentAgent?.name || "main_agent",
-
+                    end({
                         id: task.id,
 
                         agent: task.agent,
-
-                        depth,
 
                         success: false,
 
@@ -504,6 +478,12 @@ async function executeDelegations(
                 }
             }
     })
+        .then(results => {
+            results.forEach((result, index) => {
+                if (!ended.has(tasks[index].id)) end({ id: tasks[index].id, agent: tasks[index].agent, success: false, skipped: Boolean(result.skipped), error: result.error?.message || String(result.error || "did not run"), duration_ms: 0 });
+            });
+            return results;
+        })
         .then(
             results =>
 

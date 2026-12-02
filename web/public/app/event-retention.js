@@ -11,6 +11,8 @@ export const RETAINED_TYPES = new Set([
     "tool:graph",
     "tool:start",
     "tool:end",
+    "delegation:start",
+    "delegation:end",
     "run:malformed",
     "run:snapshot"
 ]);

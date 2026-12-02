@@ -197,6 +197,48 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
         await close();
     });
 
+    await test("delegations are counted steps of their block; a step that only answered draws no empty block", async () => {
+
+        const step = (scope, iteration) => ({ turn_id: "turn-dlg", scope, agent: scope.replace(/#.*/, ""), iteration });
+        const thinking = (scope, iteration) => ({ type: "session:message", message: { role: "assistant", kind: "thinking", content: `thinking ${scope} ${iteration}`, ...step(scope, iteration), at: Date.now() } });
+        console_.send({ type: "session:message", message: { role: "user", kind: "message", content: "split it", turn_id: "turn-dlg", at: Date.now() } });
+        console_.send({ type: "agent:iteration", ...step("main_agent", 1) });
+        console_.send({ type: "agent:action", action: "delegate", ...step("main_agent", 1) });
+        console_.send({ type: "delegation:start", parent: "main_agent", depth: 0, ...step("main_agent", 1), delegations: [
+            { id: "d1", agent: "implementation", scope: "implementation#1", task: "write the parser" },
+            { id: "d2", agent: "implementation", scope: "implementation#1.2", task: "write the printer" }
+        ] });
+        console_.send(thinking("main_agent", 1));
+        await settle();
+
+        const chat = byId("chat");
+        const blockOf = key => chat.querySelector(`.turn-execution[data-execution-key="${key}"]`);
+        const running = blockOf("turn-dlg|main_agent|1");
+        assert.match(running.querySelector("summary").textContent, /2 delegations · 2 running/);
+        assert.equal(running.open, true, "open while its sub-agents work");
+
+        for (const [scope, id, duration] of [["implementation#1", "d1", 1500], ["implementation#1.2", "d2", 2600]]) {
+            console_.send({ type: "agent:iteration", ...step(scope, 1) });
+            console_.send({ type: "agent:action", action: "final", ...step(scope, 1) });
+            console_.send(thinking(scope, 1));
+            console_.send({ type: "delegation:end", id, agent: "implementation", success: true, duration_ms: duration, ...step("main_agent", 1) });
+        }
+        console_.send({ type: "agent:iteration", ...step("main_agent", 2) });
+        console_.send({ type: "agent:action", action: "final", ...step("main_agent", 2) });
+        console_.send(thinking("main_agent", 2));
+        console_.send({ type: "session:message", message: { role: "assistant", kind: "response", content: "Both written.", turn_id: "turn-dlg", at: Date.now() } });
+        await settle();
+
+        const block = blockOf("turn-dlg|main_agent|1");
+        assert.match(block.querySelector("summary").textContent, /2 delegations · 2\/2 done · 2\.6 s/, "side by side: the longest, not the sum");
+        assert.deepEqual([...block.querySelectorAll(".step")].map(node => [node.classList[1], node.querySelector(".tool-chip").textContent, node.querySelector(".step-agent").textContent, node.querySelector(".step-detail").textContent]), [
+            ["done", "delegate", "implementation#1", "write the parser"],
+            ["done", "delegate", "implementation#1.2", "write the printer"]
+        ]);
+        assert.deepEqual([...chat.querySelectorAll('.turn-execution[data-turn-id="turn-dlg"]')].map(node => node.dataset.executionKey), ["turn-dlg|main_agent|1"], "no 0/0 block for the steps that only answered");
+        assert.ok(![...chat.querySelectorAll(".turn-execution-count")].some(node => /0\/0/.test(node.textContent)));
+    });
+
     await test("a turn's answer carries Copy, the files its task changed and Review; its tool calls are a timeline", async () => {
 
         console_.send({ type: "tool:start", id: "t1", name: "fs_write", turn_id: "turn-chg", agent: "main_agent", arguments_preview: "{\"path\": \"src/app.js\", \"content\": \"x\"}" });

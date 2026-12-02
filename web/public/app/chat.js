@@ -2,10 +2,11 @@
 | Conversation view: message bubbles, the per-response execution blocks,
 | and the "thinking" bubble while a request is in flight.
 |
-| An execution block is a timeline of the tool calls: a mark per step
-| (running, done, failed), the tool, what it worked on (a path, a command,
-| a query) and how long it took, folded under "N tool calls · done ·
-| failed · time". Under a turn's answer sit its actions: Copy, the files
+| An execution block is a timeline of the tool calls and delegations: a
+| mark per step (running, done, failed), the tool or "delegate" with the
+| sub-agent, what it worked on (a path, a command, a task) and how long it
+| took, folded under "N tool calls · done · failed · time". A step that
+| only answered has no block. Under a turn's answer sit its actions: Copy, the files
 | the task changed (+added −removed, opens Changes on that task) and
 | Review. Under a message the operator sent: Edit and Delete, which take
 | the conversation back to just before it (message-actions.js).

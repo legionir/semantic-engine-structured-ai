@@ -87,6 +87,8 @@ const TURN_EVENT_TYPES = new Set([
     "tool:graph",
     "tool:start",
     "tool:end",
+    "delegation:start",
+    "delegation:end",
     "run:malformed"
 ]);
 
@@ -96,6 +98,8 @@ export const TURN_REFRESH_TYPES = new Set([
     "agent:action",
     "tool:start",
     "tool:end",
+    "delegation:start",
+    "delegation:end",
     "run:malformed"
 ]);
 
@@ -168,9 +172,11 @@ export function modelsOf(messages) {
 
 /*
 | The conversation as a list of items to draw: one execution block per
-| model response, placed before the reasoning that produced it; every
-| message except raw model envelopes; and, for old sessions, a turn-wide
-| block under a user message whose turn has no stored model response.
+| model response that did something (a tool call, a delegation, a retry),
+| placed before the reasoning that produced it; every message except raw
+| model envelopes; and, for old sessions, a turn-wide block under a user
+| message whose turn has no stored model response. A response that only
+| answered has no block: an empty "0/0 done" said nothing.
 */
 export function conversationItems(messages, eventsOf) {
 
@@ -193,7 +199,7 @@ export function conversationItems(messages, eventsOf) {
 
         const events = eventsOf(key);
 
-        if (events.length > 0) {
+        if (executionSteps(events).length > 0) {
             items.push({ type: "execution", key, events });
             rendered.add(key);
         }
@@ -272,9 +278,11 @@ function oneLine(text, max = 160) {
 /*
 | The tool calls of one execution block as steps, in the order they
 | started: { id, name, agent, status: running|done|failed|retry, detail,
-| duration, error, exitCode, callKey }. A call is one step however many
-| lifecycle events it has; a result without its start (after a reconnect)
-| is still one step. A malformed answer the runtime retried is a step too.
+| duration, error, exitCode, callKey, kind }. A call is one step however
+| many lifecycle events it has; a result without its start (after a
+| reconnect) is still one step. A malformed answer the runtime retried is
+| a step too, and so is each delegation (kind "delegate": the sub-agent's
+| scope, its task, done when delegation:end says so).
 */
 export function executionSteps(events) {
 
@@ -285,6 +293,31 @@ export function executionSteps(events) {
 
         if (event.type === "run:malformed") {
             steps.push({ id: `retry-${steps.length}`, name: "retry", status: "retry", detail: oneLine(event.reason || "unreadable answer") });
+            continue;
+        }
+
+        if (event.type === "delegation:start") {
+            for (const item of event.delegations || []) {
+                const id = `delegate:${item.id}`;
+                if (byId.has(id)) continue;
+                const step = { id, kind: "delegate", name: "delegate", agent: item.scope || item.agent || "", status: "running", detail: oneLine(item.task) };
+                byId.set(id, step);
+                steps.push(step);
+            }
+            continue;
+        }
+
+        if (event.type === "delegation:end") {
+            const id = `delegate:${event.id}`;
+            let step = byId.get(id);
+            if (!step) {
+                step = { id, kind: "delegate", name: "delegate", agent: event.agent || "", status: "running", detail: "" };
+                byId.set(id, step);
+                steps.push(step);
+            }
+            step.status = event.success === false ? "failed" : "done";
+            step.duration = event.skipped ? undefined : Number.isFinite(event.duration_ms) ? event.duration_ms : undefined;
+            step.error = event.success === false ? oneLine(`${event.skipped ? "skipped: " : ""}${event.error || "failed"}`, 200) : "";
             continue;
         }
 
@@ -314,23 +347,33 @@ export function executionSteps(events) {
 }
 
 
+/*
+| "2 tool calls · 1/2 done · 1 failed · 1.5 s", "2 delegations · 2/2 done
+| · 4.1 s", "1 retried": only what the block holds. Delegations run side by
+| side, so their time is the longest one, not the sum.
+*/
 export function stepsSummary(steps) {
 
-    const calls = steps.filter(step => step.status !== "retry");
-    const done = calls.filter(step => step.status === "done").length;
-    const failed = calls.filter(step => step.status === "failed").length;
-    const running = calls.filter(step => step.status === "running").length;
-    const retried = steps.length - calls.length;
-    const time = calls.reduce((sum, step) => sum + (step.duration || 0), 0);
+    const work = steps.filter(step => step.status !== "retry");
+    const delegations = work.filter(step => step.kind === "delegate");
+    const calls = work.length - delegations.length;
+    const done = work.filter(step => step.status === "done").length;
+    const failed = work.filter(step => step.status === "failed").length;
+    const running = work.filter(step => step.status === "running").length;
+    const retried = steps.length - work.length;
+    const time = work.filter(step => step.kind !== "delegate").reduce((sum, step) => sum + (step.duration || 0), 0) +
+        Math.max(0, ...delegations.map(step => step.duration || 0));
+    const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
     const parts = [
-        `${calls.length} tool call${calls.length === 1 ? "" : "s"}`,
-        running ? `${running} running` : `${done}/${calls.length} done`,
+        calls || (!delegations.length && !retried) ? plural(calls, "tool call") : "",
+        delegations.length ? plural(delegations.length, "delegation") : "",
+        !work.length ? "" : running ? `${running} running` : `${done}/${work.length} done`,
         failed ? `${failed} failed` : "",
         retried ? `${retried} retried` : "",
         time ? (time < 1000 ? `${time} ms` : `${(time / 1000).toFixed(1)} s`) : ""
     ].filter(Boolean);
 
-    return { calls: calls.length, done, failed, running, retried, time, text: parts.join(" · ") };
+    return { calls, delegations: delegations.length, done, failed, running, retried, time, text: parts.join(" · ") };
 }
 
 

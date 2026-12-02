@@ -12,6 +12,8 @@
 |   two parallel delegations to one agent get implementation#1 and
 |   implementation#1.2, and each one's events carry its own scope
 |   delegation:start names each scope before the children start
+|   every delegation ends exactly once, also one that failed and one
+|   skipped because its dependency failed (the console counts them)
 |   the "#<depth>" readers still parse the new form (role by depth, agent
 |   name for MCP rules); a new turn starts again at "<name>#<depth>"
 */
@@ -68,6 +70,11 @@ const model = http.createServer((req, res) => {
         const done = messages.filter(message => /tool_results|"tool_call_id"/.test(String(message.content)) || message.role === "tool").length;
         let message;
 
+        if (all.includes("TASK-FAIL") && !all.includes("TASK-AFTER")) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ error: { message: "bad request from the stub" } }));
+        }
+
         if (all.includes("sub_agent_results")) {
             message = envelope({ action: "final", response: { type: "text", content: "both done" } });
         } else if (which) {
@@ -75,6 +82,11 @@ const model = http.createServer((req, res) => {
             message = done >= 3
                 ? envelope({ action: "final", response: { type: "text", content: `${which} done` } })
                 : envelope({ action: "tool_call", tool_calls: [{ id: `${which}-${done}`, name: "fs_read", arguments: { path: which === "ALPHA" ? "a.txt" : "b.txt" } }] });
+        } else if (all.includes("fail case")) {
+            message = envelope({ action: "delegate", delegations: [
+                { id: "f1", agent: "implementation", persona: null, skills: null, tools: null, task: "TASK-FAIL", depends_on: [] },
+                { id: "f2", agent: "testing", persona: null, skills: null, tools: null, task: "TASK-AFTER", depends_on: ["f1"] }
+            ] });
         } else {
             message = envelope({ action: "delegate", delegations: [
                 { id: "d1", agent: "implementation", persona: null, skills: null, tools: null, task: "TASK-ALPHA read a.txt", depends_on: [] },
@@ -118,6 +130,24 @@ async function main() {
             assert.deepStrictEqual([...new Set(calls.map(event => event.arguments?.path ?? JSON.parse(event.arguments_preview || "{}").path))], [file]);
             assert.deepStrictEqual(calls.map(event => event.iteration), [1, 2, 3], `${task}: its own iterations`);
         }
+    });
+
+    await test("every delegation ends exactly once: done, failed, or skipped for a failed dependency", async () => {
+
+        const ends = () => seen.filter(event => event.type === "delegation:end");
+        assert.deepStrictEqual(ends().map(event => [event.id, event.success]), [["d1", true], ["d2", true]]);
+        assert.ok(ends().every(event => event.parent === "main_agent" && event.parent_scope === "main_agent" && event.depth === 1 && event.scope === "main_agent" && event.iteration === 1), "in the parent's step");
+
+        seen.length = 0;
+        await runtime.runAgent({ task: "fail case" }).catch(() => null);
+
+        const byId = Object.groupBy(ends(), event => event.id);
+        assert.deepStrictEqual(Object.keys(byId).sort(), ["f1", "f2"]);
+        assert.ok(Object.values(byId).every(list => list.length === 1), "one end each");
+        assert.equal(byId.f1[0].success, false);
+        assert.equal(byId.f2[0].success, false);
+        assert.equal(byId.f2[0].skipped, true);
+        assert.match(byId.f2[0].error, /dependency "f1" did not succeed/);
     });
 
     await test("the #<depth> readers parse both forms; a new turn starts again at <name>#<depth>", async () => {
