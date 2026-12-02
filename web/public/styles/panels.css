@@ -179,14 +179,31 @@
   border-color: rgba(255, 107, 125, .5);
   background: rgba(255, 107, 125, .08);
 }
+/* the waiting bubble looks like a thinking one: the title above the dashed box */
 .bubble.pending {
   align-self: flex-start;
-  border-style: dashed;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--muted);
+}
+.bubble.pending > .who {
+  display: block;
+  padding: 0 2px;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.bubble.pending .pending-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
   animation: pulse 1.4s infinite;
 }
 /* plan P5: a streamed answer is shown while it is written */
-.bubble.pending:has(.partial) { animation: none; }
+.bubble.pending .pending-box:has(.partial) { animation: none; }
 .bubble.pending .partial {
   margin-top: 6px;
   max-height: 40vh;
@@ -219,7 +236,7 @@
 }
 .bubble.thinking summary { cursor: pointer; color: var(--muted); font-size: 11.5px; padding: 0 2px; list-style-position: inside; }
 .bubble.thinking .thinking-box {
-  margin-top: 6px;
+  margin-top: 10px;
   padding: 10px 12px;
   border: 1px dashed var(--line);
   border-radius: var(--r-md);

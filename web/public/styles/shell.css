@@ -171,10 +171,10 @@
   box-shadow: none;
 }
 .composer-box textarea { flex: 1 1 auto; min-height: 60px; padding: 10px 12px 4px; }
-.composer-box .composer-tools { margin: 0; padding: 4px 8px 8px; gap: 3px; }
+.composer-box .composer-tools { margin: 0; padding: 4px 8px 8px; gap: 2px; }
 /* Mode, Changes and Review sit close: no label before the select, a tight icon gap */
 .composer-box .composer-tools .chip.button,
-.composer-box .composer-tools .composer-mode { gap: 3px; padding: 3px 8px; }
+.composer-box .composer-tools .composer-mode { gap: 2px; padding: 3px 7px; }
 /* as specific as the shared #id::before icon rule, whose 7px right margin
    widened the icon-to-label gap and pushed the pencil off centre */
 .composer-box .composer-tools :is(.chip.button, #taskChangesButton, #reviewButton, #correctButton)::before { margin: 0; }

@@ -272,11 +272,18 @@ function PendingBubble({ waiting }) {
     const writing = Boolean(answer || String(waiting.text || "").trim());
     const target = call?.tool ? `${call.tool}${call.path ? ` → ${call.path}` : ""}` : "";
 
+    /* like a finished thinking bubble: the title (with the time it began)
+       above the dashed box, the seconds and what is streamed inside it */
+    const who = waiting.model || waiting.agent;
+    const title = writing ? `${who} · writing` : ["Thinking", waiting.since ? clock(waiting.since) : null, who].filter(Boolean).join(" · ");
+
     return html`<div class="bubble assistant pending" key="pending">
-        <span class="who">${`${waiting.model || waiting.agent} · ${writing ? "writing" : "thinking"}`}</span>
-        <span class="text">${waitingText(waiting)}</span>
-        ${target ? html`<span class="call" dir="ltr" title=${target}>${target}</span>` : null}
-        ${live ? html`<div class=${`partial${answer ? "" : " reasoning"}`} dir="auto">${live.slice(-1500)}</div>` : null}
+        <span class="who" dir="ltr">${title}</span>
+        <div class="pending-box">
+            <span class="text">${waitingText(waiting)}</span>
+            ${target ? html`<span class="call" dir="ltr" title=${target}>${target}</span>` : null}
+            ${live ? html`<div class=${`partial${answer ? "" : " reasoning"}`} dir="auto">${live.slice(-1500)}</div>` : null}
+        </div>
     </div>`;
 }
 

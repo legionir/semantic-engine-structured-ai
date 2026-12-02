@@ -519,7 +519,9 @@ module.exports = async function Conversation({ test, card, console_ }) {
         const chat =
             document.getElementById("chat");
 
-        assert.match(chat.textContent, /gpt-oss-20b · thinking/, "the model being asked, not the agent");
+        /* like a finished thinking bubble: the title above the box, with the time it began */
+        assert.match(chat.querySelector(".pending > .who").textContent, /^Thinking · \d\d:\d\d:\d\d · gpt-oss-20b$/, "the model being asked, not the agent");
+        assert.ok(chat.querySelector(".pending > .pending-box .text"), "the seconds are inside the box");
 
         const pending =
             [...chat.querySelectorAll(".pending")];
