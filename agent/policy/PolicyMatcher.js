@@ -1,6 +1,7 @@
 "use strict";
 
 const CommandRisk = require("./CommandRisk");
+const { rateAction } = require("./ActionRisk");
 const PathForms = require("./PathForms");
 const Boundary = require("../context/WorkspaceBoundary");
 
@@ -459,15 +460,10 @@ class PolicyMatcher {
             }
         }
 
-        return {
-            tool: toolName,
-            agent: context.agent,
-            groups,
-            ...decision,
-            ...(risk
-                ? { risk: risk.risk, risk_reason: risk.reason }
-                : {})
-        };
+        /* P2-03: every call carries its risk level, commands keep CommandRisk's */
+        const evaluation = { tool: toolName, agent: context.agent, groups, ...decision, ...(risk ? { risk: risk.risk, risk_reason: risk.reason } : {}) };
+
+        return { ...evaluation, ...rateAction(evaluation) };
     }
 
 

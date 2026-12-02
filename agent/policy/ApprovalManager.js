@@ -472,6 +472,7 @@ class ApprovalManager {
                     tool: evaluation.tool,
                     reason: evaluation.reason,
                     groups: evaluation.groups,
+                    risk: evaluation.risk || null, risk_reason: evaluation.risk_reason || null,
                     arguments: args,
                     project_id: projectId,
                     requested_at: Date.now(),

@@ -96,6 +96,8 @@ module.exports = function createSnapshot(shared) {
                         agent: request.agent,
                         tool: request.tool,
                         reason: request.reason,
+                        risk: request.risk || null,
+                        risk_reason: request.risk_reason || null,
                         arguments: request.arguments,
                         project_id: request.project_id || null
                     })

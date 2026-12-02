@@ -144,6 +144,8 @@ module.exports = async function Conversation({ test, card, console_ }) {
                 tool: "fs_write",
                 reason: "writes to the workspace",
                 groups: ["filesystem.write"],
+                risk: index === 1 ? "medium" : "high",
+                risk_reason: index === 1 ? "changes the workspace or reaches outside it" : "deletes files",
                 arguments: { path: `file${index}.md` }
             });
         }
@@ -161,6 +163,12 @@ module.exports = async function Conversation({ test, card, console_ }) {
         assert.match(dialog.textContent, /Approval required — fs_write/);
         assert.match(dialog.textContent, /1\/3 pending/);
         assert.match(dialog.textContent, /Also waiting/);
+        /* P2-03: the risk level is on the card, and on each request still waiting */
+        const pill = dialog.querySelector(".approval-risk .risk-pill");
+        assert.equal(pill.textContent, "medium");
+        assert.ok(pill.classList.contains("risk-medium"));
+        assert.match(dialog.querySelector(".approval-risk").textContent, /medium changes the workspace/);
+        assert.equal(dialog.querySelectorAll(".queue .risk-pill.risk-high").length, 2);
 
         const footer = dialog.children[2];
 

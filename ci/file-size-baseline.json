@@ -16,7 +16,7 @@
   "agent/mcp/transports/WebSocketTransport.js": 800,
   "agent/persistence/JournalRepository.js": 567,
   "agent/policy/CommandRisk.js": 530,
-  "agent/policy/PolicyEngine.js": 665,
+  "agent/policy/PolicyEngine.js": 650,
   "agent/projects/ProjectClone.js": 701,
   "agent/projects/WorkspaceProfile.js": 624,
   "agent/runtime/ActionProcessor.js": 615,

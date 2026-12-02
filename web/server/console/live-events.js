@@ -305,6 +305,9 @@ module.exports = function createLiveEvents(shared) {
                     tool: request.tool,
                     reason: request.reason,
                     groups: request.groups,
+                    /* P2-03: the card shows how risky the call is */
+                    risk: request.risk || null,
+                    risk_reason: request.risk_reason || null,
                     arguments: args,
                     /* plan S7: where a path really lands, when that differs */
                     resolved_paths: resolvedPathsOf(args),

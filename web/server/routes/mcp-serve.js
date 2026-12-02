@@ -243,7 +243,14 @@ function createAdapter(shared, claims) {
 
             const summary = workspaceTools.describeCall(name, args);
 
+            /* P2-04: what an external agent changes or runs is audited like the agent's own calls */
+            const actor = `external agent (${claims.master ? "admin" : "project"} token)`;
+            const audit = outcome => group !== "read" || outcome === "refused"
+                ? core.AuditLog.recordAudit(logs, { ...(evaluation || {}), tool: name, project_id: projectId }, { actor, outcome })
+                : null;
+
             if (evaluation && evaluation.decision === "deny") {
+                audit("refused");
                 log("warn", `external agent refused by policy: ${summary}`, { tool: name, project_id: projectId, reason: evaluation.reason });
                 throw httpError(403, `policy refused ${name}: ${evaluation.reason || "denied"}`);
             }
@@ -254,12 +261,14 @@ function createAdapter(shared, claims) {
 
             try {
                 const result = await toolRuntime.executeTool(name, args, context);
+                audit("done");
                 log("info", `external agent: ${summary}`, { tool: name, project_id: projectId });
                 if ((name === "plan_set" || name === "plan_update") && typeof announcePlan === "function") {
                     announcePlan(projectId, { isDefault });
                 }
                 return maskDeep(result);
             } catch (error) {
+                audit("failed");
                 log("warn", `external agent failed: ${summary}: ${error.message}`, { tool: name, project_id: projectId });
                 throw httpError(error.status || 400, error.message);
             }

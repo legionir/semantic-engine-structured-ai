@@ -16,6 +16,8 @@
 const fs = require("fs");
 const path = require("path");
 const { PolicyEngine } = require("../policy");
+const { recordAudit } = require("../policy/AuditLog");
+const { logs } = require("../runtime/LogStore");
 const events = require("../events");
 const settings = require("../config");
 const { createExecutionRules } = require("../prompt/ExecutionRules");
@@ -156,6 +158,8 @@ module.exports = function createRegistries(host) {
             onDecision: decision => {
 
                 events.emit("policy:decision", decision);
+                /* P2-04: refusals, approvals and high-risk calls go to the audit log */
+                recordAudit(logs, decision);
 
                 if (decision.decision === "allow") {
                     return;

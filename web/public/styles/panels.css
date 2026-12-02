@@ -196,6 +196,17 @@
   color: var(--text);
 }
 .bubble.pending .partial.reasoning { color: var(--muted); font-size: 12.5px; }
+/* the tool call being written: always one line, tool → path */
+.bubble.pending .call {
+  display: block;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--text);
+}
 
 /* the title (Thinking · time · model) sits above the dashed box, outside it */
 .bubble.thinking {

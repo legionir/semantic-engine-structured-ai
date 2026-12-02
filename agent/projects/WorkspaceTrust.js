@@ -48,6 +48,7 @@ const BestEffort = require("../runtime/BestEffort");
 
 const LOCKED_KEYS = new Set([
     "AGENT_APPROVAL",
+    "APPROVAL_RISK_THRESHOLD",
     "AGENT_BASE_URL",
     "AGENT_API_KEY",
     "AGENT_PROXY_URL",

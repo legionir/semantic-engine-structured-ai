@@ -44,13 +44,19 @@ function Definition({ label, value }) {
 }
 
 
+/* P2-03: the call's risk level, low / medium / high, as a coloured pill */
+function RiskPill({ risk }) {
+    return risk ? html`<span class=${`risk-pill risk-${risk}`}>${risk}</span>` : null;
+}
+
+
 /* plan S7: "Approve all" first shows every request in full */
 function ConfirmAll({ pending }) {
     return html`
         <p class="approval-confirm-note">${`You are approving all ${pending.length} requests below, exactly as shown.`}</p>
         <ol class="approval-confirm-list">
             ${pending.map(item => html`<li key=${item.id}>
-                <strong>${item.tool}</strong> <span class="muted">· ${item.agent}${item.reason ? ` · ${item.reason}` : ""}</span>
+                <strong>${item.tool}</strong> <${RiskPill} risk=${item.risk} /> <span class="muted">· ${item.agent}${item.reason ? ` · ${item.reason}` : ""}</span>
                 <${ApprovalArguments} request=${item} />
             </li>`)}
         </ol>`;
@@ -75,6 +81,7 @@ function ApprovalBody({ state, error, confirming }) {
             <${Definition} label="tool" value=${current.tool} />
             <${Definition} label="agent" value=${current.agent} />
             <${Definition} label="reason" value=${current.reason} />
+            ${current.risk ? html`<dt>risk</dt><dd class="approval-risk"><${RiskPill} risk=${current.risk} />${current.risk_reason ? ` ${current.risk_reason}` : ""}</dd>` : null}
             <${Definition} label="groups" value=${(current.groups || []).join(", ")} />
         </dl>
         <div class="detail-block">
@@ -84,7 +91,7 @@ function ApprovalBody({ state, error, confirming }) {
         ${pending.length > 1 && html`<div class="detail-block">
             <h3>Also waiting</h3>
             <ul class="queue">
-                ${pending.slice(1).map(item => html`<li key=${item.id}>${
+                ${pending.slice(1).map(item => html`<li key=${item.id}><${RiskPill} risk=${item.risk} /> ${
                     `${item.tool} · ${item.agent} · ${shorten(JSON.stringify(item.arguments ?? {}), 60)}`
                 }</li>`)}
             </ul>

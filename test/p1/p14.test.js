@@ -489,10 +489,10 @@ async function main() {
         assert.equal(denied.decision, "deny");
         assert.equal(denied.risk, "high");
 
-        /* tools that run no command carry no risk label */
+        /* P2-03: a tool that runs no command is rated by what it does */
         const read = matcher.evaluate("fs_read", { path: "README.md" }, "main_agent", allowAll);
 
-        assert.equal(read.risk, undefined);
+        assert.equal(read.risk, "low");
         assert.equal(read.decision, "allow");
     });
 
