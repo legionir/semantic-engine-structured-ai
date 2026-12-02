@@ -141,7 +141,9 @@ async function main() {
         seen.length = 0;
         await runtime.runAgent({ task: "fail case" }).catch(() => null);
 
-        const byId = Object.groupBy(ends(), event => event.id);
+        /* Node 20 has no Object.groupBy */
+        const byId = {};
+        for (const event of ends()) (byId[event.id] ||= []).push(event);
         assert.deepStrictEqual(Object.keys(byId).sort(), ["f1", "f2"]);
         assert.ok(Object.values(byId).every(list => list.length === 1), "one end each");
         assert.equal(byId.f1[0].success, false);
