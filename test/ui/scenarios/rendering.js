@@ -231,6 +231,21 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
         for (let i = 0; i < 12; i++) send("{\\\"version\\\":\\\"1.0\\\"},".repeat(40));
         assert.equal(chat.querySelector(".pending .partial"), null, "a tool call being written shows no JSON");
         assert.match(chat.querySelector(".pending .who").textContent, /luna · writing/);
+        assert.equal(chat.querySelector(".pending .call").textContent, "fs_write → a.json", "one line: tool → path");
+        console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 1 });
+
+        /* any other tool is the one line only, even when it carries a content or message field */
+        console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "luna" });
+        send("{\"version\":\"1.0\",\"action\":\"tool_call\",\"tool_calls\":[{\"id\":\"c1\",\"name\":\"fs_edit\",\"arguments\":{\"path\":\"src/app/main.js\",\"old_text\":\"a\",\"new_text\":\"b\",\"message\":\"edit it");
+        assert.equal(chat.querySelector(".pending .partial"), null, "fs_edit shows no arguments");
+        assert.equal(chat.querySelector(".pending .call").textContent, "fs_edit → src/app/main.js");
+        console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 1 });
+
+        /* fs_write shows the content it is writing, under the same one line */
+        console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "luna" });
+        send("{\"version\":\"1.0\",\"action\":\"tool_call\",\"tool_calls\":[{\"id\":\"c1\",\"name\":\"fs_write\",\"arguments\":{\"path\":\"docs/notes.md\",\"content\":\"# Notes\\n{\\\"name\\\": 1}");
+        assert.equal(chat.querySelector(".pending .call").textContent, "fs_write → docs/notes.md");
+        assert.equal(chat.querySelector(".pending .partial").textContent, "# Notes\n{\"name\": 1}");
         console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 1 });
 
         console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "luna" });

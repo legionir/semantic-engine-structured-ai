@@ -131,6 +131,7 @@ function createAgentRequestExecutor(deps) {
             if (live.watchdog.reason || err.code === "aborted" || err.name === "AbortError") {
                 const aborted = new Error(`Model request aborted: ${live.abortReason() || err.message}`);
                 aborted.retryable = !deps.isRunCancelled();
+                aborted.repetition = live.watchdog.kind === "repetition";
                 finishWaiting("aborted");
                 logs.record(
                     deps.isRunCancelled() ? "info" : "warn",
@@ -269,6 +270,7 @@ function createAgentRequestExecutor(deps) {
                     const reason = live.abortReason();
                     const aborted = new Error(`Model request aborted: ${reason}`);
                     aborted.retryable = !deps.isRunCancelled();
+                    aborted.repetition = live.watchdog.kind === "repetition";
                     finishWaiting("aborted");
                     logs.record(
                         deps.isRunCancelled() ? "info" : "warn",

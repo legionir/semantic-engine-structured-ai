@@ -148,7 +148,9 @@ async function main() {
             if (routed) { s.set("AGENT_PROVIDER", "openai"); s.set("AGENT_API_KEY", "sk-test"); }
             handler = (req, res) => sse(res, { pieces, gapMs: 2 });
             const started = Date.now();
-            await assert.rejects(() => runtime.runAgent({ task: "loop" }), /stuck repeating the same text .*times\) \(MODEL_REPETITION_GUARD\), after \d+ characters; the partial answer was discarded/);
+            const failure = await runtime.runAgent({ task: "loop" }).then(() => null, error => error);
+            assert.match(String(failure?.message), /stuck repeating the same text .*times\) \(MODEL_REPETITION_GUARD\), after \d+ characters; the partial answer was discarded/);
+            assert.equal(failure.repetition, true, "the error says it was a loop, so the retry can say so");
             assert.ok(Date.now() - started < 5000, `stopped after ${Date.now() - started} ms, not at the end of the stream`);
             if (routed) s.reset("AGENT_PROVIDER");
         }
@@ -159,6 +161,19 @@ async function main() {
         for (const file of ["README.md", "package-lock.json", "agent/providers/ChatStream.js"]) {
             assert.equal(describeLoop(fs.readFileSync(path.join(REPO, file), "utf8").slice(0, 4000)), null, file);
         }
+        /* the retry after a loop carries one short note; any other retry replays as is */
+        const { withRepetitionNote } = require(path.join(REPO, "agent", "runtime", "RetryController"));
+        const asked = { messages: [{ role: "user", content: "task" }], scope: "main_agent" };
+        assert.equal(withRepetitionNote(asked, null), asked);
+        assert.equal(withRepetitionNote(asked, Object.assign(new Error("http 500"), { retryable: true })), asked);
+        const noted = withRepetitionNote(asked, Object.assign(new Error("loop"), { repetition: true }));
+        assert.equal(noted.messages.length, 2);
+        assert.equal(asked.messages.length, 1, "the run's own history is not touched");
+        assert.match(noted.messages[1].content, /kept repeating the same text/);
+        assert.equal(withRepetitionNote(noted, { repetition: true }).messages.length, 2, "a second loop does not stack notes");
+        const { promptPath } = require(path.join(REPO, "agent", "prompt", "RuntimeContextBuilder"));
+        assert.equal(promptPath("C:\\work\\app", "win32"), "C:/work/app", "Windows roots are shown with /");
+        assert.equal(promptPath("/srv/app", "linux"), "/srv/app");
         assert.equal(describeLoop(`# Title\n${"=".repeat(80)}\n${Array.from({ length: 50 }, (_, i) => `| row ${i} | ok |`).join("\n")}\n`), null);
     });
 

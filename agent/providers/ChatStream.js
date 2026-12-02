@@ -65,12 +65,13 @@ class StreamWatchdog {
         this.arm(this.idleMs, () => `the model stopped sending for ${this.idleMs} ms in the middle of its answer (MODEL_IDLE_TIMEOUT_MS)`);
     }
 
-    /* stopped for another reason than time (a generation loop) */
-    trip(reason) {
+    /* stopped for another reason than time (kind "repetition": a generation loop) */
+    trip(reason, kind = null) {
 
         if (this.reason) return;
         this.stop();
         this.reason = reason;
+        this.kind = kind;
         this.controller.abort(new Error(reason));
     }
 
@@ -264,7 +265,7 @@ function streamSession(deps, { agent, role }, requestSignal) {
         deltas.push = delta => {
             push(delta);
             const loop = guard.push(delta.text);
-            if (loop) watchdog.trip(`${loop} (MODEL_REPETITION_GUARD)`);
+            if (loop) watchdog.trip(`${loop} (MODEL_REPETITION_GUARD)`, "repetition");
         };
     }
 

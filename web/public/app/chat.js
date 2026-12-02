@@ -25,7 +25,7 @@
 import { html, memo } from "./dom.js";
 import { clock, eventLabel, WHO } from "./formatters.js";
 import { directionOf } from "./direction.js";
-import { partialAnswer } from "./stream-preview.js";
+import { partialAnswer, streamingCall } from "./stream-preview.js";
 import { Markdown } from "./markdown.js";
 import { conversationItems, executionSteps, indexTurnEvents, modelsOf, stepsSummary, turnChanges } from "./conversation-model.js";
 
@@ -262,14 +262,18 @@ export function waitingText(waiting, now = Date.now()) {
 
 function PendingBubble({ waiting }) {
 
-    const answer = partialAnswer(waiting.text, waiting.structured);
+    /* a tool call being written is one line, tool → path; only fs_write shows its content */
+    const call = waiting.structured ? streamingCall(waiting.text) : null;
+    const answer = call && call.tool !== "fs_write" ? "" : partialAnswer(waiting.text, waiting.structured);
     const live = answer || String(waiting.reasoning || "").trim();
     /* writing a tool call shows no text, but it is still writing */
     const writing = Boolean(answer || String(waiting.text || "").trim());
+    const target = call?.tool ? `${call.tool}${call.path ? ` → ${call.path}` : ""}` : "";
 
     return html`<div class="bubble assistant pending" key="pending">
         <span class="who">${`${waiting.model || waiting.agent} · ${writing ? "writing" : "thinking"}`}</span>
         <span class="text">${waitingText(waiting)}</span>
+        ${target ? html`<span class="call" dir="ltr" title=${target}>${target}</span>` : null}
         ${live ? html`<div class=${`partial${answer ? "" : " reasoning"}`} dir="auto">${live.slice(-1500)}</div>` : null}
     </div>`;
 }

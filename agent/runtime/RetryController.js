@@ -120,6 +120,26 @@ function abortableSleep(delay, runHost) {
 }
 
 
+/*
+| A retry after the repetition guard cut an answer is not a blind replay:
+| the same input tends to fall into the same loop, so the model is told,
+| in one short line, why its previous answer was stopped.
+*/
+const REPETITION_NOTE = Object.freeze({
+    role: "user",
+    content: "[runtime] Your previous answer was stopped because it kept repeating the same text. Answer again, concisely, without repeating yourself; if the output is long, split it into smaller steps."
+});
+
+
+function withRepetitionNote(options, error) {
+
+    if (!error || error.repetition !== true || !Array.isArray(options.messages)) return options;
+    if (options.messages.at(-1)?.content === REPETITION_NOTE.content) return options;
+
+    return { ...options, messages: [...options.messages, { ...REPETITION_NOTE }] };
+}
+
+
 async function callAI(options) {
 
     const h = host();
@@ -134,7 +154,7 @@ async function callAI(options) {
 
         try {
 
-            return await h.sendAgentRequest(options);
+            return await h.sendAgentRequest(withRepetitionNote(options, lastError));
 
         } catch (error) {
 
@@ -205,5 +225,6 @@ module.exports = {
     retryDelayMs,
     noteMalformed,
     clearMalformed,
+    withRepetitionNote,
     callAI
 };
