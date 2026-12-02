@@ -406,7 +406,7 @@ function Servers({ mcp, actions }) {
 
     return html`<div class="mcp">
         ${servers.length === 0
-            ? html`<p class="empty">No MCP servers are configured. Add one below, or declare it in .mcp.json in the workspace.</p>`
+            ? html`<p class="empty">No MCP servers are configured. Add one below, or declare it in .mcp.json in the project.</p>`
             : null}
         ${servers.map(server => html`<${ServerRow} key=${server.name} server=${server} mcp=${mcp} actions=${actions} />`)}
         ${(payload.problems || []).map((problem, index) => html`<div class="mcp-error" key=${`p${index}`}>${problem}</div>`)}
@@ -431,13 +431,13 @@ function JsonEditor({ mcp, actions }) {
         <label class="mcp-field mcp-config-target">
             <span class="label">file</span>
             <select onChange=${event => actions.configTarget(event.currentTarget.value)}>
-                <option value="workspace" selected=${!user}>This workspace (.agent/mcp.json)</option>
+                <option value="workspace" selected=${!user}>This project (.agent/mcp.json)</option>
                 <option value="user" selected=${user}>All projects (user config, may use \${secret:NAME})</option>
             </select>
         </label>
         <p class="muted mcp-config-path">${mcp.configPath
-            ? `${user ? "User" : "Workspace"} config: ${mcp.configPath}`
-            : "Workspace MCP config (.agent/mcp.json)"}</p>
+            ? `${user ? "User" : "Project"} config: ${mcp.configPath}`
+            : "Project MCP config (.agent/mcp.json)"}</p>
         ${mcp.configLoading && !mcp.configPath
             ? html`<${SkeletonLines} rows=${6} label="Loading MCP configuration…" />`
             : html`<textarea

@@ -277,7 +277,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         document.getElementById("planButton").dispatch("click");
         const backdrop = [...document.body.children].find(child => child.classList.contains("modal-backdrop"));
         const dialog = backdrop.children[0];
-        assert.match(dialog.textContent, /Plan/);
+        assert.ok(/Plan/.test(dialog.textContent) && dialog.classList.contains("plan-modal"), "the plan dialog is tagged for its scroll rules");
         assert.equal([...dialog.querySelectorAll(".panel")].length, 0, "the plan does not create a second nested card");
         Modal.closeTop("test");
         assert.equal(panel.classList.contains("plan-modal-content"), false);
@@ -1310,6 +1310,8 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
             const dialog = backdrops().at(-1).children[0];
             const groups = [...dialog.querySelectorAll(".history-group")];
             assert.equal(groups.length, 3, "renders separate groups for the project and each distinct workspace");
+            assert.equal(dialog.querySelector(".history-group-kind"), null, "no Project/Workspace chip: everything is a project");
+            assert.doesNotMatch(dialog.querySelector(".history-search").getAttribute("placeholder"), /workspace/i);
             assert.match(groups[0].textContent, /API Service/);
             assert.match(groups[0].textContent, /Fix auth endpoint/);
 

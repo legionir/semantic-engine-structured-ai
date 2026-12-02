@@ -152,7 +152,7 @@ module.exports = async function Projects({ test, Modal, backdrops, card, console
         const home = descendants.find(item => item.tagName === "BUTTON" && item.classList.contains("projects-home"));
         assert.equal(home.textContent, "Home");
         assert.equal(home.parentNode.firstElementChild, home);
-        assert.equal(confirm.disabled, false, "Default Workspace is preselected and confirmable");
+        assert.equal(confirm.disabled, false, "the default project is preselected and confirmable");
         boxes.forEach(box => { box.checked = true; box.dispatch("change"); });
         assert.equal(confirm.disabled, false, "Confirm enables after project selection");
         confirm.dispatch("click");
@@ -168,12 +168,12 @@ module.exports = async function Projects({ test, Modal, backdrops, card, console
         const workspaceNodes = walk(workspaceModal);
         const workspaceChoice = workspaceNodes.find(item => item.type === "radio" && item.name === "projectSelectionMode");
         const workspaceConfirm = workspaceNodes.find(item => item.tagName === "BUTTON" && item.textContent === "Confirm");
-        assert.ok(workspaceChoice, "Default Workspace is available as a selection");
+        assert.ok(workspaceChoice, "the default project is available as a selection");
         workspaceChoice.checked = true;
         workspaceChoice.dispatch("change");
         workspaceConfirm.dispatch("click");
         await tick();
-        assert.equal(document.getElementById("activeProjectName").textContent, "Default Workspace");
+        assert.equal(document.getElementById("activeProjectName").textContent, "default");
     });
 
     await test("a scoped task posts the selected effort to the project route", async () => {

@@ -16,9 +16,9 @@
 | that contains it (a workspace of ~ contains the data home). Inside the
 | data home two folders are meant for work and are allowed:
 |
-|   <data home>/workspace   where a server started from inside the code works
-|   <data home>/projects    where clones go when PROJECTS_ROOT is empty
-|   PROJECTS_ROOT           wherever the operator put the clones
+|   <data home>/workspace   where an older version worked from inside the code
+|   <data home>/projects    where an older version put clones
+|   PROJECTS_ROOT           wherever the operator put the projects
 |
 | ALLOW_SYSTEM_WORKSPACE=true turns the refusal off, for developing
 | Structured AI with itself.
@@ -75,10 +75,10 @@ function dataHome() {
 }
 
 
-/* The folder a server started from inside the code works in. */
+/* The workspace's default project: <workspace>/projects/default/files (Layout.js). */
 function defaultWorkspace() {
 
-    return path.join(require("./ProjectStore").resolveDataHome(), "workspace");
+    return require("./Layout").defaultProject().files;
 }
 
 

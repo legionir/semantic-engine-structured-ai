@@ -35,9 +35,9 @@ jobs:
         # into an ::error annotation, readable even when the log is not.
         run: |
           fail() { echo "::error title=$1::$(tail -c 3500 "$2" | tr '\n\r' '  ')"; exit 1; }
-          docker compose -f deploy/docker-compose.bwrap.yml run --rm -T --user root --entrypoint sh structured-ai -c 'chown structured:structured /workspace' > chown.log 2>&1 || fail "chown /workspace" chown.log
+          docker compose -f deploy/docker-compose.bwrap.yml run --rm -T --user root --entrypoint sh structured-ai -c 'mkdir -p /data/main/projects/default/files && chown -R structured:structured /data' > chown.log 2>&1 || fail "chown /data" chown.log
           cat chown.log
-          docker compose -f deploy/docker-compose.bwrap.yml run --rm -T -e AGENT_APPROVAL=auto --entrypoint node structured-ai -e '
+          docker compose -f deploy/docker-compose.bwrap.yml run --rm -T -e AGENT_APPROVAL=auto --workdir /data/main/projects/default/files --entrypoint node structured-ai -e '
             const tools = require("/app/agent/tools");
             (async () => {
               const ok = await tools.executeTool("terminal_exec", { command: "echo sandboxed-$((6*7)) && touch inside.txt" }, { agent: "smoke" });

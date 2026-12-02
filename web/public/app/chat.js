@@ -25,6 +25,7 @@
 import { html, memo } from "./dom.js";
 import { clock, eventLabel, WHO } from "./formatters.js";
 import { directionOf } from "./direction.js";
+import { partialAnswer } from "./stream-preview.js";
 import { Markdown } from "./markdown.js";
 import { conversationItems, executionSteps, indexTurnEvents, modelsOf, stepsSummary, turnChanges } from "./conversation-model.js";
 
@@ -256,36 +257,15 @@ export function waitingText(waiting, now = Date.now()) {
 }
 
 
-/*
-| What a streamed answer has said so far (plan P5). A structured answer is
-| a JSON action, so the text of its content field is shown rather than the
-| braces; anything else is shown as it arrives.
-*/
-export function partialAnswer(text) {
-
-    const raw = String(text || "");
-
-    if (!raw.trimStart().startsWith("{")) return raw.trim();
-
-    const field = /"(?:content|message|answer)"\s*:\s*"/g;
-    let start = -1;
-    for (let match; (match = field.exec(raw)) !== null;) start = field.lastIndex;
-    if (start === -1) return "";
-
-    const rest = raw.slice(start);
-    const end = rest.search(/(?<!\\)"/);
-    return (end === -1 ? rest : rest.slice(0, end))
-        .replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\(["\\/])/g, "$1").trim();
-}
-
-
 function PendingBubble({ waiting }) {
 
-    const answer = partialAnswer(waiting.text);
+    const answer = partialAnswer(waiting.text, waiting.structured);
     const live = answer || String(waiting.reasoning || "").trim();
+    /* writing a tool call shows no text, but it is still writing */
+    const writing = Boolean(answer || String(waiting.text || "").trim());
 
     return html`<div class="bubble assistant pending" key="pending">
-        <span class="who">${`${waiting.model || waiting.agent} · ${answer ? "writing" : "thinking"}`}</span>
+        <span class="who">${`${waiting.model || waiting.agent} · ${writing ? "writing" : "thinking"}`}</span>
         <span class="text">${waitingText(waiting)}</span>
         ${live ? html`<div class=${`partial${answer ? "" : " reasoning"}`} dir="auto">${live.slice(-1500)}</div>` : null}
     </div>`;

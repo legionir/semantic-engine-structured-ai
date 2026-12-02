@@ -23,16 +23,17 @@ COPY web ./web
 COPY README.md ./README.md
 
 ENV NODE_ENV=production
-ENV WORKSPACE_ROOT=/workspace
+# Everything that is not the code: /data/.system and /data/main/projects/...
+ENV STRUCTURED_AI_ROOT=/data
 ENV AGENT_APPROVAL=deny
 
 # The application code stays owned by root and read-only for the runtime
-# user: only the workspace and the user's home (data, secrets) are writable.
+# user: only /data (projects, settings, secrets) and the user's home are writable.
 RUN groupadd --system structured && useradd --system --gid structured --home-dir /home/structured structured \
-  && mkdir -p /workspace /home/structured \
-  && chown -R structured:structured /workspace /home/structured
+  && mkdir -p /data /home/structured \
+  && chown -R structured:structured /data /home/structured
 
 USER structured
-VOLUME ["/workspace"]
+VOLUME ["/data"]
 EXPOSE 7777
 ENTRYPOINT ["node", "bin/agent.js"]

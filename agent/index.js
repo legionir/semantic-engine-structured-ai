@@ -46,6 +46,7 @@ const MODULES = {
     policy: "./policy",
     PolicyEngine: "./policy/PolicyEngine",
     ProjectClone: "./projects/ProjectClone",
+    Layout: "./projects/Layout",
     ModelCatalog: "./providers/ModelCatalog",
     ReviewRunner: "./review/ReviewRunner",
     BestEffort: "./runtime/BestEffort",

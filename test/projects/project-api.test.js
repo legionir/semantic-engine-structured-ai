@@ -21,12 +21,15 @@ const OTHER_ROOT =
     fs.mkdtempSync(path.join(os.tmpdir(), "phase9-other-"));
 const DATA_HOME =
     fs.mkdtempSync(path.join(os.tmpdir(), "phase9-data-"));
+const PROJECTS =
+    fs.mkdtempSync(path.join(os.tmpdir(), "phase9-projects-"));
 
 fs.writeFileSync(path.join(WORKSPACE, "a.txt"), "a\n");
 fs.writeFileSync(path.join(OTHER_ROOT, "b.txt"), "b\n");
 
 process.env.WORKSPACE_ROOT = WORKSPACE;
 process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
+process.env.PROJECTS_ROOT = PROJECTS;
 process.env.MAX_EMPTY_FINAL_NUDGES = "0";
 process.env.AGENT_APPROVAL = "auto";
 process.env.AGENT_VERBOSE = "0";
@@ -641,19 +644,46 @@ async function main() {
     });
 
 
-    await test("POST /api/projects can create a missing root when explicitly requested", async () => {
+    await test("POST /api/projects creates <projects>/<folder>/files when explicitly requested", async () => {
 
-        const rootPath = path.join(WORKSPACE, "new-project", "nested");
         const created = await request(
             baseUrl,
             "POST",
             "/api/projects",
-            { token: master, body: { name: "Created workspace", rootPath, createIfMissing: true } }
+            { token: master, body: { name: "Created project", folder: "new-project", createIfMissing: true } }
         );
 
-        assert.equal(created.status, 201);
-        assert.equal(fs.statSync(rootPath).isDirectory(), true);
-        assert.equal(created.body.project.rootPath, fs.realpathSync(rootPath));
+        assert.equal(created.status, 201, JSON.stringify(created.body));
+        const files = path.join(PROJECTS, "new-project", "files");
+        assert.equal(fs.statSync(files).isDirectory(), true);
+        assert.equal(created.body.project.rootPath, fs.realpathSync(files));
+
+        /* the console's form sends <projects>/<name>; the same project comes back */
+        const again = await request(
+            baseUrl,
+            "POST",
+            "/api/projects",
+            { token: master, body: { rootPath: path.join(PROJECTS, "new-project"), createIfMissing: true } }
+        );
+        assert.equal(again.status, 200);
+        assert.equal(again.body.project.id, created.body.project.id);
+    });
+
+
+    await test("POST /api/projects refuses a folder outside the workspace's projects", async () => {
+
+        for (const rootPath of [path.join(WORKSPACE, "new-project", "nested"), OTHER_ROOT, path.join(PROJECTS, "a", "b", "c")]) {
+            const refused = await request(
+                baseUrl,
+                "POST",
+                "/api/projects",
+                { token: master, body: { name: "outside", rootPath, createIfMissing: true } }
+            );
+            assert.equal(refused.status, 400, rootPath);
+            assert.match(refused.body.error, /Projects live in the workspace/);
+        }
+        assert.equal(fs.existsSync(path.join(WORKSPACE, "new-project")), false, "a refused folder is not created");
+        assert.equal((await request(baseUrl, "POST", "/api/projects", { token: master, body: { folder: "../escape" } })).status, 400);
     });
 
 

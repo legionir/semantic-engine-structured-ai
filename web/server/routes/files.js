@@ -21,7 +21,7 @@
 |                                           unless overwrite=1
 |
 | Every route takes an optional `projectId` (query or body) to work in a
-| registered project's root instead of the workspace. Admin token only,
+| registered project's files instead of the default project's. Admin token only,
 | and only while CONSOLE_FILE_MANAGER_ENABLED is on.
 */
 
@@ -56,26 +56,8 @@ function managerFor(shared, projectId) {
         probeBytes: () => Number(settings.get("BINARY_PROBE_BYTES")) || 8192
     };
 
-    if (projectId === undefined || projectId === null || projectId === "") {
-        return new FileManager({ root: shared.workspaceRoot(), ...limits });
-    }
-
-    if (typeof projectId !== "string" || projectId.length > 200) {
-        throw Object.assign(new Error("projectId must be a string"), { status: 400 });
-    }
-
-    let record;
-    try {
-        record = shared.runtime.projects.registry().get(projectId);
-    } catch (error) {
-        throw Object.assign(new Error(error.message), { status: 404 });
-    }
-
-    if (!record || typeof record.workspaceRoot !== "string") {
-        throw Object.assign(new Error(`Project ${projectId} has no workspace root.`), { status: 404 });
-    }
-
-    return new FileManager({ root: record.workspaceRoot, ...limits });
+    /* registry records keep the folder in rootPath (operator-tools.js) */
+    return new FileManager({ root: shared.projectRoot(projectId), ...limits });
 }
 
 

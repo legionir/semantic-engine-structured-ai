@@ -202,7 +202,8 @@ async function main() {
 
         assert.equal(started.status, 202, JSON.stringify(started.body));
         assert.equal(started.body.job.status, "running");
-        assert.equal(started.body.job.path, path.join(path.resolve(PROJECTS), "repo"));
+        /* <projects>/<folder>/files; the agent's state goes beside it in agent/ */
+        assert.equal(started.body.job.path, path.join(path.resolve(PROJECTS), "repo", "files"));
         assert.equal(started.body.job.token, undefined, "the job view carries no token field");
 
         const job = await finished(started.body.job.id);

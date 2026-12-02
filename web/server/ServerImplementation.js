@@ -341,11 +341,11 @@ function createServer(runtime, options = {}) {
         startTask,
         state,
         processStreams: shared.processStreams,
+        projectRoot: shared.projectRoot,
         terminals: shared.terminals,
         toolRuntime,
         verifyConsoleToken: candidate =>
-            typeof candidate === "string" &&
-            candidate.trim() !== "" &&
+            typeof candidate === "string" && candidate.trim() !== "" &&
             Boolean(consoleAuth.resolve(candidate.trim(), consoleToken)),
         workspaceRoot: shared.workspaceRoot
     };

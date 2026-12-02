@@ -43,7 +43,7 @@ export const GROUP_ORDER = [
     "endpoint",
     "endpoint.main", "endpoint.l1", "endpoint.l2", "endpoint.l3", "endpoint.summary",
     "memory", "archive", "journal", "context", "budget", "delegation", "planning", "hooks",
-    "persistence", "policy", "tools", "mcp", "output", "workspace"
+    "persistence", "policy", "tools", "mcp", "output", "workspace", "folders"
 ];
 
 const LLM_KEYS = [
@@ -416,7 +416,7 @@ export function SettingsBody({ list, ui, status, catalog, loading = false, catal
             key=${name}
             hidden=${!settings.some(setting => settingMatches(setting, term))}
         >
-            <h3>${String(name).replace(/\./g, " · ")}</h3>
+            <h3>${name === "workspace" ? "project" : String(name).replace(/\./g, " · ")}</h3>
             <div class="group-card">${settings.map(setting => html`<${Row}
                 key=${setting.key}
                 setting=${setting}

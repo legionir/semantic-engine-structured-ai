@@ -27,11 +27,24 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 const Settings = require("../config");
 const EnvFile = require("../config/EnvFile");
+const Layout = require("../projects/Layout");
 
 
 function check(name, status, detail, hint) {
 
     return { name, status, detail, ...(hint ? { hint } : {}) };
+}
+
+
+/* the one folder everything lives in (agent/projects/Layout.js) */
+function layoutCheck() {
+
+    try {
+        const layout = Layout.describe();
+        return check("layout", "ok", `${layout.root}: workspace ${layout.workspace}, projects in ${layout.projects}, system files in ${layout.system}`);
+    } catch (error) {
+        return check("layout", "fail", error.message, "set STRUCTURED_AI_ROOT to a folder and STRUCTURED_AI_WORKSPACE to a folder name");
+    }
 }
 
 
@@ -378,18 +391,12 @@ function separationCheck(workspace, listProjects) {
 }
 
 
-/* The folder the server would work in: -w, WORKSPACE_ROOT, else cwd unless it is part of the system. */
+/* The folder the server would work in: -w, WORKSPACE_ROOT, else the workspace's default project. */
 function effectiveWorkspace(options, settings) {
 
     const chosen = options.workspace || settings.get("WORKSPACE_ROOT");
 
-    if (chosen) return path.resolve(chosen);
-
-    const separation = require("../projects/SystemOverlap");
-
-    return !separation.overlapAllowed() && separation.systemOverlap(process.cwd())
-        ? separation.defaultWorkspace()
-        : process.cwd();
+    return chosen ? path.resolve(chosen) : require("../projects/SystemOverlap").defaultWorkspace();
 }
 
 
@@ -425,9 +432,10 @@ async function diagnose(options = {}) {
         gitCheck(runner),
         ...prerequisiteChecks(),
         await portCheck(host, port, options.explicitPort !== false),
-        writable("data home", dataHome, `make it writable for this user (chown -R $(whoami) ${dataHome}) or set STRUCTURED_AI_DATA_HOME`),
-        writable("workspace", workspace, `make it writable for this user or start with -w <folder>`),
-        ...(projectsRoot ? [writable("projects root", projectsRoot, "make it writable or set PROJECTS_ROOT")] : []),
+        layoutCheck(),
+        writable("data home", dataHome, `make it writable for this user (chown -R $(whoami) ${dataHome}) or choose another STRUCTURED_AI_ROOT`),
+        writable("workspace", workspace, `make it writable for this user or choose another STRUCTURED_AI_ROOT`),
+        ...(projectsRoot ? [writable("projects root", projectsRoot, "make it writable or choose another STRUCTURED_AI_ROOT")] : []),
         separationCheck(workspace, options.listProjects || (() => require("../projects").registry().list())),
         secretFileCheck(dataHome),
         consoleTokenCheck(settings, host),

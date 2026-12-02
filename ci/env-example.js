@@ -44,7 +44,8 @@ const GROUP_TITLES = {
     "planning": "Planning",
     "journal": "Journal",
     "output": "Output",
-    "workspace": "Workspace, projects and data home",
+    "folders": "Folders: STRUCTURED_AI_ROOT, the workspace and its projects",
+    "workspace": "Project files and sessions",
     "mcp": "MCP servers",
     "runtime": "Runtime",
     "logging": "Logging",
@@ -153,7 +154,10 @@ function render() {
     lines.push(...section("Command line"));
     for (const variable of PROCESS_VARIABLES) lines.push(...entry(variable, false));
 
-    for (const [group, definitions] of groups) {
+    /* where everything lives comes first: it is the one thing most installs set */
+    const ordered = [...groups].sort(([left], [right]) => (right === "folders") - (left === "folders"));
+
+    for (const [group, definitions] of ordered) {
         lines.push(...section(GROUP_TITLES[group] || group));
         for (const definition of definitions) lines.push(...entry(definition));
     }

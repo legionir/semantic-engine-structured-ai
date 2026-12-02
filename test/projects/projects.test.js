@@ -689,7 +689,9 @@ async function main() {
         assert.equal(separation.systemOverlap(path.join(DATA_HOME, "workspace", "app")), null);
         assert.equal(separation.systemOverlap(path.join(DATA_HOME, "sessions")).relation, "inside");
         assert.equal(separation.systemOverlap(OTHER_ROOT), null);
-        assert.equal(separation.defaultWorkspace(), path.join(DATA_HOME, "workspace"));
+        /* without -w the server works in the workspace's default project (Layout.js) */
+        assert.equal(separation.defaultWorkspace(), require(path.join(ROOT, "agent", "projects", "Layout.js")).defaultProject().files);
+        assert.match(separation.defaultWorkspace(), /[\\/]projects[\\/]default[\\/]files$/);
 
         assert.throws(() => registry.register({ rootPath: path.join(ROOT, "agent") }), /inside Structured AI's own code/);
         assert.throws(() => registry.register({ rootPath: DATA_HOME }), /is Structured AI's data home/);

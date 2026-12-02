@@ -1,26 +1,25 @@
 "use strict";
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 
 const settings = require("../config");
 const AtomicFile = require("../persistence/AtomicFile");
+const Layout = require("./Layout");
 
 /*
 |--------------------------------------------------------------------------
 | Project Store
 |--------------------------------------------------------------------------
 |
-| Owns the on-disk form of the project registry. The registry lives in the
-| user's data home (never inside a workspace, so a workspace can be moved
-| or deleted without losing the agent's knowledge of projects):
+| Owns the on-disk form of the project registry. It lives in the data
+| home, <STRUCTURED_AI_ROOT>/.system (agent/projects/Layout.js), never in
+| a project, one registry per workspace:
 |
-|   ~/.local/share/structured-ai/registry.json
+|   <root>/.system/registry/<workspace>.json
 |
-| overridable through the STRUCTURED_AI_DATA_HOME setting (declared in
-| lib/storage schema — the store's internal contract forbids reading raw
-| env vars outside it).
+| With STRUCTURED_AI_DATA_HOME set (tests, containers) the data home is
+| that folder and the registry <data home>/registry.json.
 |
 | Writes are atomic (temp file + rename) so a crash mid-save can never
 | leave half a registry behind. A corrupt file surfaces as a clear error
@@ -48,24 +47,20 @@ function resolveDataHome() {
 
     }
 
-    return path.join(
-
-        os.homedir(),
-
-        ".local",
-
-        "share",
-
-        "structured-ai"
-    );
+    /* <STRUCTURED_AI_ROOT>/.system */
+    return Layout.systemDir();
 
 }
 
 
 
-function resolveRegistryPath(dataHome = resolveDataHome()) {
+function resolveRegistryPath(dataHome) {
 
-    return path.join(dataHome, "registry.json");
+    if (dataHome) return path.join(dataHome, "registry.json");
+    if (settings.get("STRUCTURED_AI_DATA_HOME")) return path.join(resolveDataHome(), "registry.json");
+
+    /* each workspace lists only its own projects */
+    return path.join(Layout.systemDir(), "registry", `${Layout.workspaceName()}.json`);
 
 }
 

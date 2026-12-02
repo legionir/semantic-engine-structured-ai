@@ -122,7 +122,7 @@ export function SystemBody({ view, actions }) {
                                         <tr key=${item.id}>
                                             <td>${item.id}<br /><span class="muted">pid ${item.pid}</span></td>
                                             <td class="command">${item.command}</td>
-                                            <td>${item.project_id || "workspace"}${item.run_id && !item.run_active ? html`<br /><span class="muted">its run ended</span>` : null}</td>
+                                            <td>${item.project_id || "default"}${item.run_id && !item.run_active ? html`<br /><span class="muted">its run ended</span>` : null}</td>
                                             <td>${item.started_at ? duration(Date.now() - Date.parse(item.started_at)) : ""}</td>
                                             <td class="system-process-actions">
                                                 <button

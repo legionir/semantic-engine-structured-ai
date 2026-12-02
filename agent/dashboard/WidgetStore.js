@@ -5,7 +5,7 @@
 | Dashboard widgets
 |--------------------------------------------------------------------------
 |
-| A widget is one JSON file in <dataHome>/dashboard/widgets/<id>.json. It
+| A widget is one JSON file in <workspace>/widgets/<id>.json. It
 | says where its data comes from and which values to show; it never
 | carries code, so a widget the agent wrote is as safe as one the
 | operator wrote, and the browser keeps its strict CSP. The server reads
@@ -37,6 +37,8 @@
 const fs = require("fs");
 const path = require("path");
 const AtomicFile = require("../persistence/AtomicFile");
+const settings = require("../config");
+const Layout = require("../projects/Layout");
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const FORMATS = ["text", "number", "currency", "percent", "date", "time", "datetime", "relative"];
@@ -56,13 +58,14 @@ function changed(id) {
 const LIMITS = { fields: 12, label: 60, title: 80, section: 40, text: 2000, url: 2000, path: 200, map: 100 };
 
 
+/* <workspace>/widgets (agent/projects/Layout.js); <data home>/dashboard/widgets when one is given or set */
 function dashboardDir(dataHome) {
 
-    const home =
-        dataHome ||
-        require("../projects/ProjectStore").resolveDataHome();
+    if (!dataHome && !settings.get("STRUCTURED_AI_DATA_HOME")) {
+        return Layout.widgetsDir();
+    }
 
-    return path.join(home, "dashboard", "widgets");
+    return path.join(dataHome || require("../projects/ProjectStore").resolveDataHome(), "dashboard", "widgets");
 }
 
 

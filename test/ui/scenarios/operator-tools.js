@@ -223,7 +223,9 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
     let terminals = [];
     let nextId = 1;
     server.on("GET", "/api/terminal", () => ({ enabled: true, mode: "pty", shell: "/opt/shells/bash", cwd: "/work", max_sessions: 2, sessions: terminals }));
+    const terminalBodies = [];
     server.on("POST", "/api/terminal", ({ body }) => {
+        terminalBodies.push(body);
         const session = { id: `t${nextId++}`, pid: 100 + nextId, shell: "/opt/shells/bash", cwd: "/work", mode: "pty", cols: body.cols, rows: body.rows, exited: null };
         terminals = [...terminals, session];
         return { __status: 201, body: { session } };
@@ -240,6 +242,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         const modal = dialog("terminal");
         assert.ok(modal);
         assert.equal(terminals.length, 1, "no live shell existed, so one was opened");
+        assert.equal(terminalBodies.at(-1).projectId, undefined, "no project chosen: the shell opens in the default project");
         const term = xterm.made.at(-1);
         assert.ok(modal.querySelector(".terminal-host .terminal-screen .xterm"), "xterm drew inside zero-padding terminal-screen");
         assert.equal(term.focused, true);
@@ -477,10 +480,11 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         reopened.querySelector(".files-root-switch").dispatch("click");
         await settle(10);
         const sheet = document.querySelector(".modal.root-sheet-modal");
-        assert.ok(sheet, "Switch opens the workspaces sheet");
+        assert.ok(sheet, "Switch opens the projects sheet");
+        assert.doesNotMatch(sheet.textContent, /workspace/i, "the sheet lists projects only");
         const cards = [...sheet.querySelectorAll(".root-card")];
         assert.equal(cards[0].getAttribute("aria-checked"), "true", "the current root is checked");
-        assert.match(cards[0].textContent, /Workspace/);
+        assert.match(cards[0].textContent, /default/);
         sheet.querySelector(".modal-close").dispatch("click");
         await settle(10);
         assert.equal(document.querySelector(".modal.root-sheet-modal"), null);
@@ -489,7 +493,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         /* the header carries the root, its path and size and Switch; no card in the body */
         const head = reopened.querySelector(".modal-head .modal-title .modal-head-extra");
         assert.ok(head?.querySelector(".files-root-switch"), "Switch is in the dialog's header");
-        assert.match(head.querySelector(".files-head-meta").textContent, /Workspace · .+ · 2 entries/);
+        assert.match(head.querySelector(".files-head-meta").textContent, /default · .+ · 2 entries/);
         assert.equal(reopened.querySelector(".modal-body .files-root-switch"), null);
 
         /* a row has @ and ⋯; rename, delete and the absolute path are in ⋯ */

@@ -59,6 +59,10 @@ module.exports = function createSnapshot(shared) {
             workspace:
                 context.runtime.workspace_root,
 
+            /* fixed at start; the bottom bar shows it as "workspace <path>" */
+            workspace_dir:
+                core.Layout.workspaceFor(context.runtime.workspace_root),
+
             model:
                 runtime.activeModel({}),
 

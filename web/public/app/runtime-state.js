@@ -21,6 +21,7 @@ import { agentNode, graphNode, archiveCurrentExecution, resetRun } from "./execu
 import { normalizeConversationMessage, normalizeConversationMessages, rewindTranscript, TURN_REFRESH_TYPES } from "./conversation-model.js";
 import { reduceDiscussion } from "./discussion-model.js";
 import { reduceRunExtras } from "./run-extras.js";
+import { appendModelDelta } from "./stream-preview.js";
 
 
 export function eventVisibleForProject(state, event) {
@@ -362,9 +363,8 @@ export function reduce(state, event) {
             regions.add("chat");
             break;
 
-        case "model:delta": /* plan P5: the answer as it is written, tail only */
-            if (state.waiting) state.waiting = { ...state.waiting, text: ((state.waiting.text || "") + (event.text || "")).slice(-4000), reasoning: ((state.waiting.reasoning || "") + (event.reasoning || "")).slice(-4000) };
-            regions.add("chat"); break;
+        case "model:delta": /* plan P5: the answer as it is written (stream-preview.js) */
+            if (state.waiting) state.waiting = appendModelDelta(state.waiting, event); regions.add("chat"); break;
 
         case "request:end":
             state.waiting = null;
@@ -458,7 +458,7 @@ export function applySnapshot(state, snapshot) {
     state.logRows = [];
 
     state.plan = snapshot.plan || null;
-    state.workspace = snapshot.workspace;
+    state.workspace = snapshot.workspace; state.workspaceDir = snapshot.workspace_dir || null;
     state.model = snapshot.model;
     state.approvalMode = snapshot.approval_mode ?? null;
     state.autoContinue = Boolean(snapshot.auto_continue);

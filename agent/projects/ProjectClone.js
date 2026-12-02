@@ -5,8 +5,8 @@
 | New project from a git URL (roadmap P1-02)
 |--------------------------------------------------------------------------
 |
-| The console's "New project from URL": the repository is cloned into a
-| folder under PROJECTS_ROOT (default <data home>/projects), on the branch
+| The console's "New project from URL": the repository is cloned into
+| <workspace>/projects/<folder>/files (agent/projects/Layout.js), on the branch
 | asked for, optionally shallow, and registered as a project once the
 | clone succeeded. The clone runs in the background; its progress (git's
 | own "Receiving objects: 45%") is kept on a job the panel polls.
@@ -37,21 +37,14 @@ const path = require("path");
 const { spawnGit } = require("../tools/git/SafeGit");
 
 const settings = require("../config");
+const Layout = require("./Layout");
 const BestEffort = require("../runtime/BestEffort");
 
 
 const JOBS = new Map();
 
 
-function projectsRoot() {
-
-    const configured = String(settings.get("PROJECTS_ROOT") || "").trim();
-
-    return path.resolve(
-        configured ||
-        path.join(require("./ProjectStore").resolveDataHome(), "projects")
-    );
-}
+const projectsRoot = () => Layout.projectsDir();
 
 
 function failure(message, status = 400, extra = {}) {
@@ -213,11 +206,15 @@ function destinationFor(folder) {
 
     /* the real root: a symlinked PROJECTS_ROOT is fine, a symlinked child is not */
     const realRoot = fs.realpathSync(root);
-    const destination = path.join(realRoot, checkFolderName(folder));
+    const projectDir = path.join(realRoot, checkFolderName(folder));
+    const destination = path.join(projectDir, "files"); /* the agent's state goes beside it in agent/ */
 
     if (!isInside(realRoot, destination)) {
         throw failure("the folder would be outside the projects root");
     }
+
+    /* a project folder holds files/ and agent/ only; a link or anything else there is someone else's */
+    if (fs.existsSync(projectDir) && (fs.lstatSync(projectDir).isSymbolicLink() || fs.readdirSync(projectDir).some(name => name !== "files" && name !== "agent"))) throw failure(`${projectDir} already exists and is not an empty project folder; choose another folder name`, 409);
 
     /* PROJECTS_ROOT pointed at the runtime or the data home */
     require("./SystemOverlap").assertSeparate(destination, "The clone folder");
@@ -248,6 +245,7 @@ function destinationFor(folder) {
         }
     }
 
+    fs.mkdirSync(projectDir, { recursive: true }); /* git runs in it */
     return { root: realRoot, destination, existed: Boolean(stat) };
 }
 
@@ -398,6 +396,8 @@ function finish(job, status, extra = {}) {
 
         try {
             fs.rmSync(job.path, { recursive: true, force: true });
+            /* the project folder too when the clone was all it held */
+            if (fs.readdirSync(path.dirname(job.path)).length === 0) fs.rmdirSync(path.dirname(job.path));
         } catch (error) {
             /* left behind; the next clone into it is refused until removed */
             require("../runtime/LogStore").logs.warn("projects", `could not remove a failed clone's folder: ${error && error.message}`); /* plan D9 */

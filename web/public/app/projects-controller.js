@@ -24,7 +24,7 @@ function projectLabel() {
     }
 
     const project = projectById(state.currentProjectId);
-    return project ? (project.name || project.id) : "Default Workspace";
+    return project ? (project.name || project.id) : "default";
 }
 
 

@@ -1,6 +1,6 @@
 /*
-| Conversations modal: the saved sessions grouped by project and, when needed,
-| by workspace. Opening or deleting reports failures in the modal instead of
+| Conversations modal: the saved sessions grouped by project (a conversation
+| without one is in the default project). Opening or deleting reports failures in the modal instead of
 | silently doing nothing.
 */
 
@@ -13,7 +13,7 @@ import { SkeletonRows } from "./skeleton-view.js";
 function workspaceBaseName(workspace) {
 
     const text = String(workspace || "").replace(/[\\/]+$/, "");
-    if (!text) return "Default Workspace";
+    if (!text) return "default";
     const parts = text.split(/[\\/]/).filter(Boolean);
     return parts[parts.length - 1] || text;
 }
@@ -68,7 +68,7 @@ export function groupSessions(sessions, {
             key = `workspace:${workspace || "__default__"}`;
             kind = "workspace";
             title = !workspace || (defaultWorkspace && workspace === defaultWorkspace)
-                ? "Default Workspace"
+                ? "default"
                 : workspaceBaseName(workspace);
         }
 
@@ -128,7 +128,7 @@ export function historySubtitle(sessions, groups = null) {
     if (Array.isArray(groups) && groups.length > 1) {
         return `${count} saved across ${groups.length} groups`;
     }
-    return `${count} saved in this workspace`;
+    return `${count} saved in this project`;
 }
 
 
@@ -188,14 +188,14 @@ export function Sessions({
             <input
                 type="search"
                 class="history-search"
-                placeholder="Filter conversations, project or workspace…"
+                placeholder="Filter conversations or projects…"
                 aria-label="Filter conversations"
                 value=${history.search || ""}
                 onInput=${event => onSearch?.(event.target.value)}
             />
             ${allGroups.length > 1 ? html`<select
                 class="history-scope-filter"
-                aria-label="Filter by project or workspace"
+                aria-label="Filter by project"
                 value=${activeScope}
                 onChange=${event => onScopeChange?.(event.target.value)}
             >
@@ -218,7 +218,6 @@ export function Sessions({
                     <header class="history-group-head">
                         <div class="history-group-heading">
                             <strong class="history-group-title" dir=${directionOf(group.title)}>${group.title}</strong>
-                            <span class="chip history-group-kind">${group.kind === "project" ? "Project" : "Workspace"}</span>
                             <span class="history-group-count muted">${group.sessions.length}</span>
                         </div>
                         ${group.workspace

@@ -55,6 +55,13 @@ module.exports = [
         "description": "Ask the model to stream its answer. The console shows the text as it is written, and a slow model is judged by its silences, not by one total timeout. A server that ignores it still works."
     },
     {
+        "key": "MODEL_REPETITION_GUARD",
+        "group": "endpoint",
+        "type": "boolean",
+        "default": true,
+        "description": "Stop a streamed answer that is stuck writing the same text over and over (a generation loop) and retry it, instead of waiting minutes for the token limit."
+    },
+    {
         "key": "MODEL_FIRST_TOKEN_TIMEOUT_MS",
         "group": "endpoint",
         "type": "number",

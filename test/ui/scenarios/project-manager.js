@@ -140,7 +140,7 @@ module.exports = async function ProjectManager({ test, backdrops, console_ }) {
         console_.reply("/api/projects", { projects: PROJECTS });
         deleteOf(manager, "Gamma").dispatch("click");
         await settle();
-        assert.equal(byId("activeProjectName").textContent, "Default Workspace");
+        assert.equal(byId("activeProjectName").textContent, "default");
         assert.notEqual(console_.storage["structured-ai.currentProjectId"], "prj-g", "the deleted project is forgotten");
         assert.doesNotMatch(console_.sourceUrl(), /projectId=prj-g/, "and its event stream is left");
 
@@ -196,7 +196,7 @@ module.exports = async function ProjectManager({ test, backdrops, console_ }) {
         assert.doesNotMatch(manager.textContent, /Gamma/);
         assert.equal(box("Alpha"), alpha, "the row that stayed is the same node");
         assert.equal(alpha.checked, true, "the unconfirmed choice survives the redraw");
-        assert.equal(byId("activeProjectName").textContent, "Default Workspace", "nothing is applied before Confirm");
+        assert.equal(byId("activeProjectName").textContent, "default", "nothing is applied before Confirm");
         assert.equal(button(manager, "Confirm"), confirm);
 
         alpha.checked = false;
@@ -242,7 +242,7 @@ module.exports = async function ProjectManager({ test, backdrops, console_ }) {
         await settle();
         console_.reply("/api/projects", { projects: PROJECTS });
         await useDefaultWorkspace();
-        assert.equal(byId("activeProjectName").textContent, "Default Workspace");
+        assert.equal(byId("activeProjectName").textContent, "default");
     });
 
     await test("the New Project form keeps what was typed while it reports a problem", async () => {

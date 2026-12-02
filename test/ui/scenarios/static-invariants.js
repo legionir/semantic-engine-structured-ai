@@ -39,7 +39,7 @@ module.exports = async function StaticInvariants({ test }) {
     });
 
     await test("models and the store do not touch the DOM", () => {
-        for (const file of ["store.js", "runtime-state.js", "execution-model.js", "conversation-model.js", "discussion-model.js"]) {
+        for (const file of ["store.js", "runtime-state.js", "execution-model.js", "conversation-model.js", "discussion-model.js", "stream-preview.js"]) {
             const source = fs.readFileSync(path.join(APP, file), "utf8");
             assert.doesNotMatch(source, /\bdocument\.|\bwindow\./, file);
         }
@@ -78,6 +78,28 @@ module.exports = async function StaticInvariants({ test }) {
             const digest = crypto.createHash("sha256").update(fs.readFileSync(path.join(VENDOR, file))).digest("hex");
             assert.equal(digest, meta.sha256, file);
         }
+    });
+
+    await test("long content scrolls instead of being cut off (Plan dialog, home page)", () => {
+        const css = file => fs.readFileSync(path.join(harness.PUBLIC_DIR, file), "utf8");
+        const rule = (source, selector) => {
+            const at = source.indexOf(`${selector} {`);
+            assert.ok(at >= 0, `${selector} has a rule`);
+            return source.slice(at, source.indexOf("}", at));
+        };
+        /* .modal is a capped flex column with overflow hidden: the body must shrink and scroll */
+        assert.match(rule(css("styles/execution.css"), "\n.modal"), /display: flex;[\s\S]*overflow: hidden/);
+        const body = rule(css("styles/execution.css"), ".modal-body");
+        for (const part of [/overflow: auto/, /flex: 1 1 auto/, /min-height: 0/]) assert.match(body, part);
+        /* inside the Plan dialog nothing caps or clips the plan, so the body is the one scroller */
+        const app = css("app.css");
+        assert.doesNotMatch(rule(app, ".plan-modal-content"), /max-height|overflow: hidden/);
+        assert.match(rule(app, ".plan-modal-content .plan-view"), /overflow: visible/);
+        /* the desktop panel keeps its own scroller inside the grid row */
+        assert.match(rule(css("styles/panels.css"), ".plan-view"), /overflow: auto; flex: 1 1 auto; min-height: 0/);
+        /* a body's overflow becomes the window's: the home page must not inherit the console's hidden one */
+        assert.match(rule(css("app.css"), "\nbody"), /overflow: hidden/);
+        assert.match(rule(css("styles/home.css"), "\nbody.home-page"), /overflow-y: auto/);
     });
 
     await test("every app module stays under the 500-line limit", () => {

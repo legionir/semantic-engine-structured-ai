@@ -120,6 +120,18 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
         assert.ok(elapsed < 1500, `took ${elapsed.toFixed(0)} ms`);
     });
 
+    await test("the bottom bar is the one place that names the workspace: \"workspace <folder>\"", async () => {
+        console_.snapshot({ status: "idle", turns: 0, messages: [], events: [], workspace: "/srv/st/main/projects/default/files", workspace_dir: "/srv/st/main" });
+        await settle(5);
+        assert.equal(byId("workspace").textContent, "workspace /srv/st/main");
+        assert.equal(byId("activeProjectName").textContent, "default", "no project chosen: the default project");
+        /* the More sheet repeats the bar on phones; anything else that says it is a leftover */
+        const elsewhere = [...byId("projectBar").ownerDocument.querySelectorAll("button, [title], [aria-label]")]
+            .filter(node => node.id !== "workspace")
+            .filter(node => /workspace/i.test(`${node.tagName === "BUTTON" ? node.textContent : ""} ${node.getAttribute("title") || ""} ${node.getAttribute("aria-label") || ""}`));
+        assert.deepEqual(elsewhere.map(node => node.id || node.className), [], "no other control says workspace");
+    });
+
     await test("a reconnect's snapshot replaces the conversation instead of adding to it", async () => {
         const messages = [
             { role: "user", kind: "message", content: "hello", at: 1 },
@@ -208,6 +220,26 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
         assert.equal(chat.querySelector(".pending"), bubble, "the bubble is updated, not rebuilt");
         console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 9000 });
         assert.equal(chat.querySelector(".pending"), null);
+    });
+
+    /* the preview used to switch to the raw JSON tail once 4000 characters had cut off the opening brace */
+    await test("a long streamed action keeps its preview: the answer text, never the raw JSON tail", async () => {
+        const chat = byId("chat");
+        const send = text => console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text });
+        console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "luna" });
+        send("{\"version\":\"1.0\",\"action\":\"tool_call\",\"tool_calls\":[{\"id\":\"c1\",\"name\":\"fs_write\",\"arguments\":{\"path\":\"a.json\",\"text\":\"");
+        for (let i = 0; i < 12; i++) send("{\\\"version\\\":\\\"1.0\\\"},".repeat(40));
+        assert.equal(chat.querySelector(".pending .partial"), null, "a tool call being written shows no JSON");
+        assert.match(chat.querySelector(".pending .who").textContent, /luna · writing/);
+        console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 1 });
+
+        console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "luna" });
+        send("{\"version\":\"1.0\",\"action\":\"final\",\"response\":{\"type\":\"text\",\"content\":\"");
+        for (let i = 0; i < 12; i++) send("line of the answer\\n".repeat(30));
+        const partial = chat.querySelector(".pending .partial").textContent;
+        assert.match(partial, /^line of the answer\nline of the answer/);
+        assert.doesNotMatch(partial, /\\n|"action"/);
+        console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 1 });
     });
 
     await test("plan U3: with 250 messages one tool event redraws fewer than 5 bubbles; 50 turns keep the DOM bounded", async () => {

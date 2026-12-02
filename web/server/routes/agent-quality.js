@@ -40,27 +40,7 @@ const ReviewRunner = core.ReviewRunner;
 
 function rootFor(shared, projectId) {
 
-    if (projectId === undefined || projectId === null || projectId === "") {
-        return shared.workspaceRoot();
-    }
-
-    if (typeof projectId !== "string" || projectId.length > 200) {
-        throw Object.assign(new Error("projectId must be a string"), { status: 400 });
-    }
-
-    let record = null;
-
-    try {
-        record = shared.runtime.projects.registry().get(projectId);
-    } catch {
-        record = null;
-    }
-
-    if (!record || typeof record.rootPath !== "string") {
-        throw Object.assign(new Error(`Unknown project: ${projectId}`), { status: 404 });
-    }
-
-    return record.rootPath;
+    return shared.projectRoot(projectId);
 }
 
 

@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
+const Layout = require("../projects/Layout");
 
 
 /*
@@ -53,6 +54,9 @@ const migratedRoots = new Set();
 
 /* <dataHome>/workspaces/<folder>-<hash of the real path> */
 function defaultDataRootFor(workspaceRoot = WORKSPACE_ROOT) {
+    /* the default project of the workspace layout: <projects>/default/agent */
+    const laidOut = Layout.agentDirFor(workspaceRoot);
+    if (laidOut) return laidOut;
 
     let real = path.resolve(workspaceRoot);
 

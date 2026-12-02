@@ -218,7 +218,10 @@ body.modal-open { overflow: hidden; }
 }
 .modal-close:hover { color: var(--text); border-color: var(--bad); background: rgba(255, 107, 125, .1); transform: none; filter: none; box-shadow: none; }
 
-.modal-body { padding: 12px; overflow: auto; }
+/* the dialog is a capped flex column with overflow hidden, so its body has
+   to be allowed to shrink below its content; otherwise long content is cut
+   off instead of scrolling */
+.modal-body { padding: 12px; overflow: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
 .modal-body[hidden] { display: none; }
 
 .modal-foot {

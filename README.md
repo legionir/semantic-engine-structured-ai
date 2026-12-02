@@ -137,17 +137,29 @@ node bin/agent.js --proxy-url http://proxy.example:3128 -w /path/to/project "...
 مقدار یک secret تنظیم‌شده، دکمهٔ **Clear** کنار آن را بزنید. خالی کردن فیلد به‌تنهایی
 چیزی ذخیره نمی‌کند.
 
-### جدا بودن سیستم از پروژه‌ها
+### پوشه‌ها: یک تنظیم، `STRUCTURED_AI_ROOT`
 
-فایل‌های خود Structured AI دو جا هستند: **کد** (همین checkout یا `/opt/structured-ai`) و **data home** (رجیستری، نشست‌ها، secretها، لاگ‌ها؛ پیش‌فرض `~/.local/share/structured-ai`). ورک‌اسپیس و پروژه‌ها باید جای سومی باشند:
+کد Structured AI یک جاست (همین checkout یا `/opt/structured-ai`) و هر چیز دیگر در **یک پوشه**: `STRUCTURED_AI_ROOT`. پیش‌فرض آن `../structured-temp` کنار پوشهٔ نصب است (مسیر نسبی از پوشهٔ نصب حساب می‌شود، نه از جایی که دستور تایپ شده):
 
-| چه | پیشنهاد سرور | پیشنهاد استفادهٔ شخصی |
-|---|---|---|
-| کد | `/opt/structured-ai` | `~/structured-ai/app` |
-| داده (`STRUCTURED_AI_DATA_HOME`) | `/var/lib/structured-ai/data` | `~/structured-ai/data` |
-| ورک‌اسپیس و پروژه‌ها (`-w`، `PROJECTS_ROOT`) | `/srv/projects` | `~/structured-ai/workspace` |
+```
+structured-ai/                 کد (پوشهٔ نصب)
+structured-temp/               STRUCTURED_AI_ROOT
+├─ .system/                    تنظیمات، secretها، رجیستری پروژه‌ها، لاگ، MCP، skillها
+└─ main/                       ورک‌اسپیس (STRUCTURED_AI_WORKSPACE، پیش‌فرض main)
+   ├─ widgets/                 ویجت‌های صفحهٔ Home
+   ├─ shared/                  اختیاری: فایل‌های مشترک چند پروژه
+   └─ projects/
+      ├─ default/              پروژه‌ای که وقتی پروژه‌ای انتخاب نشده استفاده می‌شود
+      │  ├─ agent/             وضعیت agent (نشست‌ها، حافظه، journal، ...)
+      │  └─ files/             فایل‌های پروژه
+      └─ <project>/            همان شکل: agent/ و files/
+```
 
-پوشه‌ای که همان کد یا data home باشد، داخل آن‌ها باشد، یا آن‌ها را در بر بگیرد (مثلاً `~`) به‌عنوان ورک‌اسپیس یا پروژهٔ جدید رد می‌شود؛ وگرنه agent می‌توانست کد، approvalها یا secretهای خودش را تغییر دهد و Changes، snapshot و `git_commit` روی مخزن خود سیستم کار می‌کردند. اگر سرور بدون `-w` از داخل کد اجرا شود (مثلاً `npm run serve` در checkout)، به‌جای cwd در `<data home>/workspace` کار می‌کند. `<data home>/workspace` و `<data home>/projects` (مقصد پیش‌فرض clone) مجازند. `doctor` هم ورک‌اسپیس و پروژه‌های ثبت‌شدهٔ قبلی را بررسی می‌کند. برای توسعهٔ خود Structured AI با خودش: `ALLOW_SYSTEM_WORKSPACE=true`.
+- ورک‌اسپیس هنگام اجرا انتخاب می‌شود؛ ورک‌اسپیس دیگر یعنی ری‌استارت با `STRUCTURED_AI_WORKSPACE` دیگر. در رابط کاربری کلمهٔ «workspace» فقط در نوار پایین (`workspace <مسیر>`) دیده می‌شود؛ بقیه همه «پروژه» است.
+- پروژه‌ها فقط داخل `projects/` ورک‌اسپیس ساخته، clone یا ثبت می‌شوند؛ پوشهٔ بیرون از آن رد می‌شود. وضعیت agent کنار فایل‌ها (`agent/`) است، نه داخل آن‌ها، پس ابزارهای فایل و دستورها به آن دست نمی‌زنند.
+- Files و ترمینال در پوشهٔ `files/` پروژهٔ جاری باز می‌شوند.
+- `WORKSPACE_ROOT` (یا `-w`)، `STRUCTURED_AI_DATA_HOME` و `PROJECTS_ROOT` هنوز بخش خودشان را جایگزین می‌کنند (برای تست، container و اجرای یک‌بارهٔ CLI)؛ در حالت عادی لازم نیستند.
+- پوشه‌ای که همان کد یا data home باشد، داخل آن‌ها باشد یا آن‌ها را در بر بگیرد رد می‌شود؛ برای توسعهٔ خود Structured AI با خودش: `ALLOW_SYSTEM_WORKSPACE=true`. `doctor` این ساختار را در سطر `layout` نشان می‌دهد.
 
 ### اجرای تست‌های ران‌تایم
 ```bash
@@ -171,7 +183,7 @@ sudo apt install -y nodejs git build-essential python3
 sudo useradd --system --create-home --home-dir /var/lib/structured-ai --shell /usr/sbin/nologin structured-ai
 sudo git clone https://github.com/legionir/semantic-engine-structured-ai /opt/structured-ai
 cd /opt/structured-ai && sudo npm ci --omit=dev
-sudo mkdir -p /srv/projects && sudo chown structured-ai: /srv/projects
+sudo mkdir -p /srv/structured-ai && sudo chown structured-ai: /srv/structured-ai
 ```
 
 **۳. تنظیمات:** فایل نمونه را کپی کنید و دست‌کم `AGENT_CONSOLE_TOKEN` (مثلاً خروجی `openssl rand -base64 32`) و اندپوینت مدل را در آن بنویسید.
@@ -186,7 +198,7 @@ sudo nano /etc/structured-ai.env
 
 ```bash
 sudo bash -c 'set -a; . /etc/structured-ai.env; set +a; cd /opt/structured-ai &&
-  exec sudo -E -u structured-ai node bin/agent.js doctor -s 7777 --host 127.0.0.1 -w /srv/projects'
+  exec sudo -E -u structured-ai node bin/agent.js doctor -s 7777 --host 127.0.0.1'
 ```
 
 **۵. سرویس systemd** (با ری‌استارت خودکار):
@@ -331,7 +343,7 @@ AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
   (`Can't mount proc on /newroot/proc`)؛ خط `systempaths=unconfined` برای همین است.
 - روی میزبان‌هایی که user namespace بدون امتیاز را محدود می‌کنند (Ubuntu 24.04 به
   بعد) یک بار `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` لازم است.
-- پوشهٔ `deploy/workspace` باید برای کاربر `structured` داخل container قابل‌نوشتن باشد.
+- پوشهٔ `deploy/structured-temp` (`STRUCTURED_AI_ROOT=/data` داخل container) باید برای کاربر `structured` قابل‌نوشتن باشد.
 - راه دیگر: کنسول را روی میزبان اجرا کنید و `PROCESS_SANDBOX_MODE=docker` بگذارید
   تا هر دستور در یک container جدا اجرا شود.
 - workflow `Docker commands smoke` در CI همین compose را می‌سازد و یک `terminal_exec`
@@ -361,7 +373,7 @@ Content-Security-Policy سخت‌گیر سرو می‌شود: اسکریپت، �
 سه تب جدا دارد — **Chat · Home · Projects** — که Home (ویجت‌ها) پیش‌فرض است؛ هر تب آدرس خودش را دارد (`/`، `/?tab=chat`، `/?tab=projects`) و دکمهٔ Back مرورگر بین تب‌ها برمی‌گردد. روی دسکتاپ تب‌ها وسط هدر و روی گوشی نوار پایین صفحه‌اند؛ Chat کل صفحه را می‌گیرد و از عرض 900px فهرست گفتگوها کنارش است.
 
 * **Projects:** گزینهٔ اول «structured-ai console» همان کنسول فعلی است و کلیک روی هر پروژه کنسول را روی همان پروژه (`/console?project=<id>`) باز می‌کند.
-* **Home (ویجت‌ها):** هر ویجت یک فایل JSON در `<data home>/dashboard/widgets/<id>.json` است (منبع JSON عمومی با `source.url` و `refresh`، فیلدها با `path` و `format`، نمایش `block` یا `list`، یا فقط `text`) و بر اساس `section` گروه‌بندی می‌شود. ویجت کد ندارد؛ سرور داده را می‌گیرد و فقط مقدارهای فیلدها را به مرورگر می‌دهد (CSP دست نمی‌خورد)، آدرس خصوصی/loopback بدون `DASHBOARD_PRIVATE_SOURCES` و redirect رد می‌شوند. افزودن، ویرایش یا حذف فایل بدون restart و بدون reload صفحه اعمال می‌شود (`/api/dashboard/stream`). بار اول دو نمونهٔ **Weather** (Open-Meteo) و **Bitcoin** (CoinGecko) ساخته می‌شوند. agent با ابزارهای `dashboard_widgets`، `dashboard_widget_save` و `dashboard_widget_remove` (skill `home_dashboard`) به درخواست کاربر ویجت می‌سازد و در بخش دلخواه می‌گذارد؛ تغییر ویجت از API فقط با token ادمین است.
+* **Home (ویجت‌ها):** هر ویجت یک فایل JSON در `<workspace>/widgets/<id>.json` است (منبع JSON عمومی با `source.url` و `refresh`، فیلدها با `path` و `format`، نمایش `block` یا `list`، یا فقط `text`) و بر اساس `section` گروه‌بندی می‌شود. ویجت کد ندارد؛ سرور داده را می‌گیرد و فقط مقدارهای فیلدها را به مرورگر می‌دهد (CSP دست نمی‌خورد)، آدرس خصوصی/loopback بدون `DASHBOARD_PRIVATE_SOURCES` و redirect رد می‌شوند. افزودن، ویرایش یا حذف فایل بدون restart و بدون reload صفحه اعمال می‌شود (`/api/dashboard/stream`). بار اول دو نمونهٔ **Weather** (Open-Meteo) و **Bitcoin** (CoinGecko) ساخته می‌شوند. agent با ابزارهای `dashboard_widgets`، `dashboard_widget_save` و `dashboard_widget_remove` (skill `home_dashboard`) به درخواست کاربر ویجت می‌سازد و در بخش دلخواه می‌گذارد؛ تغییر ویجت از API فقط با token ادمین است.
 * **Chat:** گفتگوی مستقیم با مدل (MAIN): فقط پیام و فایل، بدون ابزار، بدون پروژه و بدون دسترسی به فایل‌های سیستم. تصویر به‌صورت تصویر و فایل متنی به‌صورت متن فرستاده می‌شود (سقف هر فایل `CHAT_MAX_ATTACHMENT_BYTES`)؛ گفتگوها در `<data home>/chats/` می‌مانند. نیاز به tokenی دارد که روی همهٔ پروژه‌ها حق نوشتن دارد.
 
 **Preview (پیش‌نمایش اپ روی سرور):** دکمهٔ «Preview» در منوی کنسول پورت‌هایی را که روی این سرور گوش می‌دهند (از `/proc/net/tcp`؛ روی سیستم‌های دیگر پورت دستی وارد می‌شود) نشان می‌دهد و هر کدام را به سه روش باز می‌کند. همه فقط برای token ادمین‌اند، فقط به `127.0.0.1`/`::1` وصل می‌شوند، فقط پورت‌های `PREVIEW_PORTS` را باز می‌کنند و پورت خود کنسول هیچ‌وقت هدف نیست. WebSocket (مثل hot reload) هم رد می‌شود. کوکی‌ها و هدرهای کنسول به اپ نمی‌رسند؛ اپ `Host: localhost:<port>` و `X-Forwarded-Host/Proto` (و در حالت path `X-Forwarded-Prefix`) می‌گیرد.
@@ -649,8 +661,10 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_OAUTH_TIMEOUT_MS` | number | `15000` | Time limit for one OAuth request to an MCP authorization server (metadata discovery, client registration, token exchange and refresh), in milliseconds. MAX_REQUEST_MS caps it when smaller. |
 | `MCP_OAUTH_MAX_RESPONSE_BYTES` | number | `262144` | Largest OAuth metadata or token response, in bytes, read from an MCP authorization server; a bigger one is refused. |
 | `PLAYWRIGHT_BROWSERS_PATH` | string | `""` | Where the headless Chromium for browser MCP servers is installed and looked for. Empty: Playwright's default cache (`~/.cache/ms-playwright` on Linux). |
-| `WORKSPACE_ROOT` | string · fixed at startup | `تنظیم‌نشده (fallback در مصرف‌کننده)` | Directory the agent may act in. Fixed at startup because every path check depends on it. Unset: the current directory, or <data home>/workspace when that is part of Structured AI itself. اگر unset باشد، در runtime به `process.cwd()` برمی‌گردد، مگر اینکه cwd داخل کد یا data home خود سیستم باشد. |
-| `STRUCTURED_AI_DATA_HOME` | string | `تنظیم‌نشده (fallback در مصرف‌کننده)` | Data home for the project registry and per-project state. Empty means ~/.local/share/structured-ai. اگر unset باشد، مسیر پیش‌فرض کاربر (معمولاً `~/.local/share/structured-ai`) استفاده می‌شود. |
+| `STRUCTURED_AI_ROOT` | string · fixed at startup | `""` | The one folder for everything that is not the code: `.system` (settings, secrets, registry, logs) and the workspaces, each with `widgets`, an optional `shared` folder and `projects/<name>/{agent,files}`. A relative path is taken from the install folder. Empty: `../structured-temp` beside the install folder. |
+| `STRUCTURED_AI_WORKSPACE` | string · fixed at startup | `main` | Which workspace in STRUCTURED_AI_ROOT the console works in: a folder name. Its projects live in `<root>/<workspace>/projects`. Another workspace is another restart. |
+| `WORKSPACE_ROOT` | string · fixed at startup | `تنظیم‌نشده` | Advanced: a folder to work in instead of the workspace's default project (the same as `-w`). Unset: the server uses `<workspace>/projects/default/files`; a one-shot CLI run uses the current directory unless that is part of Structured AI. |
+| `STRUCTURED_AI_DATA_HOME` | string | `تنظیم‌نشده` | Advanced: where settings, secrets, the project registry and logs are kept instead of `<STRUCTURED_AI_ROOT>/.system`. |
 | `STRUCTURED_AI_TRUST_FILE` | string | `تنظیم‌نشده (fallback در مصرف‌کننده)` | File that records which workspaces the operator trusted. Empty means ~/.config/structured-ai/trusted-workspaces.json (~\AppData\Roaming\structured-ai on Windows). Never taken from a project file. اگر unset باشد، مسیر پیش‌فرض trust store سیستم‌عامل استفاده می‌شود. |
 | `RUN_HISTORY_LIMIT` | number | `100` | How many settled runs the RunManager keeps queryable after they finish. |
 | `APPROVAL_HISTORY_LIMIT` | number | `500` | How many settled approval decisions the ApprovalStore keeps in its bounded in-process history. |
@@ -663,8 +677,8 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `RESOURCE_MONITOR_INTERVAL_MS` | number | `30000` | How often the console samples CPU, memory and disk and checks the low-memory and low-disk limits. 0 turns the warnings off; the System view still samples on demand. |
 | `RESOURCE_MIN_FREE_MEMORY_MB` | number | `200` | Available memory in MB below which a warning goes to the global log and the System view. 0 disables the memory warning. |
 | `RESOURCE_MIN_FREE_DISK_MB` | number | `1024` | Free disk space in MB (where the data home and the workspace live) below which a warning goes to the global log and the System view. 0 disables the disk warning. |
-| `PROJECTS_ROOT` | string | `""` | Folder that projects cloned from a git URL are created in. Empty: `<data home>/projects`. A clone can never be placed outside it. |
-| `ALLOW_SYSTEM_WORKSPACE` | boolean | `false` | Allow a workspace or project that is, is inside or contains Structured AI's own code or its data home, for developing Structured AI with itself. Off: such a folder is refused, and started from inside the code the agent works in <data home>/workspace. |
+| `PROJECTS_ROOT` | string | `""` | Advanced: the folder projects are created, cloned and registered in instead of `<workspace>/projects`. Each project is `<folder>/<name>` with its files in `files/` and the agent's state in `agent/`. |
+| `ALLOW_SYSTEM_WORKSPACE` | boolean | `false` | Allow a workspace or project that is, is inside or contains Structured AI's own code or its data home, for developing Structured AI with itself. Off: such a folder is refused, and started from inside the code the agent works in the workspace's default project. |
 | `GIT_CLONE_TOKEN` | string · secret | `""` | Access token for cloning private repositories over https when no secret is named in the clone form. Read from the environment; prefer a secret in the secret store (`GITHUB_PAT` for github.com, `GITLAB_TOKEN` for gitlab.com are used automatically). |
 | `GIT_CLONE_TIMEOUT_MS` | number | `900000` | Longest a clone may run before it is stopped and its half-written folder removed. |
 | `LOG_LEVEL` | enum | `"info"` | Lowest level kept in the application log (Logs in the console): failed AI requests and retries, run, tool, hook and MCP failures, server errors and crashes. |
@@ -1330,10 +1344,12 @@ npm run test:e2e
 
 ### افزودن یا اجرای project
 
-پروژه از طریق `ProjectRegistry` یا `POST /api/projects` ثبت می‌شود؛ root از
-registry خوانده می‌شود و هویت از model/tool arguments پذیرفته نمی‌شود. state
-پایدار project در `STRUCTURED_AI_DATA_HOME/projects/<id>/` قرار می‌گیرد و
-synthetic default برای سازگاری از `<workspace>/.agent/` استفاده می‌کند.
+پروژه از طریق `ProjectRegistry` یا `POST /api/projects` (`{folder}` یا
+`{rootPath}` داخل `<workspace>/projects`) ثبت می‌شود؛ root از registry خوانده
+می‌شود و هویت از model/tool arguments پذیرفته نمی‌شود. فایل‌های پروژه در
+`<workspace>/projects/<name>/files` و state پایدار آن کنار آن در
+`<workspace>/projects/<name>/agent` است (پروژه‌ای بیرون از این ساختار، مثلاً با
+`-w`، state را در `<data home>/projects/<id>/` نگه می‌دارد).
 برای اجرای پروژهٔ مشخص:
 
 ```bash

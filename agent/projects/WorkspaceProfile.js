@@ -7,6 +7,7 @@ const settings = require("../config");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 
 const WorkspaceTrust = require("./WorkspaceTrust");
+const Layout = require("./Layout");
 const Scope = require("../runtime/RunScope");
 
 
@@ -88,7 +89,6 @@ function centralProjectPath(projectId) {
 
         /* an id the registry does not know has no central layer */
         return null;
-
     }
 }
 
@@ -108,7 +108,7 @@ function overlayFor(projectId, workspaceRoot) {
     return {
         workspaceFile:
             root
-                ? path.join(root, ".agent", "project.json")
+                ? path.join(Layout.agentDirFor(root) || path.join(root, ".agent"), "project.json")
                 : projectPath(),
         centralFile: centralProjectPath(projectId)
     };
@@ -141,7 +141,6 @@ function projectWorkspaceRoot(projectId) {
 
         /* an id the registry does not know has no own workspace layer */
         return null;
-
     }
 }
 
@@ -167,7 +166,8 @@ function readProjectFile(file) {
 
 function agentDirectory() {
 
-    return path.join(WORKSPACE_ROOT, ".agent");
+    /* a project of the workspace keeps it beside its files (Layout.js) */
+    return Layout.agentDirFor(WORKSPACE_ROOT) || path.join(WORKSPACE_ROOT, ".agent");
 }
 
 
