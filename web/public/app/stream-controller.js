@@ -19,6 +19,8 @@ import { refreshInterrupted } from "./interrupted-controller.js";
 import { onMcpEvent } from "./mcp-controller.js";
 import { authenticatedUrl } from "./auth-transport.js";
 import { loadGatewayHealth } from "./health-controller.js";
+import { refreshSchedules } from "./schedules-controller.js";
+import { notifyError } from "./console-core.js";
 
 
 /*
@@ -62,7 +64,23 @@ function runEffects(effects) {
             refreshSystemWarnings();
         } else if (effect.type === "refreshInterrupted") {
             refreshInterrupted();
+        } else if (effect.type === "scheduleRun") {
+            scheduleRun(effect);
         }
+    }
+}
+
+
+/*
+| P5-07: the open Schedules panel follows its jobs. A failed run shows in
+| its own conversation; looking at another one, a line here says so.
+*/
+function scheduleRun(effect) {
+
+    if (state.schedulesModal?.isOpen()) refreshSchedules();
+
+    if (effect.status === "failed" && effect.projectId !== (state.currentProjectId || null)) {
+        notifyError(`Scheduled job "${effect.name}" failed${effect.detail ? `: ${effect.detail}` : ""}`);
     }
 }
 

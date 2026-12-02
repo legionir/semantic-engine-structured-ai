@@ -663,6 +663,48 @@ module.exports = async function Conversation({ test, card, console_ }) {
         state.status = status;
     });
 
+    await test("P5-07: a scheduled job that failed in another conversation is told here; its own conversation shows it already", async () => {
+
+        const chat = document.getElementById("chat");
+        const errors = () => [...chat.querySelectorAll(".bubble")].filter(node => /Scheduled job/.test(node.textContent));
+
+        console_.send({ type: "schedule:run", schedule_id: "sch_1", name: "Nightly tests", project_id: "prj-other", trigger: "schedule", status: "started" });
+        assert.equal(errors().length, 0, "a start says nothing");
+        console_.send({ type: "schedule:run", schedule_id: "sch_1", name: "Nightly tests", project_id: "prj-other", trigger: "schedule", status: "failed", detail: "model error" });
+        assert.equal(errors().length, 1);
+        assert.match(errors()[0].textContent, /Scheduled job "Nightly tests" failed: model error/);
+    });
+
+    await test("item 18: the main agent's context use and a degraded endpoint show small under the composer", async () => {
+
+        const note = document.getElementById("runNote");
+
+        console_.send({ type: "run:cost", agent: "reviewer", role: "L1", prompt_tokens: 900, context_window_tokens: 1000 });
+        assert.equal(note.querySelector(".run-context"), null, "a sub-agent's request is not the conversation's context");
+
+        console_.send({ type: "run:cost", agent: "main_agent", role: "MAIN", prompt_tokens: 42000, context_window_tokens: 100000 });
+        assert.equal(note.querySelector(".run-context").textContent, "context 42%");
+        assert.ok(!note.querySelector(".run-context").classList.contains("full"));
+
+        console_.send({ type: "run:cost", agent: "main_agent", role: "MAIN", prompt_tokens: 85000, context_window_tokens: 100000 });
+        assert.ok(note.querySelector(".run-context").classList.contains("full"), "80% and over is marked");
+
+        console_.send({ type: "run:cost", agent: "main_agent", role: "MAIN", prompt_tokens: 85000, context_window_tokens: null });
+        assert.equal(note.querySelector(".run-context").textContent, "context 85%", "an unknown window keeps the last known value");
+
+        console_.send({ type: "endpoint:degraded", role: "MAIN", model: "local-model", reason: "response_format is not supported", dropped: "response_format" });
+        const degraded = note.querySelector(".run-degraded");
+        assert.equal(degraded.textContent, "local-model: response schema off");
+        assert.equal(degraded.getAttribute("title"), "response_format is not supported");
+
+        /* later groups start from an empty note */
+        const { state, touch } = await import(require("url").pathToFileURL(require("path").join(__dirname, "..", "..", "..", "web", "public", "app", "store.js")).href);
+        state.contextUsage = null;
+        state.endpointDegraded = null;
+        touch("quality");
+        assert.equal(note.textContent.trim(), "");
+    });
+
     await test("a bubble is right-to-left only when most of its letters are, and the message box follows what is typed", async () => {
 
         const chat = document.getElementById("chat");

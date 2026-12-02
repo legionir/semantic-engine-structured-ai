@@ -225,7 +225,8 @@ const GROUPS = [
         files: [
             "test/ui/ui.test.js",
             "test/ui/reactive.test.js",
-            "test/ui/modules.test.js"
+            "test/ui/modules.test.js",
+            "test/browser/chat-scroll.test.js"
         ]
     },
     {

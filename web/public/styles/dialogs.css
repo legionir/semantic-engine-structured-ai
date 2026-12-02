@@ -682,6 +682,8 @@ button.ghost.active {
 .run-options input[type="number"] { width: 72px; min-height: 28px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 11.5px; }
 .run-note { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); font-size: 11px; }
 .run-note .run-cap-reached { color: var(--bad); }
+.run-note .run-context.full,
+.run-note .run-degraded { color: var(--warn); }
 .run-goal.met { color: var(--ok); }
 .run-goal.open { color: var(--warn); }
 .plan-approval { display: grid; gap: 6px; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(109, 155, 255, .55); background: var(--accent-soft); }

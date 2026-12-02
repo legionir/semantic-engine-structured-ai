@@ -44,6 +44,9 @@ async function test(name, fn) {
         results.push(false);
         console.log(`  FAIL ${name}`);
         console.log(`       ${error && error.stack || error}`);
+    } finally {
+        /* a failed case does not leave its jobs to the next one */
+        for (const job of Store.list()) Store.remove(job.id);
     }
 }
 
@@ -119,7 +122,8 @@ async function main() {
         assert.match(job.id, /^sch_[0-9a-f]{8}$/);
         assert.deepStrictEqual(job.approval, { mode: "deny", threshold: "medium" }, "nobody is watching: refuse by default");
         assert.strictEqual(job.timezone, "UTC");
-        assert.strictEqual((fs.statSync(Store.filePath()).mode & 0o777).toString(8), "600");
+        /* Windows has no POSIX modes (a file there reads as 666) */
+        if (process.platform !== "win32") assert.strictEqual((fs.statSync(Store.filePath()).mode & 0o777).toString(8), "600");
 
         const secret = Store.setWebhook(job.id, true);
         const view = Store.view(Store.get(job.id), { now: at("2026-11-25T00:00:00Z") });

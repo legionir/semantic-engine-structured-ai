@@ -22,6 +22,16 @@ const settings = require("../config");
 const { costOf } = require("../providers/ModelPricing");
 const { RunCost } = require("./RunBudget");
 const { estimateTokens, estimateRequestTokens } = require("../providers/TokenCounter");
+const ModelWindows = require("../providers/ModelWindows");
+
+
+/* the context window of a role's model (the one the context manager uses), 0 when unknown */
+function contextWindowOf(role, model) {
+
+    const key = ["MAIN", "L1", "L2", "L3", "SUMMARY"].includes(role) ? role : "MAIN";
+
+    return Number(settings.get(`ENDPOINT_${key}_CONTEXT_TOKENS`) || settings.get("CONTEXT_WINDOW_TOKENS") || ModelWindows.windowOf(model)) || 0;
+}
 
 
 /* what an answer without usage probably cost, in tokens */
@@ -100,6 +110,8 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
             cached_tokens: entry.cached_tokens,
             request_cost_usd: entry.cost_usd,
             priced: entry.priced,
+            /* how full the request was: the console's context indicator */
+            context_window_tokens: contextWindowOf(role, model) || null,
             ...totals
         });
 

@@ -130,6 +130,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # item 5: chat scrolling needs a real layout engine (happy-dom has none).
+  # The runner's own Chrome; puppeteer-core is installed for this job only.
+  browser:
+    name: Real browser (chat scrolling, Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts puppeteer-core
+      - name: Chat scrolling in Chrome
+        run: |
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          test -n "$CHROME_PATH" && export CHROME_PATH
+          node test/browser/chat-scroll.test.js
+          git diff --exit-code -- package.json package-lock.json
+
   p1-performance:
     name: P1 event-loop benchmark (10 concurrent agents)
     needs: [p0, full]
