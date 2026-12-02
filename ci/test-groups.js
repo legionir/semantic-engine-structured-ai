@@ -53,6 +53,7 @@ const GROUPS = [
         description: "projects, trust and the registry",
         files: [
             "test/projects/projects.test.js",
+            "test/projects/markdown-agents.test.js",
             "test/projects/layout.test.js",
             "test/projects/project-api.test.js",
             "test/projects/workspace-trust.test.js",
@@ -254,6 +255,8 @@ const GROUPS = [
             "test/web/mcp-completion-routes.test.js",
             "test/web/home-routes.test.js",
             "test/web/schedule-routes.test.js",
+            "test/web/walkthrough.test.js",
+            "test/web/rewind-files.test.js",
             "test/web/preview.test.js",
             "test/web/console-routes.test.js",
             "test/web/operator-units.test.js",

@@ -15,7 +15,9 @@
 |   DELETE /api/queue/:itemId      drop one
 |   POST   /api/rewind             edit or delete a sent message: the
 |                                  conversation goes back to just before
-|                                  it, and an edit runs the new words
+|                                  it, and an edit runs the new words;
+|                                  restore_files (admin) also puts back
+|                                  the files those turns changed (P5-05)
 |
 | Called in order by the console's request handler (ServerImplementation).
 | It returns true once it has answered the request, false when the request
@@ -63,9 +65,19 @@ async function rewindAndRun(shared, res, projectId, body) {
     let result;
 
     try {
-        result = conversationRewind.rewind(projectId, body.turn_id);
+        /* P5-05: the files the removed turns changed come back first */
+        const files = body.restore_files === true
+            ? await conversationRewind.restoreFiles(projectId, body.turn_id, { force: body.force === true })
+            : null;
+
+        result = { ...conversationRewind.rewind(projectId, body.turn_id), ...(files ? { files } : {}) };
     } catch (error) {
-        sendJson(res, error.status || 400, { error: error.message, ...(projectId ? { project_id: projectId } : {}) });
+        sendJson(res, error.status || (error.code === "NOT_A_REPOSITORY" ? 409 : 400), {
+            error: error.message,
+            ...(error.code ? { code: error.code } : {}),
+            ...(error.conflicts ? { conflicts: error.conflicts, restored_runs: error.restored_runs } : {}),
+            ...(projectId ? { project_id: projectId } : {})
+        });
         return true;
     }
 
@@ -108,7 +120,14 @@ module.exports = async function ConsoleConversationRoutes(shared, request) {
             return true;
         }
 
-        return rewindAndRun(shared, res, null, await readBody(req));
+        const body = await readBody(req);
+
+        /* restoring files rewrites them: admin only, like a snapshot revert */
+        if (body && body.restore_files === true && request.requireAdmin()) {
+            return true;
+        }
+
+        return rewindAndRun(shared, res, null, body);
     }
 
     if (pathname === "/api/queue" && req.method === "GET") {

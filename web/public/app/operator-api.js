@@ -78,7 +78,7 @@ export function formatStamp(at) {
 }
 
 
-export function confirmDialog(message, { title = "Confirm", confirmLabel = "Confirm", cancelLabel = "Cancel", confirmClass = "" } = {}) {
+export function confirmDialog(message, { title = "Confirm", confirmLabel = "Confirm", cancelLabel = "Cancel", confirmClass = "", extra = null } = {}) {
 
     if (typeof Modal === "undefined" || typeof document === "undefined") {
         return Promise.resolve(true);
@@ -93,8 +93,12 @@ export function confirmDialog(message, { title = "Confirm", confirmLabel = "Conf
             resolve(value);
         };
 
-        const body = document.createElement("p");
-        body.textContent = String(message || "");
+        const text = document.createElement("p");
+        text.textContent = String(message || "");
+
+        /* extra: an element under the sentence (a checkbox, say) */
+        const body = extra ? document.createElement("div") : text;
+        if (extra) body.append(text, extra);
 
         const handle = Modal.open({
             title,

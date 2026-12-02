@@ -563,6 +563,21 @@
 }
 .bubble.git-report .who { color: var(--ok); }
 
+/* P5-03: what the turn checked, under its git report */
+.walkthrough { margin-top: 6px; }
+.walkthrough summary { cursor: pointer; color: var(--muted); }
+.walkthrough-title { color: var(--text); font-weight: 600; }
+.walkthrough.passed .walkthrough-summary { color: var(--ok); }
+.walkthrough.failed .walkthrough-summary { color: var(--bad); }
+.walkthrough-commands { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.walkthrough-command { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.walkthrough-command code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.walkthrough-command.ok .walkthrough-mark { color: var(--ok); }
+.walkthrough-command.bad .walkthrough-mark { color: var(--bad); }
+.walkthrough-meta { color: var(--faint); white-space: nowrap; margin-left: auto; }
+.walkthrough-images { margin: 4px 0; color: var(--muted); }
+.walkthrough-comment { margin-top: 4px; }
+
 /* ------------------------------------------- execution / events modals */
 
 .execution-modal .modal-body { padding: 0; display: flex; flex-direction: column; }

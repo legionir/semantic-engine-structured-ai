@@ -463,6 +463,50 @@ module.exports = async function Conversation({ test, card, console_ }) {
         assert.match(report[0].textContent, /2 files changed, 1 new file/);
     });
 
+    await test("P5-03: a git report carries the turn's checks, folded under one line, with Comment", () => {
+
+        console_.send({
+            type: "session:message",
+            message: {
+                role: "system",
+                kind: "git-report",
+                content: "1 file changed",
+                checks: "2 commands · tests: 0 passed, 1 failed",
+                walkthrough: {
+                    commands: [
+                        { command: "npm run build", exit_code: 0, ok: true, test: false, background: false, duration_ms: 2100 },
+                        { command: "npm test", exit_code: 1, ok: false, test: true, background: false, duration_ms: 5300 }
+                    ],
+                    tests: { passed: 0, failed: 1 },
+                    images: [{ tool: "mcp__playwright__browser_take_screenshot", count: 2 }],
+                    tools: 4
+                },
+                at: Date.now()
+            }
+        });
+
+        const walk = [...document.getElementById("chat").querySelectorAll(".git-report")].at(-1).querySelector(".walkthrough");
+
+        assert.ok(walk, "the checks are drawn under the report");
+        assert.ok(walk.classList.contains("failed"), "a failed test run colours the line");
+        assert.match(walk.querySelector("summary").textContent, /Checks 2 commands · tests: 0 passed, 1 failed/);
+        assert.deepEqual([...walk.querySelectorAll(".walkthrough-command code")].map(node => node.textContent), ["npm run build", "npm test"]);
+        assert.match(walk.querySelector(".walkthrough-command.bad .walkthrough-meta").textContent, /test · exit 1 · 5\.3s/);
+        assert.match(walk.querySelector(".walkthrough-images").textContent, /2 images from mcp__playwright__browser_take_screenshot/);
+
+        const box = document.getElementById("task");
+        let focused = false;
+        /* the real focus would leave a blur timer behind for later scenarios */
+        box.focus = () => { focused = true; };
+        box.value = "";
+        walk.querySelector(".walkthrough-comment").dispatch("click");
+        assert.equal(box.value, "About the walkthrough (failed: npm test): ");
+        assert.ok(focused, "the message box is focused for the reply");
+        delete box.focus;
+        box.value = "";
+        box.dispatch("input");
+    });
+
     await test("a request in flight is visible while it is waiting", async () => {
 
         console_.send({
@@ -579,6 +623,44 @@ module.exports = async function Conversation({ test, card, console_ }) {
             [...foot.querySelectorAll(".message-actions button")].map(button => button.getAttribute("aria-label")),
             ["Edit message", "Delete message"]
         );
+    });
+
+    await test("P5-05: deleting a message whose turns changed files offers to restore them", async () => {
+
+        const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+        const deleteOf = text => [...document.getElementById("chat").querySelectorAll(".sent")]
+            .find(node => node.textContent.includes(text)).querySelector('button[aria-label="Delete message"]');
+        const confirmModal = () => document.querySelector(".modal.confirm-modal");
+        const press = label => [...confirmModal().querySelectorAll(".modal-foot button")].find(button => button.textContent === label).dispatch("click");
+
+        /* a message is rewound only between tasks */
+        const { state } = await import(require("url").pathToFileURL(require("path").join(__dirname, "..", "..", "..", "web", "public", "app", "store.js")).href);
+        const status = state.status;
+        state.status = "done";
+
+        /* no files changed: the sentence says they stay, no box */
+        deleteOf("rewindable").dispatch("click");
+        await settle();
+        assert.equal(confirmModal().querySelector(".message-restore-files"), null);
+        assert.match(confirmModal().textContent, /Files already changed stay as they are/);
+        press("Cancel");
+        await settle();
+
+        console_.send({ type: "run:snapshot", phase: "after", run_id: "run-ui-sent", turn_id: "turn-ui-sent", files: 2, added: 3, removed: 1 });
+        console_.reply("POST /api/rewind", { rewound: true, started: false });
+        deleteOf("rewindable").dispatch("click");
+        await settle();
+
+        const option = confirmModal().querySelector(".message-restore-files");
+        assert.ok(option, "the restore box is offered");
+        assert.match(option.textContent, /Also restore the files these turns changed \(2\)/);
+        option.querySelector("input").checked = true;
+        press("Delete");
+        await settle();
+
+        const sent = console_.posted.filter(item => item.url === "/api/rewind").at(-1);
+        assert.deepStrictEqual(sent.body, { turn_id: "turn-ui-sent", restore_files: true });
+        state.status = status;
     });
 
     await test("a bubble is right-to-left only when most of its letters are, and the message box follows what is typed", async () => {

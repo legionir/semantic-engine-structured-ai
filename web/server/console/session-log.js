@@ -19,6 +19,7 @@ const core = require("../../../agent");
 const { execGit } = core.SafeGit;
 const childEnvironment = core.ChildEnvironment;
 const { withoutImages } = core.ImageChannel;
+const createWalkthrough = require("./walkthrough");
 
 
 module.exports = function createSessionLog(shared) {
@@ -37,6 +38,9 @@ module.exports = function createSessionLog(shared) {
     */
 
     const sessions = runtime.sessions;
+
+    /* P5-03: what each turn checked (commands, tests, screenshots) */
+    const walkthrough = createWalkthrough(runtime.events.bus);
 
     state.session =
         sessions.emptySession();
@@ -249,11 +253,14 @@ module.exports = function createSessionLog(shared) {
             ...(projectId ? { project_id: projectId } : {})
         });
 
+        const walk = walkthrough.take(options.turnId || state.currentTurnId || null);
+
         (options.addMessage || addMessage)({
             role: "system",
             kind: "git-report",
             content: report.text,
-            branch: report.branch
+            branch: report.branch,
+            ...(walk ? { walkthrough: walk, checks: walkthrough.summary(walk) } : {})
         });
 
         return report;

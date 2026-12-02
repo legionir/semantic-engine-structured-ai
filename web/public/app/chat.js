@@ -27,6 +27,7 @@ import { clock, eventLabel, WHO } from "./formatters.js";
 import { directionOf } from "./direction.js";
 import { partialAnswer, streamingCall } from "./stream-preview.js";
 import { Markdown } from "./markdown.js";
+import { Walkthrough } from "./walkthrough-view.js";
 import { conversationItems, executionSteps, indexTurnEvents, modelsOf, stepsSummary, turnChanges } from "./conversation-model.js";
 
 
@@ -109,6 +110,7 @@ export function Bubble({ message, rawMode = false, stamp = true, model = null, o
         return html`<div class=${className} dir=${direction}>
             <span class="who">${`git${message.branch ? ` · ${message.branch}` : ""}`}</span>
             <${AgentBody} content=${content} rawMode=${showRaw} />
+            ${message.walkthrough ? html`<${Walkthrough} walk=${message.walkthrough} summary=${message.checks || ""} />` : null}
             <${Stamp} at=${message.at} />
         </div>`;
     }

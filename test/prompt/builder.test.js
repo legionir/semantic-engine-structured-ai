@@ -610,7 +610,8 @@ async function main() {
 
         /* the prompt announces the PROJECT root, not the process one */
 
-        assert.equal(runtimeContext.workspace.root, realB);
+        /* shown with "/" on Windows, which every tool accepts */
+        assert.equal(runtimeContext.workspace.root, process.platform === "win32" ? realB.replace(/\\/g, "/") : realB);
         assert.equal(runtimeContext.runtime.workspace_root, realB);
 
         const projectMessage =

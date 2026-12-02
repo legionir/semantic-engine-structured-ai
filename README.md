@@ -820,7 +820,7 @@ method/path کامل در
 | `GET/DELETE` | `/api/queue` | صف پیام‌های کنسول (بدون پروژه): خواندن و پاک‌کردن؛ افزودن با همان `POST /api/tasks` |
 | `PATCH/DELETE` | `/api/queue/:itemId` | ویرایش متن یا حذف یک پیام صف کنسول |
 | `POST` | `/api/queue/resume` | ادامهٔ صفی که با Stop متوقف شده |
-| `POST` | `/api/rewind` | ویرایش یا حذف پیام ارسال‌شده `{turn_id, text?}`: گفتگو از آن پیام به بعد حذف می‌شود؛ با `text` همان‌جا اجرای تازه شروع می‌شود (`202`)، بدون آن فقط حذف (`200`). هنگام اجرای تسک `409`. فایل‌هایی که نوبت‌های حذف‌شده تغییر داده‌اند دست نمی‌خورند |
+| `POST` | `/api/rewind` | ویرایش یا حذف پیام ارسال‌شده `{turn_id, text?, restore_files?, force?}`: گفتگو از آن پیام به بعد حذف می‌شود؛ با `text` همان‌جا اجرای تازه شروع می‌شود (`202`)، بدون آن فقط حذف (`200`). هنگام اجرای تسک `409`. فایل‌هایی که نوبت‌های حذف‌شده تغییر داده‌اند دست نمی‌خورند، مگر با `restore_files: true` (فقط توکن ادمین): اول هر نوبت حذف‌شده از snapshot خودش برمی‌گردد (جدیدترین اول) و پاسخ `files` را دارد. اگر فایلی بعد از اجرا دوباره تغییر کرده باشد `409` با `SNAPSHOT_CONFLICT` و `conflicts` برمی‌گردد و گفتگو دست نمی‌خورد. `force: true` آن فایل را هم بازنویسی می‌کند |
 | `GET` | `/api/mentions?q=&projectId=` | تا ۳۰ فایل/پوشهٔ داخل پروژه برای تکمیل `@` در composer (دسترسی `project:read`) |
 | `GET` | `/api/events` | SSE event stream؛ با `projectId` قابل فیلتر است |
 | `GET` | `/api/state` | snapshot وضعیت، messages، events، approvals و run |
@@ -1336,6 +1336,15 @@ npm run test:e2e
 - agent profile در `agent/registry/agents.json` و personaهای discussion در
   `agent/registry/personas.json` ثبت می‌شوند. toolها و policy آن profile باید
   هم‌زمان contract-tested باشند.
+- **ایجنت‌های پروژه با Markdown:** هر فایل `.agent/agents/<name>.md` در ریشهٔ پروژه یک
+  sub-agent است: frontmatter با `name`، `description`، `tools` (یا حذف آن برای همهٔ
+  ابزارها)، `disallowedTools`، `model` (`inherit` یعنی مدل پیش‌فرض)، `temperature`،
+  `maxTurns`، `skills` و `delegation: true|false`، و پس از آن متن دستورالعمل که
+  system prompt همان ایجنت می‌شود. ایجنت پروژه بر ایجنت هم‌نام `agents.json` مقدم
+  است (به جز `main_agent`). ابزار یا skill ناشناخته کنار گذاشته می‌شود و کلیدهایی
+  که هنوز اعمال نمی‌شوند (`permissionMode`، `mcpServers`، `hooks`، `memory`،
+  `isolation`) فقط در لاگ (source `agents`) هشدار می‌دهند. تغییر فایل بدون restart
+  از اجرای بعدی اثر دارد.
 
 ### تغییر prompt یا event
 

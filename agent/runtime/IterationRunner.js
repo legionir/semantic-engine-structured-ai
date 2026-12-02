@@ -122,7 +122,7 @@ async function runSubAgentLoop({
 
     for (
         let iteration = 1;
-        iteration <= h.settings.get("MAX_ITERATIONS");
+        iteration <= Math.min(h.settings.get("MAX_ITERATIONS"), agentDefinition.max_turns || Infinity);
         iteration++
     ) {
 

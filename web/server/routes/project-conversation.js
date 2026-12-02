@@ -286,7 +286,14 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
         requireAccess(projectId, "project:write");
         const record = requireRecord(projectId);
 
-        return rewindAndRun(shared, res, record.id, await readBody(req));
+        const body = await readBody(req);
+
+        /* restoring files rewrites them: admin only, like a snapshot revert */
+        if (body && body.restore_files === true && request.requireAdmin()) {
+            return true;
+        }
+
+        return rewindAndRun(shared, res, record.id, body);
     }
 
     /* "New conversation" on a project */
