@@ -407,6 +407,7 @@ export function openPlanModal() {
         title: "Plan",
         subtitle: planSummary(state.plan) || null,
         size: "large",
+        className: "plan-modal",
         onClose: () => {
             dispose();
             state.planModal = null;

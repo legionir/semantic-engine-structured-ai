@@ -80,6 +80,25 @@ module.exports = async function StaticInvariants({ test }) {
         }
     });
 
+    await test("a long dialog body scrolls instead of being cut off (Plan on phones)", () => {
+        const css = file => fs.readFileSync(path.join(harness.PUBLIC_DIR, file), "utf8");
+        const rule = (source, selector) => {
+            const at = source.indexOf(`${selector} {`);
+            assert.ok(at >= 0, `${selector} has a rule`);
+            return source.slice(at, source.indexOf("}", at));
+        };
+        /* .modal is a capped flex column with overflow hidden: the body must shrink and scroll */
+        assert.match(rule(css("styles/execution.css"), "\n.modal"), /display: flex;[\s\S]*overflow: hidden/);
+        const body = rule(css("styles/execution.css"), ".modal-body");
+        for (const part of [/overflow: auto/, /flex: 1 1 auto/, /min-height: 0/]) assert.match(body, part);
+        /* inside the Plan dialog nothing caps or clips the plan, so the body is the one scroller */
+        const app = css("app.css");
+        assert.doesNotMatch(rule(app, ".plan-modal-content"), /max-height|overflow: hidden/);
+        assert.match(rule(app, ".plan-modal-content .plan-view"), /overflow: visible/);
+        /* the desktop panel keeps its own scroller inside the grid row */
+        assert.match(rule(css("styles/panels.css"), ".plan-view"), /overflow: auto; flex: 1 1 auto; min-height: 0/);
+    });
+
     await test("every app module stays under the 500-line limit", () => {
         for (const file of fs.readdirSync(APP).filter(name => name.endsWith(".js"))) {
             const lines = fs.readFileSync(path.join(APP, file), "utf8").split("\n").length;

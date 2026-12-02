@@ -272,9 +272,12 @@ main {
 
 #planButton { display: inline-flex; }
 .plan-panel { display: none; flex-direction: column; min-width: 0; min-height: 0; }
-.plan-modal-content { min-height: 0; max-height: 70vh; overflow: hidden; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+/* in the Plan dialog the dialog's body is the one scroller: the content
+   used to be capped at 70vh with overflow hidden around a block that never
+   shrank, so a long plan was cut off and could not be scrolled */
+.plan-modal-content { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .plan-modal-content .panel-head { display: none; }
-.plan-modal-content .plan-view { min-height: 0; overflow: auto; padding: 0; }
+.plan-modal-content .plan-view { overflow: visible; padding: 0; }
 
 .row.split { grid-template-columns: 1fr; }
 
