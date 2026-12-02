@@ -374,6 +374,28 @@ module.exports = async function Conversations({ test, console_ }) {
         assert.equal(timer.textContent, "", "nothing is left on the Run button after the run");
     });
 
+    await test("a reload keeps the clocks: the run and the model request count from the server's start", async () => {
+
+        const started = Date.now() - 42_000;
+        const asked = Date.now() - 7_000;
+        console_.snapshot({
+            turns: 1,
+            status: "running",
+            started_at: started,
+            messages: [],
+            events: [{ seq: 1, type: "request:start", agent: "main_agent", role: "MAIN", model: "m", at: asked }]
+        });
+        await tick();
+
+        assert.equal(state.startedAt, started, "the run's start comes from the snapshot, not the reload");
+        assert.equal(state.waiting?.since, asked, "the pending request counts from its own event");
+        const { waitingText } = await import(pathToFileURL(path.join(harness.PUBLIC_DIR, "app", "chat.js")).href);
+        assert.match(waitingText(state.waiting), /^7\.\d s$/);
+
+        console_.send({ type: "run:status", status: "done" });
+        await tick();
+    });
+
     await test("a cancel stops the conversation on screen and New conversation clears only it", async () => {
 
         console_.send({ type: "run:status", status: "running", project_id: "prj-a" });

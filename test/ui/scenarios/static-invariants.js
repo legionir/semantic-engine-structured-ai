@@ -39,7 +39,7 @@ module.exports = async function StaticInvariants({ test }) {
     });
 
     await test("models and the store do not touch the DOM", () => {
-        for (const file of ["store.js", "runtime-state.js", "execution-model.js", "conversation-model.js", "discussion-model.js", "stream-preview.js"]) {
+        for (const file of ["store.js", "runtime-state.js", "execution-model.js", "conversation-model.js", "discussion-model.js", "stream-preview.js", "snapshot-state.js"]) {
             const source = fs.readFileSync(path.join(APP, file), "utf8");
             assert.doesNotMatch(source, /\bdocument\.|\bwindow\./, file);
         }

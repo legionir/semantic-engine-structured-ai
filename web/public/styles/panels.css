@@ -197,14 +197,22 @@
 }
 .bubble.pending .partial.reasoning { color: var(--muted); font-size: 12.5px; }
 
+/* the title (Thinking · time · model) sits above the dashed box, outside it */
 .bubble.thinking {
   align-self: flex-start;
+  padding: 0;
+  border: 0;
   background: transparent;
-  border-style: dashed;
   color: var(--muted);
   font-size: 12.5px;
 }
-.bubble.thinking summary { cursor: pointer; color: var(--muted); }
+.bubble.thinking summary { cursor: pointer; color: var(--muted); font-size: 11.5px; padding: 0 2px; list-style-position: inside; }
+.bubble.thinking .thinking-box {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+}
 .bubble.thinking summary:hover { color: var(--text); }
 .bubble.thinking pre {
   margin: 6px 0 0;

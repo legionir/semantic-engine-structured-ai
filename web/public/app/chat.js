@@ -80,12 +80,15 @@ export function Bubble({ message, rawMode = false, stamp = true, model = null, o
 
     if (kind === "thinking") {
 
-        /* the newest is open; earlier ones fold when it arrives */
+        /* the newest is open; earlier ones fold when it arrives. The title
+           sits above the dashed box, with the time it was written. */
         return html`<div class=${className} dir=${direction}>
             <details open=${open}>
-                <summary dir="ltr">${`thinking · ${authorOf(message, model)}${
-                    message.iteration ? ` · iteration ${message.iteration}` : ""}`}</summary>
-                <${AgentBody} content=${content} rawMode=${showRaw} className="thinking-content message-content" />
+                <summary dir="ltr">${["Thinking", message.at ? clock(message.at) : null, authorOf(message, model),
+                    message.iteration ? `iteration ${message.iteration}` : null].filter(Boolean).join(" · ")}</summary>
+                <div class="thinking-box">
+                    <${AgentBody} content=${content} rawMode=${showRaw} className="thinking-content message-content" />
+                </div>
             </details>
         </div>`;
     }
@@ -253,7 +256,7 @@ function isAnswer(message) {
 
 export function waitingText(waiting, now = Date.now()) {
 
-    return waiting ? `${((now - waiting.since) / 1000).toFixed(1)} s` : "";
+    return waiting ? `${(Math.max(0, now - waiting.since) / 1000).toFixed(1)} s` : "";
 }
 
 

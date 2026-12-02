@@ -610,7 +610,7 @@ module.exports = async function Conversation({ test, card, console_ }) {
         send({ role: "assistant", kind: "model", agent: "main_agent", iteration: 1, turn_id: "turn-model", model: "gpt-5-mini", content: "{}" });
         let thinking = [...chat.querySelectorAll(".bubble.thinking details")];
         assert.equal(thinking.at(-1).open, true, "the newest reasoning is open");
-        assert.match(thinking.at(-1).querySelector("summary").textContent, /thinking · gpt-5-mini · iteration 1/);
+        assert.match(thinking.at(-1).querySelector("summary").textContent, /^Thinking · \d\d:\d\d:\d\d · gpt-5-mini · iteration 1$/, "the title carries the time");
 
         send({ role: "assistant", kind: "thinking", agent: "reviewer", iteration: 2, turn_id: "turn-model", model: "claude-x", content: "step two" });
         thinking = [...chat.querySelectorAll(".bubble.thinking details")];

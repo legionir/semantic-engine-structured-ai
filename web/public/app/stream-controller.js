@@ -9,7 +9,8 @@
 */
 
 import { batch, REGIONS, state, touch } from "./store.js";
-import { applySnapshot as reduceSnapshot, reduce } from "./runtime-state.js";
+import { reduce } from "./runtime-state.js";
+import { applySnapshot as reduceSnapshot } from "./snapshot-state.js";
 import { refreshSession } from "./history-controller.js";
 import { loadSettings } from "./settings-controller.js";
 import { projectRunSettled } from "./queue-controller.js";

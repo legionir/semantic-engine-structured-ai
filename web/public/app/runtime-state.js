@@ -18,7 +18,7 @@
 import { LIMITS } from "./store.js";
 import { eventCap, trimEvents } from "./event-retention.js";
 import { agentNode, graphNode, archiveCurrentExecution, resetRun } from "./execution-model.js";
-import { normalizeConversationMessage, normalizeConversationMessages, rewindTranscript, TURN_REFRESH_TYPES } from "./conversation-model.js";
+import { normalizeConversationMessage, rewindTranscript, TURN_REFRESH_TYPES } from "./conversation-model.js";
 import { reduceDiscussion } from "./discussion-model.js";
 import { reduceRunExtras } from "./run-extras.js";
 import { appendModelDelta } from "./stream-preview.js";
@@ -34,7 +34,8 @@ export function eventVisibleForProject(state, event) {
 }
 
 
-function setRunStatus(state, status) {
+/* startedAt: when the server says the run began, so a reload keeps the clock */
+function setRunStatus(state, status, startedAt = null) {
 
     state.status = status;
 
@@ -43,12 +44,12 @@ function setRunStatus(state, status) {
         state.activeProjectId = null;
         state.startedAt = null;
     } else {
-        state.startedAt = state.startedAt || Date.now();
+        state.startedAt = startedAt || state.startedAt || Date.now();
     }
 }
 
 
-export { setRunStatus };
+export { setRunStatus, syncQueuePeak };
 
 
 function syncQueuePeak(state) {
@@ -359,7 +360,7 @@ export function reduce(state, event) {
             break;
 
         case "request:start":
-            state.waiting = { agent: event.agent, role: event.role, model: event.model || null, since: Date.now() };
+            state.waiting = { agent: event.agent, role: event.role, model: event.model || null, since: event.at || Date.now() };
             regions.add("chat");
             break;
 
@@ -442,58 +443,4 @@ export function reduce(state, event) {
     appendLogRow(state, event);
 
     return { regions, effects };
-}
-
-/*
-| A snapshot replaces the picture: the conversation and the settings come
-| from the snapshot itself, the run is redrawn by replaying its events
-| (without their side effects), and the pending approvals and the status
-| are authoritative last.
-*/
-export function applySnapshot(state, snapshot) {
-
-    const kept = /* plan U5: a resumed stream sends only the events after events_since */ Number.isInteger(snapshot.events_since) ? state.events.filter(event => event.seq <= snapshot.events_since) : [];
-    resetRun(state, true);
-    state.events = [];
-    state.logRows = [];
-
-    state.plan = snapshot.plan || null;
-    state.workspace = snapshot.workspace; state.workspaceDir = snapshot.workspace_dir || null;
-    state.model = snapshot.model;
-    state.approvalMode = snapshot.approval_mode ?? null;
-    state.autoContinue = Boolean(snapshot.auto_continue);
-
-    if (snapshot.settings) {
-        state.settings = snapshot.settings;
-    }
-
-    state.messages = normalizeConversationMessages(snapshot.messages);
-    state.session = snapshot.session || null;
-    /* a reload mid-discussion resumes the transcript at the right round */
-    state.discussion = snapshot.discussion || null;
-    state.sessions = snapshot.sessions || [];
-    state.queue = snapshot.queue || null;
-    state.interrupted = Array.isArray(snapshot.interrupted) ? snapshot.interrupted : [];
-    state.conversationMode = snapshot.conversation || null;
-
-    if (Array.isArray(snapshot.conversations)) {
-        state.conversations = snapshot.conversations;
-    }
-    state.waiting = null;
-
-    for (const event of [...kept, ...(snapshot.events || [])]) {
-        /* messages are authoritative in snapshot.messages; replaying their
-           transport events would duplicate every bubble */
-        if (event.type !== "session:message") {
-            reduce(state, event);
-        }
-    }
-
-    for (const approval of snapshot.pending_approvals || []) {
-        state.approvals.set(approval.id, approval);
-    }
-
-    setRunStatus(state, snapshot.status);
-    syncQueuePeak(state);
-    state.reconnecting = false;
 }
