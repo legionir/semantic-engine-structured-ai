@@ -146,6 +146,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm install --no-save --ignore-scripts puppeteer-core
       - name: Chat scrolling in Chrome
+        env:
+          REQUIRE_BROWSER: "1"
         run: |
           CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
           test -n "$CHROME_PATH" && export CHROME_PATH

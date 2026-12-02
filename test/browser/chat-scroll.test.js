@@ -64,6 +64,12 @@ async function ruleOnly(reason) {
 
     console.log(`  skip chat scrolling in a real browser: ${reason}`);
 
+    /* the CI job that installs a browser must not pass on this fallback */
+    if (process.env.REQUIRE_BROWSER === "1") {
+        console.log(`  FAIL REQUIRE_BROWSER=1 but ${reason}`);
+        process.exit(1);
+    }
+
     const { pathToFileURL } = require("url");
     const { stickToBottom } = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "web", "public", "app", "dom.js")).href);
     const chat = top => ({ scrollHeight: 2000, clientHeight: 500, scrollTop: top });
