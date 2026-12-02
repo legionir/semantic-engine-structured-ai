@@ -198,7 +198,7 @@ function openNewProjectModal(initialMode = "folder") {
 
     const handle = Modal.open({
         title: "New Project",
-        subtitle: "Registers a workspace or clones a repository. The location comes from you, never from the model.",
+        subtitle: "Creates a project folder or clones a repository. The location comes from you, never from the model.",
         footer: Modal.row(
             createButton,
             Modal.button("Cancel", "ghost", () => handle.close("cancel"))

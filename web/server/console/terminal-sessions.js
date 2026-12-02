@@ -181,13 +181,13 @@ class TerminalSessions {
         const rows = boundedInt(options.rows, 30, 4, 200);
         const mode = this.mode();
         const env = this.environment();
-        const child = this.spawnChild(mode, { cols, rows, env });
+        const child = this.spawnChild(mode, { cols, rows, env, cwd: options.cwd || this.cwd });
 
         const session = {
             id: crypto.randomBytes(8).toString("hex"),
             pid: child.pid ?? null,
             shell: this.shell,
-            cwd: this.cwd,
+            cwd: options.cwd || this.cwd,
             mode,
             cols,
             rows,
@@ -221,14 +221,14 @@ class TerminalSessions {
     }
 
 
-    spawnChild(mode, { cols, rows, env }) {
+    spawnChild(mode, { cols, rows, env, cwd = this.cwd }) {
 
         if (mode === "pty") {
             return this.ptyModule.spawn(this.shell, [], {
                 name: "xterm-256color",
                 cols,
                 rows,
-                cwd: this.cwd,
+                cwd,
                 env
             });
         }
@@ -240,7 +240,7 @@ class TerminalSessions {
             : (this.platform === "win32" ? [] : ["-i"]);
 
         return this.spawnImpl(mode === "script" ? this.scriptPath : this.shell, args, {
-            cwd: this.cwd,
+            cwd,
             env: { ...env, COLUMNS: String(cols), LINES: String(rows) },
             stdio: ["pipe", "pipe", "pipe"],
             windowsHide: true

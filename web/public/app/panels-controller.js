@@ -194,7 +194,8 @@ export function mountViews() {
             if (target) target.textContent = text;
         };
 
-        set("workspace", state.workspace ?? "");
+        /* the only place the UI names the workspace: fixed at start, so just its folder */
+        set("workspace", state.workspaceDir ? `workspace ${state.workspaceDir}` : "");
         set("sessionTitle", state.session ? state.session.title || "new conversation" : "");
         const sessionTitle = el("sessionTitle");
         if (sessionTitle) sessionTitle.dir = directionOf(sessionTitle.textContent); /* plan U6 */

@@ -67,6 +67,30 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
         }
     };
 
+    /*
+    | The folder a console tool (files, terminal, checks) works in: the
+    | project's files when projectId names a registered project, the
+    | workspace's default project otherwise. Registry records keep it in
+    | rootPath; a project context calls it workspaceRoot.
+    */
+    const projectRoot = projectId => {
+        if (projectId === undefined || projectId === null || projectId === "") return workspaceRoot();
+        if (typeof projectId !== "string" || projectId.length > 200) {
+            throw Object.assign(new Error("projectId must be a string"), { status: 400 });
+        }
+        let record = null;
+        try {
+            record = runtime.projects.registry().get(projectId);
+        } catch {
+            record = null;
+        }
+        const root = record && (record.rootPath || record.workspaceRoot);
+        if (typeof root !== "string" || root === "") {
+            throw Object.assign(new Error(`Unknown project: ${projectId}`), { status: 404 });
+        }
+        return root;
+    };
+
     /* plan D3: old event store days, journal days, uploads and snapshots
        are removed now and once a day */
     const retention = core.Retention;
@@ -114,6 +138,7 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
         logHub,
         logs,
         processStreams,
+        projectRoot,
         resourceMonitor,
         terminals,
         workspaceRoot

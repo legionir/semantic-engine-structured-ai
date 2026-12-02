@@ -52,6 +52,7 @@ const GROUPS = [
         description: "projects, trust and the registry",
         files: [
             "test/projects/projects.test.js",
+            "test/projects/layout.test.js",
             "test/projects/project-api.test.js",
             "test/projects/workspace-trust.test.js",
             "test/projects/project-run.test.js",

@@ -347,14 +347,14 @@ async function main() {
 
         try {
 
-            /* started inside the checkout without a folder: <data home>/workspace */
+            /* started inside the checkout without a folder: the workspace's default project */
             const fallback = await runCli(["--list-policy"], {
-                env: { WORKSPACE_ROOT: "", STRUCTURED_AI_DATA_HOME: dataHome }
+                env: { WORKSPACE_ROOT: "", STRUCTURED_AI_DATA_HOME: dataHome, STRUCTURED_AI_ROOT: `${dataHome}-root` }
             });
 
             assert.strictEqual(fallback.code, 0, fallback.stderr);
-            assert.match(fallback.stderr, /the current directory .* is Structured AI's own code .*; working in .*workspace instead/);
-            assert.ok(fs.statSync(path.join(dataHome, "workspace")).isDirectory());
+            assert.match(fallback.stderr, /the current directory .* is Structured AI's own code .*; working in .*projects[\\/]default[\\/]files instead/);
+            assert.ok(fs.statSync(path.join(`${dataHome}-root`, "main", "projects", "default", "files")).isDirectory());
 
             /* chosen on purpose: refused, unless developing Structured AI itself */
             const chosen = await runCli(["--list-policy", "-w", path.join(REPO_ROOT, "agent")], {
@@ -373,6 +373,7 @@ async function main() {
 
         } finally {
             fs.rmSync(dataHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+            fs.rmSync(`${dataHome}-root`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         }
     });
 

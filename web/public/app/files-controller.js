@@ -470,8 +470,8 @@ export async function openFiles() {
     if (state.filesModal && state.filesModal.isOpen()) return state.filesModal;
 
     state.filesModal = null;
-
     const target = files();
+    if (/* Files opens in the visible project, unless a buffer has unsaved changes */ !isDirty(target) && (target.projectId || "") !== (state.currentProjectId || "")) Object.assign(target, { projectId: state.currentProjectId || "", open: null, path: ".", listing: null });
 
     const handle = openWithFooter({
         title: "Files",

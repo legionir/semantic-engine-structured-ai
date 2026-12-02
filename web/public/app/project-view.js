@@ -203,10 +203,10 @@ export function NewProjectForm({ form, refs, actions }) {
             <input name="name" placeholder="Display name" ref=${refs.name} onInput=${event => actions.nameChanged(event.currentTarget.value)} />
         </label>
         <label class="mcp-field">
-            <span class="label">root path (created if missing)</span>
+            <span class="label">folder (created if missing; projects live only in ${form.root || "the projects folder"})</span>
             <input
                 name="rootPath"
-                placeholder=${form.root ? `${form.root}…` : "/absolute/path/to/workspace"}
+                placeholder=${form.root ? `${form.root}…` : "project-name"}
                 ref=${refs.root}
                 onInput=${() => { form.rootEdited = true; }}
             />
@@ -227,8 +227,8 @@ export function ProjectsManager({ state, picker, actions }) {
                 checked=${picker.workspace}
                 onChange=${event => actions.chooseWorkspace(event.currentTarget.checked)}
             />
-            <span class="name">Default Workspace</span>
-            <span class="muted">Use the default workspace</span>
+            <span class="name">default</span>
+            <span class="muted">The project used when none is chosen</span>
         </label>
         ${state.projectsLoading && state.projects.length === 0
             ? html`<${SkeletonRows} count=${3} label="Loading projects…" />`

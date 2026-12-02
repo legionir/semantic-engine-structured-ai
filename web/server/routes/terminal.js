@@ -6,7 +6,7 @@
 |--------------------------------------------------------------------------
 |
 |   GET    /api/terminal               the open terminals and the PTY mode
-|   POST   /api/terminal               open one {cols, rows}
+|   POST   /api/terminal               open one {cols, rows, projectId} in that project's files
 |   GET    /api/terminal/:id/stream    SSE: scrollback snapshot, output, exit
 |   POST   /api/terminal/:id/input     {data} keystrokes / paste
 |   POST   /api/terminal/:id/resize    {cols, rows}
@@ -68,7 +68,8 @@ module.exports = async function TerminalRoutes(shared, request) {
 
             if (req.method === "POST") {
                 const body = await jsonBody(req, 4096);
-                sendJson(res, 201, { session: terminals.create(body) });
+                /* a terminal opens in the project's files (operator-tools.js projectRoot) */
+                sendJson(res, 201, { session: terminals.create({ ...body, cwd: shared.projectRoot(body.projectId) }) });
                 return true;
             }
 

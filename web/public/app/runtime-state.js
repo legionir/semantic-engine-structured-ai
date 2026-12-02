@@ -458,7 +458,7 @@ export function applySnapshot(state, snapshot) {
     state.logRows = [];
 
     state.plan = snapshot.plan || null;
-    state.workspace = snapshot.workspace;
+    state.workspace = snapshot.workspace; state.workspaceDir = snapshot.workspace_dir || null;
     state.model = snapshot.model;
     state.approvalMode = snapshot.approval_mode ?? null;
     state.autoContinue = Boolean(snapshot.auto_continue);

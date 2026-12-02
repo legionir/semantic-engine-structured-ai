@@ -3,6 +3,7 @@
 const path = require("path");
 
 const ProjectStore = require("./ProjectStore");
+const Layout = require("./Layout");
 const DataRootModule = require("../persistence/DataRoot");
 
 /*
@@ -16,6 +17,8 @@ const DataRootModule = require("../persistence/DataRoot");
 | uncanonicalized root a caller typed.
 |
 | dataRoot layout:
+|   laid-out project     -> <projects>/<name>/agent     (beside its files/,
+|      (<projects>/<name>/files, agent/projects/Layout.js)
 |   registered project   -> <dataHome>/projects/<id>   (central store)
 |   synthetic default    -> <workspaceRoot>/.agent     (legacy layout kept
 |      (from -w/WORKSPACE_ROOT)                          until the Phase-8
@@ -133,6 +136,7 @@ function createProjectContext(project, { syntheticDefault = false } = {}) {
 
     const dataRoot =
         record.dataRoot ||
+        Layout.agentDirFor(record.rootPath) ||
         (synthetic
             ? DataRootModule.defaultDataRootFor(record.rootPath)
             : path.join(

@@ -1310,6 +1310,8 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
             const dialog = backdrops().at(-1).children[0];
             const groups = [...dialog.querySelectorAll(".history-group")];
             assert.equal(groups.length, 3, "renders separate groups for the project and each distinct workspace");
+            assert.equal(dialog.querySelector(".history-group-kind"), null, "no Project/Workspace chip: everything is a project");
+            assert.doesNotMatch(dialog.querySelector(".history-search").getAttribute("placeholder"), /workspace/i);
             assert.match(groups[0].textContent, /API Service/);
             assert.match(groups[0].textContent, /Fix auth endpoint/);
 

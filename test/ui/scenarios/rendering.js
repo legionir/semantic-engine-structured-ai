@@ -120,6 +120,18 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
         assert.ok(elapsed < 1500, `took ${elapsed.toFixed(0)} ms`);
     });
 
+    await test("the bottom bar is the one place that names the workspace: \"workspace <folder>\"", async () => {
+        console_.snapshot({ status: "idle", turns: 0, messages: [], events: [], workspace: "/srv/st/main/projects/default/files", workspace_dir: "/srv/st/main" });
+        await settle(5);
+        assert.equal(byId("workspace").textContent, "workspace /srv/st/main");
+        assert.equal(byId("activeProjectName").textContent, "default", "no project chosen: the default project");
+        /* the More sheet repeats the bar on phones; anything else that says it is a leftover */
+        const elsewhere = [...byId("projectBar").ownerDocument.querySelectorAll("button, [title], [aria-label]")]
+            .filter(node => node.id !== "workspace")
+            .filter(node => /workspace/i.test(`${node.tagName === "BUTTON" ? node.textContent : ""} ${node.getAttribute("title") || ""} ${node.getAttribute("aria-label") || ""}`));
+        assert.deepEqual(elsewhere.map(node => node.id || node.className), [], "no other control says workspace");
+    });
+
     await test("a reconnect's snapshot replaces the conversation instead of adding to it", async () => {
         const messages = [
             { role: "user", kind: "message", content: "hello", at: 1 },

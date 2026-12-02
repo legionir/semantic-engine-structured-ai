@@ -3,8 +3,8 @@
 | Files view
 |--------------------------------------------------------------------------
 |
-| The file manager: the header names the root (the workspace or a
-| project), its path and size, beside a Switch button that opens a sheet
+| The file manager: the header names the project (default when none is
+| chosen), its path and size, beside a Switch button that opens a sheet
 | of every root; under it the filter, then the folder (breadcrumb, folders
 | and files under their own headings, each with its size and when it
 | changed; @ puts the path into the message being written and ⋯ opens
@@ -14,7 +14,7 @@
 | and edited in a plain-text editor with Save (Ctrl/Cmd+S), Revert and
 | Download. Files of any type can be uploaded into the current folder
 | with the Upload button or by dropping them on the directory pane. The
-| root is the workspace or a registered project. An edited
+| root is the default or a registered project's files. An edited
 | buffer lives in state.files, so closing the dialog does not lose it.
 |--------------------------------------------------------------------------
 */
@@ -99,7 +99,7 @@ export function timeAgo(ms, now = Date.now()) {
 
 export function rootName(files, projects) {
 
-    if (!files.projectId) return "Workspace";
+    if (!files.projectId) return "default";
 
     const project = (projects || []).find(item => item.id === files.projectId);
 
@@ -233,7 +233,7 @@ export function FilesHead({ files, projects, actions }) {
             type="button"
             class="ghost files-root-switch"
             aria-haspopup="dialog"
-            title="Switch to another workspace or project"
+            title="Switch to another project"
             onClick=${() => actions.chooseRoot()}
         >Switch</button>`;
 }
@@ -427,15 +427,15 @@ export function FileEditorFooter({ files, actions }) {
 export function RootSheet({ files, projects, onChoose }) {
 
     const roots = [
-        { id: "", name: "Workspace", detail: "The console's own workspace" },
+        { id: "", name: "default", detail: "The project used when none is chosen" },
         ...(projects || []).map(project => ({ id: project.id, name: project.name || project.id, detail: project.rootPath || project.id }))
     ];
 
-    return html`<div class="root-sheet" role="radiogroup" aria-label="Workspaces">
+    return html`<div class="root-sheet" role="radiogroup" aria-label="Projects">
         ${roots.map(root => html`<button
             type="button"
             role="radio"
-            key=${root.id || "workspace"}
+            key=${root.id || "default"}
             class="root-card"
             aria-checked=${(files.projectId || "") === root.id ? "true" : "false"}
             onClick=${() => onChoose(root.id)}

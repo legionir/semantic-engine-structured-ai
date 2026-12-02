@@ -118,6 +118,7 @@ export function createState() {
 
         /* header */
         workspace: "",
+        workspaceDir: null,
         model: "",
         approvalMode: null,
         composerPlanMode: false,

@@ -8,7 +8,7 @@
 |                   around it; the box's input event saves the draft
 |   copyText        the clipboard, false where the browser refuses it
 |   openRootSheet   the sheet the Files dialog's Switch opens: the
-|                   workspace and every project as cards, the current one
+|                   default and every project as cards, the current one
 |                   checked; choosing one closes the sheet
 |   openWithFooter  a dialog whose body and footer (and, optionally, a
 |                   part of its header) are drawn from the store (the Files
@@ -67,8 +67,8 @@ export function openRootSheet({ files, projects, choose }) {
     let dispose = () => {};
 
     const handle = Modal.open({
-        title: "Workspaces",
-        subtitle: "Browse another workspace or project",
+        title: "Projects",
+        subtitle: "Browse another project's files",
         size: "small",
         className: "root-sheet-modal",
         onClose: () => {

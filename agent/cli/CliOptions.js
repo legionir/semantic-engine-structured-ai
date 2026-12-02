@@ -253,12 +253,16 @@ function applyEnvironment(options) {
 
 
 /*
-| The workspace never overlaps Structured AI's own code or data home
-| (agent/projects/SystemOverlap.js). A folder given on purpose (-w,
-| --project, WORKSPACE_ROOT) that does is refused; the current directory,
-| which is only a default, is replaced by <data home>/workspace, so
-| `npm run serve` typed inside the checkout cannot hand the agent its own
-| source.
+| Where the agent works without a project (agent/projects/Layout.js):
+|   -w, --project, WORKSPACE_ROOT   that folder; refused when it overlaps
+|                                   Structured AI's code or data home
+|   the server (--serve)            the workspace's default project,
+|                                   <workspace>/projects/default/files
+|   a one-shot CLI run              the current directory, unless that is
+|                                   part of the system: then the default
+|                                   project too, so `npm run serve` typed
+|                                   inside the checkout cannot hand the
+|                                   agent its own source
 */
 function separateFromSystem(environment, options) {
 
@@ -282,21 +286,22 @@ function separateFromSystem(environment, options) {
     const overlap =
         separation.overlapAllowed() ? null : separation.systemOverlap(process.cwd());
 
-    if (!overlap) {
+    if (!overlap && !options.serve) {
         return;
     }
 
-    const fallback = separation.defaultWorkspace();
+    let fallback;
 
     try {
+        fallback = separation.defaultWorkspace();
         fs.mkdirSync(fallback, { recursive: true });
     } catch (error) {
-        fail(`could not create the workspace ${fallback}: ${error.code || error.message}`);
+        fail(`could not create the default project ${fallback || ""}: ${error.code || error.message}`);
     }
 
     environment.WORKSPACE_ROOT = fallback;
 
-    if (!options.quiet) {
+    if (overlap && !options.serve && !options.quiet) {
         process.stderr.write(
             `agent: the current directory ${separation.describeOverlap(process.cwd(), overlap)}; ` +
             `working in ${fallback} instead (choose a folder with -w <dir>)\n`

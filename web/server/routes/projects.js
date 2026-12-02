@@ -183,23 +183,33 @@ module.exports = async function ProjectsRoutes(shared, request) {
 
             const body = await readBody(req);
 
-            if (typeof body.rootPath !== "string" || body.rootPath.trim() === "") {
+            if (
+                (typeof body.rootPath !== "string" || body.rootPath.trim() === "") &&
+                (typeof body.folder !== "string" || body.folder.trim() === "")
+            ) {
 
-                sendJson(res, 400, { error: "rootPath is required" });
+                sendJson(res, 400, { error: "folder is required" });
                 return true;
             }
 
             try {
 
-                const existing = fs.existsSync(body.rootPath)
-                    ? registry.findByRoot(body.rootPath)
+                /*
+                | Projects live only in the workspace: <projects>/<folder>,
+                | its files in files/ and the agent's state in agent/
+                | (agent/projects/Layout.js). Any other folder is refused.
+                */
+                const rootPath = core.Layout.projectFilesFor(body);
+
+                const existing = fs.existsSync(rootPath)
+                    ? registry.findByRoot(rootPath)
                     : null;
 
                 const record =
                     registry.register({
                         id: body.id,
                         name: body.name,
-                        rootPath: body.rootPath,
+                        rootPath,
                         createIfMissing: body.createIfMissing === true,
                         enabled: body.enabled,
                         autoStart: body.autoStart,
@@ -210,7 +220,7 @@ module.exports = async function ProjectsRoutes(shared, request) {
 
             } catch (error) {
 
-                sendJson(res, 400, { error: error.message });
+                sendJson(res, error.status || 400, { error: error.message });
             }
 
             return true;

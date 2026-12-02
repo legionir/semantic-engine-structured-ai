@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const Layout = require("./Layout");
 
 const ProjectStore = require("./ProjectStore");
 const { assertSeparate } = require("./SystemOverlap");
@@ -177,7 +178,7 @@ class ProjectRegistry {
         const name =
             typeof config.name === "string" && config.name.trim() !== ""
                 ? config.name.trim()
-                : path.basename(canonicalRoot);
+                : Layout.folderOf(canonicalRoot) || path.basename(canonicalRoot);
 
         const id =
             config.id ||
@@ -365,7 +366,8 @@ class ProjectRegistry {
 
         }
 
-        const name = path.basename(canonicalRoot);
+        /* <projects>/default/files is "default", not "files" */
+        const name = Layout.folderOf(canonicalRoot) || path.basename(canonicalRoot);
 
         return {
             id: projectIdFor(name, canonicalRoot),

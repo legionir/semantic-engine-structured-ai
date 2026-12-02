@@ -146,7 +146,7 @@ export function ImportPanel({ mcp, actions }) {
                 <span class="label">into</span>
                 <select onChange=${event => actions.importTarget(event.currentTarget.value)}>
                     <option value="user" selected=${box.target === "user"}>All projects (user config)</option>
-                    <option value="workspace" selected=${box.target === "workspace"}>This workspace (.agent/mcp.json)</option>
+                    <option value="workspace" selected=${box.target === "workspace"}>This project (.agent/mcp.json)</option>
                 </select>
             </label>
             <button type="button" class="ghost" disabled=${box.busy} onClick=${() => actions.previewImport()}>Preview</button>

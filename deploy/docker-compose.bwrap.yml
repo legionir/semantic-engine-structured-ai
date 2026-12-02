@@ -18,21 +18,22 @@ services:
       context: ..
       dockerfile: Dockerfile
     image: structured-ai:local
-    command: ["--serve", "7777", "--host", "0.0.0.0", "-w", "/workspace"]
+    command: ["--serve", "7777", "--host", "0.0.0.0"]
     ports:
       - "127.0.0.1:7777:7777"
     environment:
       PROCESS_SANDBOX_MODE: bwrap
       AGENT_APPROVAL: prompt
       AGENT_CONSOLE_TOKEN: ${AGENT_CONSOLE_TOKEN:?set AGENT_CONSOLE_TOKEN to 24+ random characters}
-      STRUCTURED_AI_DATA_HOME: /home/structured/data
+      # projects in ./structured-temp/main/projects/<name>/files
+      STRUCTURED_AI_ROOT: /data
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined
       - systempaths=unconfined
     volumes:
-      - ./workspace:/workspace
-      - structured-ai-data:/home/structured
+      - ./structured-temp:/data
+      - structured-ai-home:/home/structured
 
 volumes:
-  structured-ai-data:
+  structured-ai-home:

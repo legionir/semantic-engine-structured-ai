@@ -370,7 +370,8 @@ function actionsFor(host) {
             target.busy = true;
             changed();
             const size = screen ? { cols: screen.term.cols, rows: screen.term.rows } : { cols: 100, rows: 30 };
-            const result = await apiRequest("/api/terminal", { json: size });
+            /* a new shell starts in the visible project's files */
+            const result = await apiRequest("/api/terminal", { json: state.currentProjectId ? { ...size, projectId: state.currentProjectId } : size });
             target.busy = false;
             if (!result.ok) {
                 target.error = result.error;

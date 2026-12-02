@@ -166,6 +166,10 @@ function childEnvironment(base = process.env, platform = process.platform, dataH
        file never writes into the developer's real one */
     env.STRUCTURED_AI_DATA_HOME = dataHome || path.join(temp, "structured-ai-test-data");
 
+    /* and the workspace's projects (agent/projects/Layout.js) stay beside it,
+       not in ../structured-temp next to the checkout */
+    env.STRUCTURED_AI_ROOT = `${env.STRUCTURED_AI_DATA_HOME}-root`;
+
     /* nor reads the developer's .env (agent/config/EnvFile.js) */
     env.AGENT_ENV_FILE = "none";
 
@@ -240,6 +244,7 @@ function runOne(entry, options) {
     });
 
     fs.rmSync(dataHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    fs.rmSync(`${dataHome}-root`, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     const seconds = (Date.now() - started) / 1000;
     const output = `${child.stdout || ""}${child.stderr ? `\n${child.stderr}` : ""}`;

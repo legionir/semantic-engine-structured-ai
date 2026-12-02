@@ -4,7 +4,7 @@
 |--------------------------------------------------------------------------
 |
 | A switcher in the conversation's header lists every live conversation:
-| every project with something to show and the default workspace when it
+| every project with something to show and the default project when it
 | has one. Each tab carries its state (running,
 | awaiting approval, done, failed, stopped), the number of messages waiting
 | in its queue, and a marker when it changed while it was not on screen.
@@ -51,7 +51,7 @@ export function badgeOf(item) {
 export function conversationName(state, projectId) {
 
     if (!projectId) {
-        return "Default Workspace";
+        return "default";
     }
 
     const project = (state.projects || []).find(entry => entry.id === projectId);

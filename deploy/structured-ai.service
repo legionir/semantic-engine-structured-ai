@@ -9,17 +9,17 @@
 #
 # Paths assume the repository in /opt/structured-ai, a "structured-ai" system
 # user whose home is /var/lib/structured-ai (npx, uvx and Playwright keep
-# their caches there), and projects under /srv/projects:
+# their caches there), and STRUCTURED_AI_ROOT=/srv/structured-ai (settings,
+# secrets and every project):
 #
 #   sudo useradd --system --create-home --home-dir /var/lib/structured-ai \
 #        --shell /usr/sbin/nologin structured-ai
-#   sudo mkdir -p /srv/projects && sudo chown structured-ai: /srv/projects
+#   sudo mkdir -p /srv/structured-ai && sudo chown structured-ai: /srv/structured-ai
 #
-# Change User, WorkingDirectory, ExecStart and ReadWritePaths together if
-# yours differ. Keep the three apart: the code (/opt/structured-ai), the data
-# home (STRUCTURED_AI_DATA_HOME) and the projects (-w, PROJECTS_ROOT). A
-# workspace or project overlapping the code or the data home is refused
-# unless ALLOW_SYSTEM_WORKSPACE=true.
+# Change User, WorkingDirectory, STRUCTURED_AI_ROOT and ReadWritePaths
+# together if yours differ. Keep the code (/opt/structured-ai) apart from
+# STRUCTURED_AI_ROOT: a project overlapping the code is refused unless
+# ALLOW_SYSTEM_WORKSPACE=true.
 
 [Unit]
 Description=Structured AI agent console
@@ -34,7 +34,7 @@ Group=structured-ai
 WorkingDirectory=/opt/structured-ai
 EnvironmentFile=/etc/structured-ai.env
 # Listens on localhost only: a reverse proxy (Caddy, nginx) terminates HTTPS.
-ExecStart=/usr/bin/node bin/agent.js -s 7777 --host 127.0.0.1 -w /srv/projects
+ExecStart=/usr/bin/node bin/agent.js -s 7777 --host 127.0.0.1
 Restart=always
 RestartSec=3
 # Give a running turn time to save its checkpoint before the process is killed;
@@ -47,7 +47,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=read-only
-ReadWritePaths=/srv/projects /var/lib/structured-ai
+ReadWritePaths=/srv/structured-ai /var/lib/structured-ai
 LimitNOFILE=65536
 
 [Install]

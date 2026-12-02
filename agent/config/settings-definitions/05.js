@@ -11,19 +11,35 @@ module.exports = [
         "description": "How long an approval answer for a global MCP server is reused before the next call asks again. 0 asks every time."
     },
     {
+        "key": "STRUCTURED_AI_ROOT",
+        "group": "folders",
+        "type": "string",
+        "default": "",
+        "fixed": true,
+        "description": "The one folder for everything that is not the code: .system (settings, secrets, registry, logs) and the workspaces, each with widgets, an optional shared folder and projects/<name>/{agent,files}. A relative path is taken from the install folder. Empty: ../structured-temp beside the install folder."
+    },
+    {
+        "key": "STRUCTURED_AI_WORKSPACE",
+        "group": "folders",
+        "type": "string",
+        "default": "main",
+        "fixed": true,
+        "description": "Which workspace in STRUCTURED_AI_ROOT the console works in: a folder name. Its projects live in <root>/<workspace>/projects. Another workspace is another restart."
+    },
+    {
         "key": "WORKSPACE_ROOT",
-        "group": "workspace",
+        "group": "folders",
         "type": "string",
         "default": null,
         "fixed": true,
-        "description": "Directory the agent may act in. Fixed at startup because every path check depends on it. Unset: the current directory, or <data home>/workspace when that is part of Structured AI itself."
+        "description": "Advanced: a folder to work in instead of the workspace's default project (the same as -w). Unset: the server uses <workspace>/projects/default/files; a one-shot CLI run uses the current directory unless that is part of Structured AI."
     },
     {
         "key": "STRUCTURED_AI_DATA_HOME",
-        "group": "persistence",
+        "group": "folders",
         "type": "string",
         "default": null,
-        "description": "Data home for the project registry and per-project state. Empty means ~/.local/share/structured-ai."
+        "description": "Advanced: where settings, secrets, the project registry and logs are kept instead of <STRUCTURED_AI_ROOT>/.system."
     },
     {
         "key": "STRUCTURED_AI_TRUST_FILE",
@@ -369,17 +385,17 @@ module.exports = [
     },
     {
         "key": "PROJECTS_ROOT",
-        "group": "workspace",
+        "group": "folders",
         "type": "string",
         "default": "",
-        "description": "Folder that projects cloned from a git URL are created in. Empty: <data home>/projects. A clone can never be placed outside it."
+        "description": "Advanced: the folder projects are created, cloned and registered in instead of <workspace>/projects. Each project is <folder>/<name> with its files in files/ and the agent's state in agent/."
     },
     {
         "key": "ALLOW_SYSTEM_WORKSPACE",
-        "group": "workspace",
+        "group": "folders",
         "type": "boolean",
         "default": false,
-        "description": "Allow a workspace or project that is, is inside or contains Structured AI's own code or its data home, for developing Structured AI with itself. Off: such a folder is refused, and started from inside the code the agent works in <data home>/workspace."
+        "description": "Allow a workspace or project that is, is inside or contains Structured AI's own code or its data home, for developing Structured AI with itself. Off: such a folder is refused, and started from inside the code the agent works in the workspace's default project."
     },
     {
         "key": "GIT_CLONE_TOKEN",

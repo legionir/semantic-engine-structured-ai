@@ -384,6 +384,38 @@ async function main() {
         assert.equal((await call("DELETE", "/api/files?path=up&recursive=1")).status, 200);
     });
 
+    await test("Files and a new terminal work in a registered project's folder, not the default one", async () => {
+        /* the registry keeps the folder in rootPath; Files once looked for
+           record.workspaceRoot and answered "has no workspace root" */
+        const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "operator-routes-project-")));
+        fs.writeFileSync(path.join(folder, "inside.txt"), "project file");
+        const record = runtime.projects.registry().register({ name: "jewelry-platform", rootPath: folder });
+        try {
+            const listed = await call("GET", `/api/files?projectId=${encodeURIComponent(record.id)}`);
+            assert.equal(listed.status, 200, JSON.stringify(listed.body));
+            assert.equal(listed.body.root, folder);
+            assert.deepEqual(listed.body.entries.map(entry => entry.name), ["inside.txt"]);
+            const read = await call("GET", `/api/files/content?path=inside.txt&projectId=${encodeURIComponent(record.id)}`);
+            assert.equal(read.body.content, "project file");
+
+            const opened = await call("POST", "/api/terminal", { cols: 80, rows: 24, projectId: record.id });
+            assert.equal(opened.status, 201, JSON.stringify(opened.body));
+            assert.equal(opened.body.session.cwd, folder);
+            assert.equal(pty.spawned.at(-1).options.cwd, folder);
+            assert.equal((await call("DELETE", `/api/terminal/${opened.body.session.id}`)).status, 200);
+
+            const plain = await call("POST", "/api/terminal", { cols: 80, rows: 24 });
+            assert.equal(plain.body.session.cwd, WORKSPACE, "without a project the shell opens in the default folder");
+            assert.equal((await call("DELETE", `/api/terminal/${plain.body.session.id}`)).status, 200);
+
+            assert.equal((await call("POST", "/api/terminal", { projectId: "prj-does-not-exist" })).status, 404);
+            await sleep(50);
+        } finally {
+            runtime.projects.registry().remove(record.id);
+            fs.rmSync(folder, { recursive: true, force: true });
+        }
+    });
+
     await test("the files routes refuse escapes, unknown projects and wrong methods", async () => {
         assert.equal((await call("GET", "/api/files?path=../")).status, 400);
         assert.equal((await call("GET", "/api/files?path=missing")).status, 404);
