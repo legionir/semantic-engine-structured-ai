@@ -24,6 +24,7 @@
 */
 
 const { readSse } = require("./StreamReaders");
+const { RepetitionGuard } = require("./RepetitionGuard");
 
 
 /* Aborts its signal when the first chunk or the next one is late. */
@@ -43,6 +44,7 @@ class StreamWatchdog {
 
     arm(ms, describe) {
 
+        if (this.reason) return;
         clearTimeout(this.timer);
         this.timer = null;
 
@@ -61,6 +63,15 @@ class StreamWatchdog {
 
         this.started = true;
         this.arm(this.idleMs, () => `the model stopped sending for ${this.idleMs} ms in the middle of its answer (MODEL_IDLE_TIMEOUT_MS)`);
+    }
+
+    /* stopped for another reason than time (a generation loop) */
+    trip(reason) {
+
+        if (this.reason) return;
+        this.stop();
+        this.reason = reason;
+        this.controller.abort(new Error(reason));
     }
 
     stop() {
@@ -245,6 +256,17 @@ function streamSession(deps, { agent, role }, requestSignal) {
         idleMs: deps.settings.get("MODEL_IDLE_TIMEOUT_MS")
     });
     const deltas = throttledDeltas(delta => deps.events.emit("model:delta", { agent, role, ...delta }));
+
+    /* a model that writes the same text over and over is stopped and retried */
+    if (deps.settings.get("MODEL_REPETITION_GUARD") !== false) {
+        const guard = new RepetitionGuard();
+        const push = deltas.push;
+        deltas.push = delta => {
+            push(delta);
+            const loop = guard.push(delta.text);
+            if (loop) watchdog.trip(`${loop} (MODEL_REPETITION_GUARD)`);
+        };
+    }
 
     return {
         streaming,

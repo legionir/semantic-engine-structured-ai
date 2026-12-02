@@ -139,6 +139,29 @@ async function main() {
         assert.ok(Date.now() - started < 6000);
     });
 
+    await test("a model stuck repeating itself is stopped early, on both paths; real answers are not", async () => {
+        const { describeLoop } = require(path.join(REPO, "agent", "providers", "RepetitionGuard"));
+        /* the loop seen in the console: the closing of an action, over and over */
+        const unit = ",\"version\\\":\\\"1.0\\\"}],\"\n\n    ";
+        const pieces = [`{"version":"1.0","action":"tool_call","tool_calls":[{"id":"c1","name":"terminal_exec","arguments":{"command":"cd packages\\\\database`, ...Array(3000).fill(unit)];
+        for (const routed of [false, true]) {
+            if (routed) { s.set("AGENT_PROVIDER", "openai"); s.set("AGENT_API_KEY", "sk-test"); }
+            handler = (req, res) => sse(res, { pieces, gapMs: 2 });
+            const started = Date.now();
+            await assert.rejects(() => runtime.runAgent({ task: "loop" }), /stuck repeating the same text .*times\) \(MODEL_REPETITION_GUARD\), after \d+ characters; the partial answer was discarded/);
+            assert.ok(Date.now() - started < 5000, `stopped after ${Date.now() - started} ms, not at the end of the stream`);
+            if (routed) s.reset("AGENT_PROVIDER");
+        }
+        /* a loop with small variations between copies (the tab-separated lines) */
+        const varied = Array.from({ length: 60 }, (_, i) => (i % 5 === 0 ? ',"version"\t,"version"\t,"version"' : ',"version\\":\\"1.0\\"}],"')).join("\n\n    ") + "\n";
+        assert.match(describeLoop(varied), /stuck repeating/);
+        /* real text: sources, JSON with similar rows, a long rule line */
+        for (const file of ["README.md", "package-lock.json", "agent/providers/ChatStream.js"]) {
+            assert.equal(describeLoop(fs.readFileSync(path.join(REPO, file), "utf8").slice(0, 4000)), null, file);
+        }
+        assert.equal(describeLoop(`# Title\n${"=".repeat(80)}\n${Array.from({ length: 50 }, (_, i) => `| row ${i} | ok |`).join("\n")}\n`), null);
+    });
+
     await test("a model that never starts fails on the first-token timeout", async () => {
         handler = () => {};
         await assert.rejects(() => runtime.runAgent({ task: "silent" }), /sent nothing for 1200 ms \(MODEL_FIRST_TOKEN_TIMEOUT_MS\)/);

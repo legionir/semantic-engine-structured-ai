@@ -222,6 +222,26 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
         assert.equal(chat.querySelector(".pending"), null);
     });
 
+    /* the preview used to switch to the raw JSON tail once 4000 characters had cut off the opening brace */
+    await test("a long streamed action keeps its preview: the answer text, never the raw JSON tail", async () => {
+        const chat = byId("chat");
+        const send = text => console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text });
+        console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "luna" });
+        send("{\"version\":\"1.0\",\"action\":\"tool_call\",\"tool_calls\":[{\"id\":\"c1\",\"name\":\"fs_write\",\"arguments\":{\"path\":\"a.json\",\"text\":\"");
+        for (let i = 0; i < 12; i++) send("{\\\"version\\\":\\\"1.0\\\"},".repeat(40));
+        assert.equal(chat.querySelector(".pending .partial"), null, "a tool call being written shows no JSON");
+        assert.match(chat.querySelector(".pending .who").textContent, /luna · writing/);
+        console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 1 });
+
+        console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "luna" });
+        send("{\"version\":\"1.0\",\"action\":\"final\",\"response\":{\"type\":\"text\",\"content\":\"");
+        for (let i = 0; i < 12; i++) send("line of the answer\\n".repeat(30));
+        const partial = chat.querySelector(".pending .partial").textContent;
+        assert.match(partial, /^line of the answer\nline of the answer/);
+        assert.doesNotMatch(partial, /\\n|"action"/);
+        console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 1 });
+    });
+
     await test("plan U3: with 250 messages one tool event redraws fewer than 5 bubbles; 50 turns keep the DOM bounded", async () => {
         const { pathToFileURL } = require("url");
         const chatModule = await import(pathToFileURL(path.join(APP, "chat.js")).href);

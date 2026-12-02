@@ -10,11 +10,17 @@
 | the light theme applies here too.
 */
 
+/* app.css gives the console's body overflow: hidden (it scrolls inside its
+   panels). The home page grows with its widgets and projects instead, and a
+   body's overflow becomes the window's: left hidden, the Home and Projects
+   tabs could not be scrolled at all once they were taller than the window. */
 body.home-page {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
   height: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .visually-hidden {
