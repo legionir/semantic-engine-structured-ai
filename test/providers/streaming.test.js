@@ -177,6 +177,30 @@ async function main() {
         assert.equal(describeLoop(`# Title\n${"=".repeat(80)}\n${Array.from({ length: 50 }, (_, i) => `| row ${i} | ok |`).join("\n")}\n`), null);
     });
 
+    await test("a loop in the reasoning or in a native tool call's arguments is stopped early too", async () => {
+        /* chunks shaped as the provider sends them: reasoning_content, or tool_calls[].function.arguments */
+        const stream = (res, delta) => (async () => {
+            res.writeHead(200, { "content-type": "text/event-stream" });
+            for (let index = 0; index < 3000 && !res.destroyed; index++) {
+                res.write(`data: ${JSON.stringify({ id: "s1", model: "stub-model", choices: [{ index: 0, delta: delta(index) }] })}\n\n`);
+                await sleep(2);
+            }
+            res.end("data: [DONE]\n\n");
+        })();
+        const cases = [
+            ["in its reasoning", () => ({ reasoning_content: "I will check the file again and then " })],
+            ["in a tool call", index => ({ tool_calls: [{ index: 0, ...(index === 0 ? { id: "c1", type: "function", function: { name: "fs_read", arguments: "{\"path\":\"" } } : { function: { arguments: "a/b/c\\\\d/" } }) }] })]
+        ];
+        for (const [where, delta] of cases) {
+            handler = (req, res) => stream(res, delta);
+            const started = Date.now();
+            const failure = await runtime.runAgent({ task: `loop ${where}` }).then(() => null, error => error);
+            assert.match(String(failure?.message), new RegExp(`stuck repeating the same text .*times\\) ${where} \\(MODEL_REPETITION_GUARD\\)`), where);
+            assert.equal(failure.repetition, true);
+            assert.ok(Date.now() - started < 5000, `${where}: stopped after ${Date.now() - started} ms`);
+        }
+    });
+
     await test("a model that never starts fails on the first-token timeout", async () => {
         handler = () => {};
         await assert.rejects(() => runtime.runAgent({ task: "silent" }), /sent nothing for 1200 ms \(MODEL_FIRST_TOKEN_TIMEOUT_MS\)/);

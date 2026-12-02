@@ -11,6 +11,7 @@
 */
 
 const { host } = require("./engineContext");
+const AgentScope = require("./AgentScope");
 
 function findingsFromReport(report) {
 
@@ -379,17 +380,7 @@ async function executeDelegations(
                             parentAllowedTools
                         );
 
-                    const dependencyContext =
-                        task.depends_on.map(
-                            id => ({
-                                id,
-
-                                result:
-                                    results.get(
-                                        id
-                                    )
-                            })
-                        );
+                    const dependencyContext = task.depends_on.map(id => ({ id, result: results.get(id) }));
 
                     const runChild = () =>
                         runSubAgent({
@@ -411,6 +402,10 @@ async function executeDelegations(
 
                                 delegation_id:
                                     task.id,
+
+                                /* claimed with delegation:start (AgentScope) */
+                                scope:
+                                    AgentScope.of(task.delegation),
 
                                 hook:
                                     task.delegation.hook || null,

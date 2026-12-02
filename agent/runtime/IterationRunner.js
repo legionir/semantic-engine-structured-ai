@@ -15,6 +15,7 @@ const { host } = require("./engineContext");
 const RetryController = require("./RetryController");
 const RunState = require("./RunState");
 const RunCorrections = require("./RunCorrections");
+const AgentScope = require("./AgentScope");
 
 
 async function runSubAgentLoop({
@@ -76,8 +77,7 @@ async function runSubAgentLoop({
             context
         );
 
-    const scope =
-        `${agentName}#${depth}`;
+    const scope = context?.scope || AgentScope.claim(h.currentRun(), agentName, depth);
 
     const progress = {
         tools: 0,

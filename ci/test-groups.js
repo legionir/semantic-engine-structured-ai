@@ -70,7 +70,8 @@ const GROUPS = [
             "test/runs/queued-cancel.test.js",
             "test/runs/concurrency.test.js",
             "test/runs/run-scope.test.js",
-            "test/runs/delegation-projects.test.js"
+            "test/runs/delegation-projects.test.js",
+            "test/runs/sub-agent-scope.test.js"
         ]
     },
     {

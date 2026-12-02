@@ -7,6 +7,7 @@ const { compactConversation } = require("./ContextCompactor");
 const { foldIntoMemory } = require("./MemoryCoordinator");
 const { archiveExchanges } = require("./ArchiveCoordinator");
 const { host } = require("./contextHost");
+const AgentScope = require("../runtime/AgentScope");
 
 
 /*
@@ -25,13 +26,13 @@ const { host } = require("./contextHost");
 
 function endpointRoleForScope(scope) {
 
-    const depth = /#(\d+)$/.exec(String(scope || ""));
+    /* "<name>#<depth>" or "<name>#<depth>.<n>" (AgentScope) */
+    const level = AgentScope.depthOf(scope);
 
-    if (!depth) {
+    if (level === null) {
         return "MAIN";
     }
 
-    const level = Number(depth[1]);
     return level >= 3 ? "L3" : `L${Math.max(1, level)}`;
 }
 

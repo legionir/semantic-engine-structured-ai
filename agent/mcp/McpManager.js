@@ -438,7 +438,7 @@ class McpManager {
         const entries = [...this.catalogue.values()];
 
         /* P4-07: a server limited to some agents is invisible to the others */
-        const agent = options.agent ? String(options.agent).replace(/#\d+$/, "") : null;
+        const agent = options.agent ? String(options.agent).replace(/#\d+(?:\.\d+)?$/, "") : null;
 
         if (!projectId && !agent) {
             return entries;
@@ -566,7 +566,7 @@ class McpManager {
         }
 
         const agent =
-            options.agent ? String(options.agent).replace(/#\d+$/, "") : null;
+            options.agent ? String(options.agent).replace(/#\d+(?:\.\d+)?$/, "") : null;
 
         if (
             agent &&

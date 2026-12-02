@@ -24,6 +24,7 @@
 */
 
 const { DECISIONS } = require("./PolicyMatcher");
+const AgentScope = require("../runtime/AgentScope");
 
 
 function target(manager, toolName, args = {}) {
@@ -102,8 +103,8 @@ function mcpToolRule(manager, toolName, { args, agent, globalMode } = {}) {
 
     const { server, tool, config, entry } = found;
 
-    /* a sub-agent's scope is "<name>#<depth>" */
-    const agentName = agent ? String(agent).replace(/#\d+$/, "") : null;
+    /* a sub-agent's scope is "<name>#<depth>", or "<name>#<depth>.<n>" (AgentScope) */
+    const agentName = agent ? AgentScope.nameOf(agent) : null;
 
     if (Array.isArray(config.agents) && config.agents.length > 0 && agentName && agentName !== "web_console" && !config.agents.includes(agentName)) {
         return {

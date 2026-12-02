@@ -39,7 +39,8 @@ export function reduceExecution(state, event) {
 
         case "delegation:start":
             for (const item of event.delegations || []) {
-                agentNode(state, `${item.agent}#${(event.depth || 0) + 1}`, (event.depth || 0) + 1, {
+                /* the server names each instance (implementation#1, implementation#1.2 ...) */
+                agentNode(state, item.scope || `${item.agent}#${(event.depth || 0) + 1}`, (event.depth || 0) + 1, {
                     name: item.agent,
                     task: item.task,
                     parent: event.parent,

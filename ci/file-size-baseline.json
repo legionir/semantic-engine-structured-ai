@@ -20,7 +20,7 @@
   "agent/projects/ProjectClone.js": 701,
   "agent/projects/WorkspaceProfile.js": 624,
   "agent/runtime/ActionProcessor.js": 615,
-  "agent/runtime/DelegationRunner.js": 572,
+  "agent/runtime/DelegationRunner.js": 567,
   "agent/runtime/IterationRunner.js": 553,
   "agent/runtime/RunSnapshots.js": 693,
   "agent/tools/filesystem/DirectoryTools.js": 561,
