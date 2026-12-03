@@ -114,7 +114,7 @@ module.exports = function createSnapshot(shared) {
             /* the default workspace's own; a project's discussion is shown
                in that project (projectSnapshot) */
             discussion:
-                state.discussion && !state.discussion.project_id
+                state.discussion && !state.discussion.owner_project
                     ? state.discussion
                     : null,
 
@@ -383,7 +383,7 @@ module.exports = function createSnapshot(shared) {
             snap.project = projectRecord;
             snap.limits = snap.limits ? { ...snap.limits, workspace_root: projectWorkspace } : snap.limits;
             /* the discussion on screen is this project's only */
-            snap.discussion = state.discussion && state.discussion.project_id === projectId ? state.discussion : null;
+            snap.discussion = state.discussion && state.discussion.owner_project === projectId ? state.discussion : null;
         }
 
         const own =

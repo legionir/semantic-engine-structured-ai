@@ -84,8 +84,12 @@ module.exports = function createCallLog(shared) {
                 wave: event.wave ?? null,
                 depends_on: event.depends_on || [],
                 iteration: event.iteration ?? null,
-                /* a project's call is that project's: the default session neither saves nor clears it */
-                project_id: event.project_id || null
+                /* a call of a project's own conversation: the default session
+                   neither saves nor clears it (the default workspace's runs carry
+                   a project id too, so the owner decides, not the id) */
+                owner_project: shared.conversations && shared.conversations.backgroundOwnerOf(event)
+                    ? event.project_id || null
+                    : null
             };
 
         if (event.type === "tool:start") {

@@ -127,6 +127,9 @@ module.exports = function createDiscussionRunner(shared) {
                 }
             });
 
+        /* which conversation shows it: the project it was started in, or the
+           default workspace (its record may carry the default project's id) */
+        started.record.owner_project = projectId || null;
         state.discussion = started.record;
 
         say({

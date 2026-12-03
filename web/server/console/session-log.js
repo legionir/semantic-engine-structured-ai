@@ -56,7 +56,7 @@ module.exports = function createSessionLog(shared) {
     function clearForegroundCalls() {
 
         for (const [key, call] of calls) {
-            if (!call.project_id) calls.delete(key);
+            if (!call.owner_project) calls.delete(key);
         }
     }
 
@@ -83,7 +83,7 @@ module.exports = function createSessionLog(shared) {
 
         state.session.history = withoutImages(state.history);
 
-        state.session.calls = [...calls.values()].filter(call => !call.project_id);
+        state.session.calls = [...calls.values()].filter(call => !call.owner_project);
 
         try {
 

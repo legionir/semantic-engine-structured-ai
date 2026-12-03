@@ -656,7 +656,7 @@ async function main() {
         assert.equal(started.status, 202, JSON.stringify(started.body));
 
         const own = (await api("GET", "/api/state?projectId=prj-a")).body;
-        assert.equal(own.discussion && own.discussion.project_id, "prj-a", "the project shows its discussion");
+        assert.equal(own.discussion && own.discussion.owner_project, "prj-a", "the project shows its discussion");
         assert.equal((await api("GET", "/api/state")).body.discussion, null, "the default workspace does not");
 
         await waitFor(async () => {
