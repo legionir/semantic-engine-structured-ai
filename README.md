@@ -345,7 +345,16 @@ PORT=8080 npm start
 
 پیش‌فرض `PROCESS_SANDBOX_MODE=deny` است، پس ایمیج Docker به‌تنهایی هیچ دستوری
 اجرا نمی‌کند (`doctor` داخل container همین را صریح می‌گوید). ایمیج bubblewrap را
-دارد؛ فایل compose آزموده‌شده آن را روشن می‌کند:
+دارد؛ از ریشهٔ مخزن همینطور بالا می‌آید:
+
+```bash
+docker compose up --build -d
+```
+
+`AGENT_CONSOLE_TOKEN` اختیاری است (بدون آن هر بار یک token تصادفی ساخته می‌شود
+و نشانی کنسول در `docker compose logs` دیده می‌شود) و داده‌ها در volume
+`structured-ai-data` می‌مانند. راهِ آزموده‌شده در CI، با bind mount و token
+اجباری:
 
 ```bash
 AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
@@ -359,7 +368,7 @@ AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
   (`Can't mount proc on /newroot/proc`)؛ خط `systempaths=unconfined` برای همین است.
 - روی میزبان‌هایی که user namespace بدون امتیاز را محدود می‌کنند (Ubuntu 24.04 به
   بعد) یک بار `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` لازم است.
-- پوشهٔ `deploy/structured-temp` (`STRUCTURED_AI_ROOT=/data` داخل container) باید برای کاربر `structured` قابل‌نوشتن باشد.
+- در راه `deploy/`، پوشهٔ `deploy/structured-temp` (`STRUCTURED_AI_ROOT=/data` داخل container) باید برای کاربر `structured` قابل‌نوشتن باشد؛ راه ریشهٔ مخزن اما داده‌ها را در volume نگه می‌دارد و به پوشهٔ میزبان وابسته نیست.
 - راه دیگر: کنسول را روی میزبان اجرا کنید و `PROCESS_SANDBOX_MODE=docker` بگذارید
   تا هر دستور در یک container جدا اجرا شود.
 - workflow `Docker commands smoke` در CI همین compose را می‌سازد و یک `terminal_exec`

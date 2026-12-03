@@ -1,0 +1,38 @@
+# The console in Docker with the agent's commands sandboxed by bubblewrap
+# inside the container — the same service as deploy/docker-compose.bwrap.yml,
+# ready to run from the repository root with no extra setup:
+#
+#   docker compose up --build -d
+#   docker compose logs -f structured-ai    # prints the console URL and token
+#
+# AGENT_CONSOLE_TOKEN is optional: without it a random token is generated on
+# every start and shown in the logs. Projects live in the named volume
+# structured-ai-data (image ownership is preserved, so the runtime user can
+# write on first boot); deploy/docker-compose.bwrap.yml is the bind-mount
+# variant CI uses, where ./structured-temp must be writable by the user
+# `structured`. See that file for why bubblewrap needs seccomp, apparmor and
+# systempaths unconfined, and the Ubuntu 24.04 sysctl it may require.
+
+services:
+  structured-ai:
+    build: .
+    image: structured-ai:local
+    command: ["--serve", "7777", "--host", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:7777:7777"
+    environment:
+      PROCESS_SANDBOX_MODE: bwrap
+      AGENT_APPROVAL: prompt
+      AGENT_CONSOLE_TOKEN: ${AGENT_CONSOLE_TOKEN:-}
+      STRUCTURED_AI_ROOT: /data
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+    volumes:
+      - structured-ai-data:/data
+      - structured-ai-home:/home/structured
+
+volumes:
+  structured-ai-data:
+  structured-ai-home:
