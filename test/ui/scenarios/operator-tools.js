@@ -73,12 +73,14 @@ function fakeXterm() {
         reset() { this.resets++; this.text = ""; }
         focus() { this.focused = true; }
         scrollLines(lines) { this.scrolledLines = (this.scrolledLines || 0) + lines; }
+        resize(cols, rows) { this.cols = cols; this.rows = rows; }
         dispose() { this.disposed = true; }
         type(text) { this.listeners.data.forEach(fn => fn(text)); }
     }
 
     class FitAddon {
         fit() { this.fitted = (this.fitted || 0) + 1; }
+        proposeDimensions() { return { cols: 90, rows: 30 }; }
     }
 
     return { made, load: async () => ({ Terminal, FitAddon }) };
@@ -345,6 +347,61 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         key("tab").dispatch("click");
         assert.equal(await sent(), "\x03\x04d\x1b\x1b[D\x1bOA\t", "Alt prefixes ESC; arrows follow the cursor-key mode");
         close("terminal");
+    });
+
+    await test("the terminal's font, size, wrap and full screen are set from its head and remembered", async () => {
+        localStorage.removeItem("structured-ai.terminal-style");
+        state.terminal = null;
+        document.getElementById("terminalButton").dispatch("click");
+        await settle(10);
+        const modal = dialog("terminal");
+        const term = xterm.made.at(-1);
+        assert.match(term.options.fontFamily, /^"Terminal JetBrains Mono"/, "JetBrains Mono by default");
+        assert.equal(term.options.fontSize, 13);
+        assert.equal(term.options.cursorStyle, "block");
+
+        const tool = name => modal.querySelector(`.modal-head .terminal-tool-${name}`);
+        assert.ok(tool("style") && tool("wrap") && tool("full"), "Aa, Wrap and Full screen sit in the head");
+        assert.equal(tool("wrap").getAttribute("aria-pressed"), "true");
+
+        tool("style").dispatch("click");
+        await settle();
+        const panel = modal.querySelector(".terminal-style-panel");
+        assert.ok(panel, "Aa opens the font and size panel");
+        assert.match(panel.querySelector(".terminal-size-value").textContent, /13 \(auto\)/);
+        const font = panel.querySelector('select[data-field="font"]');
+        font.value = "vazir";
+        font.dispatch("change");
+        await settle(5);
+        modal.querySelector('.terminal-size-step[data-step="1"]').dispatch("click");
+        await settle(5);
+        assert.match(term.options.fontFamily, /^"Terminal Vazir Code"/, "the open screen changes font");
+        assert.equal(term.options.fontSize, 14);
+        assert.deepEqual(JSON.parse(localStorage.getItem("structured-ai.terminal-style")), { font: "vazir", size: 14, lineHeight: 1, cursor: "block", wrap: true });
+
+        tool("wrap").dispatch("click");
+        await settle(5);
+        assert.equal(term.cols, 250, "without wrapping a line is 250 columns wide");
+        assert.equal(term.rows, 29, "one row is left for the sideways scrollbar");
+        assert.ok(modal.querySelector(".terminal-host").classList.contains("no-wrap"));
+        tool("wrap").dispatch("click");
+        await settle(5);
+        assert.equal(modal.querySelector(".terminal-host").classList.contains("no-wrap"), false);
+
+        tool("full").dispatch("click");
+        await settle();
+        assert.ok(modal.classList.contains("terminal-fullpage"), "full screen fills the window");
+        assert.equal(tool("full").getAttribute("aria-label"), "Leave full screen");
+        tool("full").dispatch("click");
+        await settle();
+        assert.equal(modal.classList.contains("terminal-fullpage"), false);
+
+        modal.querySelector(".terminal-style-reset").dispatch("click");
+        await settle(5);
+        assert.equal(term.options.fontSize, 13);
+        close("terminal");
+        localStorage.removeItem("structured-ai.terminal-style");
+        state.terminal = null;
     });
 
     await test("a disabled terminal shows the server's reason", async () => {

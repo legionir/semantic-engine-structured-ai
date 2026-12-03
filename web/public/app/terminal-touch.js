@@ -4,8 +4,10 @@
 |--------------------------------------------------------------------------
 |
 | xterm.js does not scroll its history with a finger drag; this turns a
-| vertical drag on the screen into whole scrolled lines. A drag on the
-| scrollbar itself is left to the scrollbar. Returns the uninstaller.
+| vertical drag on the screen into whole scrolled lines. A sideways drag
+| pans a screen whose long lines do not wrap (it is wider than the view).
+| A drag on the scrollbar itself is left to the scrollbar. Returns the
+| uninstaller.
 |--------------------------------------------------------------------------
 */
 
@@ -16,7 +18,11 @@ export function installTouchScroll(element, term) {
 
     let tracking = false;
     let scrolling = false;
+    /* "x" or "y": a drag keeps the direction it started in */
+    let axis = null;
+    let startX = 0;
     let startY = 0;
+    let lastX = 0;
     let lastY = 0;
     let carry = 0;
 
@@ -38,7 +44,10 @@ export function installTouchScroll(element, term) {
         }
         tracking = true;
         scrolling = false;
+        axis = null;
+        startX = event.touches[0].clientX || 0;
         startY = event.touches[0].clientY;
+        lastX = startX;
         lastY = startY;
         carry = 0;
     };
@@ -46,9 +55,19 @@ export function installTouchScroll(element, term) {
     const onMove = event => {
         if (!tracking || !event.touches || event.touches.length !== 1) return;
         const y = event.touches[0].clientY;
-        if (!scrolling && Math.abs(y - startY) < 4) return;
+        const x = event.touches[0].clientX || 0;
+        if (!scrolling && Math.abs(y - startY) < 4 && Math.abs(x - startX) < 4) return;
+        if (!axis) {
+            const wide = element.scrollWidth > element.clientWidth + 1;
+            axis = wide && Math.abs(x - startX) > Math.abs(y - startY) ? "x" : "y";
+        }
         scrolling = true;
         if (event.cancelable) event.preventDefault();
+        if (axis === "x") {
+            element.scrollLeft -= x - lastX;
+            lastX = x;
+            return;
+        }
         const deltaY = y - lastY;
         lastY = y;
         carry += deltaY;

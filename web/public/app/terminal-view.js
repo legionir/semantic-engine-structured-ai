@@ -13,6 +13,7 @@
 
 import { html } from "./dom.js";
 import { SkeletonTerminal } from "./skeleton-view.js";
+import { loadTerminalStyle } from "./terminal-prefs.js";
 
 
 export function createTerminalState() {
@@ -26,7 +27,11 @@ export function createTerminalState() {
         busy: false,
         connection: "idle",
         /* sticky Ctrl/Alt armed from the key row */
-        modifiers: { ctrl: false, alt: false }
+        modifiers: { ctrl: false, alt: false },
+        /* the look (terminal-prefs.js), the Aa panel and full screen */
+        style: loadTerminalStyle(),
+        stylePanel: false,
+        fullscreen: false
     };
 }
 
