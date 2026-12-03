@@ -263,7 +263,7 @@ async function postJson(url, payload) {
 }
 
 
-async function waitForTerminal(baseUrl, timeoutMs = 15000) {
+async function waitForTerminal(baseUrl, timeoutMs = 15000, query = "") {
 
     const deadline = Date.now() + timeoutMs;
 
@@ -271,7 +271,7 @@ async function waitForTerminal(baseUrl, timeoutMs = 15000) {
 
         const response =
 
-            await fetch(`${baseUrl}/api/state`, {
+            await fetch(`${baseUrl}/api/state${query}`, {
                 headers: {
                     ...(consoleToken
                         ? { authorization: `Bearer ${consoleToken}` }
@@ -281,7 +281,8 @@ async function waitForTerminal(baseUrl, timeoutMs = 15000) {
 
         const state = await response.json();
 
-        if (state.status !== "running") {
+        /* a project's view is idle until its turn has started */
+        if (state.status !== "running" && !(query && state.status === "idle")) {
             return state;
         }
 
@@ -430,7 +431,9 @@ async function main() {
         assert.equal(submitted.body.accepted, true);
         assert.equal(submitted.body.project_id, "prj-a");
 
-        const state = await waitForTerminal(baseUrl);
+        /* a project's turn runs in that project's own conversation, so
+           its status and events are read from the project's view */
+        const state = await waitForTerminal(baseUrl, 15000, "?projectId=prj-a");
 
         assert.equal(state.status, "done");
         assert.equal(state.answer, MARKER);

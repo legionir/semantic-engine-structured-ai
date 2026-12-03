@@ -53,7 +53,41 @@ function syncSkillIndex(messages, fresh) {
 }
 
 
+/*
+| The project_context message is built on a conversation's first turn too.
+| A later turn replaces it with a fresh one (the project, its name, the
+| other projects may have changed since), removes it when the turn has no
+| project, or puts it right after runtime_context.
+*/
+function syncProjectContext(messages, fresh) {
+
+    if (!Array.isArray(messages)) return messages;
+
+    const at = messages.findIndex(message => sectionType(message) === "project_context");
+
+    if (!fresh) {
+        if (at !== -1) messages.splice(at, 1);
+        return messages;
+    }
+
+    if (at !== -1) {
+        messages[at] = fresh;
+        return messages;
+    }
+
+    const runtimeAt = messages.findIndex(message => sectionType(message) === "runtime_context");
+    let position = runtimeAt !== -1 ? runtimeAt + 1 : messages.findIndex(message => message.role !== "system");
+
+    if (position === -1) position = messages.length;
+
+    messages.splice(position, 0, fresh);
+
+    return messages;
+}
+
+
 module.exports = {
     sectionType,
+    syncProjectContext,
     syncSkillIndex
 };

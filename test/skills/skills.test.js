@@ -50,7 +50,7 @@ const selection = require(path.join(REPO, "agent", "tools", "skills", "SkillSele
 const catalog = require(path.join(REPO, "agent", "tools", "skills", "SkillCatalog"));
 const skillTools = require(path.join(REPO, "agent", "tools", "skills", "SkillTools"));
 const { parseSkillCommand, attachSkill } = require(path.join(REPO, "agent", "tools", "skills", "SkillCommand"));
-const { sectionType, syncSkillIndex } = require(path.join(REPO, "agent", "prompt", "SkillIndexMessage"));
+const { sectionType, syncProjectContext, syncSkillIndex } = require(path.join(REPO, "agent", "prompt", "SkillIndexMessage"));
 
 const results = [];
 const LIBRARY_SKILL = "forensic-security-threat-audit";
@@ -336,6 +336,25 @@ async function main() {
         const plain = [section("rules"), { role: "user", content: "hi" }];
         syncSkillIndex(plain, section("available_skills"));
         assert.deepEqual(plain.map(sectionType), ["rules", "available_skills", null]);
+    });
+
+    await test("syncProjectContext refreshes, removes and places the project of each turn", async () => {
+
+        const section = (type, extra = "") => ({ role: "system", content: `{"type":"${type}"${extra}}` });
+        const messages = [section("rules"), section("runtime_context"), section("project_context", ",\"id\":\"a\""), section("available_skills"), { role: "user", content: "hi" }];
+
+        syncProjectContext(messages, section("project_context", ",\"id\":\"b\""));
+        assert.equal(messages[2].content, "{\"type\":\"project_context\",\"id\":\"b\"}", "the turn's project replaces the first turn's");
+
+        syncProjectContext(messages, null);
+        assert.deepEqual(messages.map(sectionType), ["rules", "runtime_context", "available_skills", null]);
+
+        syncProjectContext(messages, section("project_context"));
+        assert.deepEqual(messages.map(sectionType), ["rules", "runtime_context", "project_context", "available_skills", null]);
+
+        const plain = [section("rules"), { role: "user", content: "hi" }];
+        syncProjectContext(plain, section("project_context"));
+        assert.deepEqual(plain.map(sectionType), ["rules", "project_context", null]);
     });
 
     const stub = await startStub();

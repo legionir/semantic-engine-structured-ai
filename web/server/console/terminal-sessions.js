@@ -29,7 +29,6 @@ const { ChildEnvironment, BestEffort } = core;
 const { SseHub } = require("../SseHub");
 
 
-
 function boundedInt(value, fallback, min, max) {
     const number = Number(value);
     if (!Number.isInteger(number)) return fallback;
@@ -120,7 +119,6 @@ class TerminalSessions {
         this.sessions = new Map();
     }
 
-
     mode() {
         if (this.ptyModule) return "pty";
         if (this.scriptPath) return "script";
@@ -148,6 +146,7 @@ class TerminalSessions {
             pid: session.pid,
             shell: session.shell,
             cwd: session.cwd,
+            project_id: session.projectId,
             mode: session.mode,
             cols: session.cols,
             rows: session.rows,
@@ -188,6 +187,7 @@ class TerminalSessions {
             pid: child.pid ?? null,
             shell: this.shell,
             cwd: options.cwd || this.cwd,
+            projectId: typeof options.projectId === "string" && options.projectId ? options.projectId : null,
             mode,
             cols,
             rows,

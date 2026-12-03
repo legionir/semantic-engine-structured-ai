@@ -296,11 +296,34 @@ export function mountDashboard() {
 }
 
 
+/*
+| Before the first connect: the page opened on a project subscribes to that
+| project's stream straight away. It used to open the default workspace's
+| first and switch once the project list arrived, so the project's page
+| showed the default conversation for a moment.
+*/
+export function primeProjectFromRoute() {
+
+    const route = parseProjectRoute();
+    const projectId = route.projectId || readStoredProjectId() || null;
+
+    if (projectId) {
+        state.currentProjectId = projectId;
+    }
+}
+
+
 export function applyProjectRoute(fromPop) {
 
     const route = parseProjectRoute();
     const stored = readStoredProjectId();
     const projectId = route.projectId || stored || null;
+
+    /* the project remembered from last time was deleted: the workspace */
+    if (!route.projectId && stored && state.projects.length > 0 && !projectById(stored)) {
+        setCurrentProject(null, { force: true, replace: true });
+        return;
+    }
 
     if (projectId) {
         state.taskScopeMode = "current";
@@ -310,8 +333,9 @@ export function applyProjectRoute(fromPop) {
 
     if (route.dashboard && projectId) {
 
+        /* primed already on load; Back/Forward always reloads */
         setCurrentProject(projectId, {
-            force: true,
+            force: Boolean(fromPop),
             dashboard: true,
             tab: route.tab,
             skipNavigate: true,
@@ -321,6 +345,6 @@ export function applyProjectRoute(fromPop) {
     }
 
     if (projectId) {
-        setCurrentProject(projectId, { force: true, skipNavigate: true, replace: true });
+        setCurrentProject(projectId, { force: Boolean(fromPop), skipNavigate: true, replace: true });
     }
 }

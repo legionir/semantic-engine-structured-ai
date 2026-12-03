@@ -20,20 +20,10 @@ import { installCspStyleBridge } from "./csp-style-bridge.js";
 import { openSideStream } from "./side-streams.js";
 import { installTouchScroll } from "./terminal-touch.js";
 import { applyModifiers, createModifiers, keySequence, TerminalKeys } from "./terminal-keys.js";
+import { TERMINAL_THEME as THEME, terminalOptions } from "./terminal-prefs.js";
+import { createStyleActions, ensureTerminalFont, fitScreen } from "./terminal-style.js";
+import { TerminalStylePanel, TerminalTools } from "./terminal-style-view.js";
 
-
-const THEME = Object.freeze({
-    background: "#0a0e17",
-    foreground: "#e9edf7",
-    cursor: "#6d9bff",
-    cursorAccent: "#0a0e17",
-    /* the scrollbar lane's edge was a thin light line down the right side */
-    overviewRulerBorder: "#0a0e17",
-    selectionBackground: "rgba(109, 155, 255, 0.35)",
-    scrollbarSliderBackground: "rgba(148, 163, 184, 0.45)",
-    scrollbarSliderHoverBackground: "rgba(148, 163, 184, 0.72)",
-    scrollbarSliderActiveBackground: "rgba(148, 163, 184, 0.92)"
-});
 
 let loader = async () => {
     const [{ Terminal }, { FitAddon }] = await Promise.all([
@@ -92,26 +82,6 @@ async function refreshSessions() {
     changed();
 
     return true;
-}
-
-
-/* a phone gets a smaller font, so a usual command's help fits without wrapping mid-word as often */
-function fontSize() {
-    try {
-        return typeof matchMedia === "function" && matchMedia("(max-width: 639.98px)").matches ? 11.5 : 13;
-    } catch {
-        return 13;
-    }
-}
-
-
-function monoFont() {
-    try {
-        const value = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
-        return value || "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
-    } catch {
-        return "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
-    }
 }
 
 
@@ -181,12 +151,9 @@ function queueResize(current, cols, rows) {
 }
 
 
+/* wrap: the columns follow the width; no wrap: a wide screen that scrolls sideways */
 function fit(current) {
-    try {
-        current.fit.fit();
-    } catch {
-        /* the dialog is hidden or not laid out yet */
-    }
+    fitScreen(current, terminal().style);
 }
 
 
@@ -256,14 +223,16 @@ async function attach(id, host) {
         return null;
     }
 
+    /* xterm measures its cells once: with the chosen font, not its fallback */
+    await ensureTerminalFont(target.style);
+
     if (target.activeId !== id || !state.terminalModal) return null;
 
     installCspStyleBridge();
 
     const term = new modules.Terminal({
         cursorBlink: true,
-        fontFamily: monoFont(),
-        fontSize: fontSize(),
+        ...terminalOptions(target.style),
         scrollback: 5000,
         scrollSensitivity: 3,
         fastScrollSensitivity: 6,
@@ -341,6 +310,8 @@ function actionsFor(host) {
 
     return {
 
+        ...createStyleActions({ terminal, changed, screen: () => screen, modal: () => state.terminalModal }),
+
         sendKey(key) {
             if (!screen) return;
             const sequence = keySequence(key, { applicationCursor: Boolean(screen.term.modes?.applicationCursorKeysMode) });
@@ -415,15 +386,18 @@ export async function openTerminal() {
     const toolbar = document.createElement("div");
     const host = document.createElement("div");
     const keys = document.createElement("div");
+    const stylePanel = document.createElement("div");
 
     container.className = "terminal-workspace";
     host.className = "terminal-host";
-    container.append(toolbar, host, keys);
+    stylePanel.className = "terminal-style-host";
+    container.append(toolbar, host, keys, stylePanel);
 
     const actions = actionsFor(host);
     let disposeToolbar = () => {};
     let disposeStatus = () => {};
     let disposeKeys = () => {};
+    let disposeTools = () => {};
 
     const handle = Modal.open({
         title: "Terminal",
@@ -434,7 +408,10 @@ export async function openTerminal() {
             disposeToolbar();
             disposeStatus();
             disposeKeys();
+            disposeTools();
             detach();
+            target.stylePanel = false;
+            target.fullscreen = false;
             state.terminalModal = null;
         }
     });
@@ -450,13 +427,27 @@ export async function openTerminal() {
         disposeStatus = mount(statusHost, () => TerminalStatus({ terminal: state.terminal }), ["terminal"]);
     }
 
+    /* Aa, Wrap and Full screen sit in the head, beside the close button */
+    const head = handle.element.querySelector(".modal-head");
+    if (head) {
+        const toolsHost = document.createElement("div");
+        toolsHost.className = "terminal-tools-host";
+        head.insertBefore(toolsHost, head.querySelector(".modal-close") || null);
+        const disposeButtons = mount(toolsHost, () => TerminalTools({ terminal: state.terminal, actions }), ["terminal"]);
+        const disposePanel = mount(stylePanel, () => TerminalStylePanel({ terminal: state.terminal, actions }), ["terminal"]);
+        disposeTools = () => { disposeButtons(); disposePanel(); };
+    }
+
     disposeToolbar = mount(toolbar, () => TerminalToolbar({ terminal: state.terminal, actions }), ["terminal"]);
     disposeKeys = mount(keys, () => TerminalKeys({ terminal: state.terminal, actions }), ["terminal"]);
 
     if (!(await refreshSessions()) || state.terminalModal !== handle) return handle;
 
-    const live = target.sessions.find(session => session.id === target.activeId && !session.exited) ||
-        target.sessions.find(session => !session.exited);
+    /* a shell of the project on screen (it opened in that project's files);
+       another project's shell stays one tab away */
+    const here = session => !session.exited && (session.project_id || null) === (state.currentProjectId || null);
+    const live = target.sessions.find(session => session.id === target.activeId && here(session)) ||
+        target.sessions.find(here);
 
     if (live) await actions.activate(live.id);
     else await actions.create();
@@ -472,10 +463,13 @@ export async function createScreen(options = {}) {
 
     installCspStyleBridge();
 
+    /* the operator's terminal font and size (terminal-prefs.js) */
+    const style = terminal().style;
+    await ensureTerminalFont(style);
+
     const term = new modules.Terminal({
         cursorBlink: false,
-        fontFamily: monoFont(),
-        fontSize: fontSize(),
+        ...terminalOptions(style),
         scrollback: 5000,
         scrollSensitivity: 3,
         fastScrollSensitivity: 6,

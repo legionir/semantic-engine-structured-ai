@@ -126,17 +126,19 @@ module.exports = function createTaskRunner(shared) {
                 );
             }
 
-            const existing = conversations.get(projectId);
+            /*
+            | A project's turn always runs in that project's own conversation.
+            | It used to take the foreground (the default workspace's
+            | conversation) whenever that was idle: the project's turn then
+            | continued the default's history, kept the first project's
+            | project_context, shared one session id with every project and
+            | was saved in the default data root.
+            */
+            return background.run(task, runOptions);
 
-            /* the foreground is taken (by another project or the default
-               project), or this conversation already lives in the
-               background: run there instead of refusing */
-            if (state.status === "running" || (existing && existing.background)) {
+        }
 
-                return background.run(task, runOptions);
-            }
-
-        } else if (state.status === "running") {
+        if (state.status === "running") {
 
             throw Object.assign(
                 new Error("a task is already running"),

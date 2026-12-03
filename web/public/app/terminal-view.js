@@ -13,6 +13,7 @@
 
 import { html } from "./dom.js";
 import { SkeletonTerminal } from "./skeleton-view.js";
+import { loadTerminalStyle } from "./terminal-prefs.js";
 
 
 export function createTerminalState() {
@@ -26,7 +27,11 @@ export function createTerminalState() {
         busy: false,
         connection: "idle",
         /* sticky Ctrl/Alt armed from the key row */
-        modifiers: { ctrl: false, alt: false }
+        modifiers: { ctrl: false, alt: false },
+        /* the look (terminal-prefs.js), the Aa panel and full screen */
+        style: loadTerminalStyle(),
+        stylePanel: false,
+        fullscreen: false
     };
 }
 
@@ -57,7 +62,7 @@ export function TerminalStatus({ terminal }) {
     return html`<div class="terminal-status muted">
         <span class="terminal-mode">${modeLabel(info.mode)}</span>
         ${active ? html`<span class="terminal-pid">${`pid ${active.pid ?? "?"}`}</span>` : null}
-        <span class="terminal-cwd">${info.cwd}</span>
+        <span class="terminal-cwd" title=${active?.cwd || info.cwd}>${`\u200e${active?.cwd || info.cwd}\u200e`}</span>
         <span class=${`terminal-connection ${terminal.connection}`}>${terminal.connection}</span>
     </div>`;
 }

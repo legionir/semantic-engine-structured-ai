@@ -54,7 +54,9 @@ async function fetchHistory(handle) {
     let payload = null;
 
     try {
-        const requests = [apiFetch("/api/sessions")];
+        /* "current" is the conversation of the project on screen */
+        const scope = state.currentProjectId ? `?projectId=${encodeURIComponent(state.currentProjectId)}` : "";
+        const requests = [apiFetch(`/api/sessions${scope}`)];
         const needProjects = !Array.isArray(state.projects) || state.projects.length === 0;
         if (needProjects) requests.push(apiFetch("/api/projects"));
         const [response, projResponse] = await Promise.all(requests);
@@ -187,7 +189,13 @@ async function startNewConversation(handle) {
     touch("history");
 
     try {
-        const response = await apiFetch("/api/sessions", { method: "POST" });
+        /* inside a project, that project's conversation starts afresh (the
+           default workspace's used to, while the project kept its own) */
+        const projectId = state.currentProjectId;
+        const response = await apiFetch(
+            projectId ? `/api/projects/${encodeURIComponent(projectId)}/clear` : "/api/sessions",
+            { method: "POST" }
+        );
         if (!response.ok) {
             historyFailure(await failureText(response, "A new conversation was not started"));
             return;
@@ -254,7 +262,8 @@ export async function refreshSession(id) {
     const request = ++sessionRequest;
 
     try {
-        const response = await apiFetch(`/api/sessions/${encodeURIComponent(id)}`);
+        const scope = state.currentProjectId ? { project_id: state.currentProjectId } : null;
+        const response = await apiFetch(`/api/sessions/${encodeURIComponent(id)}${sessionQuery(scope)}`);
         if (!response.ok) return;
         const payload = await response.json();
         if (request === sessionRequest && payload?.session) applySession(payload.session);
@@ -296,6 +305,18 @@ async function loadSession(sessionOrId) {
     }
 
     if (request !== sessionRequest || !payload?.session) {
+        return;
+    }
+
+    /* a project's conversation opens in that project, the default's in the
+       workspace: the page follows it, and that stream's snapshot draws it */
+    const owner = payload.project_id || null;
+
+    if (owner !== (state.currentProjectId || null)) {
+        if (state.history) state.history.pending = null;
+        state.historyModal?.close("loaded");
+        const { setCurrentProject } = await import("./projects-controller.js");
+        setCurrentProject(owner, { force: true });
         return;
     }
 

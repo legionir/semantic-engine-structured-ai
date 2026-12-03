@@ -39,7 +39,7 @@ import { initTaskDraft, removeAttachment, selectedReasoningEffort, submitCorrect
 import { initConversations, toggleNotifications } from "./conversations-controller.js";
 import { messageQueueActions, stopProjectQueue } from "./queue-controller.js";
 import { QueuePanel } from "./queue-view.js";
-import { mountDashboard } from "./projects-controller.js";
+import { mountDashboard, primeProjectFromRoute } from "./projects-controller.js";
 import { initProjects } from "./project-manager.js";
 import { installPanelErrorReporting, openLogs, startLogBadge } from "./logs-controller.js";
 import { openTerminal } from "./terminal-controller.js";
@@ -444,6 +444,8 @@ initMobileTabs();
 mount(el("messageQueue"), () => QueuePanel({ state, actions: messageQueueActions }), ["queue", "projects"]);
 
 initConversations();
+
+primeProjectFromRoute();
 
 connect();
 

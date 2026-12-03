@@ -45,6 +45,26 @@ module.exports = function createSessionLog(shared) {
     state.session =
         sessions.emptySession();
 
+    /*
+    | The data root each foreground session belongs to. A save without one
+    | used the root of whatever run was in scope, so a project's turn could
+    | write the default conversation into the project, and the reverse.
+    */
+    const sessionRoots = new WeakMap();
+
+    /* the default conversation's call details; a project's stay readable */
+    function clearForegroundCalls() {
+
+        for (const [key, call] of calls) {
+            if (!call.owner_project) calls.delete(key);
+        }
+    }
+
+    function foregroundRoot() {
+
+        return sessionRoots.get(state.session) || sessions.defaultRoot();
+    }
+
 
     function sessionsEnabled() {
 
@@ -63,11 +83,11 @@ module.exports = function createSessionLog(shared) {
 
         state.session.history = withoutImages(state.history);
 
-        state.session.calls = [...calls.values()];
+        state.session.calls = [...calls.values()].filter(call => !call.owner_project);
 
         try {
 
-            return sessions.saveSession(state.session, undefined, options);
+            return sessions.saveSession(state.session, foregroundRoot(), options);
 
         } catch {
 
@@ -277,6 +297,11 @@ module.exports = function createSessionLog(shared) {
         }
 
         state.session = loaded;
+        sessionRoots.set(loaded, root || sessions.defaultRoot());
+
+        /* the foreground is the default workspace's conversation; a
+           project's conversations open in that project (conversations.openSession) */
+        state.projectId = null;
 
         state.history =
             Array.isArray(loaded.history)
@@ -334,7 +359,7 @@ module.exports = function createSessionLog(shared) {
         state.cycles = 0;
         state.lastPlanSignature = null;
 
-        calls.clear();
+        clearForegroundCalls();
 
         for (const call of loaded.calls) {
             calls.set(call.key, call);
@@ -371,7 +396,7 @@ module.exports = function createSessionLog(shared) {
 
         state.session = sessions.emptySession();
 
-        calls.clear();
+        clearForegroundCalls();
         state.answer = null;
         state.error = null;
         state.status = "idle";
