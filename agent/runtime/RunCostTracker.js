@@ -77,24 +77,39 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
         cancelRun("token_cap");
     }
 
+    /*
+    | Returns the response's tokens (the provider's, or an estimate when it
+    | sent none) for every request, so request:end and the usage log carry
+    | them; only a request inside a run is charged to that run's budget.
+    */
     return function recordUsage({ model, usage, agent = "main_agent", role = "MAIN", request = null, response = null } = {}) {
+
+        const reported = Boolean(usage && typeof usage === "object");
+        const entry = reported ? costOf(model, usage) : null;
+        const estimate = reported ? null : estimatedUsage(request, response);
+        const tokens = {
+            model: model || null,
+            prompt_tokens: reported ? entry.prompt_tokens : estimate.prompt_tokens,
+            completion_tokens: reported ? entry.completion_tokens : estimate.completion_tokens,
+            cached_tokens: reported ? entry.cached_tokens || 0 : 0,
+            estimated: !reported,
+            context_window_tokens: contextWindowOf(role, model) || null
+        };
 
         const run = currentRun();
 
         /* only a run's own context counts: a request outside any run (a
            console review, a discussion) has no cap to charge */
         if (!run || !(run.cost instanceof RunCost)) {
-            return null;
+            return tokens;
         }
 
-        if (!usage || typeof usage !== "object") {
-            const estimate = estimatedUsage(request, response);
+        if (!reported) {
             run.cost.addEstimate(estimate.prompt_tokens, estimate.completion_tokens);
             checkTokens(run, agent);
-            return null;
+            return tokens;
         }
 
-        const entry = costOf(model, usage);
         const settingCap = settings.get("MAX_RUN_COST_USD");
         const reached = run.cost.add(model, entry, settingCap);
         const totals = run.cost.snapshot(settingCap);
@@ -111,7 +126,7 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
             request_cost_usd: entry.cost_usd,
             priced: entry.priced,
             /* how full the request was: the console's context indicator */
-            context_window_tokens: contextWindowOf(role, model) || null,
+            context_window_tokens: tokens.context_window_tokens,
             ...totals
         });
 
@@ -132,7 +147,7 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
 
         checkTokens(run, agent);
 
-        return totals;
+        return tokens;
     };
 }
 

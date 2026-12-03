@@ -12,7 +12,10 @@
 | the conversation back to just before it (message-actions.js).
 |
 | An agent's bubble is labelled with the model that wrote it (a sub-agent's
-| name follows). Only the newest reasoning block is open: when another one
+| name follows) and the tokens it used, small: "12.4k in · 380 out"
+| ("~" when estimated). A step's tokens sit on its execution block,
+| or on its reasoning when it had no block; a turn's answer shows the
+| whole turn's. The tooltip has the exact numbers. Only the newest reasoning block is open: when another one
 | arrives the earlier ones fold. An execution block is open while one of
 | its calls runs and folds when they have all finished, unless the
 | operator opened or closed it themselves.
@@ -24,12 +27,12 @@
 */
 
 import { html, memo } from "./dom.js";
-import { clock, eventLabel, WHO } from "./formatters.js";
+import { clock, eventLabel, tokensText, tokensTitle, WHO } from "./formatters.js";
 import { directionOf } from "./direction.js";
 import { partialAnswer, streamingCall } from "./stream-preview.js";
 import { Markdown } from "./markdown.js";
 import { Walkthrough } from "./walkthrough-view.js";
-import { conversationItems, executionSteps, indexTurnEvents, modelsOf, stepsSummary, turnChanges } from "./conversation-model.js";
+import { conversationItems, executionSteps, indexTurnEvents, messageExecutionKey, modelsOf, stepsSummary, turnChanges, usageIndex } from "./conversation-model.js";
 
 
 function Stamp({ at }) {
@@ -71,7 +74,7 @@ export function authorOf(message, model) {
 export const renderCounts = { bubbles: 0 };
 
 
-export function Bubble({ message, rawMode = false, stamp = true, model = null, open = true }) {
+export function Bubble({ message, rawMode = false, stamp = true, model = null, open = true, tokens = "", tokensHint = "" }) {
 
     renderCounts.bubbles++;
     const kind = message.kind || "message";
@@ -86,8 +89,8 @@ export function Bubble({ message, rawMode = false, stamp = true, model = null, o
            sits above the dashed box, with the time it was written. */
         return html`<div class=${className} dir=${direction}>
             <details open=${open}>
-                <summary dir="ltr">${["Thinking", message.at ? clock(message.at) : null, authorOf(message, model),
-                    message.iteration ? `iteration ${message.iteration}` : null].filter(Boolean).join(" · ")}</summary>
+                <summary dir="ltr" title=${tokensHint || undefined}>${["Thinking", message.at ? clock(message.at) : null, authorOf(message, model),
+                    message.iteration ? `iteration ${message.iteration}` : null, tokens || null].filter(Boolean).join(" · ")}</summary>
                 <div class="thinking-box">
                     <${AgentBody} content=${content} rawMode=${showRaw} className="thinking-content message-content" />
                 </div>
@@ -117,7 +120,7 @@ export function Bubble({ message, rawMode = false, stamp = true, model = null, o
     }
 
     return html`<div class=${className} dir=${direction}>
-        <span class="who">${`${message.role === "assistant" ? authorOf(message, model) : kind === "schedule" ? "scheduled job" : WHO[message.role] || message.role}${kind === "error" ? " · failed" : ""}`}</span>
+        <span class="who" title=${tokensHint || undefined}>${`${message.role === "assistant" ? authorOf(message, model) : kind === "schedule" ? "scheduled job" : WHO[message.role] || message.role}${kind === "error" ? " · failed" : ""}${tokens ? ` · ${tokens}` : ""}`}</span>
         <${AgentBody} content=${content} rawMode=${showRaw} />
         ${stamp ? html`<${Stamp} at=${message.at} />` : null}
     </div>`;
@@ -180,7 +183,7 @@ export function executionOpen(summary, opened, closed) {
 }
 
 
-function ExecutionBlock({ executionKey, events, opened, closed, onToggle, openCall }) {
+function ExecutionBlock({ executionKey, events, opened, closed, onToggle, openCall, tokens = "", tokensHint = "" }) {
 
     const turnId = executionKey.split("|")[0];
     const steps = executionSteps(events);
@@ -203,6 +206,7 @@ function ExecutionBlock({ executionKey, events, opened, closed, onToggle, openCa
         <summary>
             <span class="turn-execution-title">execution</span>
             <span class="turn-execution-count">${summary.text}</span>
+            ${tokens ? html`<span class="turn-execution-tokens" title=${tokensHint}>${tokens}</span>` : null}
         </summary>
         <div class="turn-execution-body">
             ${phases.length ? html`<div class="turn-execution-phases">${phases.join(" · ")}</div>` : null}
@@ -296,7 +300,7 @@ function PendingBubble({ waiting }) {
 | block's events only grow, so their count and newest event name it.
 */
 const sameMessage = (a, b) => a.message === b.message && a.message.content === b.message.content &&
-    a.rawMode === b.rawMode && a.model === b.model && a.open === b.open;
+    a.rawMode === b.rawMode && a.model === b.model && a.open === b.open && a.tokens === b.tokens;
 
 const sameChanges = (a, b) => a === b || Boolean(a && b && a.run_id === b.run_id &&
     a.files === b.files && a.added === b.added && a.removed === b.removed);
@@ -306,8 +310,8 @@ const MemoBubble = memo(Bubble, sameMessage);
 const MemoSent = memo(SentMessage, (a, b) => sameMessage(a, b) && a.rewindable === b.rewindable);
 
 const MemoAnswer = memo(
-    ({ message, rawMode, model, changes, onOpenChanges, onReview }) => html`<div class="answer">
-        <${Bubble} message=${message} rawMode=${rawMode} model=${model} />
+    ({ message, rawMode, model, changes, onOpenChanges, onReview, tokens, tokensHint }) => html`<div class="answer">
+        <${Bubble} message=${message} rawMode=${rawMode} model=${model} tokens=${tokens} tokensHint=${tokensHint} />
         <${TurnActions} message=${message} changes=${changes} onOpenChanges=${onOpenChanges} onReview=${onReview} />
     </div>`,
     (a, b) => sameMessage(a, b) && sameChanges(a.changes, b.changes)
@@ -317,7 +321,7 @@ const MemoExecution = memo(
     ExecutionBlock,
     (a, b) => a.executionKey === b.executionKey && a.opened === b.opened && a.closed === b.closed &&
         a.events.length === b.events.length && a.events.at(-1) === b.events.at(-1) &&
-        a.events[0] === b.events[0] && a.calls === b.calls && a.callCount === b.callCount
+        a.events[0] === b.events[0] && a.calls === b.calls && a.callCount === b.callCount && a.tokens === b.tokens
 );
 
 
@@ -334,6 +338,10 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
     const changesOf = turnChanges(state.events);
     const modelOf = modelsOf(state.messages);
     const lastThinking = items.findLastIndex(item => item.type === "message" && item.message.kind === "thinking");
+    /* a step's tokens go on its execution block, else on its reasoning; an answer shows its turn's */
+    const usage = usageIndex(state.messages);
+    const blocks = new Set(items.filter(item => item.type === "execution").map(item => item.key));
+    const stepTokens = key => (key && !blocks.has(key) ? usage.ofKey(key) : null);
     /* only a call this page still holds can be opened in full */
     const openCall = key => (key && onOpenCall && state.calls?.has(key) ? () => onOpenCall(key) : null);
     const rewindable = message => Boolean(canRewind && onEditMessage && canRewind(message));
@@ -350,6 +358,8 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
             openCall=${openCall}
             calls=${state.calls}
             callCount=${state.calls?.size ?? 0}
+            tokens=${tokensText(usage.ofKey(item.key))}
+            tokensHint=${tokensTitle(usage.ofKey(item.key), "this step")}
         />`
         : isAnswer(item.message)
             ? html`<${MemoAnswer}
@@ -358,10 +368,20 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
                 rawMode=${rawMode}
                 model=${modelOf(item.message)}
                 changes=${changesOf(item.message.turn_id)}
+                tokens=${tokensText(usage.ofTurn(item.message.turn_id))}
+                tokensHint=${tokensTitle(usage.ofTurn(item.message.turn_id), "this turn")}
                 onOpenChanges=${onOpenChanges}
                 onReview=${onReview}
             />`
             : item.message.role === "user"
                 ? html`<${MemoSent} key=${item.key} message=${item.message} rawMode=${rawMode} rewindable=${rewindable(item.message)} actions=${rewindable(item.message) ? sentActions(item.message) : null} />`
-                : html`<${MemoBubble} key=${item.key} message=${item.message} rawMode=${rawMode} model=${modelOf(item.message)} open=${index === lastThinking} />`)}${pending}`;
+                : html`<${MemoBubble}
+                    key=${item.key}
+                    message=${item.message}
+                    rawMode=${rawMode}
+                    model=${modelOf(item.message)}
+                    open=${index === lastThinking}
+                    tokens=${item.message.kind === "thinking" ? tokensText(stepTokens(messageExecutionKey(item.message))) : ""}
+                    tokensHint=${item.message.kind === "thinking" ? tokensTitle(stepTokens(messageExecutionKey(item.message)), "this step") : ""}
+                />`)}${pending}`;
 }

@@ -26,6 +26,7 @@ const repositoryDetector = new RepositoryDetector({
 });
 const journal = require("./persistence/JournalRepository");
 const eventstore = require("./persistence/EventStoreRepository");
+const usageLog = require("./persistence/UsageRepository");
 
 const projects = require("./projects");
 
@@ -49,6 +50,7 @@ const { createEndpointProfiles } = require("./providers/EndpointProfiles");
 
 journal.attach(events.bus);
 eventstore.attach(events.bus);
+usageLog.attach(events.bus);
 
 const {
     conversationSize,
@@ -395,6 +397,7 @@ module.exports = {
     projects,
     sessions: require("./persistence/SessionRepository"),
     eventstore: require("./persistence/EventStoreRepository"),
+    usage: usageLog,
     openProject: () => require("./projects/WorkspaceProfile").openProject(),
     persistProject: () => require("./projects/WorkspaceProfile").persist(),
     summariseTranscript,

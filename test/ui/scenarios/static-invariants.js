@@ -102,6 +102,20 @@ module.exports = async function StaticInvariants({ test }) {
         assert.match(rule(css("styles/home.css"), "\nbody.home-page"), /overflow-y: auto/);
     });
 
+    await test("every entry of More (the header menu, the phones' More sheet) has an icon", () => {
+        const page = fs.readFileSync(path.join(harness.PUBLIC_DIR, "index.html"), "utf8");
+        const start = page.indexOf('id="consoleMenu"');
+        const menu = page.slice(start, page.indexOf("</nav>", start));
+        const ids = [...menu.matchAll(/<button[^>]*\bid="([^"]+)"/g)].map(match => match[1]);
+        assert.ok(ids.includes("usageButton") && ids.includes("logoutButton") && ids.length >= 25, ids.join(" "));
+        const css = fs.readFileSync(path.join(harness.PUBLIC_DIR, "styles", "composition.css"), "utf8");
+        const box = css.slice(css.indexOf("/* icon boxes"), css.indexOf("content: \"\";", css.indexOf("/* icon boxes")));
+        for (const id of ids) {
+            assert.ok(box.includes(`#${id}::before`), `#${id} has the shared icon box`);
+            assert.match(css, new RegExp(`#${id}::before[^{]*\\{ --i: url\\(`), `#${id} has its own icon`);
+        }
+    });
+
     await test("every app module stays under the 500-line limit", () => {
         for (const file of fs.readdirSync(APP).filter(name => name.endsWith(".js"))) {
             const lines = fs.readFileSync(path.join(APP, file), "utf8").split("\n").length;

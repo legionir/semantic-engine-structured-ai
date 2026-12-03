@@ -658,6 +658,20 @@ button.ghost.active {
 .system-processes td.command { font-family: var(--mono); word-break: break-all; }
 #systemButton.alert { border-color: rgba(255, 190, 90, .7); color: #f0b04a; }
 
+/* Token usage (More → Usage) */
+.usage-view { display: grid; gap: 12px; }
+.usage-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.usage-toolbar .usage-range { flex: 1 1 260px; }
+.usage-views .segment { min-height: 30px; font-size: 12.5px; }
+.usage-table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.usage-table th, .usage-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.usage-table th { font-weight: 600; color: var(--muted); }
+.usage-table .num { text-align: right; }
+.usage-table .name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.usage-table .when { color: var(--muted); }
+.usage-table tr.estimated td.num { color: var(--muted); }
+.usage-note, .usage-more { margin: 0; font-size: 12px; }
+
 /* Interrupted conversations (roadmap P1-06) */
 .interrupted-banner { display: grid; gap: 6px; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 190, 90, .55); background: rgba(255, 190, 90, .08); }
 .interrupted-banner[hidden] { display: none; }

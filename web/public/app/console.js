@@ -17,6 +17,7 @@
 */
 
 import { openSystem, refreshSystemWarnings } from "./system-view.js";
+import { openUsage } from "./usage-view.js";
 import { openProcesses } from "./processes-controller.js";
 import { openPreview } from "./preview-controller.js";
 import { openSchedules } from "./schedules-controller.js";
@@ -215,6 +216,7 @@ el("commandPaletteButton")?.addEventListener("click", openCommandPalette);
 el("composerPaletteButton")?.addEventListener("click", openCommandPalette);
 el("mcpButton").addEventListener("click", openMcp);
 el("logsButton").addEventListener("click", openLogs);
+el("usageButton").addEventListener("click", openUsage);
 el("systemButton").addEventListener("click", openSystem);
 el("terminalButton").addEventListener("click", openTerminal);
 el("processesButton").addEventListener("click", () => openProcesses());
@@ -288,6 +290,7 @@ function registerConsoleSlashCommands() {
         { name: "mcp", description: "Open MCP servers dialog", category: "Integration", execute: () => openMcp() },
         { name: "logs", description: "Open application logs", category: "System", execute: () => openLogs() },
         { name: "system", description: "Open system resource monitor", category: "System", execute: () => openSystem() },
+        { name: "usage", aliases: ["tokens"], description: "Tokens of each model request, by model, agent and day", category: "System", execute: () => openUsage() },
         { name: "terminal", aliases: ["term", "sh"], description: "Open system terminal", category: "Tools", execute: () => openTerminal() },
         { name: "files", description: "Browse and edit project files", category: "Tools", execute: () => openFiles() },
         { name: "processes", aliases: ["ps"], description: "Watch, type into and kill the agent's background processes", category: "Tools", execute: () => openProcesses() },

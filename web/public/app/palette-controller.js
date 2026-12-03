@@ -19,6 +19,7 @@ export const COMMANDS = [
     { id: "llmSettingsButton", title: "LLM Settings", subtitle: "Configure model providers, layers, and proxy", category: "Settings", keys: ["llm", "models", "proxy", "keys", "providers", "ai"] },
     { id: "mcpButton", title: "MCP Servers", subtitle: "Connect and inspect Model Context Protocol servers", category: "Integration", keys: ["mcp", "servers", "tools", "catalog", "registry"] },
     { id: "logsButton", title: "Logs", subtitle: "View application logs and AI errors", category: "System", keys: ["logs", "errors", "crashes", "diagnostics"] },
+    { id: "usageButton", title: "Usage", subtitle: "Tokens of each model request: by model, agent and day; CSV export", category: "System", keys: ["usage", "tokens", "token", "requests", "consumption", "input", "output", "csv"] },
     { id: "systemButton", title: "System", subtitle: "Inspect CPU, memory, processes, and runtime state", category: "System", keys: ["system", "cpu", "memory", "ram", "metrics", "resources"] },
     { id: "terminalButton", title: "Terminal", subtitle: "Open a system terminal in the project", category: "Tools", keys: ["terminal", "shell", "bash", "console", "cli"] },
     { id: "processesButton", title: "Processes", subtitle: "Output, input and Kill for the agent's background programs", category: "Tools", keys: ["processes", "ps", "running", "dev server", "kill", "output", "stdin"] },

@@ -148,7 +148,8 @@ const GROUPS = [
             "test/runtime/swallowed-errors.test.js",
             "test/runtime/image-channel.test.js",
             "test/runtime/runtime.test.js",
-            "test/runtime/token-budget.test.js"
+            "test/runtime/token-budget.test.js",
+            "test/runtime/request-usage.test.js"
         ]
     },
     {

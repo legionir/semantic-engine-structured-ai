@@ -171,6 +171,40 @@ export function modelsOf(messages) {
 
 
 /*
+| The tokens the model responses used, summed per step (execution key)
+| and per turn: { ofKey(key), ofTurn(turnId) } → { prompt_tokens,
+| completion_tokens, cached_tokens, requests, estimated } or null. A
+| response's usage is on its "model" message, or on its reasoning when it
+| only reasoned, so nothing is counted twice.
+*/
+export function usageIndex(messages) {
+
+    const byKey = new Map();
+    const byTurn = new Map();
+
+    const add = (map, key, usage) => {
+        if (!key) return;
+        const sum = map.get(key) || { prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, requests: 0, estimated: 0 };
+        sum.prompt_tokens += Number(usage.prompt_tokens) || 0;
+        sum.completion_tokens += Number(usage.completion_tokens) || 0;
+        sum.cached_tokens += Number(usage.cached_tokens) || 0;
+        sum.requests += 1;
+        if (usage.estimated === true) sum.estimated += 1;
+        map.set(key, sum);
+    };
+
+    for (const message of messages) {
+        const usage = message.usage;
+        if (message.role !== "assistant" || !usage || !Number.isFinite(usage.prompt_tokens)) continue;
+        add(byKey, message.execution_key || messageExecutionKey(message), usage);
+        add(byTurn, message.turn_id, usage);
+    }
+
+    return { ofKey: key => byKey.get(key) || null, ofTurn: turnId => byTurn.get(turnId) || null };
+}
+
+
+/*
 | The conversation as a list of items to draw: one execution block per
 | model response that did something (a tool call, a delegation, a retry),
 | placed before the reasoning that produced it; every message except raw

@@ -87,6 +87,15 @@ module.exports = [
         "description": "Days of event store files kept per project; older days are removed when the console starts and once a day. 0 keeps them all."
     },
     {
+        "key": "USAGE_RETENTION_DAYS",
+        "group": "persistence",
+        "type": "number",
+        "default": 90,
+        "min": 0,
+        "max": 3650,
+        "description": "Days of the token usage log (one line per model request, shown under More → Usage) kept per project; older days are removed when the console starts and once a day. 0 keeps them all."
+    },
+    {
         "key": "JOURNAL_RETENTION_DAYS",
         "group": "journal",
         "type": "number",

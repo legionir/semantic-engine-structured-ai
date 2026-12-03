@@ -1,0 +1,309 @@
+"use strict";
+
+/*
+|--------------------------------------------------------------------------
+| Token usage log
+|--------------------------------------------------------------------------
+|
+| One short line per model request: when, who asked (the agent, a
+| sub-agent, a discussion persona, the reviewer), which model, how many
+| input, output and cached tokens, whether the numbers are the provider's
+| or an estimate (an endpoint that sends no usage), and how long it took.
+|
+| It is written from request:end, which every request carries, inside a
+| run or not (a discussion, a console review, a direct chat). A project's
+| requests land in its own data root, one file per UTC day:
+|
+|     <data root>/usage/YYYY-MM-DD.jsonl
+|
+| Lines are small and hold no prompt or answer text, so the console can
+| read weeks of them quickly; USAGE_RETENTION_DAYS bounds the folder
+| (persistence/Retention). Only tokens are kept, never a price.
+|--------------------------------------------------------------------------
+*/
+
+const fs = require("fs");
+const path = require("path");
+
+const dataRoot = require("./DataRoot");
+const AppendQueue = require("./AppendQueue");
+
+const privateFileMode = 0o600;
+const privateDirMode = 0o700;
+
+const LIMITS = Object.freeze({
+    /* the most lines one read returns, newest first */
+    maxRecords: 5000,
+    /* the longest range one read scans, in days */
+    maxDays: 3650,
+    dayMs: 24 * 60 * 60 * 1000
+});
+
+const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+
+
+function folder(root) {
+
+    return path.join(root, "usage");
+}
+
+
+function dayOf(at) {
+
+    const date = Number.isFinite(at) ? new Date(at) : new Date();
+
+    return date.toISOString().slice(0, 10);
+}
+
+
+const count = value => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
+const text = (value, max = 200) => (typeof value === "string" && value !== "" ? value.slice(0, max) : null);
+
+
+/* the line kept for one request:end that carries tokens, or null */
+function recordOf(event) {
+
+    if (!event || event.type !== "request:end" || !Number.isFinite(event.prompt_tokens)) {
+        return null;
+    }
+
+    return {
+        at: Number.isFinite(event.at) ? event.at : Date.now(),
+        project_id: text(event.project_id),
+        run_id: text(event.run_id),
+        turn_id: text(event.turn_id),
+        agent: text(event.agent) || "main_agent",
+        scope: text(event.scope),
+        role: text(event.role, 20),
+        model: text(event.model),
+        prompt_tokens: count(event.prompt_tokens),
+        completion_tokens: count(event.completion_tokens),
+        cached_tokens: count(event.cached_tokens),
+        estimated: event.estimated === true,
+        duration_ms: count(event.duration_ms)
+    };
+}
+
+
+/* a request's project keeps its line; anything else the current root */
+function rootOf(record) {
+
+    return dataRoot.dataRootForProjectId(record.project_id) || dataRoot.currentRoot();
+}
+
+
+function append(event) {
+
+    const record = recordOf(event);
+
+    if (!record) {
+        return Promise.resolve(false);
+    }
+
+    let root;
+
+    try {
+        root = rootOf(record);
+    } catch (error) {
+        AppendQueue.report("usage", "the usage log", error);
+        return Promise.resolve(false);
+    }
+
+    return AppendQueue.append(
+        path.join(folder(root), `${dayOf(record.at)}.jsonl`),
+        `${JSON.stringify(record)}\n`,
+        { source: "usage", fileMode: privateFileMode, dirMode: privateDirMode }
+    );
+}
+
+
+function listDays(root) {
+
+    try {
+        return fs.readdirSync(folder(root))
+            .map(name => DAY_FILE.exec(name))
+            .filter(Boolean)
+            .map(match => match[1])
+            .sort();
+    } catch {
+        return [];
+    }
+}
+
+
+function readDay(root, day) {
+
+    let content;
+
+    try {
+        content = fs.readFileSync(path.join(folder(root), `${day}.jsonl`), "utf8");
+    } catch {
+        return [];
+    }
+
+    const out = [];
+
+    for (const line of content.split("\n")) {
+
+        if (line.trim() === "") continue;
+
+        try {
+            const record = JSON.parse(line);
+            if (record && Number.isFinite(record.at)) out.push(record);
+        } catch {
+            /* a line cut by a crash: the others still count */
+        }
+    }
+
+    return out;
+}
+
+
+function addTo(group, record) {
+
+    group.requests += 1;
+    group.prompt_tokens += count(record.prompt_tokens);
+    group.completion_tokens += count(record.completion_tokens);
+    group.cached_tokens += count(record.cached_tokens);
+    if (record.estimated) group.estimated += 1;
+
+    return group;
+}
+
+
+const emptyGroup = extra => ({ ...extra, requests: 0, prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, estimated: 0 });
+
+
+function groupBy(records, keyOf, name) {
+
+    const groups = new Map();
+
+    for (const record of records) {
+        const key = keyOf(record) || "unknown";
+        if (!groups.has(key)) groups.set(key, emptyGroup({ [name]: key }));
+        addTo(groups.get(key), record);
+    }
+
+    return [...groups.values()].sort((a, b) =>
+        (b.prompt_tokens + b.completion_tokens) - (a.prompt_tokens + a.completion_tokens));
+}
+
+
+/* where a request came from, in words the console shows */
+function sourceOf(record) {
+
+    if (record.agent === "reviewer") return "review";
+    if (record.agent === "summariser") return "summary";
+    if (record.run_id) return record.agent === "main_agent" ? "main agent" : "sub-agent";
+
+    return "outside a task";
+}
+
+
+/* totals and groups of some records */
+function summarize(records) {
+
+    const totals = emptyGroup({});
+
+    for (const record of records) addTo(totals, record);
+
+    return {
+        totals,
+        by_model: groupBy(records, record => record.model, "model"),
+        by_agent: groupBy(records, record => record.agent, "agent"),
+        by_source: groupBy(records, sourceOf, "source"),
+        by_day: groupBy(records, record => dayOf(record.at), "day").sort((a, b) => (a.day < b.day ? 1 : -1))
+    };
+}
+
+
+/*
+| The requests of some data roots (default: the console's default
+| workspace) since `since` (ms), newest first, and their summary. A root
+| named twice is read once.
+*/
+function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * LIMITS.dayMs, until = Date.now(), limit = LIMITS.maxRecords } = {}) {
+
+    const start = Math.max(Number(since) || 0, Date.now() - LIMITS.maxDays * LIMITS.dayMs);
+    const end = Number(until) || Date.now();
+    const first = dayOf(start);
+    const last = dayOf(end);
+    const records = [];
+
+    for (const root of [...new Set((roots || []).filter(Boolean))]) {
+
+        for (const day of listDays(root)) {
+
+            if (day < first || day > last) continue;
+
+            for (const record of readDay(root, day)) {
+                if (record.at >= start && record.at <= end) records.push(record);
+            }
+        }
+    }
+
+    records.sort((a, b) => b.at - a.at);
+
+    const max = Math.max(1, Math.min(LIMITS.maxRecords, Number(limit) || LIMITS.maxRecords));
+
+    return {
+        since: start,
+        until: end,
+        ...summarize(records),
+        records: records.slice(0, max),
+        truncated: records.length > max
+    };
+}
+
+
+/* read() options from a request's ?since=&limit= */
+function queryOptions(params) {
+
+    const since = Number(params && params.get("since"));
+    const limit = Number(params && params.get("limit"));
+
+    return {
+        ...(Number.isFinite(since) && since > 0 ? { since } : {}),
+        ...(Number.isFinite(limit) && limit > 0 ? { limit } : {})
+    };
+}
+
+
+function flush() {
+
+    return AppendQueue.flush();
+}
+
+
+function attach(bus) {
+
+    if (!bus) return false;
+
+    bus.on("request:end", append);
+
+    return true;
+}
+
+
+function detach(bus) {
+
+    if (!bus) return false;
+
+    bus.off("request:end", append);
+
+    return true;
+}
+
+
+module.exports = {
+    LIMITS,
+    recordOf,
+    append,
+    read,
+    queryOptions,
+    summarize,
+    listDays,
+    flush,
+    attach,
+    detach
+};

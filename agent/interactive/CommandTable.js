@@ -38,6 +38,7 @@ const COMMAND_TABLE = Object.freeze([
     { web: "settings", note: "CLI: environment variables or .env" },
     { web: "mcp", note: "CLI: agent mcp" },
     { web: "logs", note: "CLI: the log files under the data directory" },
+    { web: "usage", aliases: ["tokens"], note: "CLI: the usage/*.jsonl files under the data directory" },
     { web: "system", note: "CLI: /stats" },
     { web: "terminal", aliases: ["term", "sh"], note: "CLI: it is the terminal" },
     { web: "files", note: "CLI: the shell" },

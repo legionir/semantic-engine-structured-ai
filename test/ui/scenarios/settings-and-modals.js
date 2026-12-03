@@ -673,7 +673,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         const layout = [...nav.children].map(child => child.classList.contains("bar-nav-sep") ? `— ${child.dataset.label}` : child.id);
         assert.deepEqual(layout, [
             "— Work", "commandPaletteButton", "historyButton", "discussionButton", "templatesButton", "filesButton", "terminalButton", "processesButton", "previewButton", "schedulesButton",
-            "— Monitor", "planButton", "executionButton", "eventsButton", "logsButton", "systemButton",
+            "— Monitor", "planButton", "executionButton", "eventsButton", "logsButton", "usageButton", "systemButton",
             "— Configure", "settingsButton", "llmSettingsButton", "mcpButton", "skillsButton", "themeButton", "notificationsButton",
             "— Account", "logoutButton"
         ]);
