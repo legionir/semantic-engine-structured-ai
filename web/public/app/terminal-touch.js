@@ -32,6 +32,10 @@ export function installTouchScroll(element, term) {
         return Math.max(12, height > 0 ? height / rows : 18);
     };
 
+    /* what scrolls sideways when long lines do not wrap: the screen or xterm's element in it */
+    const panner = () =>
+        [element, element.firstElementChild].find(node => node && node.scrollWidth > node.clientWidth + 1) || null;
+
     const onStart = event => {
         if (!event.touches || event.touches.length !== 1) {
             tracking = false;
@@ -58,13 +62,13 @@ export function installTouchScroll(element, term) {
         const x = event.touches[0].clientX || 0;
         if (!scrolling && Math.abs(y - startY) < 4 && Math.abs(x - startX) < 4) return;
         if (!axis) {
-            const wide = element.scrollWidth > element.clientWidth + 1;
-            axis = wide && Math.abs(x - startX) > Math.abs(y - startY) ? "x" : "y";
+            axis = panner() && Math.abs(x - startX) > Math.abs(y - startY) ? "x" : "y";
         }
         scrolling = true;
         if (event.cancelable) event.preventDefault();
         if (axis === "x") {
-            element.scrollLeft -= x - lastX;
+            const target = panner();
+            if (target) target.scrollLeft -= x - lastX;
             lastX = x;
             return;
         }

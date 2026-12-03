@@ -162,12 +162,24 @@ button.terminal-style-reset { min-height: 32px; padding: 4px 12px; font-size: 12
 
 /* --------------------------------------------- long lines on one row */
 
-.terminal-host.no-wrap .terminal-screen {
+/*
+| The xterm element itself scrolls sideways. It and the element around the
+| rows are taken out of positioning, so xterm.js's own scrollbars and
+| viewport are placed against .terminal-screen, which does not scroll: the
+| vertical scrollbar stays at the visible right edge instead of moving to
+| the far end of a 250-column screen.
+*/
+.terminal-host.no-wrap .xterm {
+  position: static;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
 }
-.terminal-host.no-wrap .xterm { width: max-content; min-width: 100%; }
+/* xterm.js writes position: relative on this one itself */
+.terminal-host.no-wrap .xterm .xterm-scrollable-element {
+  position: static !important;
+  width: max-content;
+}
 
 /* --------------------------------------------------------- full screen */
 
@@ -188,8 +200,23 @@ button.terminal-style-reset { min-height: 32px; padding: 4px 12px; font-size: 12
 /* ---------------------------------------------------------------- phone */
 
 @media (max-width: 639.98px) {
-  .terminal-modal .modal-head { flex-wrap: wrap; }
-  button.terminal-tool { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
+  /* the three buttons stay beside the title instead of taking a row of their own */
+  .terminal-modal .modal-head { flex-wrap: nowrap; align-items: flex-start; gap: 8px; }
+  .terminal-tools { gap: 4px; }
+  button.terminal-tool { width: 34px; height: 34px; min-width: 34px; min-height: 34px; }
+  button.terminal-tool::before { width: 16px; height: 16px; }
+  .terminal-modal .terminal-status { gap: 2px 8px; font-size: 10.5px; }
+  /* the folder on one line, its end (the part that tells folders apart) kept */
+  .terminal-modal .terminal-cwd {
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    direction: rtl;
+    text-align: left;
+    overflow-wrap: normal;
+  }
   .terminal-style-backdrop {
     position: fixed;
     background: var(--backdrop);
