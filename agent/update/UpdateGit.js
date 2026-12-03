@@ -29,11 +29,22 @@ const LIMITS = Object.freeze({ minFreeBytes: 500 * 1024 * 1024 });
 const STABLE_TAG = /^v?(\d+)\.(\d+)\.(\d+)$/;
 
 
+/*
+| SafeGit leaves the system configuration out, where Git for Windows keeps
+| core.autocrlf=true: without it every CRLF checkout looks changed by hand.
+| Normalizing line ends is right for both kinds of checkout there.
+*/
+function lineEnds() {
+
+    return process.platform === "win32" ? ["-c", "core.autocrlf=true"] : [];
+}
+
+
 function git(install, args, { timeout = TIMEOUTS.gitMs, allowFail = false } = {}) {
 
     return new Promise((resolve, reject) => {
         /* the operator's own environment (credentials, ssh agent), hardened by SafeGit */
-        SafeGit.execGit(args, {
+        SafeGit.execGit([...lineEnds(), ...args], {
             cwd: install,
             encoding: "utf8",
             timeout,

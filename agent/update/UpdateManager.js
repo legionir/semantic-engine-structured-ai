@@ -60,9 +60,10 @@ function previousPlan(state) {
 
 class UpdateManager {
 
-    constructor({ install, settings, hooks = {}, logs = null }) {
+    constructor({ install, settings, hooks = {}, logs = null, container = fs.existsSync("/.dockerenv") }) {
 
         this.install = install;
+        this.container = container;
         this.settings = settings;
         this.hooks = hooks;
         this.logs = logs;
@@ -83,7 +84,7 @@ class UpdateManager {
     /* git checkout, not a container image */
     support() {
 
-        if (fs.existsSync("/.dockerenv")) {
+        if (this.container) {
             return { ok: false, reason: "This server runs in a container: update it by pulling the new image (docker compose pull && docker compose up -d)." };
         }
 

@@ -93,6 +93,8 @@ function hardened(install, args) {
         "-c", `core.hooksPath=${path.join(dirOf(install), "no-hooks")}`,
         "-c", "protocol.ext.allow=never",
         "-c", "advice.detachedHead=false",
+        /* the system configuration is left out; Git for Windows keeps core.autocrlf=true there */
+        ...(process.platform === "win32" ? ["-c", "core.autocrlf=true"] : []),
         ...args
     ];
 }

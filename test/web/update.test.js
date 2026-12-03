@@ -126,6 +126,7 @@ function manager(install, { settings = {}, hooks = {} } = {}) {
     const lines = [];
     const updater = new UpdateManager({
         install,
+        container: false,
         settings: { get: key => values[key] },
         logs: () => ({ info: (_, line) => lines.push(line), warn: (_, line) => lines.push(line), error: (_, line) => lines.push(line) }),
         hooks
@@ -135,6 +136,20 @@ function manager(install, { settings = {}, hooks = {} } = {}) {
     updater.attach(handle);
 
     return { updater, handle, lines, values };
+}
+
+
+/* the consoles the supervisor started (they outlive it) */
+function killStarted() {
+
+    for (const pid of fs.readdirSync(PIDS)) {
+        try {
+            process.kill(Number(pid), "SIGKILL");
+        } catch {
+            /* already gone */
+        }
+        fs.rmSync(path.join(PIDS, pid), { force: true });
+    }
 }
 
 
@@ -435,6 +450,7 @@ async function main() {
 
         for (const mode of ["ok", "crash-live"]) {
 
+            killStarted();
             const repo = fixture();
             const from = repo.head();
             const to = repo.push(`mode ${mode}`, { MODE: `${mode}\n`, "notes.txt": mode });
@@ -513,15 +529,14 @@ async function main() {
         assert.doesNotMatch(JSON.stringify(view), /opt|secret/);
     });
 
-    for (const pid of fs.readdirSync(PIDS)) {
-        try {
-            process.kill(Number(pid), "SIGKILL");
-        } catch {
-            /* already gone */
-        }
-    }
+    killStarted();
 
-    fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 3 });
+    try {
+        fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (error) {
+        /* Windows may hold a just-killed console's folder a moment longer */
+        console.log(`  (left ${ROOT}: ${error.code})`);
+    }
 
     const failed = results.filter(ok => !ok).length;
 
