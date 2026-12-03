@@ -53,7 +53,9 @@ function runFlagOptions(flags) {
     return {
         ...(flags.planMode === true ? { plan_mode: true } : {}),
         ...(typeof flags.goal === "string" && flags.goal !== "" ? { goal: flags.goal } : {}),
-        ...(Number.isFinite(flags.maxCostUsd) ? { max_cost_usd: flags.maxCostUsd } : {})
+        ...(Number.isFinite(flags.maxCostUsd) ? { max_cost_usd: flags.maxCostUsd } : {}),
+        /* P5-07: set only by the scheduler, never read from a request */
+        ...(flags.approvalPolicy && typeof flags.approvalPolicy === "object" ? { approval_policy: flags.approvalPolicy } : {})
     };
 }
 

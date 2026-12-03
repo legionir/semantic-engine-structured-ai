@@ -17,6 +17,7 @@ const RetryController = require("./RetryController");
 const ReportVerifier = require("./ReportVerifier");
 const RunGoal = require("./RunGoal");
 const ToolGraph = require("./ToolGraphExecutor");
+const AgentScope = require("./AgentScope");
 
 
 function graph() {
@@ -215,6 +216,8 @@ async function processDelegate(ctx) {
 
     }
 
+    const childDepth = ctx.kind === "sub" ? depth + 1 : 1;
+
     h.events.emit("delegation:start", {
         parent: agentName,
         parent_scope: scope,
@@ -223,6 +226,8 @@ async function processDelegate(ctx) {
             action.delegations.map(item => ({
                 id: item.id,
                 agent: item.agent || `adhoc:${item.persona}`,
+                /* its own scope, even beside another of the same agent (AgentScope) */
+                scope: AgentScope.assign(item, AgentScope.claim(h.currentRun(), item.agent || `adhoc:${item.persona}`, childDepth)),
                 task: item.task,
                 depends_on: item.depends_on,
                 projectId:
@@ -238,11 +243,6 @@ async function processDelegate(ctx) {
                 .join(", ")
         }`
     );
-
-    const childDepth =
-        ctx.kind === "sub"
-            ? depth + 1
-            : 1;
 
     const results =
         await delegation().executeDelegations(

@@ -30,6 +30,7 @@ This table is generated from `agent/interactive/CommandTable.js`; `test/contract
 | — | `/settings` | CLI: environment variables or .env |
 | — | `/mcp` | CLI: agent mcp |
 | — | `/logs` | CLI: the log files under the data directory |
+| — | `/usage`, `/tokens` | CLI: the usage/*.jsonl files under the data directory |
 | — | `/system` | CLI: /stats |
 | — | `/terminal`, `/term`, `/sh` | CLI: it is the terminal |
 | — | `/files` | CLI: the shell |

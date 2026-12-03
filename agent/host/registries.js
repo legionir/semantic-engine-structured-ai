@@ -16,6 +16,8 @@
 const fs = require("fs");
 const path = require("path");
 const { PolicyEngine } = require("../policy");
+const { recordAudit } = require("../policy/AuditLog");
+const { logs } = require("../runtime/LogStore");
 const events = require("../events");
 const settings = require("../config");
 const { createExecutionRules } = require("../prompt/ExecutionRules");
@@ -24,6 +26,8 @@ const registryLoader = require("../registry/RegistryLoader");
 const AgentRegistry = require("../registry/AgentRegistry");
 const ToolRegistry = require("../registry/ToolRegistry");
 const SkillRegistry = require("../registry/SkillRegistry");
+const { createProjectAgents } = require("../registry/MarkdownAgents");
+const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 
 
 module.exports = function createRegistries(host) {
@@ -99,19 +103,33 @@ module.exports = function createRegistries(host) {
     const {
         registrySignature,
         loadRegistries,
-        PERSONAS_OF,
         SKILLS_OF,
         TOOLS_OF,
         TOOL_GROUPS_OF,
         POLICY_OF,
-        AGENTS_OF,
         RESPONSE_FORMAT_OF,
         CONFIGURED_RUNTIME_OF,
-        PERSONA_REGISTRY_OF,
         SKILL_REGISTRY_OF,
-        TOOL_REGISTRY_OF,
-        AGENT_REGISTRY_OF
+        TOOL_REGISTRY_OF
     } = agentRegistries;
+
+
+    /*
+    | P5-01: the run's project may define its own sub-agents in
+    | .agent/agents/*.md. They join the registry's agents (and replace one of
+    | the same name) for runs in that project; a run outside a project reads
+    | them from the workspace root.
+    */
+    const projectAgents = createProjectAgents({
+        known: () => ({ tools: new Set(TOOL_REGISTRY_OF().keys()), skills: new Set(SKILL_REGISTRY_OF().keys()) }),
+        onWarning: warning => logs.warn("agents", warning)
+    });
+
+    const runRoot = () => host.currentRun?.()?.project?.workspaceRoot || WORKSPACE_ROOT;
+    const AGENTS_OF = () => projectAgents.mergeList(agentRegistries.AGENTS_OF(), runRoot());
+    const AGENT_REGISTRY_OF = () => projectAgents.mergeMap(agentRegistries.AGENT_REGISTRY_OF(), runRoot(), "agents");
+    const PERSONAS_OF = () => [...agentRegistries.PERSONAS_OF(), ...projectAgents.load(runRoot()).personas];
+    const PERSONA_REGISTRY_OF = () => projectAgents.mergeMap(agentRegistries.PERSONA_REGISTRY_OF(), runRoot(), "personas");
 
 
     /*
@@ -156,6 +174,8 @@ module.exports = function createRegistries(host) {
             onDecision: decision => {
 
                 events.emit("policy:decision", decision);
+                /* P2-04: refusals, approvals and high-risk calls go to the audit log */
+                recordAudit(logs, decision);
 
                 if (decision.decision === "allow") {
                     return;

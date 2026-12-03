@@ -40,6 +40,23 @@
       "reason": "changes only the cards on the home page; a widget is data, and its source must be a public address"
     },
     {
+      "id": "schedule_listing_is_free",
+      "tools": [
+        "schedule_list"
+      ],
+      "action": "allow",
+      "reason": "lists the project's scheduled jobs; nothing changes"
+    },
+    {
+      "id": "schedule_changes",
+      "tools": [
+        "schedule_create",
+        "schedule_delete"
+      ],
+      "action": "require_approval",
+      "reason": "a scheduled job runs later with nobody watching"
+    },
+    {
       "id": "file_deletion",
       "tools": [
         "fs_delete"

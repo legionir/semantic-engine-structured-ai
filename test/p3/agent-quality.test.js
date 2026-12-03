@@ -537,6 +537,15 @@ async function main() {
         assert.equal(costs[0].request_cost_usd, 0.01, "2000 input + 500 output tokens of gpt-4o");
         assert.ok(costs.at(-1).cost_usd >= 0.02);
         assert.equal(seen.filter(event => event.type === "run:cost_cap").length, 1);
+
+        /* item 18: how full the request was, against the model's window when it is known */
+        assert.equal(costs[0].context_window_tokens, null, "no window configured or learned");
+        const ModelWindows = require(path.join(REPO, "agent", "providers", "ModelWindows"));
+        ModelWindows.remember(costs[0].model, 128000);
+        seen.length = 0;
+        await runtime.runAgent({ task: "[cost] read forever", max_cost_usd: 0.02 }).catch(() => null);
+        assert.equal(seen.find(event => event.type === "run:cost").context_window_tokens, 128000);
+        ModelWindows.clear();
     });
 
     await test("P3-05 a goal not met sends the agent back; met ends the run", async () => {

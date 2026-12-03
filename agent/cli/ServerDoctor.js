@@ -28,6 +28,10 @@ const { spawnSync } = require("child_process");
 const Settings = require("../config");
 const EnvFile = require("../config/EnvFile");
 const Layout = require("../projects/Layout");
+const SystemOverlap = require("../projects/SystemOverlap");
+const ModelCatalog = require("../providers/ModelCatalog");
+const { resolveDataHome } = require("../projects/ProjectStore");
+const PACKAGE = require("../../package.json");
 
 
 function check(name, status, detail, hint) {
@@ -168,16 +172,12 @@ function secretFileCheck(dataHome) {
 
         const name = path.dirname(file) === dataHome ? path.basename(file) : file;
 
-        try {
+        /* not created yet: nothing to check */
+        const stat = fs.statSync(file, { throwIfNoEntry: false });
+        const mode = stat ? stat.mode & 0o777 : 0;
 
-            const mode = fs.statSync(file).mode & 0o777;
-
-            if (mode & 0o077) {
-                loose.push(`${name} (${mode.toString(8)})`);
-            }
-
-        } catch {
-            /* not created yet */
+        if (mode & 0o077) {
+            loose.push(`${name} (${mode.toString(8)})`);
         }
     }
 
@@ -231,7 +231,7 @@ function isLoopbackUrl(value) {
 */
 async function endpointCheck(settings, { fetchImpl = globalThis.fetch, timeoutMs = 10000 } = {}) {
 
-    const catalog = require("../providers/ModelCatalog");
+    const catalog = ModelCatalog;
     const provider = String(settings.get("AGENT_PROVIDER") || "openai-compatible");
     const key = String(settings.get("AGENT_API_KEY") || "");
     const model = String(settings.get("AGENT_MODEL") || "");
@@ -356,14 +356,13 @@ function sandboxCheck() {
 */
 function separationCheck(workspace, listProjects) {
 
-    const separation = require("../projects/SystemOverlap");
-    const allowed = separation.overlapAllowed();
+    const allowed = SystemOverlap.overlapAllowed();
     const hint = "choose a folder outside them (-w <dir>, a separate PROJECTS_ROOT), or set ALLOW_SYSTEM_WORKSPACE=true to develop Structured AI with itself";
 
     const found = [];
-    const overlap = separation.systemOverlap(workspace);
+    const overlap = SystemOverlap.systemOverlap(workspace);
 
-    if (overlap) found.push(`the workspace ${separation.describeOverlap(workspace, overlap)}`);
+    if (overlap) found.push(`the workspace ${SystemOverlap.describeOverlap(workspace, overlap)}`);
 
     let projects = [];
 
@@ -374,8 +373,8 @@ function separationCheck(workspace, listProjects) {
     }
 
     for (const project of projects) {
-        const hit = project && separation.systemOverlap(project.rootPath);
-        if (hit) found.push(`project ${project.name || project.id}: ${separation.describeOverlap(project.rootPath, hit)}`);
+        const hit = project && SystemOverlap.systemOverlap(project.rootPath);
+        if (hit) found.push(`project ${project.name || project.id}: ${SystemOverlap.describeOverlap(project.rootPath, hit)}`);
     }
 
     if (found.length === 0) {
@@ -396,7 +395,7 @@ function effectiveWorkspace(options, settings) {
 
     const chosen = options.workspace || settings.get("WORKSPACE_ROOT");
 
-    return chosen ? path.resolve(chosen) : require("../projects/SystemOverlap").defaultWorkspace();
+    return chosen ? path.resolve(chosen) : SystemOverlap.defaultWorkspace();
 }
 
 
@@ -408,15 +407,9 @@ async function diagnose(options = {}) {
     const port = Number(options.port) || 7777;
     const workspace = effectiveWorkspace(options, settings);
 
-    let engines = ">=20";
+    const engines = (PACKAGE.engines && PACKAGE.engines.node) || ">=20";
 
-    try {
-        engines = require("../../package.json").engines.node;
-    } catch {
-        /* the default above */
-    }
-
-    const dataHome = require("../projects/ProjectStore").resolveDataHome();
+    const dataHome = resolveDataHome();
 
     let projectsRoot = null;
 

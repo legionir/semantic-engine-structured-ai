@@ -53,10 +53,15 @@ const createInterruptedRuns = require("./console/interrupted-runs");
 const createConversationRewind = require("./console/conversation-rewind");
 const { wellEncodedPath, serveStatic } = require("./console/static-files");
 const createDashboardWatch = require("./console/dashboard-watch");
+const createScheduler = require("./console/scheduler");
+const createUpdater = require("./console/updater");
+const ScheduleRoutes = require("./routes/schedules");
+const UpdateRoutes = require("./routes/update");
 const { createPreview } = require("./preview/gateway");
 
 const ROUTE_GROUPS = [
     require("./routes/auth-and-state"),
+    UpdateRoutes.gate,
     require("./routes/mcp-serve"),
     require("./routes/mcp-completion"),
     require("./routes/mcp-platform"),
@@ -75,7 +80,9 @@ const ROUTE_GROUPS = [
     require("./routes/skills"),
     require("./routes/home"),
     require("./routes/preview"),
-    require("./routes/agent-quality")
+    require("./routes/agent-quality"),
+    ScheduleRoutes,
+    UpdateRoutes
 ];
 
 /* keystrokes and resizes of an open terminal come in bursts */
@@ -241,12 +248,7 @@ function createServer(runtime, options = {}) {
     | what it needs from `shared` and adds what it returns, so the order
     | below is the dependency order (and keeps the bus listeners in place).
     */
-    const shared = {
-        approvalStore,
-        runtime,
-        sseHub,
-        state
-    };
+    const shared = { approvalStore, runtime, sseHub, state };
 
     Object.assign(shared, createCallLog(shared));
     Object.assign(shared, createConversations(shared));
@@ -259,6 +261,8 @@ function createServer(runtime, options = {}) {
     Object.assign(shared, createDiscussionRunner(shared));
     Object.assign(shared, createInterruptedRuns(shared));
     Object.assign(shared, createOperatorTools(shared, options.terminal));
+    Object.assign(shared, createScheduler(shared));
+    Object.assign(shared, createUpdater(shared));
 
     const {
         DISCUSSION_MODULE,
@@ -315,6 +319,8 @@ function createServer(runtime, options = {}) {
         consolePasswordRequired,
         dashboardWatch,
         discussionService,
+        scheduler: shared.scheduler,
+        updater: shared.updater,
         preview,
         eventForClient,
         interrupted: shared.interrupted,
@@ -344,9 +350,7 @@ function createServer(runtime, options = {}) {
         projectRoot: shared.projectRoot,
         terminals: shared.terminals,
         toolRuntime,
-        verifyConsoleToken: candidate =>
-            typeof candidate === "string" && candidate.trim() !== "" &&
-            Boolean(consoleAuth.resolve(candidate.trim(), consoleToken)),
+        verifyConsoleToken: candidate => typeof candidate === "string" && candidate.trim() !== "" && Boolean(consoleAuth.resolve(candidate.trim(), consoleToken)),
         workspaceRoot: shared.workspaceRoot
     };
 
@@ -407,7 +411,8 @@ function createServer(runtime, options = {}) {
             const { pathname } = url;
             const isApiRequest = pathname.startsWith("/api/");
 
-            if (isApiRequest && !allowApiRequest(req, pathname)) {
+            /* a schedule's webhook (/hooks/) has no token, so it counts here too */
+            if ((isApiRequest || pathname.startsWith("/hooks/")) && !allowApiRequest(req, pathname)) {
                 sendJson(res, 429, { error: "console API rate limit exceeded" });
                 return;
             }
@@ -452,8 +457,7 @@ function createServer(runtime, options = {}) {
             | credential, because the console cookie may not travel on a
             | cross-site redirect.
             */
-            const oauthCallback =
-                pathname === "/api/mcp/oauth/callback" && req.method === "GET";
+            const oauthCallback = pathname === "/api/mcp/oauth/callback" && req.method === "GET";
 
             if (
                 pathname.startsWith("/api/") &&
@@ -648,17 +652,11 @@ function createServer(runtime, options = {}) {
 
         /* Exposed to the launcher/test harness, never sent by an API route. */
         token: consoleToken,
+        updater: shared.updater,
 
         listen(port, host) {
 
-            return new Promise(resolve => {
-
-                server.listen(
-                    port,
-                    host,
-                    () => resolve(server.address())
-                );
-            });
+            return new Promise(resolve => server.listen(port, host, () => resolve(server.address())));
         },
 
         close() {
@@ -671,16 +669,12 @@ function createServer(runtime, options = {}) {
             toolRuntime.shutdown();
 
             sseHub.close();
-
             dashboardWatch.close();
-
+            shared.scheduler.stop();
+            shared.updater.stop();
             preview.close();
 
-            if (!server.listening) {
-                return Promise.resolve();
-            }
-
-            return new Promise(resolve => server.close(resolve));
+            return server.listening ? new Promise(resolve => server.close(resolve)) : Promise.resolve();
         }
     };
 }

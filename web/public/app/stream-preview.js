@@ -46,3 +46,28 @@ export function partialAnswer(text, structured) {
     return (end === -1 ? rest : rest.slice(0, end))
         .replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\(["\\/])/g, "$1").trim();
 }
+
+
+/*
+| The tool call a structured answer is writing, read from the raw stream:
+| its tool and its path (both may still be partial). The waiting bubble
+| shows them as one line, "fs_edit → src/app.js"; the arguments themselves
+| are shown only for fs_write, whose content is what the user waits for.
+| Keys inside a JSON string are escaped (\"name\"), so they never match.
+*/
+export function streamingCall(text) {
+
+    const raw = String(text || "");
+    const calls = raw.indexOf("\"tool_calls\"");
+    if (calls === -1) return null;
+
+    const rest = raw.slice(calls);
+    const name = /"name"\s*:\s*"([^"\\]*)"/g;
+    let call = { tool: null, path: null, from: 0 };
+    for (let match; (match = name.exec(rest)) !== null;) call = { tool: match[1], path: null, from: name.lastIndex };
+
+    const target = /"path"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(rest.slice(call.from));
+    if (target) call.path = target[1].replace(/\\([\\"/])/g, "$1");
+
+    return { tool: call.tool, path: call.path };
+}

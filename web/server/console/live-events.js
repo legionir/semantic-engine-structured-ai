@@ -189,6 +189,14 @@ module.exports = function createLiveEvents(shared) {
     const requested = new Map();
     const modelOf = event => event.model || requested.get(event.scope || event.agent) || null;
 
+    /* what the response used, drawn small beside the model's name */
+    const tokensOf = event => {
+        const usage = event.usage;
+        return usage && Number.isFinite(usage.prompt_tokens)
+            ? { usage: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens || 0, cached_tokens: usage.cached_tokens || 0, estimated: usage.estimated === true } }
+            : {};
+    };
+
     runtime.events.bus.on("request:start", event => {
         if (event.model) requested.set(event.scope || event.agent, event.model);
     });
@@ -208,6 +216,7 @@ module.exports = function createLiveEvents(shared) {
             finish_reason: event.finish_reason,
             truncated: event.truncated,
             ...(model ? { model } : {}),
+            ...tokensOf(event),
             content: event.content
         });
     });
@@ -230,6 +239,7 @@ module.exports = function createLiveEvents(shared) {
             turn_id: event.turn_id,
             execution_key: executionMessageKey(event),
             ...(model ? { model } : {}),
+            ...tokensOf(event),
             content: event.content
         });
     });
@@ -305,6 +315,9 @@ module.exports = function createLiveEvents(shared) {
                     tool: request.tool,
                     reason: request.reason,
                     groups: request.groups,
+                    /* P2-03: the card shows how risky the call is */
+                    risk: request.risk || null,
+                    risk_reason: request.risk_reason || null,
                     arguments: args,
                     /* plan S7: where a path really lands, when that differs */
                     resolved_paths: resolvedPathsOf(args),

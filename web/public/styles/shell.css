@@ -171,11 +171,13 @@
   box-shadow: none;
 }
 .composer-box textarea { flex: 1 1 auto; min-height: 60px; padding: 10px 12px 4px; }
-.composer-box .composer-tools { margin: 0; padding: 4px 8px 8px; gap: 4px; }
+.composer-box .composer-tools { margin: 0; padding: 4px 8px 8px; gap: 2px; }
 /* Mode, Changes and Review sit close: no label before the select, a tight icon gap */
 .composer-box .composer-tools .chip.button,
-.composer-box .composer-tools .composer-mode { gap: 4px; padding: 3px 9px; }
-.composer-box .composer-tools .chip.button::before { margin-right: 0; }
+.composer-box .composer-tools .composer-mode { gap: 2px; padding: 3px 7px; }
+/* as specific as the shared #id::before icon rule, whose 7px right margin
+   widened the icon-to-label gap and pushed the pencil off centre */
+.composer-box .composer-tools :is(.chip.button, #taskChangesButton, #reviewButton, #correctButton)::before { margin: 0; }
 .composer-box .composer-tools .chip.button,
 .composer-box .composer-tools .composer-mode { background: var(--panel); }
 
@@ -220,7 +222,7 @@
 .composer .actions:not(:has(button:not([hidden]), .run-note:not(:empty))) { display: none; }
 
 /* Correct now: an icon after Review, shown while a turn runs */
-.composer-box .composer-tools #correctButton { padding: 3px 7px; }
+.composer-box .composer-tools #correctButton { justify-content: center; width: 26px; min-width: 26px; padding: 0; }
 .composer-box .composer-tools #correctButton[hidden] { display: none; }
 
 /* the elapsed seconds sit in the middle of the run button, tiny and faint;

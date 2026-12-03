@@ -37,7 +37,8 @@ const GROUPS = [
         name: "policy",
         description: "policy engine",
         files: [
-            "test/policy/policy.test.js"
+            "test/policy/policy.test.js",
+            "test/policy/schedule.test.js"
         ]
     },
     {
@@ -52,6 +53,7 @@ const GROUPS = [
         description: "projects, trust and the registry",
         files: [
             "test/projects/projects.test.js",
+            "test/projects/markdown-agents.test.js",
             "test/projects/layout.test.js",
             "test/projects/project-api.test.js",
             "test/projects/workspace-trust.test.js",
@@ -68,7 +70,8 @@ const GROUPS = [
             "test/runs/queued-cancel.test.js",
             "test/runs/concurrency.test.js",
             "test/runs/run-scope.test.js",
-            "test/runs/delegation-projects.test.js"
+            "test/runs/delegation-projects.test.js",
+            "test/runs/sub-agent-scope.test.js"
         ]
     },
     {
@@ -145,7 +148,8 @@ const GROUPS = [
             "test/runtime/swallowed-errors.test.js",
             "test/runtime/image-channel.test.js",
             "test/runtime/runtime.test.js",
-            "test/runtime/token-budget.test.js"
+            "test/runtime/token-budget.test.js",
+            "test/runtime/request-usage.test.js"
         ]
     },
     {
@@ -223,7 +227,8 @@ const GROUPS = [
         files: [
             "test/ui/ui.test.js",
             "test/ui/reactive.test.js",
-            "test/ui/modules.test.js"
+            "test/ui/modules.test.js",
+            "test/browser/chat-scroll.test.js"
         ]
     },
     {
@@ -252,6 +257,10 @@ const GROUPS = [
             "test/web/mcp-routes.test.js",
             "test/web/mcp-completion-routes.test.js",
             "test/web/home-routes.test.js",
+            "test/web/schedule-routes.test.js",
+            "test/web/update.test.js",
+            "test/web/walkthrough.test.js",
+            "test/web/rewind-files.test.js",
             "test/web/preview.test.js",
             "test/web/console-routes.test.js",
             "test/web/operator-units.test.js",

@@ -6,7 +6,7 @@
 |--------------------------------------------------------------------------
 |
 | Starting, cancelling and inspecting runs of one project: tasks and chat,
-| cancel, the active run, metrics and health.
+| cancel, the active run, metrics, token usage and health.
 |
 | Called in order by the console's request handler (ServerImplementation).
 | It returns true once it has answered the request, false when the request
@@ -33,7 +33,8 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
 
     const {
         req,
-        res
+        res,
+        url
     } = request;
 
     const {
@@ -237,6 +238,27 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
                 runtime.observability.projectSnapshot(projectId),
             scheduler:
                 runtime.runScheduler.snapshot()
+        });
+        return true;
+    }
+
+    /*
+    | The project's token usage: one record per model request since
+    | ?since= (ms, default a week ago), newest first, with totals by model,
+    | agent, source and day. Tokens only, never a price.
+    */
+    if (suffix === "/usage" && req.method === "GET") {
+
+        requireAccess(projectId, "project:read");
+        const record = requireRecord(projectId);
+
+        sendJson(res, 200, {
+            project_id: record.id,
+            retention_days: runtime.settings.get("USAGE_RETENTION_DAYS"),
+            ...runtime.usage.read({
+                roots: [runtime.projects.createProjectContext(record).dataRoot],
+                ...runtime.usage.queryOptions(url && url.searchParams)
+            })
         });
         return true;
     }

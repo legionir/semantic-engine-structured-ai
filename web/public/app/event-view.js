@@ -8,7 +8,7 @@
 */
 
 import { html } from "./dom.js";
-import { clock, shorten } from "./formatters.js";
+import { clock, shorten, tokensText } from "./formatters.js";
 
 
 /* the text of one row; a malformed event falls back instead of throwing */
@@ -310,7 +310,7 @@ function describeEventText(event) {
         case "request:end":
             return `${event.agent} ${event.outcome} in ${
                 event.duration_ms
-            } ms`;
+            } ms${Number.isFinite(event.prompt_tokens) ? ` · ${tokensText(event)} tokens` : ""}`;
 
         case "run:loop":
             return `${event.scope || event.agent} ${

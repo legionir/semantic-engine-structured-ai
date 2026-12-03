@@ -357,7 +357,7 @@ function bindRunControls() {
             runTimer = setInterval(() => {
                 if (typeof document !== "undefined" && document.hidden) return;
                 const timer = el("runTimer");
-                if (timer && state.startedAt) timer.textContent = elapsedLabel(Date.now() - state.startedAt);
+                if (timer && state.startedAt) timer.textContent = elapsedLabel(Math.max(0, Date.now() - state.startedAt));
             }, 250);
         } else if (state.status !== "running" && runTimer) {
             clearInterval(runTimer);

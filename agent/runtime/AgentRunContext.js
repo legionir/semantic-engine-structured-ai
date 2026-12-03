@@ -33,7 +33,8 @@ class AgentRunContext {
         reasoningEffort = null,
         planMode = false,
         goal = null,
-        maxCostUsd = null
+        maxCostUsd = null,
+        approvalPolicy = null
     } = {}) {
 
         this.runId = runId;
@@ -48,6 +49,9 @@ class AgentRunContext {
 
         /* P3-03: until the operator approves the plan, nothing may change */
         this.planMode = planMode === true;
+
+        /* P5-07: a scheduled job's own approval answer { mode, threshold } */
+        this.approvalPolicy = approvalPolicy && typeof approvalPolicy === "object" ? { ...approvalPolicy } : null;
 
         /* P3-05: the end condition checked when the agent says it is done,
            and what the run has cost against its dollar cap */

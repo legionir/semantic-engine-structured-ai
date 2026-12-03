@@ -19,6 +19,14 @@
 const settings = require("../config");
 
 
+/* the model copies the root it is shown; on Windows it is shown with "/",
+   which every tool accepts, so no backslash has to survive JSON escaping */
+function promptPath(value, platform = process.platform) {
+
+    return platform === "win32" && typeof value === "string" ? value.replace(/\\/g, "/") : value;
+}
+
+
 function optionalSection(name, provider) {
 
     if (typeof provider !== "function") {
@@ -77,7 +85,7 @@ class RuntimeContextBuilder {
                 ...(deps.CONFIGURED_RUNTIME_OF().workspace || {}),
 
                 root:
-                    deps.workspaceRoot()
+                    promptPath(deps.workspaceRoot())
             },
 
             /*
@@ -265,3 +273,4 @@ class RuntimeContextBuilder {
 
 
 module.exports = RuntimeContextBuilder;
+module.exports.promptPath = promptPath;

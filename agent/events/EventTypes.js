@@ -78,6 +78,7 @@ const EVENT_TYPES = Object.freeze([
     "run:start",
     "run:status",
     "run:wrapup",
+    "schedule:run",
     "secret:changed",
     "session:approval_mode",
     "session:cleared",
@@ -92,7 +93,8 @@ const EVENT_TYPES = Object.freeze([
     "tool:arguments_ignored",
     "tool:end",
     "tool:graph",
-    "tool:start"
+    "tool:start",
+    "update:status"
 ]);
 
 const EVENT_TYPE_SET = new Set(EVENT_TYPES);
@@ -103,7 +105,7 @@ const EVENT_TYPE_SET = new Set(EVENT_TYPES);
 | store, the journal, the logs and replays never see them (plan P5: a
 | streamed answer is a few model:delta events a second).
 */
-const TRANSIENT_EVENT_TYPES = new Set(["model:delta"]);
+const TRANSIENT_EVENT_TYPES = new Set(["model:delta", "update:status"]);
 
 function isKnownEventType(type) {
     return EVENT_TYPE_SET.has(type);

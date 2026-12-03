@@ -197,6 +197,48 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
         await close();
     });
 
+    await test("delegations are counted steps of their block; a step that only answered draws no empty block", async () => {
+
+        const step = (scope, iteration) => ({ turn_id: "turn-dlg", scope, agent: scope.replace(/#.*/, ""), iteration });
+        const thinking = (scope, iteration) => ({ type: "session:message", message: { role: "assistant", kind: "thinking", content: `thinking ${scope} ${iteration}`, ...step(scope, iteration), at: Date.now() } });
+        console_.send({ type: "session:message", message: { role: "user", kind: "message", content: "split it", turn_id: "turn-dlg", at: Date.now() } });
+        console_.send({ type: "agent:iteration", ...step("main_agent", 1) });
+        console_.send({ type: "agent:action", action: "delegate", ...step("main_agent", 1) });
+        console_.send({ type: "delegation:start", parent: "main_agent", depth: 0, ...step("main_agent", 1), delegations: [
+            { id: "d1", agent: "implementation", scope: "implementation#1", task: "write the parser" },
+            { id: "d2", agent: "implementation", scope: "implementation#1.2", task: "write the printer" }
+        ] });
+        console_.send(thinking("main_agent", 1));
+        await settle();
+
+        const chat = byId("chat");
+        const blockOf = key => chat.querySelector(`.turn-execution[data-execution-key="${key}"]`);
+        const running = blockOf("turn-dlg|main_agent|1");
+        assert.match(running.querySelector("summary").textContent, /2 delegations · 2 running/);
+        assert.equal(running.open, true, "open while its sub-agents work");
+
+        for (const [scope, id, duration] of [["implementation#1", "d1", 1500], ["implementation#1.2", "d2", 2600]]) {
+            console_.send({ type: "agent:iteration", ...step(scope, 1) });
+            console_.send({ type: "agent:action", action: "final", ...step(scope, 1) });
+            console_.send(thinking(scope, 1));
+            console_.send({ type: "delegation:end", id, agent: "implementation", success: true, duration_ms: duration, ...step("main_agent", 1) });
+        }
+        console_.send({ type: "agent:iteration", ...step("main_agent", 2) });
+        console_.send({ type: "agent:action", action: "final", ...step("main_agent", 2) });
+        console_.send(thinking("main_agent", 2));
+        console_.send({ type: "session:message", message: { role: "assistant", kind: "response", content: "Both written.", turn_id: "turn-dlg", at: Date.now() } });
+        await settle();
+
+        const block = blockOf("turn-dlg|main_agent|1");
+        assert.match(block.querySelector("summary").textContent, /2 delegations · 2\/2 done · 2\.6 s/, "side by side: the longest, not the sum");
+        assert.deepEqual([...block.querySelectorAll(".step")].map(node => [node.classList[1], node.querySelector(".tool-chip").textContent, node.querySelector(".step-agent").textContent, node.querySelector(".step-detail").textContent]), [
+            ["done", "delegate", "implementation#1", "write the parser"],
+            ["done", "delegate", "implementation#1.2", "write the printer"]
+        ]);
+        assert.deepEqual([...chat.querySelectorAll('.turn-execution[data-turn-id="turn-dlg"]')].map(node => node.dataset.executionKey), ["turn-dlg|main_agent|1"], "no 0/0 block for the steps that only answered");
+        assert.ok(![...chat.querySelectorAll(".turn-execution-count")].some(node => /0\/0/.test(node.textContent)));
+    });
+
     await test("a turn's answer carries Copy, the files its task changed and Review; its tool calls are a timeline", async () => {
 
         console_.send({ type: "tool:start", id: "t1", name: "fs_write", turn_id: "turn-chg", agent: "main_agent", arguments_preview: "{\"path\": \"src/app.js\", \"content\": \"x\"}" });
@@ -333,4 +375,108 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
         assert.ok(modal(), "Review modal stays open when submitTask returns false");
         await close();
     });
+
+    await test("tokens: a step's on its execution block, a reasoning-only step's on its reasoning, the turn's on its answer", async () => {
+
+        const step = iteration => ({ turn_id: "turn-tok", scope: "main_agent", agent: "main_agent", iteration });
+        const usage = (prompt, completion, extra = {}) => ({ prompt_tokens: prompt, completion_tokens: completion, cached_tokens: 0, estimated: false, ...extra });
+        console_.send({ type: "session:message", message: { role: "user", kind: "message", content: "count tokens", turn_id: "turn-tok", at: Date.now() } });
+        console_.send({ type: "tool:start", id: "tk1", name: "fs_read", ...step(1), arguments_preview: "{\"path\": \"a.txt\"}" });
+        console_.send({ type: "tool:end", id: "tk1", name: "fs_read", ...step(1), success: true, duration_ms: 20 });
+        console_.send({ type: "session:message", message: { role: "assistant", kind: "model", content: "{}", model: "m-1", ...step(1), usage: usage(12400, 380, { cached_tokens: 8000 }), at: Date.now() } });
+        console_.send({ type: "session:message", message: { role: "assistant", kind: "thinking", content: "read it", model: "m-1", ...step(1), at: Date.now() } });
+        console_.send({ type: "session:message", message: { role: "assistant", kind: "thinking", content: "now answer", model: "m-1", ...step(2), usage: usage(13000, 1200, { estimated: true }), at: Date.now() } });
+        console_.send({ type: "session:message", message: { role: "assistant", kind: "response", content: "Done.", turn_id: "turn-tok", at: Date.now() } });
+        await settle();
+
+        const chat = byId("chat");
+        const block = chat.querySelector('.turn-execution[data-execution-key="turn-tok|main_agent|1"]');
+        const tokens = block.querySelector(".turn-execution-tokens");
+        assert.equal(tokens.textContent, "12.4k in · 380 out");
+        assert.match(tokens.title, /12,400 input, 8,000 of them cached · 380 output/);
+        const thinking = [...chat.querySelectorAll(".bubble.thinking summary")].slice(-2).map(node => node.textContent);
+        assert.doesNotMatch(thinking[0], / in · /, "the step with a block: its tokens are on the block, not twice");
+        assert.match(thinking[1], /iteration 2 · ~13k in · 1\.2k out$/, "a step without a block: on its reasoning, ~ for estimated");
+        const answer = [...chat.querySelectorAll(".answer .who")].at(-1);
+        assert.match(answer.textContent, /m-1 · ~25\.4k in · 1\.6k out$/, "the answer: the whole turn");
+        assert.match(answer.title, /this turn \(2 requests\)/);
+        assert.match(answer.title, /1 of the requests estimated/);
+    });
+
+    await test("Usage (More): totals, by model / agent / day / requests, and a CSV of the requests", async () => {
+
+        /* a still clock: Refresh asks for the same range again */
+        const realNow = Date.now;
+        const now = realNow();
+        Date.now = () => now;
+        try {
+            await usageModal();
+        } finally {
+            Date.now = realNow;
+            while (backdrops().length) await close();
+        }
+    });
+
+    async function usageModal() {
+
+        byId("usageButton").dispatch("click");
+        await settle();
+        const asked = console_.posted.filter(item => /^\/api\/(projects\/[^/]+\/)?usage\?since=\d+$/.test(item.url)).at(-1);
+        assert.ok(asked, "it asks the usage of the conversation on screen");
+        const since = Number(asked.url.split("since=")[1]);
+        assert.ok(Math.abs(Date.now() - 7 * 24 * 3600 * 1000 - since) < 60000, "7 days by default");
+        const records = [
+            { at: Date.now() - 1000, agent: "main_agent", model: "m-1", run_id: "r1", prompt_tokens: 12400, completion_tokens: 380, cached_tokens: 8000, estimated: false, duration_ms: 2100 },
+            { at: Date.now() - 2000, agent: "reviewer", model: "m-2", run_id: null, prompt_tokens: 5000, completion_tokens: 900, cached_tokens: 0, estimated: true, duration_ms: 900 }
+        ];
+        const group = (key, name, list) => ({ [key]: name, requests: list.length, prompt_tokens: list.reduce((a, r) => a + r.prompt_tokens, 0), completion_tokens: list.reduce((a, r) => a + r.completion_tokens, 0), cached_tokens: list.reduce((a, r) => a + r.cached_tokens, 0), estimated: list.filter(r => r.estimated).length });
+        console_.reply(asked.url, {
+            project_id: "p", retention_days: 90, since, until: Date.now(), truncated: false, records,
+            totals: group("x", "all", records),
+            by_model: [group("model", "m-1", [records[0]]), group("model", "m-2", [records[1]])],
+            by_agent: [group("agent", "main_agent", [records[0]]), group("agent", "reviewer", [records[1]])],
+            by_source: [],
+            by_day: [group("day", "2026-11-25", records)]
+        });
+        button(modal(), "Refresh").dispatch("click");
+        await settle();
+
+        const view = modal();
+        assert.match(view.textContent, /Usage/);
+        const meters = [...view.querySelectorAll(".usage-meters .system-meter")].map(node => [...node.children].map(child => child.textContent.trim()).join(" "));
+        assert.match(meters[0], /Requests 2 1 estimated/);
+        assert.match(meters[1], /Input 17\.4k 8k cached/);
+        assert.match(meters[2], /Output 1\.3k/);
+        assert.doesNotMatch(view.textContent, /\$|cost|price/i, "tokens only, never a price");
+        const rows = () => [...view.querySelectorAll(".usage-table tbody tr")].map(row => [...row.children].map(cell => cell.textContent.trim()));
+        assert.deepEqual(rows()[0], ["m-1", "1", "12.4k", "380", "8k"]);
+        assert.match(rows()[1][0], /m-2 · ~1/, "an estimated group is marked");
+
+        button(view, "By agent").dispatch("click");
+        await settle();
+        assert.deepEqual(rows().map(row => row[0].split(" ")[0]), ["main_agent", "reviewer"]);
+        button(view, "Requests").dispatch("click");
+        await settle();
+        assert.match(rows()[1].join(" "), /reviewer · outside a task m-2 ~5k ~900/);
+
+        /* Export CSV: one row per request, tokens only */
+        const made = [];
+        const realCreate = URL.createObjectURL;
+        URL.createObjectURL = blob => { made.push(blob); return "blob:usage"; };
+        try {
+            button(view, "Export CSV").dispatch("click");
+        } finally {
+            URL.createObjectURL = realCreate;
+        }
+        assert.equal(made.length, 1);
+        const csv = (await made[0].text()).trim().split("\n");
+        assert.equal(csv[0], "time,project,run_id,turn_id,agent,role,model,input_tokens,output_tokens,cached_tokens,estimated,duration_ms");
+        assert.match(csv[2], /,reviewer,,m-2,5000,900,0,yes,900$/);
+
+        const before = console_.posted.length;
+        button(view, "30 days").dispatch("click");
+        await settle();
+        const ranged = console_.posted.slice(before).find(item => /\/usage\?since=/.test(item.url));
+        assert.ok(Math.abs(Date.now() - 30 * 24 * 3600 * 1000 - Number(ranged.url.split("since=")[1])) < 60000, "a range asks again");
+    }
 };

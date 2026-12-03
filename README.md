@@ -238,6 +238,22 @@ location /ai {
 
 پس از ری‌استارت سرویس، گفتگویی که وسط اجرا قطع شده با وضعیت «قطع‌شده» و دکمهٔ **Continue** در کنسول دیده می‌شود. از خط فرمان هم می‌توان آن را ادامه داد: `agent resume [session-id] [پیام]`.
 
+**۷. به‌روزرسانی با یک کلیک** (System ← Update، فقط token ادمین): کنسول هر `UPDATE_CHECK_HOURS` ساعت (و یک دقیقه پس از شروع) با `git fetch` نگاه می‌کند که نسخهٔ تازه‌ای روی GitHub هست یا نه — پیش‌فرض هر تغییرِ merge‌شده در `main` (`UPDATE_CHANNEL=branch`)، یا فقط releaseها/تگ‌های `vX.Y.Z` (`UPDATE_CHANNEL=release`) — و اگر باشد، بالای گفتگو و در System نشان می‌دهد. با **Update now**:
+
+1. نسخهٔ تازه در `.update/stage` (یک git worktree کنار نصب) گرفته می‌شود و اگر وابستگی‌ها عوض شده باشند `npm ci` همان‌جا اجرا می‌شود؛ نسخهٔ در حال اجرا دست نمی‌خورد.
+2. نسخهٔ تازه یک بار با دادهٔ خالی روی یک پورت محلی بالا آورده می‌شود؛ اگر بالا نیاید، به‌روزرسانی همین‌جا با پیام خطا متوقف می‌شود و هیچ چیز عوض نشده است.
+3. تسک تازه پذیرفته نمی‌شود (503)، تسک‌های در حال اجرا و پیام‌های صف‌شده‌شان تمام می‌شوند (حداکثر `UPDATE_DRAIN_TIMEOUT_S`) یا اگر تیک «تسک‌ها را متوقف کن» زده شده باشد متوقف می‌شوند. تا این مرحله **Cancel** همه چیز را مثل قبل برمی‌گرداند.
+4. سرور بسته می‌شود، کد و وابستگی‌ها جابه‌جا می‌شوند و سرور دوباره بالا می‌آید: زیر systemd/pm2 با خروج کد 75 (systemd با `Restart=always` آن را بالا می‌آورد)، بدون آن‌ها با یک ناظر کوچک که از کد نسخهٔ قبلی اجرا می‌شود (`UPDATE_RESTART`).
+5. نسخهٔ تازه اگر ۱۵ ثانیه سالم بماند تأیید می‌شود؛ اگر پیش از آن بمیرد (زیر systemd سه بار پشت سر هم) یا ۳ دقیقه بالا نیاید، خودکار به نسخهٔ قبلی برمی‌گردد. صفحه‌های باز پیام «نسخهٔ تازه در حال اجراست — Reload» می‌گیرند. دکمهٔ **Go back** هم دستی به نسخهٔ قبلی برمی‌گرداند.
+
+پیش‌نیاز: کد باید متعلق به کاربری باشد که سرویس با آن اجرا می‌شود و فایل‌های پیگیری‌شده دستی تغییر نکرده باشند (فایل‌های untracked مثل `.env` مهم نیستند). در نصب بالا یک بار:
+
+```bash
+sudo chown -R structured-ai: /opt/structured-ai
+```
+
+در Docker دکمه‌ای نیست: image تازه را بگیرید (`docker compose pull && docker compose up -d`). در نصبی که با git clone نیست هم فقط پیام راهنما دیده می‌شود.
+
 ---
 
 ## ۴. حالت‌های سه‌گانهٔ استفاده (Usage Modes)
@@ -376,6 +392,10 @@ Content-Security-Policy سخت‌گیر سرو می‌شود: اسکریپت، �
 * **Home (ویجت‌ها):** هر ویجت یک فایل JSON در `<workspace>/widgets/<id>.json` است (منبع JSON عمومی با `source.url` و `refresh`، فیلدها با `path` و `format`، نمایش `block` یا `list`، یا فقط `text`) و بر اساس `section` گروه‌بندی می‌شود. ویجت کد ندارد؛ سرور داده را می‌گیرد و فقط مقدارهای فیلدها را به مرورگر می‌دهد (CSP دست نمی‌خورد)، آدرس خصوصی/loopback بدون `DASHBOARD_PRIVATE_SOURCES` و redirect رد می‌شوند. افزودن، ویرایش یا حذف فایل بدون restart و بدون reload صفحه اعمال می‌شود (`/api/dashboard/stream`). بار اول دو نمونهٔ **Weather** (Open-Meteo) و **Bitcoin** (CoinGecko) ساخته می‌شوند. agent با ابزارهای `dashboard_widgets`، `dashboard_widget_save` و `dashboard_widget_remove` (skill `home_dashboard`) به درخواست کاربر ویجت می‌سازد و در بخش دلخواه می‌گذارد؛ تغییر ویجت از API فقط با token ادمین است.
 * **Chat:** گفتگوی مستقیم با مدل (MAIN): فقط پیام و فایل، بدون ابزار، بدون پروژه و بدون دسترسی به فایل‌های سیستم. تصویر به‌صورت تصویر و فایل متنی به‌صورت متن فرستاده می‌شود (سقف هر فایل `CHAT_MAX_ATTACHMENT_BYTES`)؛ گفتگوها در `<data home>/chats/` می‌مانند. نیاز به tokenی دارد که روی همهٔ پروژه‌ها حق نوشتن دارد.
 
+**Usage (مصرف توکن):** هر درخواست به مدل، چه داخل تسک و چه بیرون از آن (بحث، Review، چت مستقیم)، یک خط کوتاه در `<data root>/usage/YYYY-MM-DD.jsonl` پروژه‌اش می‌نویسد: زمان، ایجنت، مدل، توکن ورودی، خروجی و کش‌شده، مدت، و `estimated: true` وقتی endpoint عدد usage نفرستاده و توکن‌ها تخمینی‌اند. متن prompt و پاسخ در این فایل نیست. `USAGE_RETENTION_DAYS` (پیش‌فرض ۹۰ روز) طول نگه‌داری را تعیین می‌کند. دکمهٔ «Usage» در منوی More جمع امروز، ۷، ۳۰ یا ۹۰ روز را نشان می‌دهد، به تفکیک مدل، ایجنت و روز یا به‌صورت فهرست درخواست‌ها، و خروجی CSV می‌دهد (`GET /api/usage` برای workspace پیش‌فرض و `GET /api/projects/<id>/usage` برای هر پروژه، با `?since=<ms>`). در گفتگو هم توکن‌ها کوچک کنار نام مدل می‌آیند: توکن هر مرحله روی بلوک execution آن (یا روی Thinking وقتی بلوک ندارد) و جمع کل نوبت روی پاسخ نهایی، مثلاً `12.4k in · 380 out`؛ علامت `~` یعنی تخمینی. رویداد `request:end` هم همین عددها را دارد. فقط توکن نمایش داده می‌شود، نه هزینه.
+
+**Schedules (زمان‌بندی و webhook):** دکمهٔ «Schedules» در منوی کنسول jobهای زمان‌بندی‌شده را نشان می‌دهد. هر job یک تسک را طبق cron پنج‌بخشی (مثلاً `0 2 * * *` یا `@daily`) در منطقهٔ زمانی خودش به گفتگوی پروژه‌اش می‌فرستد. سیاست تأیید هر job جداست: `deny` (پیش‌فرض) یعنی فراخوانی‌های بالای آستانهٔ ریسک رد می‌شوند، `auto` یعنی تأیید می‌شوند، `prompt` یعنی منتظر تأیید در کنسول می‌ماند. اجرای جاافتاده هنگام خاموشی سرور رد می‌شود یا با `run_once` یک بار اجرا می‌شود. اگر اجرای قبلی هنوز ادامه داشته باشد یا پروژه مشغول باشد، اجرا رد و در تاریخچه ثبت می‌شود. webhook هر job (`POST /hooks/schedules/<id>` با header `X-Hub-Signature-256: sha256=<HMAC بدنه>`، سازگار با GitHub) با secretی کار می‌کند که فقط یک بار نشان داده می‌شود. ساخت، تغییر و حذف job فقط با token ادمین است و در لاگ audit ثبت می‌شود. agent هم با ابزارهای `schedule_*` (با تأیید کاربر) job می‌سازد.
+
 **Preview (پیش‌نمایش اپ روی سرور):** دکمهٔ «Preview» در منوی کنسول پورت‌هایی را که روی این سرور گوش می‌دهند (از `/proc/net/tcp`؛ روی سیستم‌های دیگر پورت دستی وارد می‌شود) نشان می‌دهد و هر کدام را به سه روش باز می‌کند. همه فقط برای token ادمین‌اند، فقط به `127.0.0.1`/`::1` وصل می‌شوند، فقط پورت‌های `PREVIEW_PORTS` را باز می‌کنند و پورت خود کنسول هیچ‌وقت هدف نیست. WebSocket (مثل hot reload) هم رد می‌شود. کوکی‌ها و هدرهای کنسول به اپ نمی‌رسند؛ اپ `Host: localhost:<port>` و `X-Forwarded-Host/Proto` (و در حالت path `X-Forwarded-Prefix`) می‌گیرد.
 
 * **Path — `/preview/<port>/`:** بدون هیچ تنظیمی و برای ادمینی که در همین مرورگر وارد کنسول شده. پیشوند پیش از رسیدن به اپ حذف می‌شود. redirect به `localhost:<port>` یا مسیر مطلق و `Path=/` کوکی‌ها داخل پیشوند می‌مانند. اپی که آدرس مطلق (`/assets/…`) می‌سازد باید base path را `/preview/<port>/` بگذارد (مثلاً `base` در Vite). چون این حالت روی همان origin کنسول است، برای کدی که به آن اعتماد ندارید subdomain یا tunnel بهتر است.
@@ -460,6 +480,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MODEL_FIRST_TOKEN_TIMEOUT_MS` | number | `300000` | How long to wait for the first part of an answer, in milliseconds. Generous by default because a model on a CPU can read a long prompt for minutes. Without streaming it bounds the whole answer. |
 | `MODEL_IDLE_TIMEOUT_MS` | number | `60000` | The longest silence allowed once a streamed answer has started, in milliseconds. |
 | `EVENTSTORE_RETENTION_DAYS` | number | `30` | Days of event store files kept per project; older days are removed when the console starts and once a day. 0 keeps them all. |
+| `USAGE_RETENTION_DAYS` | number | `90` | Days of the token usage log (one line per model request, shown under More → Usage) kept per project; older days are removed when the console starts and once a day. 0 keeps them all. |
 | `JOURNAL_RETENTION_DAYS` | number | `30` | Days of journal folders kept per project; older days are removed when the console starts and once a day. 0 keeps them all. |
 | `RUN_SNAPSHOT_MAX` | number | `50` | Runs whose before/after snapshots are kept in a project's git repository; older ones are dropped. 0 keeps them all. |
 | `DIRECT_CHAT_MAX` | number | `200` | Direct chats kept on the dashboard; creating one past the limit deletes the least recently used. 0 keeps them all. |
@@ -818,7 +839,7 @@ method/path کامل در
 | `GET/DELETE` | `/api/queue` | صف پیام‌های کنسول (بدون پروژه): خواندن و پاک‌کردن؛ افزودن با همان `POST /api/tasks` |
 | `PATCH/DELETE` | `/api/queue/:itemId` | ویرایش متن یا حذف یک پیام صف کنسول |
 | `POST` | `/api/queue/resume` | ادامهٔ صفی که با Stop متوقف شده |
-| `POST` | `/api/rewind` | ویرایش یا حذف پیام ارسال‌شده `{turn_id, text?}`: گفتگو از آن پیام به بعد حذف می‌شود؛ با `text` همان‌جا اجرای تازه شروع می‌شود (`202`)، بدون آن فقط حذف (`200`). هنگام اجرای تسک `409`. فایل‌هایی که نوبت‌های حذف‌شده تغییر داده‌اند دست نمی‌خورند |
+| `POST` | `/api/rewind` | ویرایش یا حذف پیام ارسال‌شده `{turn_id, text?, restore_files?, force?}`: گفتگو از آن پیام به بعد حذف می‌شود؛ با `text` همان‌جا اجرای تازه شروع می‌شود (`202`)، بدون آن فقط حذف (`200`). هنگام اجرای تسک `409`. فایل‌هایی که نوبت‌های حذف‌شده تغییر داده‌اند دست نمی‌خورند، مگر با `restore_files: true` (فقط توکن ادمین): اول هر نوبت حذف‌شده از snapshot خودش برمی‌گردد (جدیدترین اول) و پاسخ `files` را دارد. اگر فایلی بعد از اجرا دوباره تغییر کرده باشد `409` با `SNAPSHOT_CONFLICT` و `conflicts` برمی‌گردد و گفتگو دست نمی‌خورد. `force: true` آن فایل را هم بازنویسی می‌کند |
 | `GET` | `/api/mentions?q=&projectId=` | تا ۳۰ فایل/پوشهٔ داخل پروژه برای تکمیل `@` در composer (دسترسی `project:read`) |
 | `GET` | `/api/events` | SSE event stream؛ با `projectId` قابل فیلتر است |
 | `GET` | `/api/state` | snapshot وضعیت، messages، events، approvals و run |
@@ -894,6 +915,12 @@ Esc، Tab، `^C`، `^D`، `^Z`، `^L`، جهت‌ها، Home/End و PgUp/PgDn. C
 | `GET` | `/api/logs/download` | دانلود کل فایل JSONL |
 | `GET` | `/api/system` | CPU، حافظه، دیسک، runهای در حال اجرا و در صف، پردازه‌های پس‌زمینه و هشدارها (P1-07) |
 | `POST` | `/api/system/processes/:id/stop` | توقف یک پردازهٔ پس‌زمینه |
+| `GET` | `/api/update` | نسخهٔ در حال اجرا و آخرین نسخه، تغییرات، موانع و به‌روزرسانیِ در جریان |
+| `POST` | `/api/update/check` | همین حالا دنبال نسخهٔ تازه بگرد |
+| `POST` | `/api/update/apply` | `{stop_running}`: نصب نسخهٔ تازه و ری‌استارت امن |
+| `POST` | `/api/update/rollback` | `{stop_running}`: برگشت به نسخهٔ پیش از آخرین به‌روزرسانی |
+| `POST` | `/api/update/restart` | `{stop_running}`: ری‌استارت بدون تغییر |
+| `POST` | `/api/update/cancel` | لغو به‌روزرسانی پیش از ری‌استارت |
 | `GET` | `/api/snapshots` | تسک‌های ثبت‌شده با snapshot گیت (P3-09)، با `projectId` اختیاری؛ پروژهٔ بدون git پاسخ `409 NOT_A_REPOSITORY` |
 | `GET` | `/api/snapshots/:runId` | فایل‌های تغییرکردهٔ یک تسک `{status, path, added, removed, decision}` و patch آن. `decision` یکی از `pending`، `accepted` یا `rejected` است |
 | `POST` | `/api/snapshots/:runId/revert` | برگرداندن کل تسک، یا فقط `paths` (رد کردن همان فایل‌ها) `{projectId?, force?, paths?}`. فایلی که بعد از تسک دوباره تغییر کرده `409 SNAPSHOT_CONFLICT` با فهرست `conflicts` می‌دهد، مگر `force: true`. فایل برگردانده‌شده `rejected` ثبت می‌شود |
@@ -1068,6 +1095,8 @@ global در stream پروژه‌ای صرفاً metadata aggregate هستند. t
 ├──────────────────┼─────────────────────────────────────────────────────────────┤
 │ dashboard        │ dashboard_widgets, dashboard_widget_save,                   │
 │                  │ dashboard_widget_remove                                     │
+├──────────────────┼─────────────────────────────────────────────────────────────┤
+│ schedule         │ schedule_list, schedule_create, schedule_delete             │
 └──────────────────┴─────────────────────────────────────────────────────────────┘
 ```
 
@@ -1332,6 +1361,15 @@ npm run test:e2e
 - agent profile در `agent/registry/agents.json` و personaهای discussion در
   `agent/registry/personas.json` ثبت می‌شوند. toolها و policy آن profile باید
   هم‌زمان contract-tested باشند.
+- **ایجنت‌های پروژه با Markdown:** هر فایل `.agent/agents/<name>.md` در ریشهٔ پروژه یک
+  sub-agent است: frontmatter با `name`، `description`، `tools` (یا حذف آن برای همهٔ
+  ابزارها)، `disallowedTools`، `model` (`inherit` یعنی مدل پیش‌فرض)، `temperature`،
+  `maxTurns`، `skills` و `delegation: true|false`، و پس از آن متن دستورالعمل که
+  system prompt همان ایجنت می‌شود. ایجنت پروژه بر ایجنت هم‌نام `agents.json` مقدم
+  است (به جز `main_agent`). ابزار یا skill ناشناخته کنار گذاشته می‌شود و کلیدهایی
+  که هنوز اعمال نمی‌شوند (`permissionMode`، `mcpServers`، `hooks`، `memory`،
+  `isolation`) فقط در لاگ (source `agents`) هشدار می‌دهند. تغییر فایل بدون restart
+  از اجرای بعدی اثر دارد.
 
 ### تغییر prompt یا event
 

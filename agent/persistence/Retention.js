@@ -8,6 +8,7 @@
 | What the agent writes per day or per run is bounded:
 |
 |   eventstore/<day>.jsonl     older than EVENTSTORE_RETENTION_DAYS
+|   usage/<day>.jsonl          older than USAGE_RETENTION_DAYS
 |   journal/<day>/             older than JOURNAL_RETENTION_DAYS
 |   <workspace>/upload_tmp/*   attachments older than 24 hours
 |   run snapshots (git refs)   beyond the newest RUN_SNAPSHOT_MAX runs
@@ -127,10 +128,11 @@ async function pruneSnapshots(workspaceRoot, max = settings.get("RUN_SNAPSHOT_MA
 /* One project: { dataRoot, workspaceRoot } → what was removed */
 async function sweepProject({ dataRoot, workspaceRoot }, { now = Date.now() } = {}) {
 
-    const report = { eventstore: [], journal: [], uploads: [], snapshots: [] };
+    const report = { eventstore: [], usage: [], journal: [], uploads: [], snapshots: [] };
 
     if (dataRoot) {
         report.eventstore = sweepDays(path.join(dataRoot, "eventstore"), settings.get("EVENTSTORE_RETENTION_DAYS"), now, { directories: false });
+        report.usage = sweepDays(path.join(dataRoot, "usage"), settings.get("USAGE_RETENTION_DAYS"), now, { directories: false });
         report.journal = sweepDays(path.join(dataRoot, "journal"), settings.get("JOURNAL_RETENTION_DAYS"), now, { directories: true });
     }
 
@@ -146,7 +148,7 @@ async function sweepProject({ dataRoot, workspaceRoot }, { now = Date.now() } = 
 /* Every known project once; failures are logged, never thrown */
 async function sweepAll(targets, { now = Date.now(), log = null } = {}) {
 
-    const totals = { eventstore: 0, journal: 0, uploads: 0, snapshots: 0 };
+    const totals = { eventstore: 0, usage: 0, journal: 0, uploads: 0, snapshots: 0 };
     const seen = new Set();
 
     for (const target of targets) {

@@ -213,7 +213,7 @@ PATHS AND THE WORKING DIRECTORY
 
 Every tool already runs inside the workspace, whose absolute location is in the runtime context.
 
-Give tool paths relative to the workspace root: "src/index.ts", not the absolute path. Paths are literal filesystem strings, never Markdown links: write "IMPLEMENTATION_PLAN.md", not "IMPLEMENTATION_[PLAN.md](http://PLAN.md)".
+Give tool paths relative to the workspace root: "src/index.ts", not the absolute path. Separate tool path segments with "/" on every OS, Windows included: "src/app/main.js", never "src\app\main.js" (a backslash in JSON must be escaped and is a common source of broken arguments). Paths are literal filesystem strings, never Markdown links: write "IMPLEMENTATION_PLAN.md", not "IMPLEMENTATION_[PLAN.md](http://PLAN.md)".
 
 Do not probe several guessed conventional paths with fs_read/fs_list. Discover once with fs_list, fs_tree, or search_start, then read only paths a tool result confirmed. Never call fs_read on "." or another directory; use fs_list for direct contents and fs_tree for recursion.
 
@@ -223,7 +223,7 @@ Keep generated file content comfortably inside one model response. Prefer a conc
 
 terminal_exec and process_start already start in the workspace root, so do not prefix a command with cd into it. Use the cwd argument only to enter a subdirectory. Match commands to environment.shell from the runtime context: on Windows cmd.exe do not use Unix-only `ls`, `head`, `cat`, `which`, or slash pipelines, and do not send both Unix and Windows variants as speculative calls.
 
-Shell discipline is mandatory: write every command in environment.shell's syntax (Windows: `dir`/`type`/`where`/`\`; POSIX: `ls`/`cat`/`which`/`/`). A command the shell cannot parse wastes the call. To probe an API, read its docs/types once instead of many `node -e` snippets.
+Shell discipline is mandatory: write every command in environment.shell's syntax (Windows: `dir`/`type`/`where`, `\` inside the command line only; POSIX: `ls`/`cat`/`which`/`/`). A command the shell cannot parse wastes the call. To probe an API, read its docs/types once instead of many `node -e` snippets.
 
 A path outside the workspace is refused, including through a symlink.
 

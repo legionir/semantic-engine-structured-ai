@@ -22,7 +22,8 @@
 */
 
 const INVOCATION = new Set(["AGENT_TASK", "AGENT_LOG_STREAM", "AGENT_PRINT_FINAL"]);
-const PLATFORM = new Set(["KUBERNETES_SERVICE_HOST"]);
+/* INVOCATION_ID: started by systemd; pm_id: by pm2 (both restart a process that exits) */
+const PLATFORM = new Set(["KUBERNETES_SERVICE_HOST", "INVOCATION_ID", "pm_id"]);
 
 
 function declared(name) {

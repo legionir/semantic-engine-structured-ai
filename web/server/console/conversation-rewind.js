@@ -14,10 +14,16 @@
 | A message is named by its turn (turn_id): the transcript's user message
 | of that turn, and the history's message the run marked with the same id
 | (agent/runtime/AgentRun). Files the removed turns changed stay as they
-| are; the Changes panel reverts a run's files.
+| are unless the operator asks for them back (P5-05): then every removed
+| turn's run is reverted from its snapshot (P3-08), newest first, before
+| the conversation is cut. A file changed again since a run stops the
+| restore with the list, and the conversation is left as it was.
 |
 | Part of the console server's closure (ServerImplementation).
 */
+
+
+const { RunSnapshots } = require("../../../agent");
 
 
 function fail(status, message) {
@@ -110,6 +116,21 @@ function dropTurnEvents(events, turns) {
 }
 
 
+/* the runs of these turns that have a finished snapshot, newest first */
+function snapshotRuns(events, turns) {
+
+    const runs = [];
+
+    for (const event of events) {
+        if (event && event.type === "run:snapshot" && event.phase === "after" && turns.has(event.turn_id) && event.run_id && !runs.includes(event.run_id)) {
+            runs.push(event.run_id);
+        }
+    }
+
+    return runs.reverse();
+}
+
+
 module.exports = function createConversationRewind(shared) {
 
     const {
@@ -166,7 +187,7 @@ module.exports = function createConversationRewind(shared) {
     }
 
 
-    function rewind(projectId, turnId) {
+    function check(projectId, turnId) {
 
         if (typeof turnId !== "string" || turnId.trim() === "") {
             throw fail(400, "turn_id is required");
@@ -176,9 +197,56 @@ module.exports = function createConversationRewind(shared) {
             throw fail(409, "stop the running task before editing or deleting a message");
         }
 
-        const { primary, mirror, foreground } = holdersOf(projectId || null);
+        const holders = holdersOf(projectId || null);
 
-        const plan = planRewind(primary.messages, primary.history, turnId);
+        return { ...holders, plan: planRewind(holders.primary.messages, holders.primary.history, turnId) };
+    }
+
+
+    /*
+    | P5-05: puts back the files the removed turns changed. Resolves to
+    | { restored, removed, runs } or throws 409 with `conflicts` (nothing
+    | of the conversation is changed then).
+    */
+    async function restoreFiles(projectId, turnId, { force = false } = {}) {
+
+        const { primary, foreground, plan } = check(projectId, turnId);
+        const owner = foreground ? state.projectId : projectId;
+        const root = shared.projectRoot(owner || null);
+        const runs = snapshotRuns(primary.events, plan.turns);
+        const done = { restored: 0, removed: 0, runs: [] };
+
+        for (const runId of runs) {
+
+            const result = await RunSnapshots.revert(root, runId, { force });
+
+            if (!result.reverted) {
+                throw Object.assign(fail(409, `${result.conflicts.length} file(s) changed again after run ${runId}; restore with force to overwrite them`), {
+                    code: "SNAPSHOT_CONFLICT",
+                    conflicts: result.conflicts,
+                    restored_runs: done.runs
+                });
+            }
+
+            done.restored += result.restored.length;
+            done.removed += result.removed.length;
+            done.runs.push(runId);
+            runtime.events.emit("run:snapshot", {
+                run_id: runId,
+                project_id: owner || null,
+                phase: "reverted",
+                restored: result.restored.length,
+                removed: result.removed.length
+            });
+        }
+
+        return done;
+    }
+
+
+    function rewind(projectId, turnId) {
+
+        const { primary, mirror, foreground, plan } = check(projectId, turnId);
 
         primary.messages.splice(plan.index);
         primary.history.splice(plan.historyAt);
@@ -221,6 +289,7 @@ module.exports = function createConversationRewind(shared) {
     return {
         conversationRewind: {
             busy,
+            restoreFiles,
             rewind
         }
     };

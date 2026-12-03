@@ -39,7 +39,7 @@ module.exports = async function StaticInvariants({ test }) {
     });
 
     await test("models and the store do not touch the DOM", () => {
-        for (const file of ["store.js", "runtime-state.js", "execution-model.js", "conversation-model.js", "discussion-model.js", "stream-preview.js"]) {
+        for (const file of ["store.js", "runtime-state.js", "execution-model.js", "conversation-model.js", "discussion-model.js", "stream-preview.js", "snapshot-state.js"]) {
             const source = fs.readFileSync(path.join(APP, file), "utf8");
             assert.doesNotMatch(source, /\bdocument\.|\bwindow\./, file);
         }
@@ -100,6 +100,20 @@ module.exports = async function StaticInvariants({ test }) {
         /* a body's overflow becomes the window's: the home page must not inherit the console's hidden one */
         assert.match(rule(css("app.css"), "\nbody"), /overflow: hidden/);
         assert.match(rule(css("styles/home.css"), "\nbody.home-page"), /overflow-y: auto/);
+    });
+
+    await test("every entry of More (the header menu, the phones' More sheet) has an icon", () => {
+        const page = fs.readFileSync(path.join(harness.PUBLIC_DIR, "index.html"), "utf8");
+        const start = page.indexOf('id="consoleMenu"');
+        const menu = page.slice(start, page.indexOf("</nav>", start));
+        const ids = [...menu.matchAll(/<button[^>]*\bid="([^"]+)"/g)].map(match => match[1]);
+        assert.ok(ids.includes("usageButton") && ids.includes("logoutButton") && ids.length >= 25, ids.join(" "));
+        const css = fs.readFileSync(path.join(harness.PUBLIC_DIR, "styles", "composition.css"), "utf8");
+        const box = css.slice(css.indexOf("/* icon boxes"), css.indexOf("content: \"\";", css.indexOf("/* icon boxes")));
+        for (const id of ids) {
+            assert.ok(box.includes(`#${id}::before`), `#${id} has the shared icon box`);
+            assert.match(css, new RegExp(`#${id}::before[^{]*\\{ --i: url\\(`), `#${id} has its own icon`);
+        }
     });
 
     await test("every app module stays under the 500-line limit", () => {

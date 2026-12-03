@@ -84,6 +84,20 @@ class ServeCommand {
         );
         logs.info("server", `Console listening on ${host}:${address.port}`);
 
+        /* systemctl stop / restart: close the tools and processes first (3 s at most) */
+        process.once("SIGTERM", () => {
+            Promise.race([console_.close(), new Promise(resolve => setTimeout(resolve, 3000))]).finally(() => process.exit(0));
+        });
+
+        /* self-update: the new version confirms itself, and can restart (agent/update) */
+        console_.updater?.attach({
+            argv: process.argv.slice(1),
+            cwd: process.cwd(),
+            token: console_.token,
+            close: () => console_.close(),
+            exit: code => process.exit(code)
+        });
+
         return console_;
     }
 }

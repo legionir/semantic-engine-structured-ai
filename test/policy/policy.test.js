@@ -554,6 +554,83 @@ async function main() {
     });
 
 
+    await test("P2-03: every call has a risk level; the threshold lets the rules approve below it", async () => {
+
+        const settings = require(path.join(REPO, "agent", "config"));
+        const groups = require(path.join(REPO, "agent", "registry", "tool_groups.json"));
+        const shipped = require(path.join(REPO, "agent", "registry", "policy.json"));
+        const seen = [];
+        const engine = new policy.PolicyEngine({ policy: shipped, toolGroups: groups, onDecision: decision => seen.push(decision) });
+        const level = (tool, args = {}) => engine.evaluate(tool, args, "main_agent").risk;
+
+        assert.equal(level("fs_read", { path: "a" }), "low");
+        assert.equal(level("git_status"), "low");
+        assert.equal(level("fs_edit", { path: "a", old_text: "x", new_text: "y" }), "medium");
+        assert.equal(level("git_commit", { message: "m" }), "medium");
+        assert.equal(level("terminal_exec", { command: "ls" }), "low", "a command keeps CommandRisk's level");
+        assert.equal(level("terminal_exec", { command: "rm -rf /" }), "high");
+        assert.equal(level("fs_delete", { path: "a" }), "high");
+        assert.equal(level("git_push", {}), "high");
+        assert.match(engine.evaluate("fs_delete", { path: "a" }, "main_agent").risk_reason, /deletes files/);
+
+        const previousMode = engine.approvalManager.getMode();
+        engine.approvalManager.setMode("deny");
+        try {
+            /* the default asks for everything: deny mode refuses the write */
+            settings.set("APPROVAL_RISK_THRESHOLD", "all");
+            await assert.rejects(() => engine.enforce("fs_edit", { path: "a", old_text: "x", new_text: "y" }, "main_agent"));
+
+            /* high: a medium write is approved by the rules, a high one still asks */
+            settings.set("APPROVAL_RISK_THRESHOLD", "high");
+            seen.length = 0;
+            await engine.enforce("fs_edit", { path: "a", old_text: "x", new_text: "y" }, "main_agent");
+            assert.equal(seen[0].approved, true);
+            assert.equal(seen[0].approval_mode, "risk");
+            assert.equal(engine.approvals.at(-1).mode, "risk", "recorded like any other approval");
+            await assert.rejects(() => engine.enforce("fs_delete", { path: "a" }, "main_agent"));
+            await assert.rejects(() => engine.enforce("terminal_exec", { command: "rm -rf /" }, "main_agent"));
+
+            /* medium: only low is approved by the rules */
+            settings.set("APPROVAL_RISK_THRESHOLD", "medium");
+            await assert.rejects(() => engine.enforce("fs_edit", { path: "a", old_text: "x", new_text: "y" }, "main_agent"));
+
+            /* some approvals are always asked, whatever the level */
+            const { approvedByRisk } = require(path.join(REPO, "agent", "policy", "ActionRisk"));
+            assert.equal(approvedByRisk({ risk: "low", rule: "mcp_approval_always" }, "high"), false);
+            assert.equal(approvedByRisk({ risk: "medium", rule: "cross_project_write" }, "high"), false);
+            assert.equal(approvedByRisk({ risk: "low", rule: "destructive_filesystem" }, "all"), false);
+        } finally {
+            settings.reset("APPROVAL_RISK_THRESHOLD");
+            engine.approvalManager.setMode(previousMode);
+        }
+    });
+
+
+    await test("P2-04: refusals, approvals, high-risk and external-agent calls are audit entries", async () => {
+
+        const { auditEntry, recordAudit } = require(path.join(REPO, "agent", "policy", "AuditLog"));
+
+        assert.equal(auditEntry({ tool: "fs_read", decision: "allow", risk: "low" }), null, "routine reads are not audited");
+        const refused = auditEntry({ tool: "fs_write", agent: "main_agent", decision: "deny", risk: "medium", reason: "protected", rule: "r1", project_id: "prj" });
+        assert.equal(refused.level, "warn");
+        assert.equal(refused.details.outcome, "refused");
+        assert.equal(refused.details.project_id, "prj");
+        assert.match(refused.message, /^main_agent: fs_write refused, medium risk · protected$/);
+        assert.equal(auditEntry({ tool: "fs_edit", decision: "require_approval", approved: true, approval_mode: "prompt", risk: "medium" }).details.outcome, "approved");
+        assert.equal(auditEntry({ tool: "fs_edit", decision: "require_approval", approved: false, risk: "medium" }).details.outcome, "rejected");
+        assert.equal(auditEntry({ tool: "terminal_exec", decision: "allow", risk: "high" }).details.outcome, "allowed", "a high-risk call is audited even when allowed");
+        assert.equal(auditEntry({ tool: "fs_write", decision: "allow" }, { actor: "external agent (admin token)", outcome: "done" }).details.actor, "external agent (admin token)");
+
+        const written = [];
+        const logs = { record: (level, source, message, details) => written.push({ level, source, message, details }) };
+        recordAudit(logs, { tool: "fs_delete", decision: "require_approval", approved: true, approval_mode: "auto", risk: "high" });
+        recordAudit(logs, { tool: "fs_list", decision: "allow", risk: "low" });
+        assert.equal(written.length, 1);
+        assert.equal(written[0].source, "audit", "the log view filters on this source");
+        assert.equal(recordAudit({ record: () => { throw new Error("disk full"); } }, { tool: "x", decision: "deny" }), null, "a failing log never fails the call");
+    });
+
+
     await test("POL-045: the approval history is bounded, oldest-first eviction", async () => {
 
         const store = new policy.ApprovalStore({ historyLimit: 3 });

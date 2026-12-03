@@ -141,10 +141,15 @@ export function RunStatusNote({ state: view }) {
 
     const goal = view.runGoal;
     const cap = view.costCap;
+    const usage = view.contextUsage;
+    const degraded = view.endpointDegraded;
+    const percent = usage ? Math.min(100, Math.round((usage.tokens / usage.window) * 100)) : 0;
 
-    if (!goal && !cap) return null;
+    if (!goal && !cap && !usage && !degraded) return null;
 
     return html`
+        ${usage ? html`<span class=${`run-context${percent >= 80 ? " full" : ""}`} title=${`The last request used ${usage.tokens.toLocaleString()} of ${usage.window.toLocaleString()} tokens; older steps are compacted as it fills`}>context ${percent}%</span>` : null}
+        ${degraded ? html`<span class="run-degraded" title=${degraded.reason}>${degraded.dropped === "response_format" ? `${degraded.model}: response schema off` : `${degraded.model}: degraded`}</span>` : null}
         ${cap ? html`<span class="run-cap-reached">${cap.max_tokens ? `stopped at the ${cap.max_tokens}-token budget` : `stopped at the $${cap.max_cost_usd} cost cap`}</span>` : null}
         ${goal ? html`
             <span class=${`run-goal ${goal.met ? "met" : "open"}`} title=${goal.reason || ""}>

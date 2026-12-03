@@ -65,12 +65,13 @@ class StreamWatchdog {
         this.arm(this.idleMs, () => `the model stopped sending for ${this.idleMs} ms in the middle of its answer (MODEL_IDLE_TIMEOUT_MS)`);
     }
 
-    /* stopped for another reason than time (a generation loop) */
-    trip(reason) {
+    /* stopped for another reason than time (kind "repetition": a generation loop) */
+    trip(reason, kind = null) {
 
         if (this.reason) return;
         this.stop();
         this.reason = reason;
+        this.kind = kind;
         this.controller.abort(new Error(reason));
     }
 
@@ -186,7 +187,11 @@ async function readChatCompletion(response, { watchdog, onDelta = () => {}, delt
         }
 
         if (Array.isArray(delta.tool_calls)) {
-            for (const call of delta.tool_calls) mergeToolCall(calls, call);
+            for (const call of delta.tool_calls) {
+                mergeToolCall(calls, call);
+                /* native tool calls loop too: their arguments are watched, not shown */
+                if (call.function && typeof call.function.arguments === "string" && call.function.arguments !== "") onDelta({ call: call.function.arguments });
+            }
         }
 
         if (choice.finish_reason) finishReason = choice.finish_reason;
@@ -257,14 +262,17 @@ function streamSession(deps, { agent, role }, requestSignal) {
     });
     const deltas = throttledDeltas(delta => deps.events.emit("model:delta", { agent, role, ...delta }));
 
-    /* a model that writes the same text over and over is stopped and retried */
+    /* a model that writes the same text over and over is stopped and retried:
+       the answer, its reasoning and native tool-call arguments, each watched on its own */
     if (deps.settings.get("MODEL_REPETITION_GUARD") !== false) {
-        const guard = new RepetitionGuard();
+        const guards = { text: new RepetitionGuard(), reasoning: new RepetitionGuard(), call: new RepetitionGuard() };
         const push = deltas.push;
         deltas.push = delta => {
             push(delta);
-            const loop = guard.push(delta.text);
-            if (loop) watchdog.trip(`${loop} (MODEL_REPETITION_GUARD)`);
+            const loop = guards.text.push(delta.text) ||
+                (guards.reasoning.push(delta.reasoning) || "").replace(/\)$/, ") in its reasoning") ||
+                (guards.call.push(delta.call) || "").replace(/\)$/, ") in a tool call");
+            if (loop) watchdog.trip(`${loop} (MODEL_REPETITION_GUARD)`, "repetition");
         };
     }
 

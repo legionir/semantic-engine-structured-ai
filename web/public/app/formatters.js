@@ -37,6 +37,48 @@ export function formatDuration(ms) {
 }
 
 
+/* a token count the way the console shows it: 380, 12.4k, 1.25M */
+export function formatTokens(value) {
+
+    const n = Math.max(0, Math.round(Number(value) || 0));
+
+    if (n < 1000) return String(n);
+    if (n < 999500) return `${(n / 1000).toFixed(n < 99950 ? 1 : 0).replace(/\.0$/, "")}k`;
+
+    return `${(n / 1e6).toFixed(n < 1e7 ? 2 : 1).replace(/\.?0+$/, "")}M`;
+}
+
+
+/*
+| A request's (or a sum's) tokens, short: "12.4k in · 380 out", "~" in front when
+| the endpoint sent no usage and they were estimated; and the long form
+| for a tooltip. Tokens only, never a price.
+*/
+export function tokensText(usage) {
+
+    if (!usage || !Number.isFinite(usage.prompt_tokens)) return "";
+
+    return `${usage.estimated ? "~" : ""}${formatTokens(usage.prompt_tokens)} in · ${formatTokens(usage.completion_tokens)} out`;
+}
+
+
+export function tokensTitle(usage, what = "this request") {
+
+    if (!usage || !Number.isFinite(usage.prompt_tokens)) return "";
+
+    const n = value => Math.round(Number(value) || 0).toLocaleString("en-US");
+    const requests = usage.requests > 1 ? ` (${usage.requests} requests)` : "";
+    const cached = usage.cached_tokens > 0 ? `, ${n(usage.cached_tokens)} of them cached` : "";
+    const estimated = usage.estimated === true || usage.estimated > 0
+        ? usage.requests > 1 && usage.estimated < usage.requests
+            ? `\n${usage.estimated} of the requests estimated: the endpoint sent no usage`
+            : "\nestimated: the endpoint sent no usage"
+        : "";
+
+    return `Tokens of ${what}${requests}: ${n(usage.prompt_tokens)} input${cached} · ${n(usage.completion_tokens)} output${estimated}`;
+}
+
+
 export function statusIcon(status) {
 
     return status === "running"

@@ -144,6 +144,8 @@ module.exports = async function Conversation({ test, card, console_ }) {
                 tool: "fs_write",
                 reason: "writes to the workspace",
                 groups: ["filesystem.write"],
+                risk: index === 1 ? "medium" : "high",
+                risk_reason: index === 1 ? "changes the workspace or reaches outside it" : "deletes files",
                 arguments: { path: `file${index}.md` }
             });
         }
@@ -161,6 +163,12 @@ module.exports = async function Conversation({ test, card, console_ }) {
         assert.match(dialog.textContent, /Approval required — fs_write/);
         assert.match(dialog.textContent, /1\/3 pending/);
         assert.match(dialog.textContent, /Also waiting/);
+        /* P2-03: the risk level is on the card, and on each request still waiting */
+        const pill = dialog.querySelector(".approval-risk .risk-pill");
+        assert.equal(pill.textContent, "medium");
+        assert.ok(pill.classList.contains("risk-medium"));
+        assert.match(dialog.querySelector(".approval-risk").textContent, /medium changes the workspace/);
+        assert.equal(dialog.querySelectorAll(".queue .risk-pill.risk-high").length, 2);
 
         const footer = dialog.children[2];
 
@@ -455,6 +463,50 @@ module.exports = async function Conversation({ test, card, console_ }) {
         assert.match(report[0].textContent, /2 files changed, 1 new file/);
     });
 
+    await test("P5-03: a git report carries the turn's checks, folded under one line, with Comment", () => {
+
+        console_.send({
+            type: "session:message",
+            message: {
+                role: "system",
+                kind: "git-report",
+                content: "1 file changed",
+                checks: "2 commands · tests: 0 passed, 1 failed",
+                walkthrough: {
+                    commands: [
+                        { command: "npm run build", exit_code: 0, ok: true, test: false, background: false, duration_ms: 2100 },
+                        { command: "npm test", exit_code: 1, ok: false, test: true, background: false, duration_ms: 5300 }
+                    ],
+                    tests: { passed: 0, failed: 1 },
+                    images: [{ tool: "mcp__playwright__browser_take_screenshot", count: 2 }],
+                    tools: 4
+                },
+                at: Date.now()
+            }
+        });
+
+        const walk = [...document.getElementById("chat").querySelectorAll(".git-report")].at(-1).querySelector(".walkthrough");
+
+        assert.ok(walk, "the checks are drawn under the report");
+        assert.ok(walk.classList.contains("failed"), "a failed test run colours the line");
+        assert.match(walk.querySelector("summary").textContent, /Checks 2 commands · tests: 0 passed, 1 failed/);
+        assert.deepEqual([...walk.querySelectorAll(".walkthrough-command code")].map(node => node.textContent), ["npm run build", "npm test"]);
+        assert.match(walk.querySelector(".walkthrough-command.bad .walkthrough-meta").textContent, /test · exit 1 · 5\.3s/);
+        assert.match(walk.querySelector(".walkthrough-images").textContent, /2 images from mcp__playwright__browser_take_screenshot/);
+
+        const box = document.getElementById("task");
+        let focused = false;
+        /* the real focus would leave a blur timer behind for later scenarios */
+        box.focus = () => { focused = true; };
+        box.value = "";
+        walk.querySelector(".walkthrough-comment").dispatch("click");
+        assert.equal(box.value, "About the walkthrough (failed: npm test): ");
+        assert.ok(focused, "the message box is focused for the reply");
+        delete box.focus;
+        box.value = "";
+        box.dispatch("input");
+    });
+
     await test("a request in flight is visible while it is waiting", async () => {
 
         console_.send({
@@ -467,7 +519,9 @@ module.exports = async function Conversation({ test, card, console_ }) {
         const chat =
             document.getElementById("chat");
 
-        assert.match(chat.textContent, /gpt-oss-20b · thinking/, "the model being asked, not the agent");
+        /* like a finished thinking bubble: the title above the box, with the time it began */
+        assert.match(chat.querySelector(".pending > .who").textContent, /^Thinking · \d\d:\d\d:\d\d · gpt-oss-20b$/, "the model being asked, not the agent");
+        assert.ok(chat.querySelector(".pending > .pending-box .text"), "the seconds are inside the box");
 
         const pending =
             [...chat.querySelectorAll(".pending")];
@@ -573,6 +627,86 @@ module.exports = async function Conversation({ test, card, console_ }) {
         );
     });
 
+    await test("P5-05: deleting a message whose turns changed files offers to restore them", async () => {
+
+        const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+        const deleteOf = text => [...document.getElementById("chat").querySelectorAll(".sent")]
+            .find(node => node.textContent.includes(text)).querySelector('button[aria-label="Delete message"]');
+        const confirmModal = () => document.querySelector(".modal.confirm-modal");
+        const press = label => [...confirmModal().querySelectorAll(".modal-foot button")].find(button => button.textContent === label).dispatch("click");
+
+        /* a message is rewound only between tasks */
+        const { state } = await import(require("url").pathToFileURL(require("path").join(__dirname, "..", "..", "..", "web", "public", "app", "store.js")).href);
+        const status = state.status;
+        state.status = "done";
+
+        /* no files changed: the sentence says they stay, no box */
+        deleteOf("rewindable").dispatch("click");
+        await settle();
+        assert.equal(confirmModal().querySelector(".message-restore-files"), null);
+        assert.match(confirmModal().textContent, /Files already changed stay as they are/);
+        press("Cancel");
+        await settle();
+
+        console_.send({ type: "run:snapshot", phase: "after", run_id: "run-ui-sent", turn_id: "turn-ui-sent", files: 2, added: 3, removed: 1 });
+        console_.reply("POST /api/rewind", { rewound: true, started: false });
+        deleteOf("rewindable").dispatch("click");
+        await settle();
+
+        const option = confirmModal().querySelector(".message-restore-files");
+        assert.ok(option, "the restore box is offered");
+        assert.match(option.textContent, /Also restore the files these turns changed \(2\)/);
+        option.querySelector("input").checked = true;
+        press("Delete");
+        await settle();
+
+        const sent = console_.posted.filter(item => item.url === "/api/rewind").at(-1);
+        assert.deepStrictEqual(sent.body, { turn_id: "turn-ui-sent", restore_files: true });
+        state.status = status;
+    });
+
+    await test("P5-07: a scheduled job that failed in another conversation is told here; its own conversation shows it already", async () => {
+
+        const chat = document.getElementById("chat");
+        const errors = () => [...chat.querySelectorAll(".bubble")].filter(node => /Scheduled job/.test(node.textContent));
+
+        console_.send({ type: "schedule:run", schedule_id: "sch_1", name: "Nightly tests", project_id: "prj-other", trigger: "schedule", status: "started" });
+        assert.equal(errors().length, 0, "a start says nothing");
+        console_.send({ type: "schedule:run", schedule_id: "sch_1", name: "Nightly tests", project_id: "prj-other", trigger: "schedule", status: "failed", detail: "model error" });
+        assert.equal(errors().length, 1);
+        assert.match(errors()[0].textContent, /Scheduled job "Nightly tests" failed: model error/);
+    });
+
+    await test("item 18: the main agent's context use and a degraded endpoint show small under the composer", async () => {
+
+        const note = document.getElementById("runNote");
+
+        console_.send({ type: "run:cost", agent: "reviewer", role: "L1", prompt_tokens: 900, context_window_tokens: 1000 });
+        assert.equal(note.querySelector(".run-context"), null, "a sub-agent's request is not the conversation's context");
+
+        console_.send({ type: "run:cost", agent: "main_agent", role: "MAIN", prompt_tokens: 42000, context_window_tokens: 100000 });
+        assert.equal(note.querySelector(".run-context").textContent, "context 42%");
+        assert.ok(!note.querySelector(".run-context").classList.contains("full"));
+
+        console_.send({ type: "run:cost", agent: "main_agent", role: "MAIN", prompt_tokens: 85000, context_window_tokens: 100000 });
+        assert.ok(note.querySelector(".run-context").classList.contains("full"), "80% and over is marked");
+
+        console_.send({ type: "run:cost", agent: "main_agent", role: "MAIN", prompt_tokens: 85000, context_window_tokens: null });
+        assert.equal(note.querySelector(".run-context").textContent, "context 85%", "an unknown window keeps the last known value");
+
+        console_.send({ type: "endpoint:degraded", role: "MAIN", model: "local-model", reason: "response_format is not supported", dropped: "response_format" });
+        const degraded = note.querySelector(".run-degraded");
+        assert.equal(degraded.textContent, "local-model: response schema off");
+        assert.equal(degraded.getAttribute("title"), "response_format is not supported");
+
+        /* later groups start from an empty note */
+        const { state, touch } = await import(require("url").pathToFileURL(require("path").join(__dirname, "..", "..", "..", "web", "public", "app", "store.js")).href);
+        state.contextUsage = null;
+        state.endpointDegraded = null;
+        touch("quality");
+        assert.equal(note.textContent.trim(), "");
+    });
+
     await test("a bubble is right-to-left only when most of its letters are, and the message box follows what is typed", async () => {
 
         const chat = document.getElementById("chat");
@@ -610,7 +744,7 @@ module.exports = async function Conversation({ test, card, console_ }) {
         send({ role: "assistant", kind: "model", agent: "main_agent", iteration: 1, turn_id: "turn-model", model: "gpt-5-mini", content: "{}" });
         let thinking = [...chat.querySelectorAll(".bubble.thinking details")];
         assert.equal(thinking.at(-1).open, true, "the newest reasoning is open");
-        assert.match(thinking.at(-1).querySelector("summary").textContent, /thinking · gpt-5-mini · iteration 1/);
+        assert.match(thinking.at(-1).querySelector("summary").textContent, /^Thinking · \d\d:\d\d:\d\d · gpt-5-mini · iteration 1$/, "the title carries the time");
 
         send({ role: "assistant", kind: "thinking", agent: "reviewer", iteration: 2, turn_id: "turn-model", model: "claude-x", content: "step two" });
         thinking = [...chat.querySelectorAll(".bubble.thinking details")];

@@ -385,6 +385,25 @@ module.exports = async function ControlRoutes(shared, request) {
         return true;
     }
 
+    /* the default workspace's token usage (a project's: /api/projects/<id>/usage) */
+    if (
+        pathname === "/api/usage" &&
+        req.method === "GET"
+    ) {
+
+        if (!consoleAuth.allowsAllProjects(claims)) {
+            sendJson(res, 403, { error: "this token reads the usage of its own projects only" });
+            return true;
+        }
+
+        sendJson(res, 200, {
+            project_id: null,
+            retention_days: runtime.settings.get("USAGE_RETENTION_DAYS"),
+            ...runtime.usage.read(runtime.usage.queryOptions(url && url.searchParams))
+        });
+        return true;
+    }
+
     if (
         pathname === "/api/metrics" &&
         req.method === "GET"

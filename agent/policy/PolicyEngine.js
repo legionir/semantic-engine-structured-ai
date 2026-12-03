@@ -6,9 +6,8 @@ const { PolicyMatcher, DECISIONS } = require("./PolicyMatcher");
 const { PolicyRegistry } = require("./PolicyRegistry");
 const { ApprovalManager } = require("./ApprovalManager");
 const { planModeRefusal, isPlanModeRun } = require("./PlanModeGate");
-const {
-    PolicyDeniedError
-} = require("./PolicyErrors");
+const { automaticAnswer } = require("./ActionRisk");
+const { PolicyDeniedError, ApprovalDeniedError } = require("./PolicyErrors");
 
 
 function currentRunContext() {
@@ -508,36 +507,7 @@ class PolicyEngine {
 
         if (evaluation.decision === DECISIONS.REQUIRE_APPROVAL) {
 
-            /*
-            | SA-POL-004/SA-POL-008: a denied approval used to throw out of
-            | `requestApproval` before any decision event was emitted — the
-            | audit trail only ever saw approvals that were granted. The
-            | denial IS the security-relevant event; emit it (with
-            | approved:false) before rethrowing.
-            */
-            let approval;
-
-            try {
-
-                approval = await this.requestApproval(evaluation, args);
-
-            } catch (error) {
-
-                this.onDecision({
-                    ...evaluation,
-                    approved: false,
-                    denial: true
-                });
-                throw error;
-            }
-
-            this.onDecision({
-                ...evaluation,
-                approved: approval.approved,
-                approval_mode: approval.mode,
-                gateway_cached: approval.gateway_cached === true
-            });
-
+            await this.enforceApproval(evaluation, args);
             return evaluation;
         }
 
@@ -551,7 +521,21 @@ class PolicyEngine {
        same boundary as ordinary policy approvals. */
     async enforceApproval(evaluation, args) {
 
-        /* SA-POL-004: same denial-audit contract as `enforce` above. */
+        /* P2-03/P5-07: below the risk threshold, or under a scheduled job's policy, the rules answer */
+        const auto = automaticAnswer(evaluation, { threshold: settings.get("APPROVAL_RISK_THRESHOLD"), runPolicy: currentRunContext()?.approvalPolicy });
+        if (auto) {
+            const approval = this.approvalManager.store.record({ tool: evaluation.tool, agent: evaluation.agent, reason: evaluation.reason, project_id: evaluation.project_id || null, risk: evaluation.risk, at: new Date().toISOString(), approved: auto.approved, mode: auto.mode });
+            this.onDecision({ ...evaluation, approved: auto.approved, approval_mode: auto.mode, ...(auto.approved ? {} : { denial: true }) });
+            if (!auto.approved) throw new ApprovalDeniedError(evaluation.tool, `${evaluation.reason} (refused by the job's approval policy)`);
+            return approval;
+        }
+
+        /*
+        | SA-POL-004/SA-POL-008: a denied approval used to throw out of
+        | `requestApproval` before any decision event was emitted, so the
+        | audit trail only saw approvals that were granted. The denial IS
+        | the security-relevant event; emit it (approved:false) and rethrow.
+        */
         let approval;
 
         try {

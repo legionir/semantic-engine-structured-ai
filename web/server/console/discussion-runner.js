@@ -62,6 +62,10 @@ module.exports = function createDiscussionRunner(shared) {
             PERSONAS
         } = DISCUSSION_MODULE;
 
+        if (shared.updateRefuses?.({})) {
+            throw Object.assign(new Error("the server is restarting for an update: try again in a minute"), { status: 503, code: "UPDATING" });
+        }
+
         const available = PERSONAS.map(persona => persona.id);
         const unknown = personas.filter(id => !available.includes(id));
 

@@ -17,6 +17,7 @@ import { el } from "./console-core.js";
 import { apiRequest, formatBytes } from "./operator-api.js";
 import { SkeletonCards, SkeletonRows } from "./skeleton-view.js";
 import { openProcesses } from "./processes-controller.js";
+import { UpdateSection, refreshUpdate, updateActions } from "./update-view.js";
 
 
 let timer = null;
@@ -195,6 +196,8 @@ export async function refreshSystemWarnings() {
 
     if (result.ok) {
         markSystemWarnings(result.payload.warnings);
+        /* this token is the admin's (the update banner offers the update) */
+        state.consoleAdmin = true;
         if (state.system) state.system.data = result.payload;
         touch("system");
     } else if ((result.status === 401 || result.status === 403) && button) {
@@ -228,6 +231,13 @@ const actions = {
 };
 
 
+/* update:status: the open modal follows the update */
+export function updateChanged() {
+
+    if (timer) void refreshUpdate();
+}
+
+
 export function openSystem() {
 
     let dispose = () => {};
@@ -243,11 +253,19 @@ export function openSystem() {
         }
     });
 
-    dispose = mountInModal(handle, () => SystemBody({ view: system(), actions }), ["system"]);
+    dispose = mountInModal(handle, () => html`
+        ${UpdateSection({ view: state.updateView || {}, actions: updateActions, live: state.update, serverChanged: Boolean(state.serverChanged) })}
+        ${SystemBody({ view: system(), actions })}
+    `, ["system", "update"]);
 
     void refresh();
+    void refreshUpdate();
     clearInterval(timer);
-    timer = setInterval(refresh, 4000);
+    timer = setInterval(() => {
+        void refresh();
+        /* an update in flight moves on: follow it (the event can be missed across the restart) */
+        if (state.updateView?.data?.job || state.update?.job) void refreshUpdate();
+    }, 4000);
 
     return handle;
 }

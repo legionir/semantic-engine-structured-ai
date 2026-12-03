@@ -156,6 +156,18 @@ module.exports = [
         "description": "How a call that needs approval is answered. The safe default asks an operator."
     },
     {
+        "key": "APPROVAL_RISK_THRESHOLD",
+        "group": "policy",
+        "type": "enum",
+        "values": [
+            "all",
+            "medium",
+            "high"
+        ],
+        "default": "all",
+        "description": "Which calls still need approval by risk level: all of them, medium and high only, or high only. Lower-risk calls are approved by the rules, also in deny mode; MCP_APPROVAL=always, restricted MCP servers and cross-project writes always ask."
+    },
+    {
         "key": "ALLOW_PRIVATE_NETWORK",
         "group": "policy",
         "type": "boolean",

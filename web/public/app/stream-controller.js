@@ -9,15 +9,18 @@
 */
 
 import { batch, REGIONS, state, touch } from "./store.js";
-import { applySnapshot as reduceSnapshot, reduce } from "./runtime-state.js";
+import { reduce } from "./runtime-state.js";
+import { applySnapshot as reduceSnapshot } from "./snapshot-state.js";
 import { refreshSession } from "./history-controller.js";
 import { loadSettings } from "./settings-controller.js";
 import { projectRunSettled } from "./queue-controller.js";
-import { refreshSystemWarnings } from "./system-view.js";
+import { refreshSystemWarnings, updateChanged } from "./system-view.js";
 import { refreshInterrupted } from "./interrupted-controller.js";
 import { onMcpEvent } from "./mcp-controller.js";
 import { authenticatedUrl } from "./auth-transport.js";
 import { loadGatewayHealth } from "./health-controller.js";
+import { refreshSchedules } from "./schedules-controller.js";
+import { notifyError } from "./console-core.js";
 
 
 /*
@@ -59,9 +62,27 @@ function runEffects(effects) {
             refreshSession(effect.id);
         } else if (effect.type === "systemChanged") {
             refreshSystemWarnings();
+        } else if (effect.type === "updateChanged") {
+            updateChanged();
         } else if (effect.type === "refreshInterrupted") {
             refreshInterrupted();
+        } else if (effect.type === "scheduleRun") {
+            scheduleRun(effect);
         }
+    }
+}
+
+
+/*
+| P5-07: the open Schedules panel follows its jobs. A failed run shows in
+| its own conversation; looking at another one, a line here says so.
+*/
+function scheduleRun(effect) {
+
+    if (state.schedulesModal?.isOpen()) refreshSchedules();
+
+    if (effect.status === "failed" && effect.projectId !== (state.currentProjectId || null)) {
+        notifyError(`Scheduled job "${effect.name}" failed${effect.detail ? `: ${effect.detail}` : ""}`);
     }
 }
 

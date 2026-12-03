@@ -178,7 +178,8 @@ class RunManager {
         reasoningEffort = null,
         planMode = false,
         goal = null,
-        maxCostUsd = null
+        maxCostUsd = null,
+        approvalPolicy = null
     } = {}) {
 
         const context =
@@ -193,7 +194,8 @@ class RunManager {
                 reasoningEffort,
                 planMode,
                 goal,
-                maxCostUsd
+                maxCostUsd,
+                approvalPolicy
             });
 
         return context;

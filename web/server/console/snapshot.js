@@ -18,6 +18,7 @@
 const core = require("../../../agent");
 const consoleAuth = core.ConsoleAuth;
 const { isImageMessage } = core.ImageChannel;
+const { publicView: publicUpdateView } = require("./updater");
 
 
 module.exports = function createSnapshot(shared) {
@@ -66,6 +67,13 @@ module.exports = function createSnapshot(shared) {
             model:
                 runtime.activeModel({}),
 
+            /* the version this server runs: a browser that sees it change offers a reload */
+            server:
+                shared.updater ? { version: shared.updater.running.version, commit: shared.updater.running.commit } : null,
+
+            update:
+                shared.updater ? publicUpdateView(shared.updater.view()) : null,
+
             approval_mode:
                 runtime.getApprovalMode(),
 
@@ -96,6 +104,8 @@ module.exports = function createSnapshot(shared) {
                         agent: request.agent,
                         tool: request.tool,
                         reason: request.reason,
+                        risk: request.risk || null,
+                        risk_reason: request.risk_reason || null,
                         arguments: request.arguments,
                         project_id: request.project_id || null
                     })

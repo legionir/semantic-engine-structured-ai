@@ -15,6 +15,7 @@ const { host } = require("./engineContext");
 const RetryController = require("./RetryController");
 const RunState = require("./RunState");
 const RunCorrections = require("./RunCorrections");
+const AgentScope = require("./AgentScope");
 
 
 async function runSubAgentLoop({
@@ -76,8 +77,7 @@ async function runSubAgentLoop({
             context
         );
 
-    const scope =
-        `${agentName}#${depth}`;
+    const scope = context?.scope || AgentScope.claim(h.currentRun(), agentName, depth);
 
     const progress = {
         tools: 0,
@@ -122,7 +122,7 @@ async function runSubAgentLoop({
 
     for (
         let iteration = 1;
-        iteration <= h.settings.get("MAX_ITERATIONS");
+        iteration <= Math.min(h.settings.get("MAX_ITERATIONS"), agentDefinition.max_turns || Infinity);
         iteration++
     ) {
 
@@ -153,7 +153,7 @@ async function runSubAgentLoop({
         );
 
         const data =
-            await require("./RetryController").callAI({
+            await RetryController.callAI({
                 messages,
 
                 agentDefinition,
@@ -184,7 +184,7 @@ async function runSubAgentLoop({
             }
 
             const note =
-                require("./RetryController").noteMalformed(progress, error);
+                RetryController.noteMalformed(progress, error);
 
             h.logLine(
                 scope,
@@ -234,7 +234,7 @@ async function runSubAgentLoop({
         /* The correction succeeded. A malformed-answer allowance is a retry
            budget for one bad-response streak, not a lifetime quota that can
            stop an otherwise productive long run hours later. */
-        require("./RetryController").clearMalformed(progress);
+        RetryController.clearMalformed(progress);
 
         const message =
             parsed.message;
@@ -448,7 +448,7 @@ async function runMainLoop({
             }
 
             const note =
-                require("./RetryController").noteMalformed(progress, error);
+                RetryController.noteMalformed(progress, error);
 
             h.logLine(
                 "main_agent",
@@ -495,7 +495,7 @@ async function runMainLoop({
             continue;
         }
 
-        require("./RetryController").clearMalformed(progress);
+        RetryController.clearMalformed(progress);
 
         const message =
             parsed.message;

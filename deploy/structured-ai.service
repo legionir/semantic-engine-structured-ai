@@ -16,6 +16,11 @@
 #        --shell /usr/sbin/nologin structured-ai
 #   sudo mkdir -p /srv/structured-ai && sudo chown structured-ai: /srv/structured-ai
 #
+# One-click update (System -> Update) writes the code: give it to the service
+# user once (sudo chown -R structured-ai: /opt/structured-ai). The console
+# exits with 75 after an update and Restart= below starts the new version;
+# one that does not come up is rolled back on its 4th start.
+#
 # Change User, WorkingDirectory, STRUCTURED_AI_ROOT and ReadWritePaths
 # together if yours differ. Keep the code (/opt/structured-ai) apart from
 # STRUCTURED_AI_ROOT: a project overlapping the code is refused unless

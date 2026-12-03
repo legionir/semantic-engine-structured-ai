@@ -265,9 +265,10 @@ module.exports = async function registriesAndSchemaCases(ctx) {
             context.environment.platform,
             process.platform
         );
+        /* the model is shown the root with "/" on Windows (every tool takes it) */
         assert.equal(
             context.workspace.root,
-            context.runtime.workspace_root
+            process.platform === "win32" ? context.runtime.workspace_root.replace(/\\/g, "/") : context.runtime.workspace_root
         );
     });
 

@@ -11,6 +11,7 @@ const compatibility = require("./RequestCompatibility");
 const { routedConfig } = require("./RoleProfileOverrides");
 const { logs: defaultLogs, clip } = require("../runtime/LogStore");
 const { streamSession, readChatCompletion } = require("./ChatStream");
+const ResponseUsage = require("./ResponseUsage");
 
 /* Where a request went, without credentials or query parameters. */
 function describeEndpoint(url) {
@@ -131,6 +132,7 @@ function createAgentRequestExecutor(deps) {
             if (live.watchdog.reason || err.code === "aborted" || err.name === "AbortError") {
                 const aborted = new Error(`Model request aborted: ${live.abortReason() || err.message}`);
                 aborted.retryable = !deps.isRunCancelled();
+                aborted.repetition = live.watchdog.kind === "repetition";
                 finishWaiting("aborted");
                 logs.record(
                     deps.isRunCancelled() ? "info" : "warn",
@@ -172,10 +174,8 @@ function createAgentRequestExecutor(deps) {
             requestSignal.release();
         }
 
-        finishWaiting("answered");
-        if (typeof deps.recordUsage === "function" && data) {
-            deps.recordUsage({ model: data.model || profile.model, usage: data.usage, agent, role: roleKey, request, response: data });
-        }
+        /* P3-05: what the response cost, against the run's cap; request:end carries its tokens */
+        finishWaiting("answered", ResponseUsage.record(deps, data, { profile, agent, role: roleKey, request }));
         return data;
     }
 
@@ -204,11 +204,12 @@ function createAgentRequestExecutor(deps) {
 
         deps.events.emit("request:start", { agent, role: role || "MAIN", model: profile.model });
 
-        const finishWaiting = outcome => deps.events.emit("request:end", {
+        const finishWaiting = (outcome, usage = null) => deps.events.emit("request:end", {
             agent,
             role: role || "MAIN",
             outcome,
-            duration_ms: Date.now() - waitingSince
+            duration_ms: Date.now() - waitingSince,
+            ...ResponseUsage.endFields(usage, profile.model)
         });
 
         /* what every failure record says about the request */
@@ -269,6 +270,7 @@ function createAgentRequestExecutor(deps) {
                     const reason = live.abortReason();
                     const aborted = new Error(`Model request aborted: ${reason}`);
                     aborted.retryable = !deps.isRunCancelled();
+                    aborted.repetition = live.watchdog.kind === "repetition";
                     finishWaiting("aborted");
                     logs.record(
                         deps.isRunCancelled() ? "info" : "warn",
@@ -294,10 +296,6 @@ function createAgentRequestExecutor(deps) {
             }
 
             const responseOk = response.status >= 200 && response.status < 300;
-
-            if (responseOk) {
-                finishWaiting("answered");
-            }
 
             let data;
             let parsed = true;
@@ -343,6 +341,7 @@ function createAgentRequestExecutor(deps) {
             }
 
             if (!parsed) {
+                finishWaiting("invalid response");
                 logs.error(
                     "ai",
                     `AI response from ${target.host} is not valid JSON (${profile.model})`,
@@ -351,10 +350,8 @@ function createAgentRequestExecutor(deps) {
                 throw new Error(`Invalid JSON response: ${text}`);
             }
 
-            /* P3-05: what the response cost, against the run's cap */
-            if (typeof deps.recordUsage === "function" && data) {
-                deps.recordUsage({ model: data.model || profile.model, usage: data.usage, agent, role: role || "MAIN", request, response: data });
-            }
+            /* P3-05: what the response cost, against the run's cap; request:end carries its tokens */
+            finishWaiting("answered", ResponseUsage.record(deps, data, { profile, agent, role: role || "MAIN", request }));
 
             return data;
         }

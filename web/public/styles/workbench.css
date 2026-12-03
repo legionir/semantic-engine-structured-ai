@@ -361,6 +361,12 @@ button.filter-pill[aria-pressed="true"] { color: var(--accent); border-color: va
 .decision-pill.pending { color: var(--warn); border-color: rgba(240, 184, 76, .45); background: rgba(240, 184, 76, .08); }
 .decision-pill.accepted { color: var(--ok); border-color: rgba(62, 207, 154, .45); background: rgba(62, 207, 154, .08); }
 .decision-pill.rejected { color: var(--bad); border-color: rgba(255, 107, 125, .45); background: rgba(255, 107, 125, .08); }
+/* P2-03: an approval's risk level */
+.risk-pill { display: inline-block; padding: 0 7px; border-radius: var(--r-pill); border: 1px solid var(--line); font-size: 11px; font-weight: 650; line-height: 18px; vertical-align: 1px; }
+.risk-pill.risk-low { color: var(--ok); border-color: rgba(62, 207, 154, .45); background: rgba(62, 207, 154, .08); }
+.risk-pill.risk-medium { color: var(--warn); border-color: rgba(240, 184, 76, .45); background: rgba(240, 184, 76, .08); }
+.risk-pill.risk-high { color: var(--bad); border-color: rgba(255, 107, 125, .45); background: rgba(255, 107, 125, .08); }
+.approval-risk { color: var(--muted); }
 .change-status { color: var(--muted); }
 .change-counts, .turn-changes { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .plus { color: var(--ok); }
@@ -406,6 +412,8 @@ button.filter-pill[aria-pressed="true"] { color: var(--accent); border-color: va
 }
 .turn-execution.has-failures .turn-execution-title { color: var(--bad); }
 .turn-execution-count { overflow: hidden; text-overflow: ellipsis; letter-spacing: 0; }
+/* the step's tokens, small and faint at the end of the line */
+.turn-execution-tokens { margin-left: auto; flex: 0 0 auto; font-weight: 500; letter-spacing: 0; color: var(--faint); font-variant-numeric: tabular-nums; }
 .turn-execution-body { padding: 6px 0 8px; max-height: 340px; }
 .turn-execution-phases { padding: 2px 14px 6px; font-size: 11px; color: var(--muted); font-family: var(--mono); }
 
@@ -559,6 +567,7 @@ button.message-action::before {
 }
 .message-edit-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(109, 155, 255, .18); }
 .message-edit-note { margin: 0; font-size: 12px; color: var(--muted); }
+.message-restore-files { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
 
 @media (min-width: 640px) {
   button.file-entry-open { min-height: 48px; padding: 7px 10px; }
