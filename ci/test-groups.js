@@ -104,6 +104,7 @@ const GROUPS = [
             "test/providers/compatibility.test.js",
             "test/providers/streaming.test.js",
             "test/providers/model-catalog.test.js",
+            "test/providers/provider-catalog.test.js",
             "test/providers/ollama-context.test.js"
         ]
     },

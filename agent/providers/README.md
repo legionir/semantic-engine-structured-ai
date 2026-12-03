@@ -42,11 +42,42 @@ settings below are locked by `WorkspaceTrust`.
   ```
 
 - `PROVIDER_FALLBACKS` (secret, JSON list): tried in order when the primary still fails.
+- `PROVIDERS` (JSON list): named endpoints a layer may point at. Each entry is
+  `{id, type, baseUrl, apiKey, region?, apiVersion?}`: a unique `id` of
+  `[a-z0-9_-]` (no `/`; `default` is reserved), a `type` from the registry
+  table above, an `http(s)` `baseUrl`, and an `apiKey` that is only ever a
+  `${secret:NAME}` reference — the value lives in the SecretStore, no route
+  returns it, and logs mask it. A project file that sets `PROVIDERS` (or any
+  `ENDPOINT_*` key) is refused by `WorkspaceTrust`. Two providers:
+
+  ```json
+  [
+    { "id": "p-anthropic", "type": "anthropic",
+      "baseUrl": "https://api.anthropic.com", "apiKey": "${secret:ANTHROPIC_KEY}" },
+    { "id": "p-openrouter", "type": "openrouter",
+      "baseUrl": "https://openrouter.ai/api/v1", "apiKey": "${secret:OPENROUTER_KEY}" }
+  ]
+  ```
+
+- `ENDPOINT_<ROLE>_MODEL` for a role (`MAIN`, `L1`, `L2`, `L3`, `SUMMARY`) may
+  be a `Provider/Model` reference into `PROVIDERS`, split on the **first** `/`:
+  `p3/qwen/qwen-2.5` is provider `p3` with model `qwen/qwen-2.5`, and a model
+  without a prefix resolves against `default` (the primary endpoint). With
+  `PROVIDERS` configured an unknown id is a clear error; without any `PROVIDERS`
+  a slash stays part of the model name. The legacy `provider:model` short form
+  keeps working in `PROVIDER_ROLES` and `PROVIDER_FALLBACKS`.
+- `ENDPOINT_<ROLE>_FALLBACKS` (secret, JSON list): the layer's own fallback
+  chain — provider specs or `Provider/Model` refs tried in order when that
+  layer's request fails with 429 or a 5xx. The router records
+  `routing.fallback` and never retries an abort or a stream that already
+  emitted output. Empty uses `PROVIDER_FALLBACKS`.
 - `AGENT_PROXY_URL` (secret, optional): routes every provider request through `http://host:port`, `socks5://host:port` or `socks5h://host:port`. Credentials may be included in the URL and are masked in the web settings view. It is read for each request; changing it in the console takes effect on the next request without restarting the provider router. `--proxy-url <url>` sets it for a CLI process, or set `AGENT_PROXY_URL` in the environment.
 - `MAX_REQUEST_RETRIES`, `RETRY_BASE_MS`, `MAX_REQUEST_MS`: retry and timeout policy.
 
 An entry for a provider other than the primary one never inherits the primary
-endpoint or key, and it must name its own model.
+endpoint or key, and it must name its own model. When a layer names a
+`PROVIDERS` entry, that layer wins over the same role in `PROVIDER_ROLES`
+(once-per-role warning in the log).
 
 ## Router
 
@@ -63,7 +94,10 @@ the agent loop can switch to the router without changing its request code.
 
 `test/p1/p11.test.js` runs every adapter against recorded answers in
 `test/fixtures/providers.json` (chat, stream, tool call, 429, 5xx, prose-wrapped
-actions). `ci/provider-smoke.js` runs one fixed scenario against real providers
+actions). `test/providers/provider-catalog.test.js` covers the phase-2 catalog:
+`PROVIDERS` validation, `Provider/Model` ref parsing, multi-provider layer
+routing and cross-provider fallback, all against the same recorded answers and
+without the network. `ci/provider-smoke.js` runs one fixed scenario against real providers
 whose credentials are present. `.github/workflows/provider-smoke.yml` runs it
 nightly and requires at least four configured providers. Add the corresponding
 GitHub Actions secrets (`SMOKE_OPENAI_API_KEY`/`MODEL`,

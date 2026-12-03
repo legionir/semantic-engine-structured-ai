@@ -6,7 +6,8 @@
 |--------------------------------------------------------------------------
 |
 | One short line per model request: when, who asked (the agent, a
-| sub-agent, a discussion persona, the reviewer), which model, how many
+| sub-agent, a discussion persona, the reviewer), which provider and
+| model, how many
 | input, output and cached tokens, whether the numbers are the provider's
 | or an estimate (an endpoint that sends no usage), and how long it took.
 |
@@ -75,6 +76,7 @@ function recordOf(event) {
         agent: text(event.agent) || "main_agent",
         scope: text(event.scope),
         role: text(event.role, 20),
+        provider: text(event.provider),
         model: text(event.model),
         prompt_tokens: count(event.prompt_tokens),
         completion_tokens: count(event.completion_tokens),
@@ -200,6 +202,29 @@ function sourceOf(record) {
 }
 
 
+/* provider and model together, the phase-2 grouping (the totals above never change) */
+function byProviderModel(records) {
+
+    const groups = new Map();
+
+    for (const record of records) {
+
+        const provider = record.provider || "unknown";
+        const model = record.model || "unknown";
+        const key = `${provider} / ${model}`;
+
+        if (!groups.has(key)) {
+            groups.set(key, { ...emptyGroup({}), provider, model, provider_model: key });
+        }
+
+        addTo(groups.get(key), record);
+    }
+
+    return [...groups.values()].sort((a, b) =>
+        (b.prompt_tokens + b.completion_tokens) - (a.prompt_tokens + a.completion_tokens));
+}
+
+
 /* totals and groups of some records */
 function summarize(records) {
 
@@ -210,6 +235,7 @@ function summarize(records) {
     return {
         totals,
         by_model: groupBy(records, record => record.model, "model"),
+        by_provider_model: byProviderModel(records),
         by_agent: groupBy(records, record => record.agent, "agent"),
         by_source: groupBy(records, sourceOf, "source"),
         by_day: groupBy(records, record => dayOf(record.at), "day").sort((a, b) => (a.day < b.day ? 1 : -1))

@@ -1,8 +1,12 @@
 /*
 | Role-based endpoint configuration shared by the agent and prompt layer.
 | Keep provider-independent model selection here; transport-specific
-| request construction belongs to the provider adapters.
+| request construction belongs to the provider adapters. A layer's model
+| may be a Provider/Model reference into PROVIDERS; only the model part
+| reaches the profile (the provider is routed in RoleProfileOverrides).
 */
+
+const { resolveModel } = require("./ProviderCatalog");
 
 const ROLES = ["MAIN", "L1", "L2", "L3", "SUMMARY"];
 
@@ -50,7 +54,7 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
         const name = ROLES.includes(role) ? role : "MAIN";
         const baseUrl = settings.get(`ENDPOINT_${name}_BASE_URL`) || currentBaseUrl();
         const apiKey = settings.get(`ENDPOINT_${name}_API_KEY`) || currentApiKey();
-        const roleModel = settings.get(`ENDPOINT_${name}_MODEL`);
+        const roleModel = resolveModel(settings, settings.get(`ENDPOINT_${name}_MODEL`));
         const roleTemperature = settings.get(`ENDPOINT_${name}_TEMPERATURE`);
         const runEffort = getRunEffort();
         const roleEffort = settings.get(`ENDPOINT_${name}_REASONING_EFFORT`);

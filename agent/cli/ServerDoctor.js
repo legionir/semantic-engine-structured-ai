@@ -30,6 +30,7 @@ const EnvFile = require("../config/EnvFile");
 const Layout = require("../projects/Layout");
 const SystemOverlap = require("../projects/SystemOverlap");
 const ModelCatalog = require("../providers/ModelCatalog");
+const { providerChecks } = require("./ProviderDoctor");
 const { resolveDataHome } = require("../projects/ProjectStore");
 const PACKAGE = require("../../package.json");
 
@@ -433,6 +434,7 @@ async function diagnose(options = {}) {
         secretFileCheck(dataHome),
         consoleTokenCheck(settings, host),
         await endpointCheck(settings, options.endpoint || {}),
+        ...(await providerChecks(settings, options.endpoint || {})),
         ...resourceChecks(),
         sandboxCheck()
     ].filter(Boolean);

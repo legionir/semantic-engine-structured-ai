@@ -1,13 +1,78 @@
 "use strict";
 
-/*
+/* 
 | A routed request (several providers, roles or fallbacks) with the
 | per-role endpoint settings (ENDPOINT_<ROLE>_*) the resolved profile
 | carries applied to the provider it shares with the primary. Retries are
 | the executor's, so each spec gets maxRetries 0.
+|
+| Plan phase 2: roles are also built from the layers. An
+| ENDPOINT_<ROLE>_MODEL that names a PROVIDERS entry ("p3/qwen-2.5")
+| routes that layer to that provider, winning over PROVIDER_ROLES with a
+| warning, and ENDPOINT_<ROLE>_FALLBACKS gives the layer its own
+| fallback chain (429/5xx moves on; the router never retries an abort or
+| a stream that already emitted).
 */
 
 const { fromSettings, inherit } = require("./ProviderConfig");
+const { providerNames } = require("./ProviderRegistry");
+const ProviderCatalog = require("./ProviderCatalog");
+const { ROLES } = require("./EndpointProfiles");
+const { logs } = require("../runtime/LogStore");
+
+const warnedLayers = new Set();
+
+
+/* does this request need the router? (a second provider, roles, fallbacks) */
+function hasMultiProviderConfig(settings) {
+
+    const provider = settings.get("AGENT_PROVIDER");
+
+    if (provider && provider !== "openai-compatible" && providerNames().includes(provider)) {
+        return true;
+    }
+
+    const realStore = typeof settings.definitionOf === "function";
+    const roles = settings.get("PROVIDER_ROLES");
+
+    if (roles && String(roles).trim() !== "" && (realStore || String(roles).trim().startsWith("{"))) {
+        return true;
+    }
+
+    const fallbacks = settings.get("PROVIDER_FALLBACKS");
+
+    if (fallbacks && String(fallbacks).trim() !== "" && (realStore || String(fallbacks).trim().startsWith("["))) {
+        return true;
+    }
+
+    /* named providers and per-layer fallback chains route through the router too */
+    const providers = settings.get("PROVIDERS");
+
+    if (providers && String(providers).trim() !== "" && (realStore || String(providers).trim().startsWith("["))) {
+        return true;
+    }
+
+    for (const role of ROLES) {
+        const layerFallbacks = settings.get(`ENDPOINT_${role}_FALLBACKS`);
+        if (layerFallbacks && String(layerFallbacks).trim() !== "" && (realStore || String(layerFallbacks).trim().startsWith("["))) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+function warnLayerOverride(role) {
+
+    if (warnedLayers.has(role)) return;
+
+    warnedLayers.add(role);
+    logs.warn(
+        "ai",
+        `ENDPOINT_${role}_MODEL names a PROVIDERS entry and overrides PROVIDER_ROLES["${role}"]; the layer wins.`
+    );
+}
 
 
 function applyRoleProfileOverrides(settings, spec, profile, primaryProvider) {
@@ -34,15 +99,105 @@ function applyRoleProfileOverrides(settings, spec, profile, primaryProvider) {
 }
 
 
+/* the layer specs: one per role whose model names a PROVIDERS entry */
+function layerRoles(settings, baseConfig, entries) {
+
+    const out = {};
+
+    for (const role of ROLES) {
+
+        const ref = ProviderCatalog.resolveRef(settings.get(`ENDPOINT_${role}_MODEL`), entries);
+
+        if (!ref || ref.providerId === "default") continue;
+
+        const entry = ProviderCatalog.findEntry(entries, ref.providerId);
+        const temperature = Number(settings.get(`ENDPOINT_${role}_TEMPERATURE`));
+        const raw = ProviderCatalog.rawSpecFor(
+            entry,
+            ref.model,
+            settings,
+            temperature >= 0 ? temperature : baseConfig.primary.temperature
+        );
+
+        out[role] = inherit(raw, baseConfig.primary, "role");
+    }
+
+    return out;
+}
+
+
+/* ENDPOINT_<ROLE>_FALLBACKS: refs and legacy specs, against the role's main spec */
+function roleFallbacks(settings, role, entries, main) {
+
+    const list = ProviderCatalog.parseRoleFallbacks(role, settings.get(`ENDPOINT_${role}_FALLBACKS`));
+
+    return list.map(item => {
+
+        if (typeof item === "string") {
+
+            const text = item.trim();
+            const slash = text.indexOf("/");
+
+            if (slash > 0) {
+
+                const prefix = text.slice(0, slash);
+                const model = text.slice(slash + 1);
+
+                if (prefix === "default") {
+                    return inherit({ model }, main, "fallback");
+                }
+
+                const entry = ProviderCatalog.findEntry(entries, prefix);
+
+                if (entry) {
+                    return inherit(ProviderCatalog.rawSpecFor(entry, model, settings), main, "fallback");
+                }
+
+                if (entries.length > 0) {
+                    /* resolveRef wording: the id is unknown */
+                    ProviderCatalog.resolveRef(text, entries);
+                }
+            }
+        }
+
+        return inherit(item, main, "fallback");
+    });
+}
+
+
 /* the router's config for one request: retries stay with the executor */
 function routedConfig(settings, profile) {
     const baseConfig = fromSettings(settings);
     const primaryProvider = baseConfig.primary.provider;
     const apply = spec => applyRoleProfileOverrides(settings, spec, profile, primaryProvider);
+    const entries = ProviderCatalog.parse(settings.get("PROVIDERS"));
     const roles = {};
+
     for (const [k, v] of Object.entries(baseConfig.roles || {})) {
         roles[k] = apply(v);
     }
+
+    /* layers win over PROVIDER_ROLES (item 20), with a warning */
+    for (const [role, spec] of Object.entries(layerRoles(settings, baseConfig, entries))) {
+        if (roles[role]) warnLayerOverride(role);
+        roles[role] = apply(spec);
+    }
+
+    /* the layer's own fallback chain (item 19) */
+    for (const role of ROLES) {
+
+        const extra = roleFallbacks(settings, role, entries, roles[role] || baseConfig.primary);
+
+        if (!extra.length) continue;
+
+        const main = roles[role] || apply({ ...baseConfig.primary });
+
+        roles[role] = apply({
+            ...main,
+            fallbacks: [...extra, ...(Array.isArray(main.fallbacks) ? main.fallbacks : [])]
+        });
+    }
+
     return {
         ...baseConfig,
         primary: apply(baseConfig.primary),
@@ -55,4 +210,4 @@ function routedConfig(settings, profile) {
 }
 
 
-module.exports = { applyRoleProfileOverrides, routedConfig };
+module.exports = { applyRoleProfileOverrides, routedConfig, hasMultiProviderConfig };

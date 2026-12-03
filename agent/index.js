@@ -50,6 +50,7 @@ const MODULES = {
     ProjectClone: "./projects/ProjectClone",
     Layout: "./projects/Layout",
     ModelCatalog: "./providers/ModelCatalog",
+    ProviderCatalog: "./providers/ProviderCatalog",
     ReviewRunner: "./review/ReviewRunner",
     BestEffort: "./runtime/BestEffort",
     ImageChannel: "./runtime/ImageChannel",

@@ -174,7 +174,7 @@ module.exports = [
         "type": "string",
         "default": "",
         "secret": true,
-        "description": "JSON map of role (planner, coder, observer, ...) to a provider spec {provider, model, baseUrl, apiKey, fallbacks} or \"provider:model\". Empty uses the primary endpoint for every role."
+        "description": "JSON map of role (MAIN, L1, L2, L3, SUMMARY) to a provider spec {provider, model, baseUrl, apiKey, fallbacks} or \"provider:model\". Empty uses the primary endpoint for every role. A layer's Provider/Model ref in ENDPOINT_<ROLE>_MODEL wins over this map."
     },
     {
         "key": "PROVIDER_FALLBACKS",
@@ -204,7 +204,7 @@ module.exports = [
         "group": "endpoint.main",
         "type": "string",
         "default": "",
-        "description": "Model for the root orchestrator. Empty inherits the profile's model, then AGENT_MODEL."
+        "description": "Model for the root orchestrator. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (p-anthropic/claude-opus-4-1) into PROVIDERS."
     },
     {
         "key": "ENDPOINT_MAIN_CONTEXT_TOKENS",
@@ -252,7 +252,7 @@ module.exports = [
         "group": "endpoint.l1",
         "type": "string",
         "default": "",
-        "description": "Model for sub-agents at depth 1. Empty inherits the profile's model, then AGENT_MODEL."
+        "description": "Model for sub-agents at depth 1. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (p-openai/gpt-4.1) into PROVIDERS."
     },
     {
         "key": "ENDPOINT_L1_CONTEXT_TOKENS",
@@ -300,7 +300,7 @@ module.exports = [
         "group": "endpoint.l2",
         "type": "string",
         "default": "",
-        "description": "Model for sub-agents at depth 2. Empty inherits the profile's model, then AGENT_MODEL."
+        "description": "Model for sub-agents at depth 2. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (p-openrouter/qwen/qwen-2.5) into PROVIDERS."
     },
     {
         "key": "ENDPOINT_L2_CONTEXT_TOKENS",
@@ -348,7 +348,7 @@ module.exports = [
         "group": "endpoint.l3",
         "type": "string",
         "default": "",
-        "description": "Model for sub-agents at depth 3 and deeper. Empty inherits the profile's model, then AGENT_MODEL."
+        "description": "Model for sub-agents at depth 3 and deeper. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference into PROVIDERS."
     },
     {
         "key": "ENDPOINT_L3_CONTEXT_TOKENS",
@@ -396,7 +396,7 @@ module.exports = [
         "group": "endpoint.summary",
         "type": "string",
         "default": "",
-        "description": "Model for the context summariser. Empty inherits the profile's model, then AGENT_MODEL."
+        "description": "Model for the context summariser. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference into PROVIDERS."
     },
     {
         "key": "ENDPOINT_SUMMARY_CONTEXT_TOKENS",
