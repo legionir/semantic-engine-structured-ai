@@ -185,10 +185,10 @@ module.exports = async function ProjectRecordsRoutes(shared, request, project) {
             return true;
         }
 
-        if (busy()) {
+        if (busy(record.id)) {
             sendJson(res, 409, {
-                error: state.status === "running"
-                    ? "a task is already running"
+                error: conversations.busy(record.id)
+                    ? "this project already has a task running"
                     : "a discussion is already running"
             });
             return true;

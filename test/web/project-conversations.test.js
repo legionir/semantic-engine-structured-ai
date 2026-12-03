@@ -646,6 +646,30 @@ async function main() {
         assert.equal(viewA.status, "done");
     });
 
+    await test("a project's discussion starts while the default chat runs, and stays in that project", async () => {
+
+        assert.equal((await api("POST", "/api/tasks", { task: "[slow] default while discussing" })).status, 202);
+        await waitFor(async () => (await api("GET", "/api/state")).body.status === "running", "the default chat to run");
+
+        /* it used to be refused: "a task is already running" (the default's) */
+        const started = await api("POST", "/api/projects/prj-a/discussions", { task: "debate-alpha", personas: ["security"], max_rounds: 1 });
+        assert.equal(started.status, 202, JSON.stringify(started.body));
+
+        const own = (await api("GET", "/api/state?projectId=prj-a")).body;
+        assert.equal(own.discussion && own.discussion.project_id, "prj-a", "the project shows its discussion");
+        assert.equal((await api("GET", "/api/state")).body.discussion, null, "the default workspace does not");
+
+        await waitFor(async () => {
+            const view = (await api("GET", "/api/state?projectId=prj-a")).body;
+            return view.discussion && view.discussion.status !== "running";
+        }, "the discussion to end", 30000);
+        await foregroundIdle();
+
+        const texts = snapshot => snapshot.messages.map(message => message.content);
+        assert.ok(texts(await streamSnapshot("prj-a")).includes("debate-alpha"), "recorded in the project's conversation");
+        assert.ok(!(await api("GET", "/api/state")).body.messages.some(message => message.content === "debate-alpha"), "not in the default one");
+    });
+
     const failed = results.filter(ok => !ok).length;
 
     console.log(`\n${results.length - failed}/${results.length} passed`);

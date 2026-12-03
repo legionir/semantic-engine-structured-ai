@@ -52,6 +52,14 @@ module.exports = function createSessionLog(shared) {
     */
     const sessionRoots = new WeakMap();
 
+    /* the default conversation's call details; a project's stay readable */
+    function clearForegroundCalls() {
+
+        for (const [key, call] of calls) {
+            if (!call.project_id) calls.delete(key);
+        }
+    }
+
     function foregroundRoot() {
 
         return sessionRoots.get(state.session) || sessions.defaultRoot();
@@ -75,7 +83,7 @@ module.exports = function createSessionLog(shared) {
 
         state.session.history = withoutImages(state.history);
 
-        state.session.calls = [...calls.values()];
+        state.session.calls = [...calls.values()].filter(call => !call.project_id);
 
         try {
 
@@ -351,7 +359,7 @@ module.exports = function createSessionLog(shared) {
         state.cycles = 0;
         state.lastPlanSignature = null;
 
-        calls.clear();
+        clearForegroundCalls();
 
         for (const call of loaded.calls) {
             calls.set(call.key, call);
@@ -388,7 +396,7 @@ module.exports = function createSessionLog(shared) {
 
         state.session = sessions.emptySession();
 
-        calls.clear();
+        clearForegroundCalls();
         state.answer = null;
         state.error = null;
         state.status = "idle";

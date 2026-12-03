@@ -111,8 +111,12 @@ module.exports = function createSnapshot(shared) {
                     })
                 ),
 
+            /* the default workspace's own; a project's discussion is shown
+               in that project (projectSnapshot) */
             discussion:
-                state.discussion,
+                state.discussion && !state.discussion.project_id
+                    ? state.discussion
+                    : null,
 
             agents:
                 runtime.registries.AGENTS.map(

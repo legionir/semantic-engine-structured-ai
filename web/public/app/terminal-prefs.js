@@ -52,6 +52,20 @@ export const TERMINAL_FONTS = Object.freeze([
     })
 ]);
 
+/* the terminal stays dark in both console themes, as terminals usually do */
+export const TERMINAL_THEME = Object.freeze({
+    background: "#0a0e17",
+    foreground: "#e9edf7",
+    cursor: "#6d9bff",
+    cursorAccent: "#0a0e17",
+    /* the scrollbar lane's edge was a thin light line down the right side */
+    overviewRulerBorder: "#0a0e17",
+    selectionBackground: "rgba(109, 155, 255, 0.35)",
+    scrollbarSliderBackground: "rgba(148, 163, 184, 0.45)",
+    scrollbarSliderHoverBackground: "rgba(148, 163, 184, 0.72)",
+    scrollbarSliderActiveBackground: "rgba(148, 163, 184, 0.92)"
+});
+
 export const LINE_HEIGHTS = Object.freeze([1, 1.1, 1.2, 1.35]);
 
 export const CURSOR_STYLES = Object.freeze(["block", "bar", "underline"]);

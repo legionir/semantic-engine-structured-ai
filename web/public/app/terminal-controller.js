@@ -20,23 +20,10 @@ import { installCspStyleBridge } from "./csp-style-bridge.js";
 import { openSideStream } from "./side-streams.js";
 import { installTouchScroll } from "./terminal-touch.js";
 import { applyModifiers, createModifiers, keySequence, TerminalKeys } from "./terminal-keys.js";
-import { terminalOptions } from "./terminal-prefs.js";
+import { TERMINAL_THEME as THEME, terminalOptions } from "./terminal-prefs.js";
 import { createStyleActions, ensureTerminalFont, fitScreen } from "./terminal-style.js";
 import { TerminalStylePanel, TerminalTools } from "./terminal-style-view.js";
 
-
-const THEME = Object.freeze({
-    background: "#0a0e17",
-    foreground: "#e9edf7",
-    cursor: "#6d9bff",
-    cursorAccent: "#0a0e17",
-    /* the scrollbar lane's edge was a thin light line down the right side */
-    overviewRulerBorder: "#0a0e17",
-    selectionBackground: "rgba(109, 155, 255, 0.35)",
-    scrollbarSliderBackground: "rgba(148, 163, 184, 0.45)",
-    scrollbarSliderHoverBackground: "rgba(148, 163, 184, 0.72)",
-    scrollbarSliderActiveBackground: "rgba(148, 163, 184, 0.92)"
-});
 
 let loader = async () => {
     const [{ Terminal }, { FitAddon }] = await Promise.all([

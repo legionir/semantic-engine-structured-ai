@@ -83,7 +83,9 @@ module.exports = function createCallLog(shared) {
                 shape: event.shape || null,
                 wave: event.wave ?? null,
                 depends_on: event.depends_on || [],
-                iteration: event.iteration ?? null
+                iteration: event.iteration ?? null,
+                /* a project's call is that project's: the default session neither saves nor clears it */
+                project_id: event.project_id || null
             };
 
         if (event.type === "tool:start") {

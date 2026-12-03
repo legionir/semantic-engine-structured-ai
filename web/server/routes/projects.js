@@ -150,12 +150,11 @@ module.exports = async function ProjectsRoutes(shared, request) {
             }
         };
 
-        const busy = () =>
-            state.status === "running" ||
-            (
-                state.discussion &&
-                state.discussion.status === "running"
-            );
+        /* this project's own turn, or the one discussion slot: the default
+           workspace's chat running is no reason to refuse a project */
+        const busy = id =>
+            shared.conversations.busy(id) ||
+            Boolean(state.discussion && state.discussion.status === "running");
 
         if (pathname === "/api/projects" && req.method === "GET") {
 

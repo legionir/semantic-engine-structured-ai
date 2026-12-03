@@ -236,7 +236,10 @@ module.exports = async function SessionsRoutes(shared, request) {
         state.cycles = 0;
         state.lastPlanSignature = null;
 
-        calls.clear();
+        /* the default conversation's call details; a project's stay readable */
+        for (const [key, call] of calls) {
+            if (!call.project_id) calls.delete(key);
+        }
 
         /* the project the foreground holds starts afresh with it */
         shared.conversations.syncForeground();
