@@ -118,7 +118,7 @@ module.exports = function createLiveEvents(shared) {
                 ["plan_set", "plan_update"].includes(rawEvent.name)
             );
 
-        const event =
+        const streamed =
             forStream(
                 carriesPlan
                     ? {
@@ -127,6 +127,13 @@ module.exports = function createLiveEvents(shared) {
                     }
                     : rawEvent
             );
+
+        /* a project's turn (always its own conversation) is marked, so the
+           default workspace's view logs it instead of drawing it */
+        const event =
+            streamed.project_id && streamed.background !== true && conversations.backgroundOwnerOf(streamed)
+                ? { ...streamed, background: true }
+                : streamed;
 
         state.events.push(event);
 

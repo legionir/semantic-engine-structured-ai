@@ -57,7 +57,7 @@ export function TerminalStatus({ terminal }) {
     return html`<div class="terminal-status muted">
         <span class="terminal-mode">${modeLabel(info.mode)}</span>
         ${active ? html`<span class="terminal-pid">${`pid ${active.pid ?? "?"}`}</span>` : null}
-        <span class="terminal-cwd">${info.cwd}</span>
+        <span class="terminal-cwd">${active?.cwd || info.cwd}</span>
         <span class=${`terminal-connection ${terminal.connection}`}>${terminal.connection}</span>
     </div>`;
 }

@@ -45,6 +45,18 @@ module.exports = function createSessionLog(shared) {
     state.session =
         sessions.emptySession();
 
+    /*
+    | The data root each foreground session belongs to. A save without one
+    | used the root of whatever run was in scope, so a project's turn could
+    | write the default conversation into the project, and the reverse.
+    */
+    const sessionRoots = new WeakMap();
+
+    function foregroundRoot() {
+
+        return sessionRoots.get(state.session) || sessions.defaultRoot();
+    }
+
 
     function sessionsEnabled() {
 
@@ -67,7 +79,7 @@ module.exports = function createSessionLog(shared) {
 
         try {
 
-            return sessions.saveSession(state.session, undefined, options);
+            return sessions.saveSession(state.session, foregroundRoot(), options);
 
         } catch {
 
@@ -277,6 +289,11 @@ module.exports = function createSessionLog(shared) {
         }
 
         state.session = loaded;
+        sessionRoots.set(loaded, root || sessions.defaultRoot());
+
+        /* the foreground is the default workspace's conversation; a
+           project's conversations open in that project (conversations.openSession) */
+        state.projectId = null;
 
         state.history =
             Array.isArray(loaded.history)

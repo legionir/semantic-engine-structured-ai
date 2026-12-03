@@ -603,6 +603,49 @@ async function main() {
         }
     });
 
+    await test("switching project switches the conversation: history, session and project_context stay apart", async () => {
+
+        assert.equal((await api("POST", "/api/projects/prj-a/clear")).status, 200);
+        assert.equal((await api("POST", "/api/projects/prj-b/clear")).status, 200);
+
+        const before = (await api("GET", "/api/state")).body.messages.length;
+
+        const turn = async (projectId, task) => {
+            assert.equal((await api("POST", `/api/projects/${projectId}/tasks`, { task })).status, 202);
+            await waitFor(() => requests.some(body => (body.messages || []).some(message => textOf(message) === task)), `the model to see ${task}`);
+            await settled(projectId);
+        };
+
+        /* the default workspace is idle, so each turn could have taken it */
+        await turn("prj-a", "alpha-first");
+        await turn("prj-b", "beta-first");
+        await turn("prj-a", "alpha-second");
+
+        assert.deepStrictEqual(userTexts(await streamSnapshot("prj-a")), ["alpha-first", "alpha-second"]);
+        assert.deepStrictEqual(userTexts(await streamSnapshot("prj-b")), ["beta-first"]);
+        assert.equal((await api("GET", "/api/state")).body.messages.length, before, "the default conversation got none of them");
+
+        /* the second alpha turn continued alpha's history only, told alpha's project */
+        const sent = requests.find(body => (body.messages || []).some(message => textOf(message) === "alpha-second"));
+        const texts = sent.messages.map(textOf);
+        assert.ok(texts.includes("alpha-first"));
+        assert.ok(!texts.includes("beta-first"), "another project's history never leaks in");
+        const context = sent.messages.filter(message => textOf(message).startsWith("{\"type\":\"project_context\""));
+        assert.equal(context.length, 1);
+        assert.equal(JSON.parse(context[0].content).project.id, "prj-a");
+
+        /* each project holds its own session, listed as that project's current */
+        const currentA = (await api("GET", "/api/sessions?projectId=prj-a")).body.current;
+        const currentB = (await api("GET", "/api/sessions?projectId=prj-b")).body.current;
+        assert.ok(currentA && currentB && currentA !== currentB);
+        assert.notEqual(currentA, (await api("GET", "/api/sessions")).body.current);
+
+        /* reading a project's state shows that project's turn */
+        const viewA = (await api("GET", "/api/state?projectId=prj-a")).body;
+        assert.equal(viewA.project_id, "prj-a");
+        assert.equal(viewA.status, "done");
+    });
+
     const failed = results.filter(ok => !ok).length;
 
     console.log(`\n${results.length - failed}/${results.length} passed`);

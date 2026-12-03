@@ -173,6 +173,28 @@ module.exports = async function AuthAndStateRoutes(shared, request) {
         req.method === "GET"
     ) {
 
+        /* one project's view, like the start of its stream: a project's turns
+           run in their own conversation, not in the default one */
+        const stateProjectId =
+            url.searchParams.get("projectId") || url.searchParams.get("project");
+
+        if (stateProjectId) {
+
+            const allowed =
+                consoleAuth.authorize(claims, {
+                    projectId: stateProjectId,
+                    permission: "project:read"
+                });
+
+            if (!allowed.ok) {
+                sendJson(res, allowed.status, { error: allowed.error });
+                return true;
+            }
+
+            sendJson(res, 200, projectSnapshot(stateProjectId, claims));
+            return true;
+        }
+
         sendJson(res, 200, snapshotFor(claims));
 
         return true;

@@ -17,7 +17,7 @@ const Delegation = require("./DelegationRunner");
 const { isInitCommand, initTask } = require("../prompt/ProjectInstructionsBuilder");
 const { expandTask } = require("../prompt/TaskMentions");
 const { parseSkillCommand, attachSkill } = require("../tools/skills/SkillCommand");
-const { syncSkillIndex } = require("../prompt/SkillIndexMessage");
+const { syncProjectContext, syncSkillIndex } = require("../prompt/SkillIndexMessage");
 const { channel: imageChannel } = require("./ImageChannel");
 const Boundary = require("../context/WorkspaceBoundary");
 
@@ -187,6 +187,11 @@ async function runAgentCore(options = {}) {
         }
 
     } else {
+
+        /* the project of this turn, as the first turn was told (it used to stay the first project's) */
+        if (typeof h.createProjectContextMessage === "function") {
+            syncProjectContext(messages, h.createProjectContextMessage());
+        }
 
         /* the index of this turn: refreshed, or none beside a chosen skill */
         if (skillCommand) {

@@ -382,6 +382,60 @@ module.exports = function createConversations(shared) {
 
 
     /*
+    | History → Open on a project's stored conversation: it becomes that
+    | project's live conversation, and its next turn continues it. Null
+    | while the project runs a turn.
+    */
+    function openSession(projectId, session) {
+
+        const conv = ensure(projectId);
+
+        if (conv.status === "running") {
+            return null;
+        }
+
+        if (conv.messages.length > 0 && conv.session && conv.session.id !== session.id) {
+            saveConversation(conv);
+        }
+
+        const messages = Array.isArray(session.messages) ? session.messages : [];
+
+        Object.assign(conv, {
+            status: "idle",
+            task: session.task || null,
+            answer: null,
+            error: null,
+            startedAt: null,
+            finishedAt: null,
+            background: true,
+            history: Array.isArray(session.history) ? session.history : [],
+            messages: messages.slice(-messageCap()),
+            events: trimEvents(Array.isArray(session.events) ? session.events.slice() : [], eventCap(), liveTurnsOf(messages)),
+            currentTurnId: null,
+            cycles: 0,
+            lastPlanSignature: null,
+            stopRequested: false,
+            session
+        });
+
+        return conv;
+    }
+
+
+    /* is this stored conversation open as some project's live one? */
+    function holdsSession(id) {
+
+        for (const conv of conversations.values()) {
+            if (conv.session && conv.session.id === id && conv.messages.length > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /*
     | The foreground switched conversation (a stored session opened, a new
     | one started): the project it holds now shows that conversation.
     */
@@ -406,8 +460,10 @@ module.exports = function createConversations(shared) {
             busy,
             ensure,
             get,
+            holdsSession,
             list,
             mirrorMessage,
+            openSession,
             pendingApprovals,
             recordEvent,
             resetConversation,

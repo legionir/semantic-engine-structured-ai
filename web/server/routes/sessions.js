@@ -22,6 +22,7 @@ module.exports = async function SessionsRoutes(shared, request) {
     const {
         activateSession,
         calls,
+        conversations,
         runtime,
         saveSession,
         sessions,
@@ -194,8 +195,12 @@ module.exports = async function SessionsRoutes(shared, request) {
             return true;
         }
 
+        /* "current" is the conversation of the project on screen */
+        const viewed = url?.searchParams?.get("projectId") || null;
+        const held = viewed ? conversations.get(viewed) : null;
+
         sendJson(res, 200, {
-            current: state.session.id,
+            current: viewed ? (held && held.session ? held.session.id : null) : state.session.id,
             sessions: collectSessions()
         });
 
@@ -302,6 +307,54 @@ module.exports = async function SessionsRoutes(shared, request) {
             );
         const requestedProjectId = url?.searchParams?.get("projectId") || null;
 
+        const location = findSessionRoot(id, requestedProjectId);
+        const stored = location ? sessions.loadSession(id, location.root) : null;
+
+        if (!stored) {
+
+            sendJson(res, 404, {
+                error: "unknown session"
+            });
+
+            return true;
+        }
+
+        /*
+        | Opening a conversation continues it: the model history, the events
+        | and the recorded calls all come back, so the next task sees what the
+        | last one did. A project's conversation opens as that project's own
+        | (it used to replace the default workspace's foreground conversation).
+        */
+        const owner = stored.project_id || location.projectId || null;
+
+        if (owner && projectCatalog().has(owner)) {
+
+            const conv = conversations.openSession(owner, stored);
+
+            if (!conv) {
+                sendJson(res, 409, {
+                    error: "cannot switch conversation while this project runs a task"
+                });
+                return true;
+            }
+
+            const summary = sessions.summarise(stored);
+
+            runtime.events.emit("session:switched", {
+                project_id: owner,
+                /* the default workspace's view leaves it to that project */
+                background: true,
+                session: summary
+            });
+
+            sendJson(res, 200, {
+                session: stored,
+                project_id: owner
+            });
+
+            return true;
+        }
+
         if (state.status === "running") {
 
             sendJson(res, 409, {
@@ -311,16 +364,9 @@ module.exports = async function SessionsRoutes(shared, request) {
             return true;
         }
 
-        /*
-        | Opening a conversation continues it: the model
-        | history, the events and the recorded calls all come
-        | back, so the next task sees what the last one did.
-        */
-
         saveSession();
 
-        const location = findSessionRoot(id, requestedProjectId);
-        const opened = location ? activateSession(id, location.root) : null;
+        const opened = activateSession(id, location.root);
 
         if (!opened) {
 
@@ -353,7 +399,7 @@ module.exports = async function SessionsRoutes(shared, request) {
             );
         const requestedProjectId = url?.searchParams?.get("projectId") || null;
 
-        if (id === state.session.id) {
+        if (id === state.session.id || conversations.holdsSession(id)) {
 
             sendJson(res, 409, {
                 error: "cannot delete the open conversation"

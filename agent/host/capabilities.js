@@ -227,11 +227,18 @@ module.exports = function createCapabilities(host) {
     }
 
 
+    /* the project_context message of the run in scope: a conversation refreshes it per turn */
+    function createProjectContextMessage() {
+        return promptFacade().projectMessage(effectiveProject(currentRun().project));
+    }
+
+
     return {
         FILE_MUTATING_TOOLS,
         canModifyWorkspace,
         checkPerformedClaim,
         createMainAgentMessages,
+        createProjectContextMessage,
         createSkillIndexMessage,
         describeCapability,
         enforceCrossProjectWrite,

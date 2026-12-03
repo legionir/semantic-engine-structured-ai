@@ -222,33 +222,23 @@ module.exports = function createInterruptedRuns(shared) {
 
         const task = resumeTask(session, options.message);
 
-        const toForeground =
-            !entry.background_root && state.status !== "running";
+        /* the default workspace's conversation goes back to the foreground;
+           a project's to that project's own conversation, wherever it was saved */
+        const toForeground = !projectId;
 
         if (toForeground) {
 
-            if (!activateSession(entry.id)) {
-                throw failure(`the conversation ${id} could not be opened`, 404);
-            }
-
-            state.projectId = projectId;
-
-        } else {
-
-            if (!projectId) {
+            if (state.status === "running") {
                 throw failure("a task is already running; continue when it is done", 409);
             }
 
-            /* the project's own conversation, continued in the background */
-            const conv = conversations.ensure(projectId);
+            if (!activateSession(entry.id, entry.root)) {
+                throw failure(`the conversation ${id} could not be opened`, 404);
+            }
 
-            Object.assign(conv, {
-                session,
-                messages: session.messages.slice(),
-                events: session.events.slice(),
-                history: Array.isArray(session.history) ? session.history : [],
-                background: true
-            });
+        } else if (!conversations.openSession(projectId, session)) {
+
+            throw failure(`project ${projectId} already has a run in progress; continue when it is done`, 409);
         }
 
         interrupted.delete(id);

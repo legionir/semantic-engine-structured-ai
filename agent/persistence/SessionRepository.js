@@ -77,6 +77,13 @@ function newId() {
 }
 
 
+/* the default workspace's data root, whatever run happens to be in scope */
+function defaultRoot() {
+
+    return dataRoot.defaultDataRoot();
+}
+
+
 function emptySession(id) {
 
     const stamp = new Date().toISOString();
@@ -364,6 +371,7 @@ module.exports = {
     sessionsDirectory,
     indexPath,
     sessionPath,
+    defaultRoot,
     emptySession,
     loadSession,
     saveSession,

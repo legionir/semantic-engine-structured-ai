@@ -455,8 +455,11 @@ export async function openTerminal() {
 
     if (!(await refreshSessions()) || state.terminalModal !== handle) return handle;
 
-    const live = target.sessions.find(session => session.id === target.activeId && !session.exited) ||
-        target.sessions.find(session => !session.exited);
+    /* a shell of the project on screen (it opened in that project's files);
+       another project's shell stays one tab away */
+    const here = session => !session.exited && (session.project_id || null) === (state.currentProjectId || null);
+    const live = target.sessions.find(session => session.id === target.activeId && here(session)) ||
+        target.sessions.find(here);
 
     if (live) await actions.activate(live.id);
     else await actions.create();

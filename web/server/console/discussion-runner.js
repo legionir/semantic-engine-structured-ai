@@ -78,6 +78,18 @@ module.exports = function createDiscussionRunner(shared) {
             );
         }
 
+        /* a project's discussion is recorded in that project's own
+           conversation; it used to take the default workspace's (the
+           foreground), which then held the project's messages */
+        const say = projectId && shared.conversations
+            ? entry => {
+                const conv = shared.conversations.ensure(projectId);
+                const message = shared.conversations.addMessage(conv, entry);
+                shared.conversations.saveConversation(conv, { durable: false });
+                return message;
+            }
+            : addMessage;
+
         const caller =
             typeof runtime.callAI === "function"
                 ? createLlmCaller({ callAI: runtime.callAI, reasoningEffort })
@@ -96,7 +108,7 @@ module.exports = function createDiscussionRunner(shared) {
                 defer: true,
                 onFinish: (result, discussion) => {
                     if (result.final_report?.summary) {
-                        addMessage({
+                        say({
                             role: "assistant",
                             kind: "discussion-report",
                             content: result.final_report.summary
@@ -106,7 +118,7 @@ module.exports = function createDiscussionRunner(shared) {
                     discussion.rounds = discussion.rounds || [];
                 },
                 onError: (error, discussion) => {
-                    addMessage({
+                    say({
                         role: "assistant",
                         kind: "error",
                         content: `discussion failed: ${error.message}`
@@ -116,9 +128,8 @@ module.exports = function createDiscussionRunner(shared) {
             });
 
         state.discussion = started.record;
-        state.projectId = projectId || null;
 
-        addMessage({
+        say({
             role: "user",
             kind: "discussion-request",
             content: task,
