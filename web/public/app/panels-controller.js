@@ -242,7 +242,9 @@ const AGENT_STATUS = Object.freeze({
     running: "running",
     done: "done",
     failed: "task failed",
-    cancelled: "stopped"
+    cancelled: "stopped",
+    /* a project was just opened and its conversation is on its way */
+    loading: "loading…"
 });
 
 
@@ -293,7 +295,7 @@ function bindRunControls() {
 
         /* the agent's state only: the link to the server is the health chip's */
         if (text) {
-            const status = state.status || "idle";
+            const status = state.projectLoading ? "loading" : (state.status || "idle");
             const label = AGENT_STATUS[status] || status;
             text.textContent = label;
             text.className = `status-pill ${status}${state.reconnecting ? " stale" : ""}`;
@@ -328,8 +330,8 @@ function bindRunControls() {
                 run.disabled = locked;
                 run.textContent = "Queue message";
             } else {
-                run.disabled = locked || !filled;
-                run.textContent = state.uploading ? "Uploading files…" : "Run task";
+                run.disabled = locked || !filled || Boolean(state.projectLoading);
+                run.textContent = state.uploading ? "Uploading files…" : state.projectLoading ? "Loading…" : "Run task";
             }
 
             const progress = runProgress(state);

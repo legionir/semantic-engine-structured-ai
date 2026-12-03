@@ -86,6 +86,10 @@ async function main() {
 
     await require("./scenarios/conversations")({ test, console_ });
 
+    console.log("\neach project keeps its own page");
+
+    await require("./scenarios/project-switch")({ test, console_ });
+
     console.log("\nprojects manager and attachments");
 
     await require("./scenarios/project-manager")({ test, backdrops, console_ });

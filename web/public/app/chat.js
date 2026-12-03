@@ -330,7 +330,9 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
     const pending = state.waiting ? html`<${PendingBubble} key="pending" waiting=${state.waiting} />` : null;
 
     if (state.messages.length === 0) {
-        return html`<p class="empty" key="empty">No messages yet. Describe a task to start.</p>${pending}`;
+        return state.projectLoading
+            ? html`<p class="empty loading" key="empty">Loading the conversation…</p>`
+            : html`<p class="empty" key="empty">No messages yet. Describe a task to start.</p>${pending}`;
     }
 
     const items = conversationItems(state.messages, indexTurnEvents(state.events));

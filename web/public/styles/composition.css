@@ -116,6 +116,8 @@
 .status-pill.done { color: var(--ok); border-color: rgba(62, 207, 154, .45); background: rgba(62, 207, 154, .09); }
 /* the last known state while the link to the server is down */
 .status-pill.stale { opacity: .55; animation: none; }
+/* a project just opened: its conversation is still on its way */
+.status-pill.loading { opacity: .7; }
 .status-pill.stale::before { display: none; }
 .status-pill.failed,
 .status-pill.cancelled { color: var(--bad); border-color: rgba(255, 107, 125, .45); background: rgba(255, 107, 125, .09); }

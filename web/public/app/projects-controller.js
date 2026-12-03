@@ -15,6 +15,7 @@ import { el, failureText, resetProjectView } from "./console-core.js";
 import { connect } from "./stream-controller.js";
 import { navigateConsole, parseProjectRoute, projectById, readStoredProjectId, writeStoredProjectId } from "./project-routing.js";
 import { apiFetch } from "./auth-transport.js";
+import { enterProject, leaveProject } from "./project-switch.js";
 
 
 function projectLabel() {
@@ -121,6 +122,9 @@ export function setCurrentProject(projectId, options = {}) {
         return;
     }
 
+    /* what the operator was doing here is kept for when they come back */
+    leaveProject(state.currentProjectId);
+
     state.currentProjectId = next;
     writeStoredProjectId(next);
     touch("projects");
@@ -132,6 +136,7 @@ export function setCurrentProject(projectId, options = {}) {
     /* Drop the previous project's live cards so B cannot linger in A
        while the new stream snapshot is in flight. */
     resetProjectView();
+    enterProject(next);
 
     connect();
 

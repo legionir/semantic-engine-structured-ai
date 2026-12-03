@@ -212,19 +212,22 @@ export async function submitDiscussion(taskInput, reasoningEffort) {
         Math.max(1, Math.min(10, Number(state.discussionRounds) || 5));
 
     const files = new Map();
+    /* the discussion belongs to the project it was started in */
+    const origin = state.currentProjectId || null;
+    const attachments = state.attachments;
 
-    if (!(await uploadFor([state.currentProjectId], files))) {
+    if (!(await uploadFor([origin], files, attachments))) {
         return;
     }
 
     const discussionTask =
-        state.attachments.length > 0
-            ? taskWithAttachments(task, files.get(state.currentProjectId || "__default__"))
+        attachments.length > 0
+            ? taskWithAttachments(task, files.get(origin || "__default__"))
             : task;
 
     const url =
-        state.currentProjectId
-            ? `/api/projects/${encodeURIComponent(state.currentProjectId)}/discussions`
+        origin
+            ? `/api/projects/${encodeURIComponent(origin)}/discussions`
             : "/api/discussion";
 
     state.submitting = true;
@@ -250,6 +253,11 @@ export async function submitDiscussion(taskInput, reasoningEffort) {
         }
 
         const payload = await response.json().catch(() => ({}));
+
+        /* the operator moved on: that project's stream shows the discussion */
+        if ((state.currentProjectId || null) !== origin) {
+            return;
+        }
 
         state.discussionDraft = "";
         state.discussionShowSetup = false;
