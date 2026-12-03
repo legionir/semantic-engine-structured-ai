@@ -78,6 +78,8 @@ async function main() {
 
     await require("./scenarios/settings-and-modals")({ test, Modal, backdrops, card, console_ });
 
+    await require("./scenarios/providers-layers")({ test, Modal, backdrops, card, console_ });
+
     await require("./scenarios/events-log")({ test, Modal, backdrops, card, console_ });
 
     await require("./scenarios/projects")({ test, Modal, backdrops, card, console_ });

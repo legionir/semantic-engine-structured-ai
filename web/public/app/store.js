@@ -140,6 +140,9 @@ export function createState() {
         modelCatalog: null,
         modelCatalogLoading: false,
         modelCatalogResult: null,
+        /* per-provider model lists for the grouped picker (phase 3):
+           id → { models, error, loading, expiresAt } */
+        providerModels: {},
 
         /* mcpState: filled by mcp-view's createMcpState when the modal opens */
         mcp: null,

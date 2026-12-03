@@ -298,3 +298,54 @@ button.model-option-custom { color: var(--accent); font-family: var(--sans); }
   .model-picker-search { min-height: 36px; font-size: 13px; }
   button.model-option { min-height: 34px; padding: 6px 10px; font-size: 12.5px; }
 }
+
+/* ------------------------------------- providers and layers (phase 3) */
+
+/* the two custom sections are plain children of the settings body */
+.llm-sections { display: contents; }
+
+.providers-section .provider-entry { align-items: center; }
+.provider-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.provider-actions button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+.provider-actions button.danger { color: var(--bad); }
+.provider-empty { margin: 6px 4px; font-size: 12px; }
+.provider-empty code { font-family: var(--mono); }
+.provider-section-error { margin: 6px 4px; font-size: 12px; color: var(--bad); }
+.provider-test-status { color: var(--text); }
+
+/* the Add / Edit dialog */
+.provider-form { display: flex; flex-direction: column; gap: 10px; }
+.provider-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.provider-field input,
+.provider-field select {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 15px;
+  width: 100%;
+  min-height: 40px;
+}
+.provider-field input:focus,
+.provider-field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(109, 155, 255, .18); outline: none; }
+.provider-field input:disabled { opacity: .45; }
+.provider-key-status { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.provider-key-cleared { color: var(--warn); }
+.provider-form-error { margin: 0; color: var(--bad); font-size: 12px; }
+
+@media (min-width: 640px) {
+  .provider-field input,
+  .provider-field select { padding: 5px 7px; font-size: 12px; min-height: 0; }
+}
+
+/* provider names as headings over their models in the picker */
+.model-picker-group { padding: 10px 10px 2px; }
+.model-picker-group-name {
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}

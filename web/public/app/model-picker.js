@@ -36,20 +36,54 @@ export function filterModels(models, query) {
 }
 
 
+/* every word in `query` appears in `${groupName} ${model}` (any order, any case) */
+function groupMatches(group, query) {
+
+    const words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
+
+    if (words.length === 0) return group.models;
+
+    return group.models.filter(model =>
+        words.every(word => `${group.name} ${model}`.toLowerCase().includes(word))
+    );
+}
+
+
 function PickerBody({ picker }) {
 
     const { models = [], loading = false, error = null } = picker.list() || {};
     const typed = picker.query.trim();
+    const rawGroups = picker.groups ? picker.groups() : null;
+    const grouped = Array.isArray(rawGroups) && rawGroups.length > 0;
     const matches = filterModels(models, picker.query);
-    const custom = typed !== "" && !models.includes(typed);
+    const offered = grouped
+        ? rawGroups.flatMap(group => group.models.map(name => withPrefix(group, name)))
+        : models;
+    const custom = typed !== "" && !offered.includes(typed);
+
+    const visibleGroups = grouped
+        ? rawGroups
+            .map(group => ({ ...group, models: groupMatches(group, picker.query) }))
+            .filter(group => group.models.length > 0 || typed === "")
+        : [];
+
+    const groupedCount = visibleGroups.reduce((sum, group) => sum + group.models.length, 0);
+    const shownCount = grouped ? groupedCount : matches.length;
 
     const note = error
         ? `Could not load the model list: ${error}`
-        : loading && models.length === 0
+        : loading && models.length === 0 && !grouped
             ? "Loading models…"
-            : matches.length === 0 && !custom
+            : shownCount === 0 && !custom
                 ? "No model matches."
-                : `${matches.length} model${matches.length === 1 ? "" : "s"}`;
+                : `${shownCount} model${shownCount === 1 ? "" : "s"}`;
+
+    /* Enter picks the first offer: a grouped one by its full id/model value */
+    const firstOffer = grouped
+        ? visibleGroups.length && visibleGroups[0].models.length
+            ? withPrefix(visibleGroups[0], visibleGroups[0].models[0])
+            : null
+        : matches[0] || (custom ? typed : null);
 
     return html`<div class="model-picker">
         <input
@@ -65,21 +99,36 @@ function PickerBody({ picker }) {
             onKeyDown=${event => {
                 if (event.key !== "Enter") return;
                 event.preventDefault();
-                const first = matches[0] || (custom ? typed : null);
-                if (first) picker.choose(first);
+                if (firstOffer) picker.choose(firstOffer);
             }}
         />
         <p class=${`model-picker-note${error ? " is-error" : ""}`} role="status" aria-live="polite">${note}</p>
         <ul class="model-picker-list" role="listbox" aria-label="Models">
-            ${matches.map(name => html`<li key=${name} role="presentation">
-                <button
-                    type="button"
-                    role="option"
-                    class="model-option"
-                    aria-selected=${name === picker.current ? "true" : "false"}
-                    onClick=${() => picker.choose(name)}
-                >${name}</button>
-            </li>`)}
+            ${grouped
+                ? visibleGroups.map(group => html`<li key=${group.name} role="presentation" class="model-picker-group">
+                    <span class="model-picker-group-name">${group.name}</span>
+                </li>
+                ${group.models.map(name => {
+                    const value = withPrefix(group, name);
+                    return html`<li key=${`${group.name}/${name}`} role="presentation">
+                        <button
+                            type="button"
+                            role="option"
+                            class="model-option"
+                            aria-selected=${value === picker.current ? "true" : "false"}
+                            onClick=${() => picker.choose(value)}
+                        >${name}</button>
+                    </li>`;
+                })}`)
+                : matches.map(name => html`<li key=${name} role="presentation">
+                    <button
+                        type="button"
+                        role="option"
+                        class="model-option"
+                        aria-selected=${name === picker.current ? "true" : "false"}
+                        onClick=${() => picker.choose(name)}
+                    >${name}</button>
+                </li>`)}
             ${custom ? html`<li key="__custom" role="presentation">
                 <button type="button" role="option" class="model-option model-option-custom" aria-selected="false" onClick=${() => picker.choose(typed)}>
                     ${`Use “${typed}”`}
@@ -90,14 +139,23 @@ function PickerBody({ picker }) {
 }
 
 
+/* the value a group's model saves as: `id/model`, or the plain model for "default" */
+function withPrefix(group, name) {
+
+    return group.prefix ? `${group.prefix}/${name}` : name;
+}
+
+
 /*
 | title    the setting's friendly name
 | current  the model it has now
 | list     () => ({ models, loading, error })
+| groups   () => [{ name, prefix, models }] — grouped under provider
+|          names (phase 3); null/undefined keeps the flat list
 | regions  store regions whose change redraws the list
-| onChoose (name) => void
+| onChoose (name) => void   (the group's `id/model` value when grouped)
 */
-export function openModelPicker({ title, current = "", list, regions = [], onChoose }) {
+export function openModelPicker({ title, current = "", list, groups = null, regions = [], onChoose }) {
 
     const container = document.createElement("div");
     container.className = "model-picker-content";
@@ -122,6 +180,7 @@ export function openModelPicker({ title, current = "", list, regions = [], onCho
         query: "",
         current,
         list,
+        groups: typeof groups === "function" ? groups : null,
         search(value) {
             picker.query = value;
             draw();
