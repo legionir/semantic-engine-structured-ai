@@ -21,6 +21,7 @@ import { openProcesses } from "./processes-controller.js";
 import { openPreview } from "./preview-controller.js";
 import { openSchedules } from "./schedules-controller.js";
 import { initInterrupted } from "./interrupted-controller.js";
+import { initUpdateBanner } from "./update-view.js";
 import { initQuality } from "./quality-controller.js";
 import { state, touch } from "./store.js";
 import { mount } from "./dom.js";
@@ -450,6 +451,7 @@ initProjects();
 startLogBadge();
 
 initInterrupted();
+initUpdateBanner({ openSystem });
 
 initQuality();
 

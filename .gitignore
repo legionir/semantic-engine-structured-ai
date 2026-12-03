@@ -35,3 +35,6 @@ deploy/workspace/
 
 # Google AI Studio session artifacts (plans, screenshots); never source
 /.aistudio/
+
+# Self-update: the staged version, the previous dependencies and the state (agent/update)
+/.update/

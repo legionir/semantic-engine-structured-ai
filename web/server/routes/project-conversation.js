@@ -85,7 +85,8 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
             projectId,
             reasoningEffort: next.reasoningEffort,
             runFlags: next.runFlags,
-            kind: next.kind
+            kind: next.kind,
+            fromQueue: true
         }).catch(error => {
             shared.logs?.error("task", error?.message || "queued project task failed", {
                 project_id: projectId,

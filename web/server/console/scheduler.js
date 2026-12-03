@@ -158,6 +158,6 @@ module.exports = function createScheduler(shared) {
     start();
 
     return {
-        scheduler: { tick, fire, view, stop, isRunning: id => running.has(id) }
+        scheduler: { tick, fire, view, start, stop, isRunning: id => running.has(id) }
     };
 };

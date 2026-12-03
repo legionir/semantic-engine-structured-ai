@@ -93,7 +93,8 @@
     "tool:arguments_ignored",
     "tool:end",
     "tool:graph",
-    "tool:start"
+    "tool:start",
+    "update:status"
   ],
   "excluded_mechanic_names": ["event", "change", "entry", "cleared", "sink-error"],
   "baseline_final_turn_sequence": [

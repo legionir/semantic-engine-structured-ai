@@ -119,5 +119,60 @@ module.exports = [
         "type": "string",
         "default": "",
         "description": "The sub-path the console is published under behind a reverse proxy that passes the path on unchanged (nginx `location /ai { proxy_pass http://127.0.0.1:7791; }` needs /ai). Requests under it are served with it removed and the pages link back through it; requests without it still work. Empty: the console sits at the root."
+    },
+    {
+        "key": "UPDATE_CHANNEL",
+        "group": "console",
+        "type": "enum",
+        "values": [
+            "release",
+            "branch"
+        ],
+        "default": "branch",
+        "description": "Which new versions the console offers to install: branch follows every change merged into UPDATE_BRANCH; release follows only the GitHub releases (tags vX.Y.Z, the highest stable one)."
+    },
+    {
+        "key": "UPDATE_BRANCH",
+        "group": "console",
+        "type": "string",
+        "default": "main",
+        "description": "The remote branch followed when UPDATE_CHANNEL=branch."
+    },
+    {
+        "key": "UPDATE_REMOTE",
+        "group": "console",
+        "type": "string",
+        "default": "origin",
+        "description": "The git remote new versions are fetched from (the server's own git credentials are used, so a private repository works when git fetch does)."
+    },
+    {
+        "key": "UPDATE_CHECK_HOURS",
+        "group": "console",
+        "type": "number",
+        "default": 12,
+        "min": 0,
+        "max": 720,
+        "description": "How often the console looks for a new version, in hours (and a minute after it starts). It only looks: installing is always a click in System. 0 never looks by itself."
+    },
+    {
+        "key": "UPDATE_RESTART",
+        "group": "console",
+        "type": "enum",
+        "values": [
+            "auto",
+            "exit",
+            "spawn"
+        ],
+        "default": "auto",
+        "description": "How the console starts again after an update or a restart. exit: it exits and its service manager starts it (systemd with Restart=always or on-failure, pm2); spawn: it starts a watcher that starts the new process and rolls back if it does not come up; auto: exit under systemd or pm2, spawn otherwise."
+    },
+    {
+        "key": "UPDATE_DRAIN_TIMEOUT_S",
+        "group": "console",
+        "type": "number",
+        "default": 900,
+        "min": 30,
+        "max": 86400,
+        "description": "How long an update waits for the running tasks to finish before it gives up (seconds). New tasks are refused meanwhile; queued messages still run. Choosing \"stop the running tasks\" does not wait."
     }
 ];

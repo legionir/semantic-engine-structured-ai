@@ -52,6 +52,7 @@ export const REGIONS = Object.freeze([
     "preview",
     "schedules",
     "interrupted",
+    "update",
     "quality",
     "review",
     "health"

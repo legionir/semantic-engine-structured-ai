@@ -113,8 +113,10 @@ async function main() {
         walk(path.join(ROOT, "agent"));
         walk(path.join(ROOT, "web", "server"));
         walk(path.join(ROOT, "bin"));
-        /* the doctor only runs `git --version` outside any repository */
-        assert.deepEqual(offenders.filter(file => !file.endsWith(path.join("cli", "ServerDoctor.js"))), []);
+        /* the doctor only runs `git --version` outside any repository; the
+           update swap runs from a copy without SafeGit and hardens itself */
+        const exempt = [path.join("cli", "ServerDoctor.js"), path.join("update", "UpdateSwap.js")];
+        assert.deepEqual(offenders.filter(file => !exempt.some(name => file.endsWith(name))), []);
     });
 
     if (process.platform === "win32") {

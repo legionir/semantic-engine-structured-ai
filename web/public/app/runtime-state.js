@@ -214,6 +214,13 @@ export function reduce(state, event) {
             effects.push({ type: "systemChanged" });
             break;
 
+        /* agent/update: an update moved on (every browser: why new tasks wait) */
+        case "update:status":
+            state.update = event.update || null;
+            regions.add("update");
+            effects.push({ type: "updateChanged" });
+            break;
+
         /* P5-07: a scheduled job started, ended or was skipped */
         case "schedule:run":
             effects.push({ type: "scheduleRun", status: event.status, name: event.name, detail: event.detail || "", projectId: event.project_id || null });

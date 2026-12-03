@@ -59,6 +59,8 @@ const MODULES = {
     RunManager: "./runtime/RunManager",
     RunSnapshots: "./runtime/RunSnapshots",
     SystemResources: "./runtime/SystemResources",
+    UpdateManager: "./update/UpdateManager",
+    UpdateSwap: "./update/UpdateSwap",
     SecretStore: "./secrets/SecretStore",
     ChildEnvironment: "./tools/process/ChildEnvironment",
     McpProtocolTools: "./tools/mcp/McpProtocolTools",

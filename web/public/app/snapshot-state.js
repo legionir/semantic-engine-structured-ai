@@ -43,6 +43,12 @@ export function applySnapshot(state, snapshot) {
     state.queue = snapshot.queue || null;
     state.interrupted = Array.isArray(snapshot.interrupted) ? snapshot.interrupted : [];
     state.conversationMode = snapshot.conversation || null;
+    /* agent/update: an update in flight, and a server that came back as another version */
+    state.update = snapshot.update || null;
+    if (snapshot.server && snapshot.server.commit) {
+        if (!state.serverBuild) state.serverBuild = snapshot.server;
+        else if (state.serverBuild.commit !== snapshot.server.commit) state.serverChanged = true;
+    }
 
     if (Array.isArray(snapshot.conversations)) {
         state.conversations = snapshot.conversations;

@@ -111,6 +111,11 @@ module.exports = function createTaskRunner(shared) {
 
         const projectId = runOptions.projectId || null;
 
+        /* the server restarts for an update once the running tasks finish (console/updater.js) */
+        if (shared.updateRefuses?.(runOptions)) {
+            throw Object.assign(new Error("the server is restarting for an update: try again in a minute"), { status: 503, code: "UPDATING" });
+        }
+
         if (projectId) {
 
             if (projectSlotBusy(projectId)) {

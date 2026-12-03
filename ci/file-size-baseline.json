@@ -28,6 +28,6 @@
   "agent/tools/network/NetworkTools.js": 591,
   "agent/tools/process/BackgroundSession.js": 600,
   "agent/tools/search/SearchTools.js": 644,
-  "web/server/ServerImplementation.js": 688,
+  "web/server/ServerImplementation.js": 685,
   "web/server/routes/mcp-completion.js": 564
 }

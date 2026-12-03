@@ -54,11 +54,14 @@ const createConversationRewind = require("./console/conversation-rewind");
 const { wellEncodedPath, serveStatic } = require("./console/static-files");
 const createDashboardWatch = require("./console/dashboard-watch");
 const createScheduler = require("./console/scheduler");
+const createUpdater = require("./console/updater");
 const ScheduleRoutes = require("./routes/schedules");
+const UpdateRoutes = require("./routes/update");
 const { createPreview } = require("./preview/gateway");
 
 const ROUTE_GROUPS = [
     require("./routes/auth-and-state"),
+    UpdateRoutes.gate,
     require("./routes/mcp-serve"),
     require("./routes/mcp-completion"),
     require("./routes/mcp-platform"),
@@ -78,7 +81,8 @@ const ROUTE_GROUPS = [
     require("./routes/home"),
     require("./routes/preview"),
     require("./routes/agent-quality"),
-    ScheduleRoutes
+    ScheduleRoutes,
+    UpdateRoutes
 ];
 
 /* keystrokes and resizes of an open terminal come in bursts */
@@ -258,6 +262,7 @@ function createServer(runtime, options = {}) {
     Object.assign(shared, createInterruptedRuns(shared));
     Object.assign(shared, createOperatorTools(shared, options.terminal));
     Object.assign(shared, createScheduler(shared));
+    Object.assign(shared, createUpdater(shared));
 
     const {
         DISCUSSION_MODULE,
@@ -315,6 +320,7 @@ function createServer(runtime, options = {}) {
         dashboardWatch,
         discussionService,
         scheduler: shared.scheduler,
+        updater: shared.updater,
         preview,
         eventForClient,
         interrupted: shared.interrupted,
@@ -646,17 +652,11 @@ function createServer(runtime, options = {}) {
 
         /* Exposed to the launcher/test harness, never sent by an API route. */
         token: consoleToken,
+        updater: shared.updater,
 
         listen(port, host) {
 
-            return new Promise(resolve => {
-
-                server.listen(
-                    port,
-                    host,
-                    () => resolve(server.address())
-                );
-            });
+            return new Promise(resolve => server.listen(port, host, () => resolve(server.address())));
         },
 
         close() {
@@ -671,13 +671,10 @@ function createServer(runtime, options = {}) {
             sseHub.close();
             dashboardWatch.close();
             shared.scheduler.stop();
+            shared.updater.stop();
             preview.close();
 
-            if (!server.listening) {
-                return Promise.resolve();
-            }
-
-            return new Promise(resolve => server.close(resolve));
+            return server.listening ? new Promise(resolve => server.close(resolve)) : Promise.resolve();
         }
     };
 }

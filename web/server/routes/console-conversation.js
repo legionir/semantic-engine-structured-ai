@@ -165,7 +165,7 @@ module.exports = async function ConsoleConversationRoutes(shared, request) {
 
             if (next) {
                 started = true;
-                startTask(next.text, { reasoningEffort: next.reasoningEffort, runFlags: next.runFlags, kind: next.kind }).catch(error => {
+                startTask(next.text, { reasoningEffort: next.reasoningEffort, runFlags: next.runFlags, kind: next.kind, fromQueue: true }).catch(error => {
                     shared.logs?.error("task", error?.message || "queued task failed", { status: error?.status || 500 });
                 });
             }

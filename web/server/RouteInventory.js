@@ -141,6 +141,12 @@ const ROUTES = Object.freeze([
     ["POST", "/api/schedules/:id/run"],
     ["POST", "/api/schedules/:id/webhook"],
     ["POST", "/hooks/schedules/:id"],
+    ["GET", "/api/update"],
+    ["POST", "/api/update/check"],
+    ["POST", "/api/update/apply"],
+    ["POST", "/api/update/rollback"],
+    ["POST", "/api/update/restart"],
+    ["POST", "/api/update/cancel"],
     ["GET", "/"],
     ["GET", "/projects"],
     ["GET", "/projects/:projectId"]

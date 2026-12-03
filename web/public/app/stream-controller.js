@@ -14,7 +14,7 @@ import { applySnapshot as reduceSnapshot } from "./snapshot-state.js";
 import { refreshSession } from "./history-controller.js";
 import { loadSettings } from "./settings-controller.js";
 import { projectRunSettled } from "./queue-controller.js";
-import { refreshSystemWarnings } from "./system-view.js";
+import { refreshSystemWarnings, updateChanged } from "./system-view.js";
 import { refreshInterrupted } from "./interrupted-controller.js";
 import { onMcpEvent } from "./mcp-controller.js";
 import { authenticatedUrl } from "./auth-transport.js";
@@ -62,6 +62,8 @@ function runEffects(effects) {
             refreshSession(effect.id);
         } else if (effect.type === "systemChanged") {
             refreshSystemWarnings();
+        } else if (effect.type === "updateChanged") {
+            updateChanged();
         } else if (effect.type === "refreshInterrupted") {
             refreshInterrupted();
         } else if (effect.type === "scheduleRun") {
