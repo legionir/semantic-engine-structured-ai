@@ -112,6 +112,10 @@ async function main() {
 
     await require("./scenarios/skills")({ test, backdrops, console_ });
 
+    console.log("\nagents: the Agents panel");
+
+    await require("./scenarios/agents-page")({ test, backdrops, console_ });
+
     console.log("\nserver health chip");
 
     await require("./scenarios/health-chip")({ test, backdrops, console_ });

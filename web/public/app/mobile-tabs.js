@@ -30,7 +30,7 @@ import { el } from "./console-core.js";
 const TAB_TARGETS = { terminal: "terminalButton", files: "filesButton", projects: "projectsButton" };
 
 /* the dialog class that makes each view a page */
-const PAGE_DIALOGS = { terminal: "terminal-modal", files: "files-modal", projects: "projects-modal" };
+const PAGE_DIALOGS = { terminal: "terminal-modal", files: "files-modal", projects: "projects-modal", agents: "agents-modal" };
 
 
 function header() {

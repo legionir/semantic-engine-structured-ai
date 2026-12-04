@@ -53,6 +53,7 @@ import { listTemplates } from "./task-templates.js";
 import { seedSampleTemplates } from "./task-template-samples.js";
 import { applyTemplateToComposer, closeTemplatesModal, loadTemplateByName, openTemplatesModal } from "./templates-controller.js";
 import { openSkillsModal, skillSlashCommand } from "./skills-controller.js";
+import { openAgentsModal } from "./agents-controller.js";
 import { initMobileTabs } from "./mobile-tabs.js";
 import { initOptionsSheet } from "./options-sheet.js";
 
@@ -248,6 +249,7 @@ el("correctButton").addEventListener("click", submitCorrection);
 el("chatFormatToggle")?.addEventListener("click", toggleChatRawMode);
 el("templatesButton")?.addEventListener("click", openTemplatesModal);
 el("skillsButton")?.addEventListener("click", () => void openSkillsModal());
+el("agentsButton")?.addEventListener("click", () => void openAgentsModal());
 
 
 el("task").addEventListener("keydown", event => {
