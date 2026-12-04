@@ -17,6 +17,7 @@ const core = require("../../../agent");
 const consoleAuth = core.ConsoleAuth;
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
+const { validateAgentOverrides } = require("../console/agent-records");
 const { listModels, listModelCatalog, clearModelCatalogCache } = core.ModelCatalog;
 const ProviderCatalog = core.ProviderCatalog;
 
@@ -333,6 +334,11 @@ module.exports = async function ControlRoutes(shared, request) {
             /* items 14/15: a raw key or a broken list never reaches the settings */
             if (body.reset !== true && body.key === "PROVIDERS") {
                 ProviderCatalog.parse(body.value);
+            }
+
+            /* item 38: a broken override map never reaches the settings */
+            if (body.reset !== true && body.key === "AGENT_OVERRIDES") {
+                validateAgentOverrides(body.value);
             }
 
             if (body.reset !== true) {

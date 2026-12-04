@@ -319,7 +319,11 @@ module.exports = async function liveConfigurationCases(ctx) {
             `http://127.0.0.1:${server.address().port}/v1`
         );
 
-        settings.set("AGENT_MODEL", "main-model");
+        /* item 32: an environment AGENT_MODEL is the fallback, so the
+           summary layer below still outranks it (a console-set override
+           would now win, by design) */
+        const previousModel = process.env.AGENT_MODEL;
+        process.env.AGENT_MODEL = "main-model";
 
         try {
 
@@ -350,7 +354,12 @@ module.exports = async function liveConfigurationCases(ctx) {
 
             settings.reset("ENDPOINT_SUMMARY_MODEL");
             settings.reset("CONTEXT_SUMMARY_MAX_TOKENS");
-            settings.reset("AGENT_MODEL");
+
+            if (previousModel === undefined) {
+                delete process.env.AGENT_MODEL;
+            } else {
+                process.env.AGENT_MODEL = previousModel;
+            }
 
             if (previousUrl === undefined) {
                 settings.reset("AGENT_BASE_URL");

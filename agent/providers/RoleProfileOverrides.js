@@ -183,6 +183,35 @@ function routedConfig(settings, profile) {
         roles[role] = apply(spec);
     }
 
+    /* item 32/31: a console pick or the agent's own model outranks
+       whatever role spec the layer built, and a Provider/Model reference
+       routes the role to that provider. Runs before the fallback loop so
+       the layer's fallback chain still attaches on top; a layer-sourced
+       profile is skipped — layerRoles already built that spec. */
+    const hasWinner = profile && profile.model && profile.model_source !== "layer" &&
+        (profile.provider_id || profile.model_source === "console" || profile.model_source === "agent");
+    if (hasWinner) {
+        const role = profile.role || "MAIN";
+        const roleTemp = Number(settings.get(`ENDPOINT_${role}_TEMPERATURE`));
+        const chosenTemp = roleTemp >= 0
+            ? roleTemp
+            : (Number(profile.temperature) >= 0 ? Number(profile.temperature) : baseConfig.primary.temperature);
+        if (profile.provider_id) {
+            const entry = ProviderCatalog.findEntry(entries, profile.provider_id);
+            if (entry) {
+                const raw = ProviderCatalog.rawSpecFor(entry, profile.model, settings, chosenTemp);
+                roles[role] = apply(inherit(raw, baseConfig.primary, "role"));
+            }
+        } else {
+            roles[role] = apply({
+                ...baseConfig.primary,
+                model: profile.model,
+                temperature: chosenTemp,
+                origin: "primary"
+            });
+        }
+    }
+
     /* the layer's own fallback chain (item 19) */
     for (const role of ROLES) {
 

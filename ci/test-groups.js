@@ -246,6 +246,7 @@ const GROUPS = [
         files: [
             "test/web/web.test.js",
             "test/web/routes.test.js",
+            "test/web/agents-api.test.js",
             "test/web/static-cache.test.js",
             "test/web/reconnect.test.js",
             "test/web/project-concurrency.test.js",

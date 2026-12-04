@@ -164,17 +164,6 @@ function resolveRef(value, entries) {
 }
 
 
-/* the model part of ENDPOINT_<ROLE>_MODEL, whatever it points at */
-function resolveModel(store, value) {
-
-    const text = String(value || "").trim();
-
-    if (!text) return "";
-
-    return resolveRef(text, parse(store && store.get("PROVIDERS"))).model;
-}
-
-
 /* the entry's API key from the SecretStore; never echoed by any route */
 function resolveApiKey(entry) {
 
@@ -266,7 +255,6 @@ module.exports = {
     parse,
     findEntry,
     resolveRef,
-    resolveModel,
     resolveApiKey,
     rawSpecFor,
     parseRoleFallbacks
