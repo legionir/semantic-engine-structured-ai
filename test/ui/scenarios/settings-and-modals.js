@@ -674,7 +674,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.deepEqual(layout, [
             "— Work", "commandPaletteButton", "historyButton", "discussionButton", "templatesButton", "filesButton", "terminalButton", "processesButton", "previewButton", "schedulesButton",
             "— Monitor", "planButton", "executionButton", "eventsButton", "logsButton", "usageButton", "systemButton",
-            "— Configure", "settingsButton", "llmSettingsButton", "mcpButton", "skillsButton", "themeButton", "notificationsButton",
+            "— Configure", "settingsButton", "llmSettingsButton", "mcpButton", "skillsButton", "agentsButton", "themeButton", "notificationsButton",
             "— Account", "logoutButton"
         ]);
         for (const sep of nav.querySelectorAll(".bar-nav-sep")) {

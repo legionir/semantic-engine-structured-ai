@@ -29,6 +29,7 @@ import { html } from "./dom.js";
 import { SkeletonRows } from "./skeleton-view.js";
 import { pickControl, RadioCards, Segmented, Toggle } from "./form-controls.js";
 import { openModelPicker } from "./model-picker.js";
+import { ProvidersSection, isLayerModelSetting, layerPickerGroups } from "./providers-view.js";
 
 
 /*
@@ -229,6 +230,10 @@ function ModelControl({ setting, label, choose, onModels }) {
             title: label || setting.key,
             current: value,
             list: () => pickerList(setting),
+            /* phase 3: a layer model opens grouped by provider (id/model);
+               latestCatalog.catalog is the /api/models result ({catalog}),
+               layerPickerGroups wants the catalog itself */
+            groups: () => layerPickerGroups(setting, latestCatalog.catalog?.catalog || null),
             regions: ["settings"],
             onChoose: name => { if (name !== value) choose(name); }
         }))}
@@ -354,6 +359,37 @@ export function Row({ setting, status, catalog, catalogLoading, term = "", label
 }
 
 
+/*
+| Phase 3: the five layer models together, each opening the picker
+| grouped by provider (default, then one group per PROVIDERS entry), so
+| a choice saves as `id/model` and the next run uses that provider.
+*/
+function LayersSection({ layers, status, catalog, catalogLoading, term, onSave, onReset, onClear, onModels }) {
+
+    const show = layers.length > 0 && (
+        term === "" ||
+        "layers layer model provider".includes(term) ||
+        layers.some(setting => settingMatches(setting, term))
+    );
+
+    return html`<div class="group layers-section" hidden=${!show}>
+        <h3>layers</h3>
+        <div class="group-card">${layers.map(setting => html`<${Row}
+            key=${setting.key}
+            setting=${setting}
+            status=${status.get(setting.key)}
+            catalog=${catalog}
+            catalogLoading=${catalogLoading}
+            term=${term}
+            onSave=${onSave}
+            onReset=${onReset}
+            onClear=${onClear}
+            onModels=${onModels}
+        />`)}</div>
+    </div>`;
+}
+
+
 export const APPROVAL_MODES = ["auto", "prompt", "deny"];
 
 /* what the settings filter matches the runtime policy row against */
@@ -402,6 +438,12 @@ export function SettingsBody({ list, ui, status, catalog, loading = false, catal
 
     const term = ui.filter;
 
+    /* phase 3: PROVIDERS gets its manager and the layer models their own
+       section; every other key stays in its group, unchanged */
+    const providers = list.find(setting => setting.key === "PROVIDERS") || null;
+    const layers = providers ? list.filter(isLayerModelSetting) : [];
+    const generic = providers ? list.filter(setting => setting !== providers && !layers.includes(setting)) : list;
+
     return html`
         <input
             class="filter"
@@ -409,9 +451,23 @@ export function SettingsBody({ list, ui, status, catalog, loading = false, catal
             placeholder="filter settings and policy"
             onInput=${event => onFilter(event.currentTarget.value.trim().toLowerCase())}
         />
+        ${providers || layers.length ? html`<div class="llm-sections">
+            <${ProvidersSection} setting=${providers} term=${term} onSave=${onSave} />
+            <${LayersSection}
+                layers=${layers}
+                status=${status}
+                catalog=${catalog}
+                catalogLoading=${catalogLoading}
+                term=${term}
+                onSave=${onSave}
+                onReset=${onReset}
+                onClear=${onClear}
+                onModels=${onModels}
+            />
+        </div>` : null}
         ${policy ? html`<${PolicyRow} policy=${policy} term=${term} />` : null}
         ${loading && list.length === 0 ? html`<${SkeletonRows} count=${6} label="Loading settings…" />` : null}
-        ${groupSettings(list).map(([name, settings]) => html`<div
+        ${groupSettings(generic).map(([name, settings]) => html`<div
             class="group"
             key=${name}
             hidden=${!settings.some(setting => settingMatches(setting, term))}

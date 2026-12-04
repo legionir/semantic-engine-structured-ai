@@ -16,6 +16,7 @@ const zlib = require("zlib");
 const REPO = path.resolve(__dirname, "..", "..");
 const { FileManager } = require(path.join(REPO, "web", "server", "console", "file-manager"));
 const { archiveKind, archiveStem, safeEntryPath } = require(path.join(REPO, "web", "server", "console", "archive-extract"));
+const { createZip } = require(path.join(REPO, "web", "server", "console", "archive-create"));
 
 const TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "file-transfer-")));
 const ROOT = path.join(TEMP, "root");
@@ -134,7 +135,7 @@ const exists = relative => fs.existsSync(path.join(ROOT, relative));
 
 async function main() {
 
-    console.log("file manager: copy and extract");
+    console.log("file manager: copy, extract and zip");
     fs.mkdirSync(path.join(ROOT, "src", "deep"), { recursive: true });
     fs.writeFileSync(path.join(ROOT, "src", "a.txt"), "alpha");
     fs.writeFileSync(path.join(ROOT, "src", "deep", "b.sh"), "echo b\n", { mode: 0o755 });
@@ -235,6 +236,60 @@ async function main() {
         assert.ok(!exists("broken"));
         await rejects(files.extract("missing.zip", CAPS), 404);
         await rejects(files.extract("../x.zip", CAPS), 400);
+    });
+
+    /* the names of a zip's central directory, the table of contents */
+    function centralNames(bytes) {
+        let end = -1;
+        for (let at = bytes.length - 22; at >= 0; at--) {
+            if (bytes.readUInt32LE(at) === 0x06054b50) { end = at; break; }
+        }
+        assert.notEqual(end, -1, "the zip has an end record");
+        const count = bytes.readUInt16LE(end + 10);
+        const offset = bytes.readUInt32LE(end + 16);
+        const names = [];
+        let at = offset;
+        for (let index = 0; index < count; index++) {
+            const nameLength = bytes.readUInt16LE(at + 28);
+            names.push(bytes.subarray(at + 46, at + 46 + nameLength).toString("utf8"));
+            at += 46 + nameLength + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
+        }
+        return names;
+    }
+
+    const zipOf = async (folder, options = CAPS) => {
+        const chunks = [];
+        for await (const chunk of await createZip(folder, options)) chunks.push(chunk);
+        return Buffer.concat(chunks);
+    };
+
+    await test("createZip() zips a folder this server's own extractor reads again", async () => {
+        fs.mkdirSync(path.join(ROOT, "pack", "sub"), { recursive: true });
+        fs.writeFileSync(path.join(ROOT, "pack", "a.txt"), "alpha");
+        fs.writeFileSync(path.join(ROOT, "pack", "sub", "b.txt"), "beta".repeat(50));
+
+        const bytes = await zipOf(path.join(ROOT, "pack"));
+        assert.deepEqual([...bytes.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04], "a PK zip");
+
+        fs.writeFileSync(path.join(ROOT, "made.zip"), bytes);
+        const done = await files.extract("made.zip", CAPS);
+        assert.deepEqual([done.entry.path, done.files], ["made", 2]);
+        assert.equal(read("made/a.txt"), "alpha");
+        assert.equal(read("made/sub/b.txt"), "beta".repeat(50));
+    });
+
+    await test("createZip() never follows a link out of the root and stops at its caps", async () => {
+        if (process.platform !== "win32") {
+            fs.writeFileSync(path.join(ROOT, "outside-secret.txt"), "keep out");
+            fs.symlinkSync(path.join(ROOT, "outside-secret.txt"), path.join(ROOT, "pack", "link.txt"));
+            const names = centralNames(await zipOf(path.join(ROOT, "pack")));
+            assert.ok(!names.includes("link.txt"), `a symlink is never an entry: ${names.join(", ")}`);
+            assert.ok(!names.some(name => name.includes("secret")), names.join(", "));
+            fs.rmSync(path.join(ROOT, "pack", "link.txt"));
+        }
+
+        await rejects(zipOf(path.join(ROOT, "pack"), { maxEntries: 1, maxBytes: 1024 * 1024 }), 413, /more than 1 entries/);
+        await rejects(zipOf(path.join(ROOT, "pack"), { maxEntries: 100, maxBytes: 10 }), 413, /larger than 10 bytes/);
     });
 
     const failed = results.filter(item => !item.ok);

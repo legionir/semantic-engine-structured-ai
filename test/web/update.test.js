@@ -485,7 +485,10 @@ async function main() {
                 const state = Swap.readState(repo.install);
                 assert.strictEqual(state.status, "rolled_back");
                 assert.match(state.error, /exited \(code 1\).*fake crash \(crash-live\)/);
-                await until(() => fs.readdirSync(PIDS).some(pid => fs.readFileSync(path.join(PIDS, pid), "utf8") === "ok"), 10000, "the old version to be started again");
+                /* the supervisor exits right after spawning the old version;
+                   a loaded runner can take a while to bring it up — wait the
+                   standard 30s window like the other conditions in this file */
+                await until(() => fs.readdirSync(PIDS).some(pid => fs.readFileSync(path.join(PIDS, pid), "utf8") === "ok"), 30000, "the old version to be started again");
             }
         }
     });

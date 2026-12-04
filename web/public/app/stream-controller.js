@@ -18,6 +18,7 @@ import { refreshSystemWarnings, updateChanged } from "./system-view.js";
 import { refreshInterrupted } from "./interrupted-controller.js";
 import { onMcpEvent } from "./mcp-controller.js";
 import { authenticatedUrl } from "./auth-transport.js";
+import { restoreScroll } from "./project-switch.js";
 import { loadGatewayHealth } from "./health-controller.js";
 import { refreshSchedules } from "./schedules-controller.js";
 import { notifyError } from "./console-core.js";
@@ -117,6 +118,8 @@ function applySnapshot(snapshot) {
         reduceSnapshot(state, snapshot || {});
         touch(...REGIONS);
     });
+
+    restoreScroll();
 
 }
 
@@ -241,6 +244,13 @@ export function connect() {
 
         if (message.lastEventId) {
             resume.id = message.lastEventId;
+        }
+
+        /* the new project's stream is live: whatever it says first, the
+           page is no longer waiting for it (the server opens with a snapshot) */
+        if (state.projectLoading && payload.type !== "snapshot") {
+            state.projectLoading = false;
+            touch("run", "chat");
         }
 
         if (payload.type === "snapshot") {

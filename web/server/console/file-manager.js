@@ -445,6 +445,19 @@ class FileManager {
             throw translate(error, relative);
         }
     }
+
+
+    /* a folder to zip for the download route (archive=1) */
+    async openFolderForDownload(relative) {
+        const target = this.resolve(relative, { mustExist: true });
+        try {
+            const stats = await fs.promises.stat(target);
+            if (!stats.isDirectory()) throw failure(400, `Not a folder: ${this.relative(target)}`);
+            return { target, name: path.basename(target) || "project" };
+        } catch (error) {
+            throw translate(error, relative);
+        }
+    }
 }
 
 

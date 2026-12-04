@@ -23,7 +23,10 @@ module.exports = async function endpointProfilesCases(ctx) {
 
     await test("each role resolves its own endpoint, key, model and temperature", async () => {
 
-        settings.set("AGENT_MODEL", "house-model");
+        /* item 32: an environment AGENT_MODEL is the last resort, so the
+           layer and profile assertions below keep their meaning */
+        const previousModel = process.env.AGENT_MODEL;
+        process.env.AGENT_MODEL = "house-model";
         settings.set("AGENT_BASE_URL", "http://house/v1");
 
         /* everything inherits until a role is configured */
@@ -74,10 +77,10 @@ module.exports = async function endpointProfilesCases(ctx) {
         );
         assert.equal(runEffort, "low", "a per-task effort selection overrides all endpoint layers");
 
-        /* a role model outranks the profile's own */
+        /* item 32: the profile's own model outranks the role's layer */
         assert.equal(
             runtime.endpointFor("SUMMARY", { model: "profile" }).model,
-            "tiny-model"
+            "profile"
         );
 
         assert.equal(
@@ -99,10 +102,15 @@ module.exports = async function endpointProfilesCases(ctx) {
             "ENDPOINT_SUMMARY_TEMPERATURE",
             "AGENT_REASONING_EFFORT",
             "ENDPOINT_L1_REASONING_EFFORT",
-            "AGENT_MODEL",
             "AGENT_BASE_URL"
         ]) {
             settings.reset(key);
+        }
+
+        if (previousModel === undefined) {
+            delete process.env.AGENT_MODEL;
+        } else {
+            process.env.AGENT_MODEL = previousModel;
         }
     });
 
@@ -113,5 +121,96 @@ module.exports = async function endpointProfilesCases(ctx) {
         assert.equal(runtime.roleForDepth(2), "L2");
         assert.equal(runtime.roleForDepth(3), "L3");
         assert.equal(runtime.roleForDepth(9), "L3");
+    });
+
+    /* item 32: console pick > agent model > layer model > AGENT_MODEL,
+       with "auto-switch" meaning "no specific model" at every level */
+    await test("the model priority runs console, agent, layer, AGENT_MODEL", async () => {
+
+        const previousModel = process.env.AGENT_MODEL;
+        process.env.AGENT_MODEL = "default-model";
+
+        try {
+            /* state 4: nothing else set → AGENT_MODEL */
+            assert.equal(
+                runtime.endpointFor("L1", null).model,
+                "default-model",
+                "the AGENT_MODEL default is the last resort"
+            );
+
+            /* state 3: a layer beats AGENT_MODEL */
+            settings.set("ENDPOINT_L1_MODEL", "layer-model");
+            assert.equal(
+                runtime.endpointFor("L1", null).model,
+                "layer-model",
+                "the layer beats the AGENT_MODEL default"
+            );
+
+            /* state 2: the agent's own model beats the layer */
+            assert.equal(
+                runtime.endpointFor("L1", { model: "agent-model" }).model,
+                "agent-model",
+                "the agent model beats the layer"
+            );
+
+            /* state 1: a console pick beats them all */
+            settings.set("AGENT_MODEL", "console-model");
+            assert.equal(
+                runtime.endpointFor("L1", { model: "agent-model" }).model,
+                "console-model",
+                "the console pick beats the agent model"
+            );
+            assert.equal(
+                runtime.endpointFor("L1", null).model,
+                "console-model",
+                "the console pick beats the layer too"
+            );
+            settings.reset("AGENT_MODEL");
+
+            /* auto-switch means "no specific model" and falls through */
+            assert.equal(
+                runtime.endpointFor("L1", { model: "auto-switch" }).model,
+                "layer-model",
+                "an auto-switch agent falls to the layer"
+            );
+            settings.reset("ENDPOINT_L1_MODEL");
+            assert.equal(
+                runtime.endpointFor("L1", { model: "auto-switch" }).model,
+                "default-model",
+                "with no layer it falls all the way to AGENT_MODEL"
+            );
+
+            /* item 38: AGENT_OVERRIDES edits an agent's model without
+               touching agents.json */
+            settings.set("AGENT_OVERRIDES", JSON.stringify({
+                "code_analysis": { "model": "override-model", "temperature": 0.7 }
+            }));
+            const overridden = runtime.endpointFor("MAIN", { name: "code_analysis", model: "auto-switch" });
+            assert.equal(overridden.model, "override-model", "AGENT_OVERRIDES supplies the model");
+            assert.equal(overridden.temperature, 0.7, "AGENT_OVERRIDES supplies the temperature");
+            assert.equal(
+                runtime.endpointFor("MAIN", { name: "git_analysis", model: "auto-switch" }).model,
+                "default-model",
+                "other agents are untouched"
+            );
+            settings.reset("AGENT_OVERRIDES");
+
+            /* item 33: a persona's own model wins over its role layer */
+            settings.set("ENDPOINT_L1_MODEL", "layer-model");
+            assert.equal(
+                runtime.endpointFor("L1", { model: "persona-model" }).model,
+                "persona-model",
+                "a persona model runs on that model"
+            );
+        } finally {
+            settings.reset("ENDPOINT_L1_MODEL");
+            settings.reset("AGENT_MODEL");
+            settings.reset("AGENT_OVERRIDES");
+            if (previousModel === undefined) {
+                delete process.env.AGENT_MODEL;
+            } else {
+                process.env.AGENT_MODEL = previousModel;
+            }
+        }
     });
 };

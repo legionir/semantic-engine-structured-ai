@@ -5,6 +5,7 @@
 const ScopedRules = require("../prompt/ScopedRules");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 const { runStopsFor } = require("./RunSignalRace");
+const { usageGuide } = require("./ToolUsageGuide");
 
 function createToolGraphRunner({ host, assertToolAllowed, normalizeToolCalls, describeGraph, executeDependencyGraph, resolveArgumentReferences, appendToolConversation }) {
 let GRAPH_SEQUENCE = 0;
@@ -442,17 +443,27 @@ async function executeToolGraph(
 
     /*
     | Each result carries the tool name so the model can read the
-    | tool message without correlating ids by itself.
+    | tool message without correlating ids by itself. A failed result
+    | also carries how the tool was meant to be called, so the model
+    | corrects the call instead of guessing again.
     */
 
     const named =
         results.map(
-            (result, index) => ({
-                ...result,
+            (result, index) => {
+                const name = calls[index].name;
+                const guidance = result.success === false && !result.skipped
+                    ? usageGuide(name)
+                    : null;
 
-                name:
-                    calls[index].name
-            })
+                return {
+                    ...result,
+
+                    name,
+
+                    ...(guidance ? { guidance } : {})
+                };
+            }
         );
 
     for (

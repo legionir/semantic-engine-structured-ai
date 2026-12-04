@@ -78,6 +78,8 @@ async function main() {
 
     await require("./scenarios/settings-and-modals")({ test, Modal, backdrops, card, console_ });
 
+    await require("./scenarios/providers-layers")({ test, Modal, backdrops, card, console_ });
+
     await require("./scenarios/events-log")({ test, Modal, backdrops, card, console_ });
 
     await require("./scenarios/projects")({ test, Modal, backdrops, card, console_ });
@@ -85,6 +87,10 @@ async function main() {
     console.log("\nparallel conversations, queue and notifications");
 
     await require("./scenarios/conversations")({ test, console_ });
+
+    console.log("\neach project keeps its own page");
+
+    await require("./scenarios/project-switch")({ test, console_ });
 
     console.log("\nprojects manager and attachments");
 
@@ -105,6 +111,10 @@ async function main() {
     console.log("\nskills: the Skills panel and /skill");
 
     await require("./scenarios/skills")({ test, backdrops, console_ });
+
+    console.log("\nagents: the Agents panel");
+
+    await require("./scenarios/agents-page")({ test, backdrops, console_ });
 
     console.log("\nserver health chip");
 

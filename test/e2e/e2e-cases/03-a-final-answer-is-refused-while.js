@@ -411,6 +411,8 @@ module.exports = async function aFinalAnswerIsRefusedWhileCases(ctx) {
 
         assert.equal(toolMessage.success, false);
         assert.match(toolMessage.error.message, /does not exist/);
+        assert.ok(toolMessage.guidance, "the failure also says how the tool is used");
+        assert.match(toolMessage.guidance, /path \(required\)/, "the declared parameter, not a guess");
         assert.equal(run.code, 0);
 
         run.cleanup();

@@ -28,12 +28,23 @@ function usageOf(data) {
 
 
 /* What an answered request used (the provider's numbers or an estimate),
-   charged to its run by deps.recordUsage and kept beside the response. */
+   charged to its run by deps.recordUsage and kept beside the response.
+   The provider is the one that answered (routing) or the primary. */
 function record(deps, data, { profile, agent, role, request }) {
 
     if (typeof deps.recordUsage !== "function" || !data || typeof data !== "object") return null;
 
-    return remember(data, deps.recordUsage({ model: data.model || profile.model, usage: data.usage, agent, role, request, response: data }));
+    const provider = data.routing && data.routing.provider ? data.routing.provider : undefined;
+
+    return remember(data, deps.recordUsage({
+        model: data.model || profile.model,
+        provider,
+        usage: data.usage,
+        agent,
+        role,
+        request,
+        response: data
+    }));
 }
 
 
@@ -42,10 +53,12 @@ function endFields(usage, model) {
 
     return usage ? {
         model: usage.model || model,
+        ...(usage.provider ? { provider: usage.provider } : {}),
         prompt_tokens: usage.prompt_tokens,
         completion_tokens: usage.completion_tokens,
         cached_tokens: usage.cached_tokens,
-        estimated: usage.estimated === true
+        estimated: usage.estimated === true,
+        ...(usage.sections && typeof usage.sections === "object" ? { sections: usage.sections } : {})
     } : {};
 }
 

@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const settings = require("../config");
 const { httpTransport } = require("./HttpTransport");
 const { signRequest } = require("./AwsSigV4");
+const ProviderCatalog = require("./ProviderCatalog");
 
 const ROLES = new Set(["MAIN", "L1", "L2", "L3", "SUMMARY"]);
 const DEFAULT_BASE_URLS = Object.freeze({
@@ -214,7 +215,34 @@ function endpointForRole(role, settingsStore) {
 }
 
 
-async function listModels({ role = "MAIN", settingsStore = settings, transport = httpTransport } = {}) {
+async function listModels({ role = "MAIN", provider = null, settingsStore = settings, transport = httpTransport } = {}) {
+
+    /* item 27: ?provider=<id> lists one PROVIDERS entry; unknown is 404 */
+    if (provider) {
+
+        const entries = ProviderCatalog.parse(settingsStore.get("PROVIDERS"));
+        const entry = ProviderCatalog.findEntry(entries, provider);
+
+        if (!entry) {
+            throw Object.assign(
+                new Error(`unknown provider "${provider}"`),
+                { status: 404 }
+            );
+        }
+
+        const apiKey = ProviderCatalog.resolveApiKey(entry);
+        const store = {
+            get: key => {
+                if (key === "AGENT_PROVIDER_REGION" && entry.region) return entry.region;
+                if (key === "AZURE_OPENAI_API_VERSION" && entry.apiVersion) return entry.apiVersion;
+                return settingsStore.get(key);
+            }
+        };
+        const request = requestFor({ provider: entry.type, baseUrl: entry.baseUrl, apiKey, store });
+
+        return fetchModelsForRequest({ provider: entry.type, request, settingsStore, transport });
+    }
+
     const roleName = String(role).toUpperCase();
     if (!ROLES.has(roleName)) {
         throw Object.assign(new Error("role must be MAIN, L1, L2, L3 or SUMMARY."), { status: 400 });

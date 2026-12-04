@@ -12,6 +12,7 @@
 import { reduce, setRunStatus, syncQueuePeak } from "./runtime-state.js";
 import { resetRun } from "./execution-model.js";
 import { normalizeConversationMessages } from "./conversation-model.js";
+import { applyPendingView } from "./project-view-memory.js";
 
 
 const toMs = value => (value ? new Date(value).getTime() || null : null);
@@ -20,7 +21,9 @@ const toMs = value => (value ? new Date(value).getTime() || null : null);
 export function applySnapshot(state, snapshot) {
 
     const kept = /* plan U5: a resumed stream sends only the events after events_since */ Number.isInteger(snapshot.events_since) ? state.events.filter(event => event.seq <= snapshot.events_since) : [];
-    const wasRunning = state.status === "running" ? state.startedAt : null;
+    /* a reconnect keeps its clock; another project's clock is never borrowed */
+    const sameProject = (snapshot.project_id || null) === (state.snapshotProjectId ?? (snapshot.project_id || null));
+    const wasRunning = state.status === "running" && sameProject ? state.startedAt : null;
     resetRun(state, true);
     state.events = [];
     state.logRows = [];
@@ -72,4 +75,8 @@ export function applySnapshot(state, snapshot) {
     setRunStatus(state, snapshot.status, toMs(snapshot.started_at) || wasRunning);
     syncQueuePeak(state);
     state.reconnecting = false;
+    state.projectLoading = false;
+    state.snapshotProjectId = snapshot.project_id || null;
+    /* the blocks the operator opened or closed in this project come back */
+    state.pendingScroll = applyPendingView(state);
 }

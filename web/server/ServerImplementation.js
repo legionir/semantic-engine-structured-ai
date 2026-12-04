@@ -5,7 +5,6 @@ const crypto = require("crypto");
 const http = require("http");
 const path = require("path");
 
-
 /*
 |--------------------------------------------------------------------------
 | Web Console
@@ -70,6 +69,7 @@ const ROUTE_GROUPS = [
     require("./routes/interrupted"),
     require("./routes/tasks"),
     require("./routes/console-conversation"),
+    require("./routes/agents"),
     require("./routes/projects"),
     require("./routes/discussion"),
     require("./routes/control"),

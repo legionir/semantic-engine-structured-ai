@@ -563,7 +563,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         };
         let menu = await menuFor("src");
         assert.deepEqual([...menu.querySelectorAll(".entry-menu-action")].map(button => button.textContent),
-            ["Rename…", "Move…", "Copy…", "Copy absolute path", "Delete folder"]);
+            ["Rename…", "Move…", "Copy…", "Download as ZIP", "Copy absolute path", "Delete folder"]);
         let copiedText = null;
         const realClipboard = Object.getOwnPropertyDescriptor(window.navigator, "clipboard");
         Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async text => { copiedText = text; } }, configurable: true });
@@ -578,6 +578,20 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(listedRoot, "/work");
         assert.equal(copiedText, "/work/src", "the root plus the folder's path");
         assert.match(reopened.querySelector(".files-notice").textContent, /Copied .*\/src/);
+
+        /* Download as ZIP on a folder: an anchor the browser downloads, no navigation */
+        const Anchor = document.createElement("a").constructor;
+        const realClick = Object.getOwnPropertyDescriptor(Anchor.prototype, "click");
+        let downloaded = null;
+        Anchor.prototype.click = function () { downloaded = this.href; };
+        try {
+            [...menu.querySelectorAll(".entry-menu-action")].find(button => button.textContent === "Download as ZIP").dispatch("click");
+            await settle(10);
+        } finally {
+            if (realClick) Object.defineProperty(Anchor.prototype, "click", realClick);
+            else delete Anchor.prototype.click;
+        }
+        assert.match(downloaded || "", /\/api\/files\/download\?path=src&archive=1/, "the folder's zip url");
         const { absolutePath } = await import(pathToFileURL(path.join(__dirname, "..", "..", "..", "web", "public", "app", "files-transfer.js")).href);
         assert.equal(absolutePath("C:\\work", "src/a.js"), "C:\\work\\src\\a.js", "a Windows root gives a Windows path");
         assert.equal(absolutePath("/work/", "."), "/work/");
@@ -614,9 +628,9 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(uploadButton.textContent.trim(), "⇪ Upload");
         /* the actions are the dialog's footer; the filter is fixed under the root */
         const toolbar = modal.querySelector(".files-toolbar");
-        assert.ok(toolbar.closest(".modal-foot"), "New file, New folder, Upload and Refresh are the footer");
+        assert.ok(toolbar.closest(".modal-foot"), "New file, New folder, Upload, ZIP and Refresh are the footer");
         assert.equal(modal.querySelector(".modal-body .files-toolbar"), null);
-        assert.deepEqual([...toolbar.querySelectorAll("button")].map(button => button.textContent.trim()), ["+ File", "+ Folder", "⇪ Upload", "↻ Refresh"]);
+        assert.deepEqual([...toolbar.querySelectorAll("button")].map(button => button.textContent.trim()), ["+ File", "+ Folder", "⇪ Upload", "⇩ ZIP", "↻ Refresh"]);
         assert.ok(modal.querySelector(".modal-body .files-filter"), "the filter is fixed at the top of the body");
         assert.ok(modal.querySelector(".modal-head .files-root-switch"), "the workspace is in the header");
         assert.ok(input && input.hidden && input.multiple, "a hidden multi-file picker backs the button");

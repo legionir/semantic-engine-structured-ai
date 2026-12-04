@@ -17,7 +17,9 @@ const core = require("../../../agent");
 const consoleAuth = core.ConsoleAuth;
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
+const { validateAgentOverrides } = require("../console/agent-records");
 const { listModels, listModelCatalog, clearModelCatalogCache } = core.ModelCatalog;
+const ProviderCatalog = core.ProviderCatalog;
 
 
 /* the id of the project a run without an explicit project runs in */
@@ -276,9 +278,14 @@ module.exports = async function ControlRoutes(shared, request) {
     ) {
         if (requireAdmin()) return true;
         try {
+            const providerId = url.searchParams.get("provider");
             const role = url.searchParams.get("role");
 
-            if (role) {
+            if (providerId) {
+                /* item 27: one PROVIDERS entry's model list; unknown is 404 */
+                const models = await listModels({ provider: providerId });
+                sendJson(res, 200, { models, provider: providerId });
+            } else if (role) {
                 const models = await listModels({ role });
                 sendJson(res, 200, { models });
             } else {
@@ -324,6 +331,23 @@ module.exports = async function ControlRoutes(shared, request) {
 
         try {
 
+            /* items 14/15: a raw key or a broken list never reaches the settings */
+            if (body.reset !== true && body.key === "PROVIDERS") {
+                ProviderCatalog.parse(body.value);
+            }
+
+            /* item 38: a broken override map never reaches the settings */
+            if (body.reset !== true && body.key === "AGENT_OVERRIDES") {
+                validateAgentOverrides(body.value);
+            }
+
+            if (body.reset !== true) {
+                const layer = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_FALLBACKS$/.exec(String(body.key));
+                if (layer) {
+                    ProviderCatalog.parseRoleFallbacks(layer[1], body.value);
+                }
+            }
+
             const value =
                 body.reset === true
                     ? runtime.settings.reset(body.key)
@@ -335,7 +359,7 @@ module.exports = async function ControlRoutes(shared, request) {
                 );
 
             if (
-                /^(AGENT_PROVIDER|AGENT_PROVIDER_REGION|AGENT_BASE_URL|AGENT_API_KEY|AGENT_PROXY_URL|AZURE_OPENAI_API_VERSION|BEDROCK_ACCESS_KEY_ID|BEDROCK_SECRET_ACCESS_KEY|BEDROCK_SESSION_TOKEN|ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY))$/.test(String(body.key))
+                /^(AGENT_PROVIDER|AGENT_PROVIDER_REGION|AGENT_BASE_URL|AGENT_API_KEY|AGENT_PROXY_URL|AZURE_OPENAI_API_VERSION|BEDROCK_ACCESS_KEY_ID|BEDROCK_SECRET_ACCESS_KEY|BEDROCK_SESSION_TOKEN|PROVIDERS|ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY))$/.test(String(body.key))
             ) {
                 clearModelCatalogCache();
             }

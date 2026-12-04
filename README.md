@@ -345,7 +345,16 @@ PORT=8080 npm start
 
 پیش‌فرض `PROCESS_SANDBOX_MODE=deny` است، پس ایمیج Docker به‌تنهایی هیچ دستوری
 اجرا نمی‌کند (`doctor` داخل container همین را صریح می‌گوید). ایمیج bubblewrap را
-دارد؛ فایل compose آزموده‌شده آن را روشن می‌کند:
+دارد؛ از ریشهٔ مخزن همینطور بالا می‌آید:
+
+```bash
+docker compose up --build -d
+```
+
+`AGENT_CONSOLE_TOKEN` اختیاری است (بدون آن هر بار یک token تصادفی ساخته می‌شود
+و نشانی کنسول در `docker compose logs` دیده می‌شود) و داده‌ها در volume
+`structured-ai-data` می‌مانند. راهِ آزموده‌شده در CI، با bind mount و token
+اجباری:
 
 ```bash
 AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
@@ -359,7 +368,7 @@ AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
   (`Can't mount proc on /newroot/proc`)؛ خط `systempaths=unconfined` برای همین است.
 - روی میزبان‌هایی که user namespace بدون امتیاز را محدود می‌کنند (Ubuntu 24.04 به
   بعد) یک بار `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` لازم است.
-- پوشهٔ `deploy/structured-temp` (`STRUCTURED_AI_ROOT=/data` داخل container) باید برای کاربر `structured` قابل‌نوشتن باشد.
+- در راه `deploy/`، پوشهٔ `deploy/structured-temp` (`STRUCTURED_AI_ROOT=/data` داخل container) باید برای کاربر `structured` قابل‌نوشتن باشد؛ راه ریشهٔ مخزن اما داده‌ها را در volume نگه می‌دارد و به پوشهٔ میزبان وابسته نیست.
 - راه دیگر: کنسول را روی میزبان اجرا کنید و `PROCESS_SANDBOX_MODE=docker` بگذارید
   تا هر دستور در یک container جدا اجرا شود.
 - workflow `Docker commands smoke` در CI همین compose را می‌سازد و یک `terminal_exec`
@@ -493,33 +502,40 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `BEDROCK_SECRET_ACCESS_KEY` | string · secret | `""` | IAM secret access key for the bedrock provider (SigV4). |
 | `BEDROCK_SESSION_TOKEN` | string · secret | `""` | Session token for temporary IAM credentials of the bedrock provider. |
 | `PROMPT_CACHING` | boolean | `true` | Mark the stable prompt prefix (system prompt, tool list) for caching where the provider needs it marked (Anthropic, Bedrock). OpenAI and Gemini cache automatically. |
-| `PROVIDER_ROLES` | string · secret | `""` | JSON map of role (planner, coder, observer, ...) to a provider spec {provider, model, baseUrl, apiKey, fallbacks} or "provider:model". Empty uses the primary endpoint for every role. |
+| `PROVIDER_ROLES` | string · secret | `""` | JSON map of role (MAIN, L1, L2, L3, SUMMARY) to a provider spec {provider, model, baseUrl, apiKey, fallbacks} or "provider:model". Empty uses the primary endpoint for every role. A layer's Provider/Model ref in `ENDPOINT_<ROLE>_MODEL` wins over this map. |
 | `PROVIDER_FALLBACKS` | string · secret | `""` | JSON list of provider specs tried in order when the primary still fails after MAX_REQUEST_RETRIES. An entry for another provider must name its own model and key. |
+| `PROVIDERS` | string | `""` | JSON list of named providers a layer may point at: `[{id, type, baseUrl, apiKey, region?, apiVersion?}]`. ids are unique `[a-z0-9_-]` (no `/`, "default" reserved); `type` is an adapter from the provider registry; `apiKey` is only a `${secret:NAME}` reference — the value lives in the SecretStore and no API returns it. A layer model written as `id/model` (split on the first `/`) selects one. Locked for project files. |
 | `ENDPOINT_MAIN_BASE_URL` | string | `""` | Base URL for the root orchestrator. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_MAIN_API_KEY` | string · secret | `""` | API key for the root orchestrator. Empty inherits AGENT_API_KEY. |
-| `ENDPOINT_MAIN_MODEL` | string | `""` | Model for the root orchestrator. Empty inherits the profile's model, then AGENT_MODEL. |
+| `ENDPOINT_MAIN_MODEL` | string | `""` | Model for the root orchestrator. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (`p-anthropic/claude-opus-4-1`) into PROVIDERS. |
 | `ENDPOINT_MAIN_CONTEXT_TOKENS` | number | `0` | Configured token context window for the main endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_MAIN_TEMPERATURE` | number | `-1` | Temperature for the root orchestrator. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
+| `ENDPOINT_MAIN_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when the root orchestrator's request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
 | `ENDPOINT_L1_BASE_URL` | string | `""` | Base URL for sub-agents at depth 1. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_L1_API_KEY` | string · secret | `""` | API key for sub-agents at depth 1. Empty inherits AGENT_API_KEY. |
-| `ENDPOINT_L1_MODEL` | string | `""` | Model for sub-agents at depth 1. Empty inherits the profile's model, then AGENT_MODEL. |
+| `ENDPOINT_L1_MODEL` | string | `""` | Model for sub-agents at depth 1. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (`p-openai/gpt-4.1`) into PROVIDERS. |
 | `ENDPOINT_L1_CONTEXT_TOKENS` | number | `0` | Configured token context window for the l1 endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_L1_TEMPERATURE` | number | `-1` | Temperature for sub-agents at depth 1. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
+| `ENDPOINT_L1_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when a depth-1 request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
 | `ENDPOINT_L2_BASE_URL` | string | `""` | Base URL for sub-agents at depth 2. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_L2_API_KEY` | string · secret | `""` | API key for sub-agents at depth 2. Empty inherits AGENT_API_KEY. |
-| `ENDPOINT_L2_MODEL` | string | `""` | Model for sub-agents at depth 2. Empty inherits the profile's model, then AGENT_MODEL. |
+| `ENDPOINT_L2_MODEL` | string | `""` | Model for sub-agents at depth 2. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (`p-openrouter/qwen/qwen-2.5`) into PROVIDERS. |
 | `ENDPOINT_L2_CONTEXT_TOKENS` | number | `0` | Configured token context window for the l2 endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_L2_TEMPERATURE` | number | `-1` | Temperature for sub-agents at depth 2. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
+| `ENDPOINT_L2_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when a depth-2 request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
 | `ENDPOINT_L3_BASE_URL` | string | `""` | Base URL for sub-agents at depth 3 and deeper. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_L3_API_KEY` | string · secret | `""` | API key for sub-agents at depth 3 and deeper. Empty inherits AGENT_API_KEY. |
-| `ENDPOINT_L3_MODEL` | string | `""` | Model for sub-agents at depth 3 and deeper. Empty inherits the profile's model, then AGENT_MODEL. |
+| `ENDPOINT_L3_MODEL` | string | `""` | Model for sub-agents at depth 3 and deeper. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference into PROVIDERS. |
 | `ENDPOINT_L3_CONTEXT_TOKENS` | number | `0` | Configured token context window for the l3 endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_L3_TEMPERATURE` | number | `-1` | Temperature for sub-agents at depth 3 and deeper. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
+| `ENDPOINT_L3_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when a depth-3 request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
 | `ENDPOINT_SUMMARY_BASE_URL` | string | `""` | Base URL for the context summariser. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_SUMMARY_API_KEY` | string · secret | `""` | API key for the context summariser. Empty inherits AGENT_API_KEY. |
-| `ENDPOINT_SUMMARY_MODEL` | string | `""` | Model for the context summariser. Empty inherits the profile's model, then AGENT_MODEL. |
+| `ENDPOINT_SUMMARY_MODEL` | string | `""` | Model for the context summariser. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference into PROVIDERS. |
 | `ENDPOINT_SUMMARY_CONTEXT_TOKENS` | number | `0` | Configured token context window for the summary endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_SUMMARY_TEMPERATURE` | number | `-1` | Temperature for the context summariser. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
+| `ENDPOINT_SUMMARY_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when the summariser's request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
+| `AGENT_OVERRIDES` | string | `""` | JSON map of agent name → `{model?, temperature?}` overriding that agent's own values without touching agents.json (no restart). model accepts a Provider/Model reference; temperature is 0-2. Cleared by reset. |
 | `MAX_ITERATIONS` | number | `50` | Iterations one agent may spend. |
 | `MAX_RUN_MS` | number | `600000` | Wall clock budget for a whole run. |
 | `MAX_REQUEST_MS` | number | `0` | Total time limit for one model request. 0 (the default): no total limit, the first-token and idle timeouts decide (MODEL_FIRST_TOKEN_TIMEOUT_MS, MODEL_IDLE_TIMEOUT_MS). |

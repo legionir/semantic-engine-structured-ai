@@ -69,39 +69,107 @@
 
 /* -------------------------------------------------------------------- plan */
 
-.plan-view { padding: 11px; overflow: auto; flex: 1 1 auto; min-height: 0; }
-.plan-objective { margin: 0 0 10px; color: var(--text); font-size: 12.5px; font-weight: 550; }
+.plan-view { padding: 12px; overflow: auto; flex: 1 1 auto; min-height: 0; }
+.plan-objective {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  background: linear-gradient(180deg, rgba(var(--tint), .07), rgba(var(--tint), .02));
+}
 .plan-phase {
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  margin-bottom: 8px;
+  border-radius: 12px;
+  margin-bottom: 10px;
   background: rgba(var(--tint), .02);
   overflow: hidden;
   transition: border-color .18s var(--ease), box-shadow .18s var(--ease);
 }
-.plan-phase:hover { border-color: var(--panel-3); box-shadow: 0 4px 14px -10px rgba(3, 7, 18, .8); }
-.plan-phase > summary { cursor: pointer; padding: 8px 9px; font-size: 12px; font-weight: 550; }
-.plan-phase > summary:hover { background: var(--panel-2); }
-.plan-phase > summary .badge { margin-left: 6px; }
-.plan-goal { color: var(--muted); font-size: 11px; padding: 0 10px 6px; }
-.plan-steps { list-style: none; padding: 0 9px 9px; margin: 0; }
-.plan-step {
-  border-left: 2px solid var(--line);
-  margin: 5px 0; padding: 5px 8px;
-  font-size: 11.5px;
-  border-radius: 0 6px 6px 0;
-  transition: background .18s var(--ease), border-color .18s var(--ease);
+.plan-phase:hover { border-color: var(--panel-3); box-shadow: 0 6px 18px -12px rgba(3, 7, 18, .9); }
+.plan-phase[open] {
+  border-color: rgba(109, 155, 255, .45);
+  background: var(--panel);
+  box-shadow: 0 10px 26px -18px rgba(3, 7, 18, .95);
 }
-.plan-step.done { border-color: var(--ok); }
-.plan-step.in_progress { border-color: var(--accent); background: var(--accent-soft); }
-.plan-step.blocked { border-color: var(--bad); background: rgba(255, 107, 125, .06); }
-.plan-step.skipped { opacity: .6; }
+.plan-phase > summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  list-style: none;
+  transition: background .15s var(--ease);
+}
+.plan-phase > summary::-webkit-details-marker { display: none; }
+.plan-phase > summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 0 0 3px rgba(143, 211, 255, .08);
+}
+.plan-phase[open] > summary::before { background: var(--accent); box-shadow: 0 0 0 3px rgba(109, 155, 255, .18); }
+.plan-phase > summary::after {
+  content: "▸";
+  flex: none;
+  color: var(--faint);
+  font-size: 11px;
+  transition: transform .18s var(--ease);
+}
+.plan-phase[open] > summary::after { transform: rotate(90deg); }
+.plan-phase > summary:hover { background: var(--panel-2); }
+.plan-phase > summary > span:first-of-type { flex: 1 1 auto; min-width: 0; }
+.plan-phase > summary .badge { margin-left: auto; }
+.plan-goal { color: var(--muted); font-size: 11px; line-height: 1.5; padding: 0 12px 8px; }
+.plan-steps { list-style: none; padding: 2px 12px 12px; margin: 0; display: grid; gap: 6px; }
+.plan-step {
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--line);
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  border-radius: 8px;
+  background: rgba(var(--tint), .03);
+  transition: background .18s var(--ease), border-color .18s var(--ease), transform .15s var(--ease);
+}
+.plan-step:hover { border-color: var(--panel-3); transform: translateX(2px); }
+.plan-step.done { border-left-color: var(--ok); background: rgba(62, 207, 154, .05); }
+.plan-step.in_progress {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(109, 155, 255, .18);
+}
+.plan-step.blocked { border-left-color: var(--bad); background: rgba(255, 107, 125, .06); }
+.plan-step.skipped { opacity: .55; }
 .plan-step-head { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-.plan-step-id { color: var(--muted); font-family: var(--mono); font-size: 10.5px; }
-.plan-step-title { color: var(--text); flex: 1 1 120px; }
-.plan-step-agent { color: var(--info); font-size: 10.5px; }
-.plan-evidence { color: var(--muted); font-size: 10.5px; margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.plan-routine { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 7px; color: var(--muted); font-size: 10.5px; }
+.plan-step-id {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 5px;
+  padding: 0 5px;
+}
+.plan-step-title { color: var(--text); flex: 1 1 120px; font-weight: 550; }
+.plan-step-agent {
+  color: var(--info);
+  font-size: 10.5px;
+  background: rgba(143, 211, 255, .08);
+  border: 1px solid rgba(143, 211, 255, .25);
+  border-radius: var(--r-pill);
+  padding: 0 6px;
+}
+.plan-evidence { color: var(--muted); font-size: 10.5px; margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.plan-routine { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 8px; color: var(--muted); font-size: 10.5px; }
 
 /* --------------------------------------------------------------- agent tree */
 
@@ -206,11 +274,14 @@
 .bubble.pending .pending-box:has(.partial) { animation: none; }
 .bubble.pending .partial {
   margin-top: 6px;
-  max-height: 40vh;
-  overflow: auto;
+  height: 116px;
+  overflow: hidden;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--text);
+  /* a fixed window over the stream: opaque in the middle, gone at both edges */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
 }
 .bubble.pending .partial.reasoning { color: var(--muted); font-size: 12.5px; }
 /* the tool call being written: always one line, tool → path */

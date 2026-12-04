@@ -35,33 +35,41 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
     });
 
     await test("a task that cannot reach the server is reported too", async () => {
+        const { state } = await import("../../../web/public/app/store.js");
+        const draftKey = `structured-ai.taskDraft:${state.currentProjectId || "__default__"}`;
         const before = errorBubbles().length;
         console_.reply("/api/tasks", new Error("connection refused"));
         byId("task").value = "offline";
         byId("task").dispatch("input");
-        assert.equal(console_.storage["structured-ai.taskDraft"], "offline", "draft auto-saves to localStorage");
+        assert.equal(console_.storage[draftKey], "offline", "draft auto-saves to localStorage, per project");
         byId("taskForm").dispatch("submit");
         await settle();
         assert.equal(errorBubbles().length, before + 1);
         assert.match(errorBubbles().at(-1).textContent, /connection refused/);
         assert.equal(byId("runButton").disabled, false);
-        assert.equal(console_.storage["structured-ai.taskDraft"], "offline", "draft remains saved after failure");
+        assert.equal(console_.storage[draftKey], "offline", "draft remains saved after failure");
         byId("task").value = "";
         byId("task").dispatch("input");
-        assert.equal(console_.storage["structured-ai.taskDraft"], undefined, "clearing input removes stored draft");
+        assert.equal(console_.storage[draftKey], undefined, "clearing input removes stored draft");
         console_.reply("/api/tasks", { accepted: true });
     });
 
     await test("saved task draft restores on boot and clears when a task is accepted", async () => {
         const { initTaskDraft } = await import("../../../web/public/app/composer-controller.js");
+        const { state } = await import("../../../web/public/app/store.js");
+        const draftKey = `structured-ai.taskDraft:${state.currentProjectId || "__default__"}`;
         byId("task").value = "";
+        delete console_.storage[draftKey];
+        /* the single draft key of earlier versions moves to the project on screen */
         console_.storage["structured-ai.taskDraft"] = "persisted draft task";
         initTaskDraft();
         assert.equal(byId("task").value, "persisted draft task", "draft restores from localStorage");
+        assert.equal(console_.storage["structured-ai.taskDraft"], undefined, "the old key is moved");
+        assert.equal(console_.storage[draftKey], "persisted draft task", "to this project's key");
         byId("taskForm").dispatch("submit");
         await settle();
         assert.equal(byId("task").value, "");
-        assert.equal(console_.storage["structured-ai.taskDraft"], undefined, "draft clears after successful submit");
+        assert.equal(console_.storage[draftKey], undefined, "draft clears after successful submit");
     });
 
     await test("the one run button locks while submitting; a failed Queue keeps the run going", async () => {

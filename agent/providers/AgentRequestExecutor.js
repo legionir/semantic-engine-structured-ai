@@ -5,10 +5,9 @@
 
 const { httpTransport } = require("./HttpTransport");
 const { ProviderRouter } = require("./ProviderRouter");
-const { providerNames } = require("./ProviderRegistry");
 const { asProviderError } = require("./ProviderError");
 const compatibility = require("./RequestCompatibility");
-const { routedConfig } = require("./RoleProfileOverrides");
+const { routedConfig, hasMultiProviderConfig } = require("./RoleProfileOverrides");
 const { logs: defaultLogs, clip } = require("../runtime/LogStore");
 const { streamSession, readChatCompletion } = require("./ChatStream");
 const ResponseUsage = require("./ResponseUsage");
@@ -43,23 +42,6 @@ function createAgentRequestExecutor(deps) {
     function mentionsSchemaRejection(text) {
         return /json_?schema|response_format|jsonschemavalidation|schema validation|invalid response for the expected schema/i
             .test(String(text || ""));
-    }
-
-    function hasMultiProviderConfig() {
-        const provider = deps.settings.get("AGENT_PROVIDER");
-        if (provider && provider !== "openai-compatible" && providerNames().includes(provider)) {
-            return true;
-        }
-        const realStore = typeof deps.settings.definitionOf === "function";
-        const roles = deps.settings.get("PROVIDER_ROLES");
-        if (roles && String(roles).trim() !== "" && (realStore || String(roles).trim().startsWith("{"))) {
-            return true;
-        }
-        const fallbacks = deps.settings.get("PROVIDER_FALLBACKS");
-        if (fallbacks && String(fallbacks).trim() !== "" && (realStore || String(fallbacks).trim().startsWith("["))) {
-            return true;
-        }
-        return false;
     }
 
     async function sendAgentRequest(options) {
@@ -224,7 +206,7 @@ function createAgentRequestExecutor(deps) {
             ...extra
         });
 
-        if (hasMultiProviderConfig()) {
+        if (hasMultiProviderConfig(deps.settings)) {
             const requestSignal = deps.createRequestSignal(timeoutMs);
             return performRoutedRequest({
                 request,

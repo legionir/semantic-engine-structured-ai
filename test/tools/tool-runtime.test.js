@@ -299,6 +299,27 @@ async function main() {
     });
 
 
+    await test("a failed tool's usage guide spells out the declared call", async () => {
+
+        const { usageGuide } = require(path.join(REPO, "agent", "runtime", "ToolUsageGuide"));
+
+        const guide = usageGuide("fs_read");
+        assert.ok(guide, "the registry knows fs_read");
+        assert.match(guide, /Read a text file/, "the tool's own description");
+        assert.match(guide, /Parameters: path \(required\)/, "the required parameter, named");
+        assert.match(guide, /path \(required\) — [^\n]+/, "and why it is there");
+
+        assert.equal(usageGuide("no_such_tool_xyz"), null, "an unknown tool gets no invented guide");
+        assert.equal(usageGuide(""), null);
+        assert.equal(usageGuide(null), null);
+
+        /* every declared tool, arguments or not, has something to say */
+        const names = require(path.join(REPO, "agent", "registry", "tools.json"))
+            .map(item => item.function.name);
+        for (const name of names) assert.ok(usageGuide(name), `${name} has a guide`);
+    });
+
+
     await test("process and planning modules expose their lifecycle helpers", async () => {
 
         const processTools = require(path.join(toolsDir, "process"));

@@ -41,7 +41,9 @@ function createLlmCaller({ callAI, endpointFor, reasoningEffort } = {}) {
                 messages,
                 agentDefinition: {
                     name: personaDef.id,
-                    temperature: 0.2
+                    temperature: 0.2,
+                    /* item 33: a persona's own model rides along to endpointFor */
+                    ...(personaDef.model ? { model: personaDef.model } : {})
                 },
                 tools: undefined,
                 responseFormat: null,
@@ -66,8 +68,13 @@ function createLlmCaller({ callAI, endpointFor, reasoningEffort } = {}) {
 
         return async (messages, personaDef) => {
 
+            /* item 33: a persona with its own model runs on that model
+               (its role layer still picks the endpoint and defaults) */
             const profile =
-                endpointFor(personaDef.model_role || "L1", null);
+                endpointFor(
+                    personaDef.model_role || "L1",
+                    personaDef.model ? { model: personaDef.model } : null
+                );
 
             const target = { name: "openai-compatible", baseUrl: profile.endpoint };
 
@@ -162,7 +169,8 @@ function listPersonas() {
         id: persona.id,
         name: persona.name,
         description: persona.description,
-        model_role: persona.model_role
+        model_role: persona.model_role,
+        ...(persona.model ? { model: persona.model } : {})
     }));
 }
 

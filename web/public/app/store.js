@@ -140,6 +140,9 @@ export function createState() {
         modelCatalog: null,
         modelCatalogLoading: false,
         modelCatalogResult: null,
+        /* per-provider model lists for the grouped picker (phase 3):
+           id → { models, error, loading, expiresAt } */
+        providerModels: {},
 
         /* mcpState: filled by mcp-view's createMcpState when the modal opens */
         mcp: null,
@@ -177,6 +180,14 @@ export function createState() {
         multiQueue: [],
         multiQueueTotal: 0,
         multiQueueActive: false,
+        /* a project was just switched to and its snapshot has not arrived */
+        projectLoading: false,
+        /* what project-view-memory gives back once that snapshot is in:
+           the opened/closed blocks, then the scroll position to restore */
+        pendingView: null,
+        pendingScroll: null,
+        /* the project of the last snapshot (unset until the first one) */
+        snapshotProjectId: undefined,
 
         /* conversationState per project (P1-03 / P1-04 / P1-05): one line
            per live conversation, the visible project's message queue, the

@@ -95,6 +95,61 @@ async function main() {
         assert.throws(() => discussion.createLlmCaller(), /needs a callAI function/);
     });
 
+    await test("a persona's own model rides along to the caller, an absent one stays absent (item 33)", async () => {
+        const requests = [];
+        const caller = discussion.createLlmCaller({
+            callAI: async request => {
+                requests.push(request);
+                return { choices: [{ message: { content: "ok" } }] };
+            }
+        });
+
+        await caller([{ role: "user", content: "x" }], {
+            id: "security",
+            model_role: "L1",
+            model: "p2/m5"
+        });
+        assert.equal(requests[0].agentDefinition.name, "security");
+        assert.equal(requests[0].agentDefinition.model, "p2/m5");
+        assert.equal(requests[0].role, "L1");
+
+        await caller([{ role: "user", content: "x" }], {
+            id: "security",
+            model_role: "L1"
+        });
+        assert.ok(!("model" in requests[1].agentDefinition), "no model key when the persona has none");
+    });
+
+    await test("the standalone caller resolves the persona's role and model through endpointFor (item 33)", async () => {
+        const calls = [];
+        const caller = discussion.createLlmCaller({
+            endpointFor: (role, agentDef) => {
+                calls.push([role, agentDef]);
+                throw new Error("endpoint captured");
+            }
+        });
+
+        await assert.rejects(
+            () => caller([], { id: "security", model_role: "L2", model: "p2/m5" }),
+            /endpoint captured/
+        );
+        assert.deepStrictEqual(calls[0], ["L2", { model: "p2/m5" }]);
+
+        await assert.rejects(
+            () => caller([], { id: "security", model_role: "L2" }),
+            /endpoint captured/
+        );
+        assert.deepStrictEqual(calls[1], ["L2", null], "an absent model passes null, not undefined");
+    });
+
+    await test("every selectable persona carries a layer and keeps its own model optional", async () => {
+        for (const persona of discussion.listPersonas()) {
+            assert.ok(["MAIN", "L1", "L2", "L3", "SUMMARY"].includes(persona.model_role), persona.id);
+            assert.ok(persona.model === undefined || typeof persona.model === "string", persona.id);
+        }
+        assert.ok(discussion.listPersonas().length >= 10, "the shipped specialists");
+    });
+
     await test("DiscussionService uses trusted project context and labels every lifecycle event", async () => {
         const events = [];
         class FakeEngine {

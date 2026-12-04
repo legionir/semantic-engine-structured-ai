@@ -169,7 +169,7 @@ async function runSubAgentLoop({
 
         /* Keep the provider response visible even when the structured action
            below turns out to be malformed. */
-        h.reportModelResponse(data, scope, agentName, depth, iteration);
+        h.reportModelResponse(data, scope, agentName, depth, iteration, agentDefinition.persona || null);
 
         let parsed;
 
@@ -247,7 +247,7 @@ async function runSubAgentLoop({
             scope,
             depth,
             iteration,
-            action: action.action
+            action: action.action, ...(action.action === "delegate" && Array.isArray(action.delegations) && action.delegations.length > 0 ? { delegate: { agent: action.delegations[0].agent || null, task: String(action.delegations[0].task || "").trim().slice(0, 300) } } : {})
         });
 
         h.logLine(
@@ -433,7 +433,7 @@ async function runMainLoop({
                     "main_agent"
             });
 
-        h.reportModelResponse(data, "main_agent", "main_agent", 0, iteration);
+        h.reportModelResponse(data, "main_agent", "main_agent", 0, iteration, mainAgentDefinition?.persona || null);
 
         let parsed;
 
@@ -508,7 +508,7 @@ async function runMainLoop({
             scope: "main_agent",
             depth: 0,
             iteration,
-            action: action.action
+            action: action.action, ...(action.action === "delegate" && Array.isArray(action.delegations) && action.delegations.length > 0 ? { delegate: { agent: action.delegations[0].agent || null, task: String(action.delegations[0].task || "").trim().slice(0, 300) } } : {})
         });
 
         h.logLine(

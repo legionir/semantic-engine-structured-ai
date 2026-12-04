@@ -13,9 +13,12 @@ import { projectById } from "./project-routing.js";
 import { drainProjectTaskQueue, labelChatForProject, sendCorrection } from "./queue-controller.js";
 import { apiFetch } from "./auth-transport.js";
 import { followDirection } from "./direction.js";
+import { clearStashedComposer, viewKey } from "./project-view-memory.js";
 
 
+/* one draft per project: what was typed in one is not offered in another */
 const TASK_DRAFT_KEY = "structured-ai.taskDraft";
+const draftKey = projectId => `${TASK_DRAFT_KEY}:${viewKey(projectId)}`;
 
 
 function draftStorage() {
@@ -32,20 +35,29 @@ function draftStorage() {
 }
 
 
-export function readTaskDraft() {
+export function readTaskDraft(projectId = state.currentProjectId) {
 
     const storage = draftStorage();
     if (!storage) return "";
 
     try {
-        return storage.getItem(TASK_DRAFT_KEY) || "";
+        const own = storage.getItem(draftKey(projectId));
+        if (own !== null) return own;
+
+        /* the single draft of earlier versions goes to the first project that asks */
+        const legacy = storage.getItem(TASK_DRAFT_KEY);
+        if (legacy) {
+            storage.removeItem(TASK_DRAFT_KEY);
+            storage.setItem(draftKey(projectId), legacy);
+        }
+        return legacy || "";
     } catch {
         return "";
     }
 }
 
 
-export function writeTaskDraft(text) {
+export function writeTaskDraft(text, projectId = state.currentProjectId) {
 
     const storage = draftStorage();
     if (!storage) return;
@@ -53,8 +65,8 @@ export function writeTaskDraft(text) {
     const value = String(text ?? "");
 
     try {
-        if (value === "") storage.removeItem(TASK_DRAFT_KEY);
-        else storage.setItem(TASK_DRAFT_KEY, value);
+        if (value === "") storage.removeItem(draftKey(projectId));
+        else storage.setItem(draftKey(projectId), value);
     } catch {
         /* storage quota or private mode */
     }
@@ -242,13 +254,21 @@ function takeComposerText() {
 
     const field = el("task");
     const typed = field ? field.value : "";
+    const origin = state.currentProjectId || null;
 
     if (field) field.value = "";
     writeTaskDraft("");
     touch("composer");
 
+    /* the operator may have moved to another project meanwhile: the
+       words go back to the draft of the project they were typed in */
     return function restore() {
-        if (field && field.value === "" && typed !== "") {
+        if (typed === "") return;
+        if ((state.currentProjectId || null) !== origin) {
+            if (readTaskDraft(origin) === "") writeTaskDraft(typed, origin);
+            return;
+        }
+        if (field && field.value === "") {
             field.value = typed;
             writeTaskDraft(typed);
             touch("composer");
@@ -257,10 +277,21 @@ function takeComposerText() {
 }
 
 
-/* uploads the attachments for each target; false (and a chip error) on failure */
-export async function uploadFor(projectIds, filesByProject) {
+/* the send was accepted: the box is emptied where it was sent from */
+function clearComposerOf(origin) {
 
-    if (state.attachments.length === 0) {
+    if ((state.currentProjectId || null) === origin) {
+        clearComposer();
+    } else {
+        clearStashedComposer(origin);
+    }
+}
+
+
+/* uploads the attachments for each target; false (and a chip error) on failure */
+export async function uploadFor(projectIds, filesByProject, attachments = state.attachments) {
+
+    if (attachments.length === 0) {
         return true;
     }
 
@@ -268,7 +299,7 @@ export async function uploadFor(projectIds, filesByProject) {
 
     try {
         for (const projectId of projectIds) {
-            filesByProject.set(projectId || "__default__", await uploadAttachmentsForProject(projectId));
+            filesByProject.set(projectId || "__default__", await uploadAttachmentsForProject(projectId, attachments));
         }
         return true;
     } catch (error) {
@@ -292,11 +323,12 @@ export async function submitCorrection() {
     }
 
     setSubmittingState(true);
+    const origin = state.currentProjectId || null;
     const restore = takeComposerText();
 
     try {
         if (await sendCorrection(text)) {
-            clearComposer();
+            clearComposerOf(origin);
             return true;
         }
         restore();
@@ -314,6 +346,11 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
     }
 
     setSubmittingState(true);
+    /* everything below belongs to the project the message was sent from,
+       even when the operator switches to another one before the answer */
+    const origin = state.currentProjectId || null;
+    const attachments = state.attachments;
+    const here = () => (state.currentProjectId || null) === origin;
     const restore = takeComposerText();
 
     try {
@@ -326,20 +363,20 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
         const projectIds = targets.length > 0 ? targets : [null];
         const files = new Map();
 
-        if (!(await uploadFor(projectIds, files))) {
+        if (!(await uploadFor(projectIds, files, attachments))) {
             restore();
             return false;
         }
 
         if (targets.length > 1) {
             startLabeledProjectQueue(task, targets, files, reasoningEffort, effectiveFlags);
-            clearComposer();
+            clearComposerOf(origin);
             return true;
         }
 
         const projectId = targets[0] || null;
 
-        if (state.attachments.length > 0) {
+        if (attachments.length > 0) {
             task = taskWithAttachments(task, files.get(projectId || "__default__"));
         }
 
@@ -378,10 +415,16 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
 
         const accepted = typeof response.json === "function" ? await response.json().catch(() => ({})) : {};
 
-        clearComposer();
+        clearComposerOf(origin);
 
         if (accepted && accepted.queued === true) {
             /* the queue panel shows it; the run on screen goes on */
+            return true;
+        }
+
+        /* another project is on screen now: its own stream tells this one's
+           status when the operator comes back */
+        if (!here()) {
             return true;
         }
 

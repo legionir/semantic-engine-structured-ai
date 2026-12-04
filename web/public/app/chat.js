@@ -61,12 +61,17 @@ function SentActions({ message, onEdit, onDelete }) {
 }
 
 
-/* who wrote an agent's message: the model, then a sub-agent's name */
+/* who wrote an agent's message: the model, the agent, its role and the layer */
 export function authorOf(message, model) {
 
     const name = model || WHO.assistant;
+    const parts = [name];
 
-    return message.agent && message.agent !== "main_agent" ? `${name} · ${message.agent}` : name;
+    if (message.agent) parts.push(message.agent);
+    if (message.persona) parts.push(message.persona);
+    if (Number.isFinite(message.depth)) parts.push(`layer ${message.depth}`);
+
+    return parts.join(" · ");
 }
 
 
@@ -330,7 +335,9 @@ export function Chat({ state, onToggleExecution, onOpenChanges, onReview, onOpen
     const pending = state.waiting ? html`<${PendingBubble} key="pending" waiting=${state.waiting} />` : null;
 
     if (state.messages.length === 0) {
-        return html`<p class="empty" key="empty">No messages yet. Describe a task to start.</p>${pending}`;
+        return state.projectLoading
+            ? html`<p class="empty loading" key="empty">Loading the conversation…</p>`
+            : html`<p class="empty" key="empty">No messages yet. Describe a task to start.</p>${pending}`;
     }
 
     const items = conversationItems(state.messages, indexTurnEvents(state.events));

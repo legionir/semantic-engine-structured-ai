@@ -14,7 +14,9 @@
 |   POST   /api/files/copy                  copy a file or folder {from, to}
 |   POST   /api/files/extract               extract an archive {path} into a
 |                                           new folder beside it
-|   GET    /api/files/download?path=        the raw file as an attachment
+|   GET    /api/files/download?path=        the raw file as an attachment;
+|                                           &archive=1 zips a folder (the
+|                                           whole project at the root)
 |   PUT    /api/files/upload?path=&overwrite=1
 |                                           store the raw request body (any
 |                                           bytes) at path; 409 when it exists
@@ -30,6 +32,7 @@ const fs = require("fs");
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const { FileManager } = require("../console/file-manager");
+const { createZip } = require("../console/archive-create");
 
 
 async function jsonBody(req, maxBytes) {
@@ -226,6 +229,28 @@ module.exports = async function FileRoutes(shared, request) {
             }
 
             const files = managerFor(shared, query.get("projectId"));
+
+            /* a folder as a zip: the walk (and its refusals) ends before the first byte */
+            if (query.get("archive") === "1") {
+                const folder = await files.openFolderForDownload(query.get("path"));
+                const zip = await createZip(folder.target);
+                res.writeHead(200, {
+                    "content-type": "application/zip",
+                    "content-disposition": contentDisposition(`${folder.name}.zip`),
+                    "cache-control": "no-store",
+                    "x-content-type-options": "nosniff"
+                });
+                await new Promise(resolve => {
+                    zip.on("error", () => {
+                        res.destroy();
+                        resolve();
+                    });
+                    zip.on("end", resolve);
+                    zip.pipe(res);
+                });
+                return true;
+            }
+
             const file = await files.openForDownload(query.get("path"));
             res.writeHead(200, {
                 "content-type": "application/octet-stream",

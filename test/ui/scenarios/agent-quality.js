@@ -470,8 +470,8 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
         }
         assert.equal(made.length, 1);
         const csv = (await made[0].text()).trim().split("\n");
-        assert.equal(csv[0], "time,project,run_id,turn_id,agent,role,model,input_tokens,output_tokens,cached_tokens,estimated,duration_ms");
-        assert.match(csv[2], /,reviewer,,m-2,5000,900,0,yes,900$/);
+        assert.equal(csv[0], "time,project,run_id,turn_id,agent,role,model,input_tokens,output_tokens,cached_tokens,estimated,duration_ms,input_by_section");
+        assert.match(csv[2], /,reviewer,,m-2,5000,900,0,yes,900,$/);
 
         const before = console_.posted.length;
         button(view, "30 days").dispatch("click");

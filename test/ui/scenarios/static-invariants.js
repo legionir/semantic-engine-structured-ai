@@ -102,6 +102,29 @@ module.exports = async function StaticInvariants({ test }) {
         assert.match(rule(css("styles/home.css"), "\nbody.home-page"), /overflow-y: auto/);
     });
 
+    await test("the writing window fades at both edges, and the centering marks are single-line", () => {
+        const css = file => fs.readFileSync(path.join(harness.PUBLIC_DIR, file), "utf8");
+        const rule = (source, selector) => {
+            const at = source.indexOf(`${selector} {`);
+            assert.ok(at >= 0, `${selector} has a rule`);
+            return source.slice(at, source.indexOf("}", at));
+        };
+        /* the pending model text sits in a fixed-height window that fades to fully transparent top and bottom */
+        const partial = rule(css("styles/panels.css"), ".bubble.pending .partial");
+        assert.match(partial, /height: 116px/, "a fixed window, no scroller");
+        assert.match(partial, /overflow: hidden/);
+        assert.match(partial, /mask-image: linear-gradient\(to bottom, transparent 0%/, "starts fully transparent");
+        assert.match(partial, /transparent 100%\)/, "ends fully transparent");
+        assert.match(partial, /-webkit-mask-image/, "the webkit spelling too");
+        assert.doesNotMatch(partial, /overflow: auto/, "it must never scroll");
+        /* one-line glyph marks stay centered */
+        assert.match(rule(css("styles/workbench.css"), ".step-mark"), /line-height: 1/);
+        assert.match(rule(css("styles/workbench.css"), ".step-mark"), /text-align: center/);
+        /* the active phase reads as the open card, not the first one by accident */
+        assert.match(rule(css("styles/panels.css"), ".plan-phase[open]"), /border-color/);
+        assert.match(rule(css("styles/panels.css"), ".plan-phase[open] > summary::after"), /rotate\(90deg\)/);
+    });
+
     await test("every entry of More (the header menu, the phones' More sheet) has an icon", () => {
         const page = fs.readFileSync(path.join(harness.PUBLIC_DIR, "index.html"), "utf8");
         const start = page.indexOf('id="consoleMenu"');
@@ -114,6 +137,49 @@ module.exports = async function StaticInvariants({ test }) {
             assert.ok(box.includes(`#${id}::before`), `#${id} has the shared icon box`);
             assert.match(css, new RegExp(`#${id}::before[^{]*\\{ --i: url\\(`), `#${id} has its own icon`);
         }
+    });
+
+    await test("the Agents panel is wired into the menu, palette, phone pages, styles and docs", () => {
+        const read = file => fs.readFileSync(path.join(harness.PUBLIC_DIR, file), "utf8");
+        const app = name => read(path.join("app", name));
+
+        /* the header menu carries the button, right after Skills */
+        const page = read("index.html");
+        const start = page.indexOf('id="consoleMenu"');
+        const menu = page.slice(start, page.indexOf("</nav>", start));
+        const ids = [...menu.matchAll(/<button[^>]*\bid="([^"]+)"/g)].map(match => match[1]);
+        assert.ok(ids.includes("agentsButton"), "the menu has the Agents button");
+        assert.equal(ids.indexOf("agentsButton"), ids.indexOf("skillsButton") + 1, "Agents sits right after Skills");
+
+        /* console.js imports the controller and binds the click */
+        const consoleJs = app("console.js");
+        assert.match(consoleJs, /import\s*\{\s*openAgentsModal\s*\}\s*from\s*"\.\/agents-controller\.js"/);
+        assert.match(consoleJs, /el\("agentsButton"\)\?\.addEventListener\("click", \(\) => void openAgentsModal\(\)\)/);
+
+        /* the palette offers it too */
+        assert.match(app("palette-controller.js"), /\{\s*id:\s*"agentsButton",\s*title:\s*"Agents"/);
+
+        /* on phones the panel opens as a page, but it is not a fifth tab */
+        const tabs = app("mobile-tabs.js");
+        assert.match(tabs, /PAGE_DIALOGS\s*=\s*\{[^}]*agents:\s*"agents-modal"/);
+        assert.doesNotMatch(tabs, /TAB_TARGETS\s*=\s*\{[^}]*agents/);
+
+        /* the icon rules (shared box + own svg): the generic icon test derives
+           them from index.html, so pin them here to keep the wiring standalone */
+        const css = read("styles/composition.css");
+        const box = css.slice(css.indexOf("/* icon boxes"), css.indexOf('content: "";', css.indexOf("/* icon boxes")));
+        assert.ok(box.includes("#agentsButton::before"), "#agentsButton has the shared icon box");
+        assert.match(css, /#agentsButton::before[^{]*\{ --i: url\(/, "#agentsButton has its own icon");
+
+        /* the panel's own styles ship in dialogs.css */
+        const dialogs = read("styles/dialogs.css");
+        for (const selector of [".agents-body", ".agent-row", ".agents-field-error", ".agents-msg.is-success"]) {
+            assert.ok(dialogs.includes(selector), `${selector} has a rule`);
+        }
+
+        /* the override knob is documented */
+        const readme = fs.readFileSync(path.join(harness.PUBLIC_DIR, "..", "..", "README.md"), "utf8");
+        assert.match(readme, /\|\s*`AGENT_OVERRIDES`\s*\|/, "README documents AGENT_OVERRIDES");
     });
 
     await test("every app module stays under the 500-line limit", () => {

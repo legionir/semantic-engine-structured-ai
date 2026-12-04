@@ -57,6 +57,8 @@ const LOCKED_KEYS = new Set([
        (roadmap P1-1); the route/fallback lists are secret, so locked too */
     "AGENT_PROVIDER",
     "AGENT_PROVIDER_REGION",
+    /* the named providers a layer may point at (plan phase 2) */
+    "PROVIDERS",
     "AGENT_CONSOLE_TOKEN",
     "AGENT_CONSOLE_TOKENS",
     "AGENT_CONSOLE_PASSWORD_REQUIRED",
@@ -87,9 +89,10 @@ const LOCKED_KEYS = new Set([
 ]);
 
 
-/* Every configured endpoint's URL and credential, whatever its name. */
+/* Every endpoint's settings — URL, credential, model, fallbacks —
+   whatever its name: a repository never chooses where a prompt goes. */
 const LOCKED_PATTERNS = [
-    /^ENDPOINT_[A-Z0-9_]+_(BASE_URL|API_KEY)$/
+    /^ENDPOINT_[A-Z0-9_]+_/
 ];
 
 

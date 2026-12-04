@@ -200,7 +200,15 @@ module.exports = function createLiveEvents(shared) {
     const tokensOf = event => {
         const usage = event.usage;
         return usage && Number.isFinite(usage.prompt_tokens)
-            ? { usage: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens || 0, cached_tokens: usage.cached_tokens || 0, estimated: usage.estimated === true } }
+            ? {
+                usage: {
+                    prompt_tokens: usage.prompt_tokens,
+                    completion_tokens: usage.completion_tokens || 0,
+                    cached_tokens: usage.cached_tokens || 0,
+                    estimated: usage.estimated === true,
+                    ...(usage.sections && typeof usage.sections === "object" ? { sections: usage.sections } : {})
+                }
+            }
             : {};
     };
 
@@ -217,6 +225,8 @@ module.exports = function createLiveEvents(shared) {
             role: "assistant",
             kind: "model",
             agent: event.scope || event.agent,
+            depth: Number.isFinite(event.depth) ? event.depth : null,
+            ...(event.persona ? { persona: event.persona } : {}),
             iteration: event.iteration,
             turn_id: event.turn_id,
             execution_key: executionMessageKey(event),
@@ -242,6 +252,8 @@ module.exports = function createLiveEvents(shared) {
             role: "assistant",
             kind: "thinking",
             agent: event.scope || event.agent,
+            depth: Number.isFinite(event.depth) ? event.depth : null,
+            ...(event.persona ? { persona: event.persona } : {}),
             iteration: event.iteration,
             turn_id: event.turn_id,
             execution_key: executionMessageKey(event),

@@ -104,6 +104,7 @@ const GROUPS = [
             "test/providers/compatibility.test.js",
             "test/providers/streaming.test.js",
             "test/providers/model-catalog.test.js",
+            "test/providers/provider-catalog.test.js",
             "test/providers/ollama-context.test.js"
         ]
     },
@@ -245,6 +246,7 @@ const GROUPS = [
         files: [
             "test/web/web.test.js",
             "test/web/routes.test.js",
+            "test/web/agents-api.test.js",
             "test/web/static-cache.test.js",
             "test/web/reconnect.test.js",
             "test/web/project-concurrency.test.js",

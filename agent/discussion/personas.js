@@ -13,6 +13,7 @@ const PERSONAS = [
 const OBSERVER = {
   id: "observer",
   name: "Observer Agent",
+  model_role: "MAIN",
   description: "Not user-selectable — always present in every discussion regardless of which personas were chosen. Reads every round of messages, decides whether to continue or finish the discussion, and is the only agent that communicates directly with the user.",
   system_prompt: `You are the Observer Agent. You are always active in every multi-agent
 discussion, regardless of which specialist personas the user selected. You

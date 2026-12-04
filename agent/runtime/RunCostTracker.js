@@ -21,7 +21,7 @@
 const settings = require("../config");
 const { costOf } = require("../providers/ModelPricing");
 const { RunCost } = require("./RunBudget");
-const { estimateTokens, estimateRequestTokens } = require("../providers/TokenCounter");
+const { estimateTokens, estimateRequestTokens, estimateRequestSections } = require("../providers/TokenCounter");
 const ModelWindows = require("../providers/ModelWindows");
 
 
@@ -82,18 +82,21 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
     | sent none) for every request, so request:end and the usage log carry
     | them; only a request inside a run is charged to that run's budget.
     */
-    return function recordUsage({ model, usage, agent = "main_agent", role = "MAIN", request = null, response = null } = {}) {
+    return function recordUsage({ model, provider, usage, agent = "main_agent", role = "MAIN", request = null, response = null } = {}) {
 
         const reported = Boolean(usage && typeof usage === "object");
         const entry = reported ? costOf(model, usage) : null;
         const estimate = reported ? null : estimatedUsage(request, response);
+        const sections = request && typeof request === "object" ? estimateRequestSections(request) : null;
         const tokens = {
             model: model || null,
+            provider: provider || settings.get("AGENT_PROVIDER") || null,
             prompt_tokens: reported ? entry.prompt_tokens : estimate.prompt_tokens,
             completion_tokens: reported ? entry.completion_tokens : estimate.completion_tokens,
             cached_tokens: reported ? entry.cached_tokens || 0 : 0,
             estimated: !reported,
-            context_window_tokens: contextWindowOf(role, model) || null
+            context_window_tokens: contextWindowOf(role, model) || null,
+            ...(sections ? { sections } : {})
         };
 
         const run = currentRun();

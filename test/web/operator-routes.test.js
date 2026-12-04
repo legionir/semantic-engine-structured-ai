@@ -347,6 +347,37 @@ async function main() {
         assert.ok(!fs.existsSync(path.join(WORKSPACE, "lib")));
     });
 
+    await test("the files routes download a folder as a zip this server reads again", async () => {
+        assert.equal((await call("POST", "/api/files", { path: "pack", type: "directory" })).status, 201);
+        assert.equal((await call("POST", "/api/files", { path: "pack/sub", type: "directory" })).status, 201);
+        assert.equal((await call("POST", "/api/files", { path: "pack/a.txt", type: "file", content: "alpha" })).status, 201);
+        assert.equal((await call("POST", "/api/files", { path: "pack/sub/b.txt", type: "file", content: "beta" })).status, 201);
+
+        const response = await fetch(`${baseUrl}/api/files/download?path=pack&archive=1`, {
+            headers: { authorization: `Bearer ${server.token}` }
+        });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("content-type"), "application/zip");
+        assert.match(response.headers.get("content-disposition"), /attachment; filename="pack\.zip"/);
+        const bytes = Buffer.from(await response.arrayBuffer());
+        assert.deepEqual([...bytes.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04], "a PK zip");
+
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), "files-zip-"));
+        try {
+            const archive = path.join(folder, "pack.zip");
+            fs.writeFileSync(archive, bytes);
+            const { extractArchive } = require(path.join(REPO, "web", "server", "console", "archive-extract"));
+            await extractArchive(archive, path.join(folder, "out"), { kind: "zip", maxBytes: 1024 * 1024, maxEntries: 50 });
+            assert.equal(fs.readFileSync(path.join(folder, "out", "a.txt"), "utf8"), "alpha");
+            assert.equal(fs.readFileSync(path.join(folder, "out", "sub", "b.txt"), "utf8"), "beta");
+        } finally {
+            fs.rmSync(folder, { recursive: true, force: true });
+        }
+
+        assert.equal((await call("GET", "/api/files/download?path=pack/a.txt&archive=1")).status, 400, "a file is not a folder to zip");
+        assert.equal((await call("GET", "/api/files/download?path=absent&archive=1")).status, 404);
+    });
+
     await test("PUT /api/files/upload stores raw bytes, refuses a clash unless overwrite=1, and caps the size", async () => {
         const put = (url, bytes, token = server.token) => fetch(`${baseUrl}${url}`, {
             method: "PUT",

@@ -1,0 +1,56 @@
+"use strict";
+
+/*
+| Named providers and the per-layer fallback lists (plan phase 2).
+| Kept apart from 01.js so that file stays under the 500-line rule.
+*/
+
+module.exports = [
+    {
+        "key": "PROVIDERS",
+        "group": "endpoint",
+        "type": "string",
+        "default": "",
+        "description": "JSON list of named providers a layer may point at: [{id, type, baseUrl, apiKey, region?, apiVersion?}]. ids are unique [a-z0-9_-]; type is an adapter from the provider registry; apiKey is only a ${secret:NAME} reference. A layer model written as id/model (Provider/Model) selects one. Locked for project files."
+    },
+    {
+        "key": "ENDPOINT_MAIN_FALLBACKS",
+        "group": "endpoint.main",
+        "type": "string",
+        "default": "",
+        "secret": true,
+        "description": "JSON list of provider specs or Provider/Model refs tried in order when the root orchestrator's request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS."
+    },
+    {
+        "key": "ENDPOINT_L1_FALLBACKS",
+        "group": "endpoint.l1",
+        "type": "string",
+        "default": "",
+        "secret": true,
+        "description": "JSON list of provider specs or Provider/Model refs tried in order when a depth-1 request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS."
+    },
+    {
+        "key": "ENDPOINT_L2_FALLBACKS",
+        "group": "endpoint.l2",
+        "type": "string",
+        "default": "",
+        "secret": true,
+        "description": "JSON list of provider specs or Provider/Model refs tried in order when a depth-2 request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS."
+    },
+    {
+        "key": "ENDPOINT_L3_FALLBACKS",
+        "group": "endpoint.l3",
+        "type": "string",
+        "default": "",
+        "secret": true,
+        "description": "JSON list of provider specs or Provider/Model refs tried in order when a depth-3 request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS."
+    },
+    {
+        "key": "ENDPOINT_SUMMARY_FALLBACKS",
+        "group": "endpoint.summary",
+        "type": "string",
+        "default": "",
+        "secret": true,
+        "description": "JSON list of provider specs or Provider/Model refs tried in order when the summariser's request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS."
+    }
+];

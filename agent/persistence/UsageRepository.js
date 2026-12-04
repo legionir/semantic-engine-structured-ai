@@ -6,7 +6,8 @@
 |--------------------------------------------------------------------------
 |
 | One short line per model request: when, who asked (the agent, a
-| sub-agent, a discussion persona, the reviewer), which model, how many
+| sub-agent, a discussion persona, the reviewer), which provider and
+| model, how many
 | input, output and cached tokens, whether the numbers are the provider's
 | or an estimate (an endpoint that sends no usage), and how long it took.
 |
@@ -59,6 +60,23 @@ function dayOf(at) {
 const count = value => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
 const text = (value, max = 200) => (typeof value === "string" && value !== "" ? value.slice(0, max) : null);
 
+/* the estimated split of the input tokens, rounded, or null */
+function sectionsOf(value) {
+
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return null;
+    }
+
+    const sections = {};
+
+    for (const [name, tokens] of Object.entries(value)) {
+        const rounded = Number.isFinite(tokens) ? Math.round(tokens) : 0;
+        if (rounded > 0) sections[name] = rounded;
+    }
+
+    return Object.keys(sections).length > 0 ? sections : null;
+}
+
 
 /* the line kept for one request:end that carries tokens, or null */
 function recordOf(event) {
@@ -75,12 +93,14 @@ function recordOf(event) {
         agent: text(event.agent) || "main_agent",
         scope: text(event.scope),
         role: text(event.role, 20),
+        provider: text(event.provider),
         model: text(event.model),
         prompt_tokens: count(event.prompt_tokens),
         completion_tokens: count(event.completion_tokens),
         cached_tokens: count(event.cached_tokens),
         estimated: event.estimated === true,
-        duration_ms: count(event.duration_ms)
+        duration_ms: count(event.duration_ms),
+        sections: sectionsOf(event.sections)
     };
 }
 
@@ -200,6 +220,29 @@ function sourceOf(record) {
 }
 
 
+/* provider and model together, the phase-2 grouping (the totals above never change) */
+function byProviderModel(records) {
+
+    const groups = new Map();
+
+    for (const record of records) {
+
+        const provider = record.provider || "unknown";
+        const model = record.model || "unknown";
+        const key = `${provider} / ${model}`;
+
+        if (!groups.has(key)) {
+            groups.set(key, { ...emptyGroup({}), provider, model, provider_model: key });
+        }
+
+        addTo(groups.get(key), record);
+    }
+
+    return [...groups.values()].sort((a, b) =>
+        (b.prompt_tokens + b.completion_tokens) - (a.prompt_tokens + a.completion_tokens));
+}
+
+
 /* totals and groups of some records */
 function summarize(records) {
 
@@ -210,6 +253,7 @@ function summarize(records) {
     return {
         totals,
         by_model: groupBy(records, record => record.model, "model"),
+        by_provider_model: byProviderModel(records),
         by_agent: groupBy(records, record => record.agent, "agent"),
         by_source: groupBy(records, sourceOf, "source"),
         by_day: groupBy(records, record => dayOf(record.at), "day").sort((a, b) => (a.day < b.day ? 1 : -1))

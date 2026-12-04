@@ -87,12 +87,23 @@ export function resetProjectView() {
 
     batch(() => {
         resetRun(state, true);
+        /* nothing of the previous project's run may show in the next one
+           while its snapshot is in flight: no Stop, no clock, no bubble */
+        setRunStatus(state, "idle");
+        state.activeProjectId = null;
+        state.waiting = null;
+        state.queue = null;
+        state.plan = null;
+        state.session = null;
+        state.discussion = null;
+        state.conversationMode = null;
+        state.projectLoading = true;
         state.queuePeakTotal = 0;
         state.messages = [];
         state.events = [];
         state.logRows = [];
         state.approvals.clear();
-        touch("tree", "chat", "log", "approvals", "plan", "run");
+        touch("tree", "chat", "log", "approvals", "plan", "run", "queue", "discussion", "header", "composer");
     });
 }
 
