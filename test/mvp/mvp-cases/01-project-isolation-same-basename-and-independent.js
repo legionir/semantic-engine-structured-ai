@@ -362,12 +362,13 @@ module.exports = async function projectIsolationSameBasenameAndIndependentCases(
             archive.searchArchive("zzmvp-archive-only-a", { root: dataA }).matches >= 1
         );
 
-        eventstore.append({
+        await eventstore.appendQueued({
             type: "run:start",
             run_id: "run-mvp-central-a",
             project_id: recordA.id,
             at: Date.parse("2026-08-26T12:00:00Z")
         });
+        await eventstore.flush();
 
         assert.equal(
             eventstore.query({

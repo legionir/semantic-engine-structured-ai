@@ -109,7 +109,7 @@ async function main() {
         assert.equal(typeof sessionsLib.saveSession, "function");
         assert.equal(typeof sessionsLib.loadSession, "function");
         assert.equal(typeof journalLib.onEvent, "function");
-        assert.equal(typeof eventstoreLib.append, "function");
+        assert.equal(typeof eventstoreLib.appendQueued, "function");
         assert.equal(typeof eventstoreLib.query, "function");
         assert.equal(memoryLib.saveMemory, MemoryRepository.saveMemory);
 

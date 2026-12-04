@@ -357,7 +357,7 @@ async function main() {
 
         const runId = "run-p05-store-keys";
 
-        eventstore.append(secretToolEvent(runId, 1));
+        await eventstore.appendQueued(secretToolEvent(runId, 1));
         await eventstore.appendQueued(secretToolEvent(runId, 2));
         await eventstore.flush();
 

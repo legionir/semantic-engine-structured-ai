@@ -99,45 +99,6 @@ function fileFor(at, root) {
 }
 
 
-function append(event) {
-
-    if (!event || typeof event.type !== "string") {
-        return null;
-    }
-
-    if (settings.get("EVENTSTORE_ENABLED") !== true) {
-        return null;
-    }
-
-    /* plan S5: as appendQueued, the require-time registry load is not stored */
-    if (event.type === "registry:loaded" && !event.forced) {
-        return null;
-    }
-
-    try {
-
-        const root = eventRoot(event);
-
-        fs.mkdirSync(storeRoot(root), { recursive: true, mode: privateDirMode });
-
-        fs.appendFileSync(
-            fileFor(event.at, root),
-            persistedLine(event),
-            { encoding: "utf8", mode: privateFileMode }
-        );
-
-        return true;
-
-    } catch (error) {
-
-        /* An event store must never break the work it observes; the
-           failure goes to the application log (plan D6) */
-        AppendQueue.report("eventstore", "the event store", error);
-        return false;
-    }
-}
-
-
 async function appendQueued(event) {
     if (!event || typeof event.type !== "string") return false;
     if (settings.get("EVENTSTORE_ENABLED") !== true) return false;
@@ -370,7 +331,6 @@ module.exports = {
     storeRoot,
     dayOf,
     fileFor,
-    append,
     appendQueued,
     flush,
     readDay,

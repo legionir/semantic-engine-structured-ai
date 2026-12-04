@@ -3,7 +3,11 @@
   "include": [
     "agent/policy/**/*.js",
     "agent/mcp/**/*.js",
-    "agent/tools/**/*.js"
+    "agent/tools/**/*.js",
+    "agent/host/**/*.js",
+    "agent/runtime/**/*.js",
+    "agent/providers/**/*.js",
+    "agent/persistence/**/*.js"
   ],
   "exclude": [
     "**/*.json"

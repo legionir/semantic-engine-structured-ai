@@ -1,9 +1,9 @@
 "use strict";
 
 /*
-|--------------------------------------------------------------------------
+|--------------------------------------------------------------------------|
 | Registries and policy engine
-|--------------------------------------------------------------------------
+|--------------------------------------------------------------------------|
 |
 | Execution rules, the agent/tool/skill/persona registries (reloaded when
 | their files change) and the policy engine built from them.
@@ -11,96 +11,31 @@
 | Part of the runtime's composition root (agent/agent.js): the factory reads
 | what it needs from `host`, which agent.js and the earlier factories have
 | filled in, and returns what the rest of the runtime uses.
+|
+| The two pieces with their own dependency sets live beside this file:
+| registry-wiring.js (file-backed registries + execution rules) and
+| policy-engine.js (the engine and its audit/log side).
 */
 
-const fs = require("fs");
-const path = require("path");
-const { PolicyEngine } = require("../policy");
-const { recordAudit } = require("../policy/AuditLog");
-const { logs } = require("../runtime/LogStore");
-const events = require("../events");
-const settings = require("../config");
-const { createExecutionRules } = require("../prompt/ExecutionRules");
-const { createAgentRegistries } = require("../registry/AgentRegistries");
-const registryLoader = require("../registry/RegistryLoader");
-const AgentRegistry = require("../registry/AgentRegistry");
-const ToolRegistry = require("../registry/ToolRegistry");
-const SkillRegistry = require("../registry/SkillRegistry");
 const { createProjectAgents } = require("../registry/MarkdownAgents");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
+const { logs } = require("../runtime/LogStore");
+const createRegistryWiring = require("./registry-wiring");
+const createPolicyEngine = require("./policy-engine");
 
 
 module.exports = function createRegistries(host) {
 
-    const {
-        CONFIG_DIR,
-        REGISTRY_DIR,
-        RUNTIME_DIR,
-        SCHEMA_DIR,
-        logLine,
-        readText
-    } = host;
+    const { logLine } = host;
 
-    /* set up by a later factory, so looked up when called */
-    const resolveTools = (...args) => host.resolveTools(...args);
-
-    /*
-    |--------------------------------------------------------------------------
-    | Registry
-    |--------------------------------------------------------------------------
-    */
-
-    /*
-    |--------------------------------------------------------------------------
-    | Registries
-    |--------------------------------------------------------------------------
-    |
-    | These come from files, so they are cached rather than re-read on every
-    | access, but the cache is invalidated when a file changes on disk. An
-    | operator editing policy.json or agents.json next to a running console
-    | gets the new behaviour on the next run instead of after a restart.
-    |--------------------------------------------------------------------------
-    */
-
-    /*
-    | Prompt files are re-read when they change, so editing the orchestrator
-    | prompt or the execution rules does not need a restart either.
-    */
-
-    const executionRuleRuntime = createExecutionRules({
-        fs,
-        path,
-        configDir: CONFIG_DIR,
-        readText,
-        allTools: () => TOOLS_OF(),
-        resolveTools,
-        getPolicyEngine: () => POLICY_ENGINE
-    });
+    /* assigned after the wiring, which only ever reads it lazily */
+    const POLICY_ENGINE_HOLDER = { engine: null };
 
     const {
         executionRules,
         systemPrompt,
-        filterExecutionRules
-    } = executionRuleRuntime;
-
-
-    const POLICY_ENGINE_HOLDER = { engine: null };
-
-    const agentRegistries = createAgentRegistries({
-        path,
-        settings,
-        registryLoader,
-        AgentRegistry,
-        ToolRegistry,
-        SkillRegistry,
-        events,
-        policyEngineHolder: POLICY_ENGINE_HOLDER,
-        registryDir: REGISTRY_DIR,
-        schemaDir: SCHEMA_DIR,
-        runtimeDir: RUNTIME_DIR
-    });
-
-    const {
+        filterExecutionRules,
+        agentRegistries,
         registrySignature,
         loadRegistries,
         SKILLS_OF,
@@ -111,7 +46,7 @@ module.exports = function createRegistries(host) {
         CONFIGURED_RUNTIME_OF,
         SKILL_REGISTRY_OF,
         TOOL_REGISTRY_OF
-    } = agentRegistries;
+    } = createRegistryWiring({ host, policyEngineHolder: POLICY_ENGINE_HOLDER });
 
 
     /*
@@ -155,45 +90,18 @@ module.exports = function createRegistries(host) {
 
 
     /*
-    |--------------------------------------------------------------------------
+    |--------------------------------------------------------------------------|
     | Policy Engine
-    |--------------------------------------------------------------------------
+    |--------------------------------------------------------------------------|
     |
-    | The Agent Profile decides which capabilities an agent has. The policy
-    | engine decides whether a particular call may run, and is the only place
-    | that can deny or escalate to approval.
-    |--------------------------------------------------------------------------
+    | Built last: the wiring above only reads the holder lazily, so the
+    | engine exists before anything asks it for a decision.
     */
-
     POLICY_ENGINE_HOLDER.engine =
-        new PolicyEngine({
+        createPolicyEngine({
             policy: POLICY_OF(),
-
             toolGroups: TOOL_GROUPS_OF(),
-
-            onDecision: decision => {
-
-                events.emit("policy:decision", decision);
-                /* P2-04: refusals, approvals and high-risk calls go to the audit log */
-                recordAudit(logs, decision);
-
-                if (decision.decision === "allow") {
-                    return;
-                }
-
-                logLine(
-                    decision.agent,
-                    `Policy ${decision.decision} for ${
-                        decision.tool
-                    }${
-                        decision.approved === undefined
-                            ? ""
-                            : decision.approved
-                                ? ` (approved, ${decision.approval_mode})`
-                                : " (rejected)"
-                    }: ${decision.reason}`
-                );
-            }
+            logLine
         });
 
 

@@ -25,6 +25,11 @@ COPY README.md ./README.md
 ENV NODE_ENV=production
 # Everything that is not the code: /data/.system and /data/main/projects/...
 ENV STRUCTURED_AI_ROOT=/data
+# Approval mode baked into the image: deny. A headless container has no
+# TTY, so AGENT_APPROVAL=prompt would have nowhere to ask the operator
+# (the prompt refuses without a terminal anyway); interactive deployments
+# override it — docker-compose.yml sets prompt for the bundled example,
+# and the settings default outside the image is prompt (README).
 ENV AGENT_APPROVAL=deny
 
 # The application code stays owned by root and read-only for the runtime

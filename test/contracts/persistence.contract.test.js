@@ -51,7 +51,7 @@ async function main() {
         for (const method of ["emptySession", "loadSession", "saveSession", "listSessions"]) {
             assert.equal(typeof sessions[method], "function", `session.${method} missing`);
         }
-        for (const method of ["append", "readDay", "query", "flush"]) {
+        for (const method of ["appendQueued", "readDay", "query", "flush"]) {
             assert.equal(typeof eventStore[method], "function", `event store.${method} missing`);
         }
         for (const method of ["onEvent", "flush", "fileFor"]) {

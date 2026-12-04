@@ -167,7 +167,7 @@ async function main() {
             success: true, arguments: { command: "printenv" },
             result: { stdout: `P05DATA_API_KEY=${FAKE}\nother=${FAKE}x` }
         };
-        eventstore.append(event);
+        await eventstore.appendQueued(event);
         await eventstore.appendQueued({ ...event, seq: 2 });
         await eventstore.flush();
         await journal.onEventQueued({ ...event, seq: 3 });
