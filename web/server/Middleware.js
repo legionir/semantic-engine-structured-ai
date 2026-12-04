@@ -143,6 +143,29 @@ function isTrustedProxy(req, trustedProxiesSetting) {
 }
 
 
+/*
+| The client an address belongs to: the first X-Forwarded-For entry when the
+| socket peer is a configured trusted proxy (the proxy appends the real
+| client), the socket address otherwise — an untrusted peer's forwarded
+| header is attacker-controlled and must not mint a fresh rate-limit key.
+*/
+function clientIpOf(req, trustedProxiesSetting) {
+
+    if (isTrustedProxy(req, trustedProxiesSetting)) {
+
+        const forwarded = normalizeIp(
+            String(req?.headers?.["x-forwarded-for"] || "").split(",")[0]
+        );
+
+        if (forwarded) {
+            return forwarded;
+        }
+    }
+
+    return normalizeIp(req?.socket?.remoteAddress) || "unknown";
+}
+
+
 function isValidHostHeader(value) {
 
     const trimmed = String(value || "").trim();
@@ -218,21 +241,75 @@ function cookieWriteWithoutOrigin(req) {
 
 class RateLimiter {
 
-    constructor({ limit = 120, windowMs = 60_000, maxKeys = 10_000 } = {}) {
+    constructor({ limit = 120, windowMs = 60_000, maxKeys = 10_000, keyFor = null } = {}) {
         this.limit = limit;
         this.windowMs = windowMs;
         this.maxKeys = maxKeys;
+        this.keyFor = typeof keyFor === "function" ? keyFor : null;
         this.windows = new Map();
+    }
+
+
+    keyOf(req) {
+
+        if (this.keyFor) {
+            return this.keyFor(req);
+        }
+
+        return req.socket?.remoteAddress || "unknown";
+    }
+
+
+    /*
+    | Overflow never clears the Map: that would reset every protected
+    | account's window at once. Expired windows go first; while still over
+    | the cap the least-precise active window is dropped — the lowest count
+    | (oldest first), i.e. a fresh one. A key that has already burned
+    | attempts toward its limit is the state a brute-force run must not
+    | get back, so a flood of throwaway keys only churns its own windows.
+    */
+    evictForSpace(now) {
+
+        for (const [key, window] of this.windows) {
+            if (now >= window.resetAt) {
+                this.windows.delete(key);
+            }
+        }
+
+        while (this.windows.size > this.maxKeys) {
+
+            let victim = null;
+            let victimCount = Infinity;
+
+            for (const [key, window] of this.windows) {
+                if (window.count < victimCount) {
+                    victim = key;
+                    victimCount = window.count;
+                }
+            }
+
+            if (victim === null) {
+                break;
+            }
+
+            this.windows.delete(victim);
+        }
     }
 
 
     allow(req) {
 
-        const key = req.socket?.remoteAddress || "unknown";
+        const key = this.keyOf(req);
         const now = Date.now();
         const current = this.windows.get(key);
 
-        if (!current || now >= current.resetAt) {
+        if (current && now >= current.resetAt) {
+            this.windows.delete(key);
+        }
+
+        const live = this.windows.get(key);
+
+        if (!live) {
 
             this.windows.set(key, {
                 count: 1,
@@ -240,14 +317,18 @@ class RateLimiter {
             });
 
             if (this.windows.size > this.maxKeys) {
-                this.windows.clear();
+                this.evictForSpace(now);
             }
 
             return true;
         }
 
-        current.count++;
-        return current.count <= this.limit;
+        /* LRU touch: the most recently used key is the last evicted */
+        this.windows.delete(key);
+        this.windows.set(key, live);
+
+        live.count++;
+        return live.count <= this.limit;
     }
 }
 
@@ -265,6 +346,28 @@ function authenticate({ req, url, consoleToken, consoleAuth }) {
 }
 
 
+/*
+| The three control-plane limiters, keyed per real client: behind a trusted
+| proxy the forwarded first hop is the client, so two clients behind one
+| proxy never share — never reset — each other's window. `trustedProxies`
+| is the live TRUSTED_PROXIES setting (a getter), read per request.
+*/
+function createRateLimiters(apiLimit, trustedProxies) {
+
+    const keyFor = req => clientIpOf(
+        req,
+        typeof trustedProxies === "function" ? trustedProxies() : trustedProxies
+    );
+    const limit = Number.isInteger(apiLimit) && apiLimit > 0 ? apiLimit : 120;
+
+    return {
+        api: new RateLimiter({ limit, windowMs: 60_000, keyFor }),
+        login: new RateLimiter({ limit: 5, windowMs: 60_000, keyFor }),
+        terminal: new RateLimiter({ limit: 6000, windowMs: 60_000, keyFor })
+    };
+}
+
+
 module.exports = {
     CONSOLE_COOKIE,
     newConsoleToken,
@@ -272,8 +375,10 @@ module.exports = {
     requestToken,
     requestPasswordSession,
     isTrustedProxy,
+    clientIpOf,
     sameOrigin,
     cookieWriteWithoutOrigin,
     RateLimiter,
+    createRateLimiters,
     authenticate
 };

@@ -28,7 +28,7 @@ const {
     sameOrigin,
     cookieWriteWithoutOrigin,
     tokenMatches,
-    RateLimiter
+    createRateLimiters
 } = require("./Middleware");
 const {
     sendJson,
@@ -170,15 +170,8 @@ function createServer(runtime, options = {}) {
     | window — the web suite drives ~125 API calls over a single shared
     | server — can raise it explicitly via options.apiRateLimit.
     */
-    const apiRateLimiter =
-        new RateLimiter({
-            limit: Number.isInteger(options.apiRateLimit) && options.apiRateLimit > 0
-                ? options.apiRateLimit
-                : 120,
-            windowMs: 60_000
-        });
-    const loginRateLimiter = new RateLimiter({ limit: 5, windowMs: 60_000 });
-    const terminalRateLimiter = new RateLimiter({ limit: 6000, windowMs: 60_000 });
+    const { api: apiRateLimiter, login: loginRateLimiter, terminal: terminalRateLimiter } =
+        createRateLimiters(options.apiRateLimit, () => runtime.settings.get("TRUSTED_PROXIES"));
 
     function allowApiRequest(req, pathname) {
         return req.method === "POST" && TERMINAL_IO.test(pathname)

@@ -395,6 +395,86 @@ async function main() {
         const limiter = new middleware.RateLimiter({ limit: 1, windowMs: 60_000 });
         assert.equal(limiter.allow(req), true);
         assert.equal(limiter.allow(req), false);
+
+        /* overflow drops only expired/oldest windows — never every counter */
+        const bounded = new middleware.RateLimiter({ limit: 2, windowMs: 60_000, maxKeys: 3 });
+        const fake = ip => ({ socket: { remoteAddress: ip } });
+        assert.equal(bounded.allow(fake("10.0.0.1")), true);
+        assert.equal(bounded.allow(fake("10.0.0.1")), true);
+        assert.equal(bounded.allow(fake("10.0.0.1")), false, "limit still applies");
+        assert.equal(bounded.allow(fake("10.0.0.2")), true);
+        assert.equal(bounded.allow(fake("10.0.0.3")), true);
+        assert.equal(bounded.allow(fake("10.0.0.4")), true, "a fourth key is accepted");
+        assert.equal(bounded.windows.size, 3, "only the oldest key was evicted");
+        assert.equal(bounded.allow(fake("10.0.0.1")), false, "the active counter of a kept key survived the overflow");
+
+        /* a flood of throwaway keys must not reset another client's window */
+        const login = new middleware.RateLimiter({ limit: 5, windowMs: 60_000, maxKeys: 10 });
+        for (let i = 0; i < 5; i++) login.allow(fake("10.1.1.9"));
+        assert.equal(login.allow(fake("10.1.1.9")), false, "victim is at the limit");
+        for (let i = 0; i < 50; i++) login.allow(fake(`10.2.2.${i % 250}`));
+        assert.equal(login.allow(fake("10.1.1.9")), false, "the flood never reset the victim's counter");
+
+        /* behind a trusted proxy the forwarded client is the key; without
+           the trust the header is ignored (no spoofed fresh windows) */
+        const forwarded = middleware.clientIpOf(
+            { socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" } },
+            "127.0.0.1"
+        );
+        assert.equal(forwarded, "203.0.113.7");
+        assert.equal(
+            middleware.clientIpOf({ socket: { remoteAddress: "10.9.9.9" }, headers: { "x-forwarded-for": "203.0.113.7" } }, "127.0.0.1"),
+            "10.9.9.9",
+            "an untrusted peer cannot forge a different key"
+        );
+
+        const proxied = new middleware.RateLimiter({
+            limit: 1,
+            windowMs: 60_000,
+            keyFor: r => middleware.clientIpOf(r, "127.0.0.1")
+        });
+        const behindProxy = (client, peer = "127.0.0.1") => ({
+            socket: { remoteAddress: peer },
+            headers: { "x-forwarded-for": client }
+        });
+        assert.equal(proxied.allow(behindProxy("203.0.113.7")), true);
+        assert.equal(proxied.allow(behindProxy("203.0.113.8")), true, "two clients behind one proxy get independent windows");
+        assert.equal(proxied.allow(behindProxy("203.0.113.7")), false, "each forwarded client keeps its own count");
+    });
+
+
+    await test("the proxy examples never write the console credential to an access log", async () => {
+
+        const nginx = fs.readFileSync(path.join(REPO, "deploy", "nginx.conf.example"), "utf8");
+
+        /* log_format lives at the http level, so the example ships it as a
+           copy-in comment (same pattern as the map directive below) */
+        assert.match(nginx, /#\s+log_format console/, "nginx shows a named log format to copy in");
+        assert.match(nginx, /log_format console[\s\S]*?\$uri/, "the format records the path, not the query");
+        assert.doesNotMatch(
+            nginx.split("\n").filter(line => line.includes("log_format")).join("\n"),
+            /\$request_uri|\$args/,
+            "the format must not record the query string (it carries ?token=)"
+        );
+
+        const activeLogLines = nginx
+            .split("\n")
+            .filter(line => !line.trim().startsWith("#") && /\blog_format\b|\baccess_log\b/.test(line));
+
+        assert.ok(activeLogLines.length >= 1, "the server block activates the safe format");
+        assert.doesNotMatch(
+            activeLogLines.join("\n"),
+            /\$request_uri|\$args/,
+            "no active log line records the query string"
+        );
+        assert.match(nginx, /access_log\s+\/var\/log\/nginx\/\S+\s+console;/, "the access log uses the safe format");
+
+        const caddy = fs.readFileSync(path.join(REPO, "deploy", "Caddyfile.example"), "utf8");
+        const active = caddy.split("\n").filter(line => !line.trim().startsWith("#")).join("\n");
+
+        assert.doesNotMatch(active, /^\s*log\s*$/m, "the Caddy example enables no access log by default");
+        assert.match(caddy, /token/, "the example warns why the query string must stay out of logs");
+        assert.match(caddy, /iframe/, "the example documents the iframe-embedding cookie limitation");
     });
 
 

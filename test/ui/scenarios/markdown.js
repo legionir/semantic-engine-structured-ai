@@ -41,6 +41,13 @@ module.exports = async function SafeMarkdown({ test }) {
             "data:text/html,<script>alert(1)</script>",
             "file:///etc/passwd",
             "//evil.example/steal",
+            /* backslash and %5C forms are protocol-relative in a browser */
+            "/\\evil.example/steal",
+            "\\evil.example/steal",
+            "\\\\evil.example/steal",
+            "/%5Cevil.example/steal",
+            "%5Cevil.example/steal",
+            "/\t/evil.example/steal",
             "http://[not a host"
         ]) {
             assert.equal(md.safeMarkdownHref(unsafe), null, `${JSON.stringify(unsafe)} must be refused`);
