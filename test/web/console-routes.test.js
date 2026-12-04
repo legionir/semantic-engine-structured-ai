@@ -201,6 +201,29 @@ async function main() {
         } finally {
             runtime.settings.reset("AGENT_BASE_URL");
         }
+
+        /* a Provider/Model reference lists from that provider: the
+           catalogue answers even with no working primary endpoint */
+        const provider = await startModelList();
+        try {
+            runtime.settings.set("PROVIDERS", JSON.stringify([
+                { id: "px", type: "openai-compatible", baseUrl: provider.url, apiKey: "" }
+            ]));
+            runtime.settings.set("AGENT_MODEL", "px/model-a");
+            runtime.settings.set("ENDPOINT_MAIN_MODEL", "px/model-a");
+            runtime.settings.set("AGENT_BASE_URL", "http://127.0.0.1:1/v1");
+
+            const owned = await call("GET", "/api/models");
+            assert.equal(owned.status, 200, "the provider's list answers with the primary endpoint down");
+            assert.deepEqual(owned.body.byRole.MAIN, ["model-a", "model-b"]);
+            assert.deepEqual(owned.body.errors, {});
+        } finally {
+            runtime.settings.reset("PROVIDERS");
+            runtime.settings.reset("AGENT_MODEL");
+            runtime.settings.reset("ENDPOINT_MAIN_MODEL");
+            runtime.settings.reset("AGENT_BASE_URL");
+            await provider.close();
+        }
     });
 
     await test("auth/status reports real token authentication and auth/login exchanges tokens for a cookie", async () => {

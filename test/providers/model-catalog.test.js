@@ -101,7 +101,49 @@ async function main() {
         store: fakeStore({})
     }), /BEDROCK_ACCESS_KEY_ID/);
 
+    /* the operator's model is the provider: with every layer holding a
+       Provider/Model reference the catalogue lists from that provider
+       even though the primary endpoint is gone entirely */
+    clearModelCatalogCache();
+    const providerOnly = fakeStore({
+        AGENT_PROVIDER: "openai-compatible",
+        AGENT_BASE_URL: "",
+        AGENT_API_KEY: "",
+        PROVIDERS: JSON.stringify([
+            { id: "p1", type: "openai-compatible", baseUrl: "https://p1.example/v1", apiKey: "" },
+            { id: "p2", type: "openai-compatible", baseUrl: "https://p2.example/v1", apiKey: "" }
+        ]),
+        AGENT_MODEL: "p1/test-model",
+        ENDPOINT_MAIN_MODEL: "p1/test-model",
+        ENDPOINT_L1_MODEL: "p2/other-model"
+    });
+    const providerCalls = [];
+    const providerCatalog = await listModelCatalog({
+        settingsStore: providerOnly,
+        transport: {
+            request: async options => {
+                providerCalls.push(options.url);
+                const models = options.url.startsWith("https://p1.example")
+                    ? [{ id: "test-model" }, { id: "zzz" }]
+                    : [{ id: "other-model" }];
+                return { status: 200, text: async () => JSON.stringify({ data: models }) };
+            }
+        }
+    });
+
+    assert.ok(
+        providerCalls.every(url => url.startsWith("https://p1.example/v1/models") || url.startsWith("https://p2.example/v1/models")),
+        "both lists come from their provider, never from the deleted primary endpoint"
+    );
+    assert.equal(providerCalls.length, 2, "one call per distinct provider endpoint");
+    assert.deepStrictEqual(providerCatalog.byRole.MAIN, ["test-model", "zzz"], "MAIN lists its provider");
+    assert.deepStrictEqual(providerCatalog.byRole.L1, ["other-model"], "a layer with its own model lists its own provider");
+    assert.deepStrictEqual(providerCatalog.byRole.L2, ["test-model", "zzz"], "a layer without its own model inherits MAIN");
+    assert.deepStrictEqual(providerCatalog.byRole.SUMMARY, ["test-model", "zzz"], "SUMMARY inherits MAIN too");
+    assert.equal(Object.keys(providerCatalog.errors).length, 0, "no layer reports an endpoint error");
+
     console.log("  ok   model catalog normalizes provider responses and fetches layer models over the configured transport");
+    console.log("  ok   a Provider/Model reference lists from that provider with no primary endpoint at all");
     console.log("\n1/1 passed");
 }
 

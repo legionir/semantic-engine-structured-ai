@@ -56,7 +56,7 @@ const LLM_KEYS = [
 const CATALOG_KEYS = [
     "AGENT_PROVIDER", "AGENT_PROVIDER_REGION", "AGENT_BASE_URL", "AGENT_API_KEY",
     "AZURE_OPENAI_API_VERSION", "BEDROCK_ACCESS_KEY_ID", "BEDROCK_SECRET_ACCESS_KEY",
-    "BEDROCK_SESSION_TOKEN"
+    "BEDROCK_SESSION_TOKEN", "AGENT_MODEL"
 ];
 
 
@@ -66,11 +66,13 @@ export function isLlmSetting(setting) {
 }
 
 
-/* a change to one of these can change which models the provider offers */
+/* a change to one of these can change which models the provider offers —
+   the model keys too: a Provider/Model reference moves the list to
+   that provider */
 export function modelCatalogConfigChanged(key) {
 
     return CATALOG_KEYS.includes(key) ||
-        /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY)$/.test(key);
+        /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY|MODEL)$/.test(key);
 }
 
 

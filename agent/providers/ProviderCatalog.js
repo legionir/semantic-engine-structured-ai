@@ -200,7 +200,7 @@ function rawSpecFor(entry, model, store, temperature) {
         throw configError(`PROVIDERS entry "${entry.id}" needs a model in its Provider/Model reference`);
     }
 
-    const spec = { provider: entry.type, model };
+    const spec = { provider: entry.type, model, fromProvider: true };
 
     if (entry.baseUrl) spec.baseUrl = entry.baseUrl;
 

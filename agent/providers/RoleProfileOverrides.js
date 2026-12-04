@@ -82,10 +82,14 @@ function applyRoleProfileOverrides(settings, spec, profile, primaryProvider) {
     const hasRoleKey = Boolean(settings.get(`ENDPOINT_${roleName}_API_KEY`));
     const hasRoleModel = Boolean(settings.get(`ENDPOINT_${roleName}_MODEL`));
     const hasRoleTemp = Number(settings.get(`ENDPOINT_${roleName}_TEMPERATURE`)) >= 0;
+    /* a spec built from a PROVIDERS entry carries its own endpoint and
+       key: the selected provider wins, a stale layer endpoint cannot
+       redirect it (the operator's model decides where the request goes) */
+    const fromProvider = Boolean(spec.fromProvider);
 
     if (out.provider === primaryProvider) {
-        if (hasRoleBase) out.baseUrl = profile.base_url;
-        if (hasRoleKey) out.apiKey = profile.api_key;
+        if (hasRoleBase && !fromProvider) out.baseUrl = profile.base_url;
+        if (hasRoleKey && !fromProvider) out.apiKey = profile.api_key;
         if (hasRoleModel && !spec.origin) out.model = profile.model;
         if (out.origin === "primary" || out.origin === "role") {
             if (hasRoleModel) out.model = profile.model;
@@ -93,8 +97,13 @@ function applyRoleProfileOverrides(settings, spec, profile, primaryProvider) {
         }
     }
     if (Array.isArray(out.fallbacks)) {
-        out.fallbacks = out.fallbacks.map(fb => ({ ...fb, maxRetries: 0 }));
+        out.fallbacks = out.fallbacks.map(fb => {
+            const rest = { ...fb };
+            delete rest.fromProvider;
+            return { ...rest, maxRetries: 0 };
+        });
     }
+    delete out.fromProvider;
     return out;
 }
 

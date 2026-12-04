@@ -194,6 +194,22 @@ async function fetchModelsForRequest({ provider, request, settingsStore, transpo
 
 
 function endpointForRole(role, settingsStore) {
+    /* A Provider/Model reference lists from that provider — the very
+       endpoint the run will use — so every configured layer works with
+       no primary endpoint at all (the operator's model is the provider). */
+    const entries = ProviderCatalog.parse(settingsStore.get("PROVIDERS"));
+
+    if (entries.length > 0) {
+        const chosen = specificModel(settingsStore.get(`ENDPOINT_${role}_MODEL`)) ||
+            specificModel(settingsStore.get("AGENT_MODEL"));
+        const ref = ProviderCatalog.resolveRef(chosen, entries);
+
+        if (ref && ref.providerId !== "default") {
+            const entry = ProviderCatalog.findEntry(entries, ref.providerId);
+            return { provider: entry.type, request: requestForEntry(entry, settingsStore) };
+        }
+    }
+
     const provider = settingsStore.get("AGENT_PROVIDER");
     const roleBase = settingsStore.get(`ENDPOINT_${role}_BASE_URL`);
     const configuredBase = roleBase || settingsStore.get("AGENT_BASE_URL");
@@ -215,6 +231,31 @@ function endpointForRole(role, settingsStore) {
 }
 
 
+/* the model a role runs on: its layer model, else AGENT_MODEL; "auto-switch" is no model */
+function specificModel(value) {
+
+    const text = String(value || "").trim();
+
+    return text && text !== "auto-switch" ? text : "";
+}
+
+
+/* one PROVIDERS entry as a model-list request: its own endpoint, key and vendor fields */
+function requestForEntry(entry, settingsStore) {
+
+    const apiKey = ProviderCatalog.resolveApiKey(entry);
+    const store = {
+        get: key => {
+            if (key === "AGENT_PROVIDER_REGION" && entry.region) return entry.region;
+            if (key === "AZURE_OPENAI_API_VERSION" && entry.apiVersion) return entry.apiVersion;
+            return settingsStore.get(key);
+        }
+    };
+
+    return requestFor({ provider: entry.type, baseUrl: entry.baseUrl, apiKey, store });
+}
+
+
 async function listModels({ role = "MAIN", provider = null, settingsStore = settings, transport = httpTransport } = {}) {
 
     /* item 27: ?provider=<id> lists one PROVIDERS entry; unknown is 404 */
@@ -230,17 +271,12 @@ async function listModels({ role = "MAIN", provider = null, settingsStore = sett
             );
         }
 
-        const apiKey = ProviderCatalog.resolveApiKey(entry);
-        const store = {
-            get: key => {
-                if (key === "AGENT_PROVIDER_REGION" && entry.region) return entry.region;
-                if (key === "AZURE_OPENAI_API_VERSION" && entry.apiVersion) return entry.apiVersion;
-                return settingsStore.get(key);
-            }
-        };
-        const request = requestFor({ provider: entry.type, baseUrl: entry.baseUrl, apiKey, store });
-
-        return fetchModelsForRequest({ provider: entry.type, request, settingsStore, transport });
+        return fetchModelsForRequest({
+            provider: entry.type,
+            request: requestForEntry(entry, settingsStore),
+            settingsStore,
+            transport
+        });
     }
 
     const roleName = String(role).toUpperCase();
@@ -269,10 +305,13 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
         byRole.MAIN = [];
     }
 
+    /* a layer with its own endpoint or its own model lists on its own;
+       the others inherit MAIN's list (the cache shares one upstream call) */
     const explicitRoles = [...ROLES].filter(role =>
         role !== "MAIN" && (
             settingsStore.get(`ENDPOINT_${role}_BASE_URL`) ||
-            settingsStore.get(`ENDPOINT_${role}_API_KEY`)
+            settingsStore.get(`ENDPOINT_${role}_API_KEY`) ||
+            specificModel(settingsStore.get(`ENDPOINT_${role}_MODEL`))
         )
     );
 
