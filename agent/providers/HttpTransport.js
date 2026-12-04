@@ -87,7 +87,8 @@ function requestThroughProxy({ method, url, headers, body, signal, timeoutMs }, 
         agent.destroy();
     };
 
-    if (timeoutMs > 0) {
+    /* Infinity means "no raw timer": Node would clamp it to 1 ms */
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
         timer = setTimeout(() => {
             const error = timeoutError(timeoutMs);
             controller.abort(error);
@@ -198,7 +199,8 @@ const httpTransport = {
 
         let timer = null;
 
-        if (timeoutMs > 0) {
+        /* Infinity means "no raw timer": Node would clamp it to 1 ms */
+        if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
 
             timer = setTimeout(() => controller.abort(timeoutError(timeoutMs)), timeoutMs);
 

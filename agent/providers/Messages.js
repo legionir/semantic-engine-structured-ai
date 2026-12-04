@@ -194,7 +194,7 @@ function toolCallsOf(message) {
 
     return calls
         .map((call, index) => ({
-            id: call.id || `call_${index + 1}`,
+            id: call.id || `native_call_${index + 1}`,
             name: (call.function && call.function.name) || call.name || "",
             arguments: argumentsText(call.function ? call.function.arguments : call.arguments),
             ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {})
@@ -273,7 +273,7 @@ function chatResponse({ id, model, provider, text, toolCalls, finishReason, usag
         (toolCalls || [])
             .filter(call => call && call.name)
             .map((call, index) => ({
-                id: call.id || `call_${index + 1}`,
+                id: call.id || `native_call_${index + 1}`,
                 type: "function",
                 function: {
                     name: call.name,

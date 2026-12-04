@@ -360,7 +360,7 @@ class GeminiProvider extends LLMProvider {
                 const signature = part.thoughtSignature || part.thought_signature;
 
                 state.calls.push({
-                    id: part.functionCall.id || `call_${state.calls.length + 1}`,
+                    id: part.functionCall.id || `native_call_${state.calls.length + 1}`,
                     name: part.functionCall.name,
                     arguments: part.functionCall.args || {},
                     ...(signature ? { thoughtSignature: signature } : {})

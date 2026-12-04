@@ -192,7 +192,7 @@ module.exports = function createRunAgent(host) {
 
             /* Leaving the async scopes restores the correlation context:
                run-local state is restored by RunManager's async scope. */
-        }), { runId: context.runId });
+        }), { runId: context.runId, ticket: options.scheduler_ticket });
 
         } catch (error) {
 

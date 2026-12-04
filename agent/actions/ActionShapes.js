@@ -147,7 +147,9 @@ function canonicalCall(call, index, repairs) {
     }
 
     if (typeof out.id !== "string" || out.id === "") {
-        out.id = `call_${index + 1}`;
+        /* a prefix models never emit: `call_${n}` collides with an
+           explicit id the same response already carries */
+        out.id = `native_call_${index + 1}`;
         repairs.add("missing_id");
     }
 

@@ -140,10 +140,21 @@ module.exports = function createRunLimits(host) {
             runRemainingMs();
 
         /* 0: no total cap (plan P5); the stream's own clocks decide */
+        const explicitBudget = Number(timeoutOverride) > 0;
         const requestCeiling =
             timeoutOverride ||
             settings.get("MAX_REQUEST_MS") ||
             Infinity;
+
+        /*
+        | A streamed request is governed by the idle-aware clocks
+        | (ChatStream's first-token and idle watchdogs): a chunk in flight
+        | keeps it alive, so MAX_REQUEST_MS must not cut a healthy stream
+        | with a raw wall timer. An explicit per-role budget (the summary
+        | cap) and the run deadline stay hard.
+        */
+        const ceilingIsRaw =
+            explicitBudget || settings.get("MODEL_STREAM") !== true;
 
         /*
         | Whichever limit is closer decides both the timer and the message,
@@ -159,7 +170,7 @@ module.exports = function createRunLimits(host) {
             Math.max(
                 1,
                 Math.min(
-                    requestCeiling,
+                    ceilingIsRaw ? requestCeiling : Infinity,
                     remainingMs,
                     2147483647
                 )

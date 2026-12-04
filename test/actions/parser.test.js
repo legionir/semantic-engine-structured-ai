@@ -187,7 +187,7 @@ async function main() {
         assert.equal(adapted.version, "1.0");
         assert.equal(adapted.tool_calls[0].id, "call_abc");
         assert.deepEqual(adapted.tool_calls[0].arguments, { path: "." });
-        assert.equal(adapted.tool_calls[1].id, "call_2");
+        assert.equal(adapted.tool_calls[1].id, "native_call_2");
         assert.deepEqual(adapted.tool_calls[1].arguments, {});
         assert.equal(adapted.delegations, null);
         assert.equal(adapted.response, null);
@@ -199,6 +199,49 @@ async function main() {
         assert.equal(parsed.source, "native_tool_calls");
         actions.validateAction(parsed.structured);
 
+    });
+
+
+    await test("a generated id never collides with an explicit model id", async () => {
+
+        const message = {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+                {
+                    id: "call_2",
+                    type: "function",
+                    function: { name: "fs_read", arguments: "{\"path\":\".\"}" }
+                },
+                {
+                    type: "function",
+                    function: { name: "fs_write", arguments: "{\"path\":\"a\"}" }
+                }
+            ]
+        };
+
+        const adapted = actions.adaptNativeToolCalls(message);
+
+        assert.equal(adapted.tool_calls[0].id, "call_2", "the explicit id is kept");
+        assert.equal(adapted.tool_calls[1].id, "native_call_2", "the generated id is out of the model's namespace");
+
+        const parsed = actions.parseStructuredResponse({ choices: [{ message }] });
+        actions.validateAction(parsed.structured);
+
+        /* every call without an id is still identified, all distinct */
+        const allMissing = actions.adaptNativeToolCalls({
+            role: "assistant",
+            content: null,
+            tool_calls: [
+                { type: "function", function: { name: "fs_read", arguments: "{}" } },
+                { type: "function", function: { name: "fs_write", arguments: "{}" } }
+            ]
+        });
+
+        assert.deepEqual(
+            allMissing.tool_calls.map(call => call.id),
+            ["native_call_1", "native_call_2"]
+        );
     });
 
 
@@ -228,7 +271,7 @@ async function main() {
         thrown = null;
 
         /* plan P3: the reader repairs a missing id; the validator names it */
-        assert.equal(actions.readModelAction(envelopeOf(missingId.input)).structured.tool_calls[0].id, "call_1");
+        assert.equal(actions.readModelAction(envelopeOf(missingId.input)).structured.tool_calls[0].id, "native_call_1");
 
         try {
 

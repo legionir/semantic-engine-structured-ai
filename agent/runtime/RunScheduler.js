@@ -1,6 +1,7 @@
 "use strict";
 
 const settings = require("../config");
+const { SlotReservations } = require("./SlotReservations");
 
 
 /*
@@ -33,6 +34,7 @@ class RunScheduler {
 
         this.inflight = new Map();
         this.queues = new Map();
+        this.holds = new SlotReservations();
         this.rrCursor = 0;
         this.dispatching = false;
     }
@@ -62,16 +64,23 @@ class RunScheduler {
 
     distinctActiveProjects() {
 
-        let count = 0;
+        const keys = new Set();
 
         for (const [key, n] of this.inflight) {
 
             if (key && n > 0) {
-                count++;
+                keys.add(key);
             }
         }
 
-        return count;
+        for (const key of this.holds.byKey.keys()) {
+
+            if (key && this.holds.count(key, "start") > 0) {
+                keys.add(key);
+            }
+        }
+
+        return keys.size;
     }
 
 
@@ -83,7 +92,7 @@ class RunScheduler {
             total += n;
         }
 
-        return total;
+        return total + this.holds.totalCount("start");
     }
 
 
@@ -109,7 +118,8 @@ class RunScheduler {
             return false;
         }
 
-        const mine = this.inflightCount(key);
+        /* an admit("start") already holds a slot until its schedule() lands */
+        const mine = this.inflightCount(key) + this.holds.count(key, "start");
 
         if (mine >= perProject) {
             return false;
@@ -127,27 +137,38 @@ class RunScheduler {
     }
 
 
+    /*
+    | admit() reserves the slot it grants: the decision and the later
+    | schedule() are one atomic step joined by the ticket, so a burst of
+    | concurrent requests cannot all be told "start" and then all queue.
+    */
     admit(projectId) {
 
         if (!schedulerEnabled() || !projectId) {
-            return "start";
+            return { decision: "start", ticket: null };
         }
 
         const key = this.keyOf(projectId);
 
         if (this.memoryExceeded(key)) {
-            return "reject";
+            return { decision: "reject", ticket: null };
         }
 
         if (this.canStart(key)) {
-            return "start";
+            return { decision: "start", ticket: this.holds.hold(key, "start") };
         }
 
-        if (this.queueOf(key).length >= settings.get("RUN_QUEUE_LIMIT")) {
-            return "reject";
+        /* the depth an answer must honour: jobs already queued plus queue
+           decisions whose schedule() has not landed yet — otherwise a burst
+           is all told "queued" and then rejected by schedule() */
+        const depth =
+            this.queueOf(key).length + this.holds.count(key, "queue");
+
+        if (depth >= settings.get("RUN_QUEUE_LIMIT")) {
+            return { decision: "reject", ticket: null };
         }
 
-        return "queue";
+        return { decision: "queue", ticket: this.holds.hold(key, "queue") };
     }
 
 
@@ -172,6 +193,10 @@ class RunScheduler {
             throw error;
         }
 
+        /* the matching admit() ticket carries the decision it reported */
+        const claim = this.holds.consume(key, meta.ticket);
+        const forcedQueue = Boolean(claim && claim.kind === "queue");
+
         return new Promise((resolve, reject) => {
 
             const job = {
@@ -183,7 +208,7 @@ class RunScheduler {
                 enqueuedAt: Date.now()
             };
 
-            if (this.canStart(key)) {
+            if (!forcedQueue && (claim || this.canStart(key))) {
 
                 this.start(key, job);
                 return;
@@ -192,7 +217,9 @@ class RunScheduler {
             const queue = this.queueOf(key);
             const limit = settings.get("RUN_QUEUE_LIMIT");
 
-            if (queue.length >= limit) {
+            /* a queue ticket already holds its depth; only an unticketed
+               caller has to re-check the limit here */
+            if (!claim && queue.length + this.holds.count(key, "queue") >= limit) {
 
                 const error = new Error(
                     `Run queue for project ${projectId} is full ` +
@@ -207,6 +234,10 @@ class RunScheduler {
             }
 
             queue.push(job);
+
+            /* a queue decision whose slot freed in the meantime still went
+               through the queue — drain it now instead of stranding it */
+            this.dispatch();
         });
     }
 
@@ -400,6 +431,7 @@ class RunScheduler {
 
         this.inflight.clear();
         this.queues.clear();
+        this.holds.clear();
         this.rrCursor = 0;
         this.dispatching = false;
     }

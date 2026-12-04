@@ -7,7 +7,7 @@
   "agent/mcp/McpCatalog.js": 526,
   "agent/mcp/McpConfigLoader.js": 524,
   "agent/mcp/McpConfigValidator.js": 600,
-  "agent/mcp/McpConnection.js": 963,
+  "agent/mcp/McpConnection.js": 961,
   "agent/mcp/McpManager.js": 968,
   "agent/mcp/McpOAuth.js": 714,
   "agent/mcp/transports/HttpTransport.js": 632,

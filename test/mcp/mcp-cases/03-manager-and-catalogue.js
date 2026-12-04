@@ -364,6 +364,83 @@ module.exports = async function managerAndCatalogueCases(ctx) {
         assert.match(missingServer.error, /no MCP server called/);
     });
 
+    await test("a forced discovery never runs alongside another: one runDiscovery at a time", async () => {
+
+        const { McpManager } = require("../../../agent/mcp/McpManager");
+        const manager = new McpManager();
+
+        let active = 0;
+        let maxActive = 0;
+        let runs = 0;
+
+        manager.enabled = () => true;
+        manager.load = () => {};
+        manager.lastDiscoveryAt = 0;
+        manager.runDiscovery = async () => {
+            active += 1;
+            runs += 1;
+            maxActive = Math.max(maxActive, active);
+            await new Promise(done => setTimeout(done, 25));
+            active -= 1;
+            manager.catalogue = new Map([[`tool-${runs}`, { name: `tool-${runs}` }]]);
+            manager.lastDiscoveryAt = Date.now();
+            return [...manager.catalogue.values()];
+        };
+
+        const [, forcedB, plain] = await Promise.all([
+            manager.discover({ force: true }),
+            manager.discover({ force: true }),
+            manager.discover({})
+        ]);
+
+        assert.equal(maxActive, 1, "never two runDiscovery in flight, even against force");
+        assert.equal(runs, 2, "each force got its own fresh run, serialized behind the first");
+        assert.equal(manager.catalogue.has("tool-2"), true, "the catalogue is from the latest complete run");
+        assert.equal(plain.length, 1, "a concurrent plain call rides the in-flight run");
+        assert.equal(forcedB.length, 1);
+    });
+
+    await test("listTools with and without force never page in parallel", async () => {
+
+        const { McpClient, STATE } = require("../../../agent/mcp/McpConnection");
+
+        const connection = Object.create(McpClient.prototype);
+        connection.tools = [];
+        connection.toolsLoadedAt = null;
+        connection.listingTools = null;
+        connection.state = STATE.READY;
+        connection.ensureReady = async () => {};
+        connection.timeout = () => 1000;
+
+        let active = 0;
+        let maxActive = 0;
+        let pages = 0;
+
+        connection.transport = {
+            request: async () => {
+                active += 1;
+                pages += 1;
+                maxActive = Math.max(maxActive, active);
+                await new Promise(done => setTimeout(done, 25));
+                active -= 1;
+                return { tools: [{ name: `t${pages}` }] };
+            }
+        };
+
+        const [first, second, plain] = await Promise.all([
+            connection.listTools({ force: true }),
+            connection.listTools({ force: true }),
+            connection.listTools({})
+        ]);
+
+        assert.equal(maxActive, 1, "one tools/list run at a time");
+        assert.equal(pages, 2, "each force listed once, serialized");
+        assert.equal(first.length, 1);
+        assert.equal(second.length, 1);
+        assert.equal(plain.length, 1, "a concurrent plain call rides the in-flight listing");
+        assert.ok(connection.toolsLoadedAt, "the latest listing is recorded");
+    });
+
     await test("turning MCP off withdraws every server and its tools", async () => {
 
         settings.set("MCP_ENABLED", false);

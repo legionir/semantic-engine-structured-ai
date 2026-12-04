@@ -142,6 +142,95 @@ function coreCycles(top, isCore = file => CORE.test(rel(file))) {
 }
 
 
+/*
+| The four protected directories as nodes: a cycle here is a load-time
+| loop between the modules themselves even when the files differ
+| (runtime/A -> prompt/B -> runtime/C), which coreCycles cannot see —
+| it only walks core file to core file and drops the crossing edge.
+*/
+function coreDirCycles(top) {
+
+    const dirOf = file => {
+        const match = /agent\/(runtime|policy|prompt|mcp)\//.exec(rel(file));
+        return match ? match[1] : null;
+    };
+
+    const succ = new Map();
+
+    for (const [file, targets] of top) {
+
+        const from = dirOf(file);
+        if (!from) continue;
+
+        for (const target of targets) {
+
+            const to = dirOf(target);
+            if (!to || to === from) continue;
+
+            if (!succ.has(from)) succ.set(from, new Set());
+            succ.get(from).add(to);
+        }
+    }
+
+    const pathBetween = (start, end) => {
+
+        const previous = new Map();
+        const queue = [start];
+        const seen = new Set([start]);
+
+        while (queue.length > 0) {
+
+            const node = queue.shift();
+            if (node === end) break;
+
+            for (const next of succ.get(node) || []) {
+                if (!seen.has(next)) {
+                    seen.add(next);
+                    previous.set(next, node);
+                    queue.push(next);
+                }
+            }
+        }
+
+        if (!seen.has(end)) return null;
+
+        const chain = [];
+        let node = end;
+        while (node !== start) {
+            chain.push(node);
+            node = previous.get(node);
+        }
+        chain.push(start);
+        return chain.reverse();
+    };
+
+    const dirs = [...new Set([
+        ...succ.keys(),
+        ...[...succ.values()].flatMap(set => [...set])
+    ])].sort();
+
+    const chains = [];
+
+    for (const a of dirs) {
+        for (const b of dirs) {
+
+            if (a >= b) continue;
+
+            const there = pathBetween(a, b);
+            const back = there ? pathBetween(b, a) : null;
+
+            if (there && back) {
+                chains.push(
+                    `require chain between protected directories: ${[...there, ...back.slice(1)].join(" -> ")}`
+                );
+            }
+        }
+    }
+
+    return chains;
+}
+
+
 function serverEntryPoints() {
 
     const entries = new Set();
@@ -248,6 +337,7 @@ function check() {
     const problems = [];
 
     for (const cycle of coreCycles(top)) problems.push(`require cycle: ${cycle.join(" -> ")}`);
+    for (const chain of coreDirCycles(top)) problems.push(chain);
     if (entries.length > maxEntryPoints()) problems.push(`web/server enters agent/ through ${entries.length} modules (at most ${maxEntryPoints()}): ${entries.join(", ")}`);
     if (lazy.length > allowed.lazy_require_budget) problems.push(`${lazy.length} in-function requires (budget ${allowed.lazy_require_budget}); require at the top or lower nothing`);
     for (const item of unused.filter(name => !listed.has(name))) problems.push(`unused export ${item}: remove it, or list it with a reason`);
@@ -269,4 +359,4 @@ if (require.main === module) {
 }
 
 
-module.exports = { check, coreCycles, requireGraph, exportNames, unusedExports, serverEntryPoints, legacyIdentifiers, maxEntryPoints };
+module.exports = { check, coreCycles, coreDirCycles, requireGraph, exportNames, unusedExports, serverEntryPoints, legacyIdentifiers, maxEntryPoints };

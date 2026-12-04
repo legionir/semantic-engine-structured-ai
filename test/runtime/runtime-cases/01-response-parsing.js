@@ -98,7 +98,7 @@ module.exports = async function responseParsingCases(ctx) {
         );
 
         /* a missing id is filled in so tool messages can be correlated */
-        assert.equal(parsed.structured.tool_calls[1].id, "call_2");
+        assert.equal(parsed.structured.tool_calls[1].id, "native_call_2");
         assert.deepEqual(
             parsed.structured.tool_calls[1].arguments,
             {}

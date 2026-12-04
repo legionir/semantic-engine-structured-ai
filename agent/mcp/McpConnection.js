@@ -2,6 +2,7 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 
 const protocol = require("./protocol");
+const { listToolPages } = require("./list-tool-pages");
 
 const { StdioTransport } = require("./transports/StdioTransport");
 const { HttpTransport } = require("./transports/HttpTransport");
@@ -123,6 +124,8 @@ class McpClient {
         this.tools = [];
 
         this.toolsLoadedAt = null;
+
+        this.listingTools = null;
 
         this.diagnostics = [];
 
@@ -629,52 +632,47 @@ class McpClient {
 
     async listTools(options = {}) {
 
-        if (
-            !options.force &&
-            this.toolsLoadedAt &&
-            this.state === STATE.READY
-        ) {
+        /* one listing at a time: force awaits the run in flight, then
+           starts a fresh one — never two in parallel. The in-flight run's
+           outcome is reported to whoever started it; this waiter only
+           needs the settle point (BestEffort.settle). */
+        for (;;) {
+
+            if (this.listingTools) {
+
+                const inflight = this.listingTools;
+
+                if (!options.force) {
+                    return inflight;
+                }
+
+                await BestEffort.settle(inflight);
+                continue;
+            }
+
+            if (!options.force && this.toolsLoadedAt && this.state === STATE.READY) {
+                return this.tools;
+            }
+
+            break;
+        }
+
+        const listing = (async () => {
+
+            await this.ensureReady();
+
+            this.tools = await listToolPages(this);
+            this.toolsLoadedAt = Date.now();
+
             return this.tools;
-        }
+        })();
 
-        await this.ensureReady();
+        this.listingTools = listing.then(
+            result => { this.listingTools = null; return result; },
+            error => { this.listingTools = null; throw error; }
+        );
 
-        const collected = [];
-
-        let cursor;
-
-        /*
-        | A large catalogue arrives in pages, and a server that never
-        | stops paging must not spin here forever.
-        */
-
-        for (let page = 0; page < 50; page += 1) {
-
-            const result =
-                await this.transport.request(
-                    protocol.request(
-                        "tools/list",
-                        cursor ? { cursor } : {}
-                    ),
-                    { timeoutMs: this.timeout("list") }
-                );
-
-            for (const tool of (result && result.tools) || []) {
-                collected.push(tool);
-            }
-
-            cursor = result && result.nextCursor;
-
-            if (!cursor) {
-                break;
-            }
-        }
-
-        this.tools = collected;
-
-        this.toolsLoadedAt = Date.now();
-
-        return this.tools;
+        return this.listingTools;
     }
 
 

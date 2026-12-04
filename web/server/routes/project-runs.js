@@ -191,9 +191,9 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
             runtime.runScheduler &&
             typeof runtime.runScheduler.admit === "function"
                 ? runtime.runScheduler.admit(record.id)
-                : "start";
+                : { decision: "start", ticket: null };
 
-        if (admission === "reject") {
+        if (admission.decision === "reject") {
 
             sendJson(res, 429, {
                 error: "run queue is full",
@@ -203,7 +203,14 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
             return true;
         }
 
-        startTask(task, { projectId: record.id, reasoningEffort, runFlags }).catch(error => {
+        /* the ticket is the slot: schedule() consumes exactly this one, so
+           the queued flag we answer with is the decision schedule() honors */
+        startTask(task, {
+            projectId: record.id,
+            reasoningEffort,
+            runFlags,
+            schedulerTicket: admission.ticket
+        }).catch(error => {
             shared.logs?.error("task", error?.message || "project task failed", {
                 project_id: record.id,
                 status: error?.status || 500
@@ -213,7 +220,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         sendJson(res, 202, {
             accepted: true,
             project_id: record.id,
-            queued: admission === "queue"
+            queued: admission.decision === "queue"
         });
         return true;
     }

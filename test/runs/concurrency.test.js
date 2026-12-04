@@ -255,6 +255,57 @@ async function main() {
     });
 
 
+    await test("admit and schedule agree through a ticket: a burst cannot all claim start", async () => {
+
+        runtime.runScheduler.reset();
+        runtime.settings.set("RUN_QUEUE_LIMIT", 4);
+        runtime.settings.set("MAX_RUNS_PER_PROJECT", 1);
+        runtime.settings.set("MAX_CONCURRENT_PROJECT_RUNS", 2);
+        runtime.settings.set("MAX_WORKERS_PER_USER", 8);
+
+        const projectId = "burst-project";
+        const key = runtime.runScheduler.keyOf(projectId);
+
+        const decisions = [];
+        for (let i = 0; i < 20; i++) {
+            decisions.push(runtime.runScheduler.admit(projectId));
+        }
+
+        assert.equal(decisions.filter(item => item.decision === "start").length, 1, "only the first of 20 is told start");
+        assert.equal(decisions.filter(item => item.decision === "queue").length, 4, "the queue holds exactly RUN_QUEUE_LIMIT");
+        assert.equal(decisions.filter(item => item.decision === "reject").length, 15, "the rest are rejected");
+
+        const start = decisions.find(item => item.decision === "start");
+        const queued = decisions.filter(item => item.decision === "queue");
+        assert.ok(start.ticket, "a start decision carries the slot ticket");
+        assert.ok(queued.every(item => item.ticket), "a queue decision carries its depth ticket");
+
+        /* a neighbouring schedule() without the start ticket must not steal the slot */
+        let ran = 0;
+        const queuedJob = runtime.runScheduler.schedule(projectId, () => {
+            ran += 1;
+        }, { ticket: queued[0].ticket });
+
+        assert.equal(runtime.runScheduler.inflightCount(key), 0, "no start ticket, no start while the slot is held");
+        assert.equal(runtime.runScheduler.queues.get(key).length, 1, "it went to the queue instead");
+
+        /* the matching ticket consumes the reservation and starts at once */
+        const heldJob = runtime.runScheduler.schedule(projectId, () => {
+            ran += 1;
+        }, { ticket: start.ticket });
+
+        assert.equal(runtime.runScheduler.inflightCount(key), 1, "the ticketed schedule starts immediately");
+
+        await heldJob;
+        await queuedJob;
+
+        assert.equal(ran, 2, "both jobs ran — every queue decision really queued");
+        assert.equal(runtime.runScheduler.inflightCount(key), 0, "the slot is released after the run");
+
+        runtime.runScheduler.reset();
+    });
+
+
     await test("cancelling project A does not drop project B's queue", async () => {
 
         runtime.runScheduler.reset();
@@ -438,6 +489,71 @@ async function main() {
 
         runtime.settings.set("PROJECT_MEMORY_LIMIT", 0);
         runtime.observability.recordMemory(prjA.id, 0);
+    });
+
+
+    await test("a live stream is not cut by the raw MAX_REQUEST_MS timer", async () => {
+
+        const createRunLimits = require(path.join(REPO_ROOT, "agent", "host", "run-limits"));
+        const limits = createRunLimits({
+            runDeadlineAt: () => null,
+            currentRun: () => ({ controller: null }),
+            cancelRun: () => {}
+        });
+
+        runtime.settings.set("MAX_REQUEST_MS", 1000);
+
+        try {
+
+            runtime.settings.set("MODEL_STREAM", true);
+
+            const live = limits.createRequestSignal(undefined).signal;
+            const explicit = limits.createRequestSignal(1000).signal;
+
+            await new Promise(done => setTimeout(done, 1300));
+
+            assert.equal(live.aborted, false,
+                "chunks in flight keep a streamed request alive past MAX_REQUEST_MS (the idle clocks decide)");
+            assert.equal(explicit.aborted, true,
+                "an explicit per-role budget stays a hard cap even while streaming");
+
+            runtime.settings.set("MODEL_STREAM", false);
+
+            const raw = limits.createRequestSignal(undefined).signal;
+
+            await new Promise(done => setTimeout(done, 1300));
+
+            assert.equal(raw.aborted, true,
+                "without streaming the raw MAX_REQUEST_MS ceiling still applies");
+
+        } finally {
+            runtime.settings.reset("MAX_REQUEST_MS");
+            runtime.settings.reset("MODEL_STREAM");
+        }
+    });
+
+
+    await test("timeoutMs: Infinity is a promise of no timer, not a 1 ms abort", async () => {
+
+        const { httpTransport } = require(path.join(REPO_ROOT, "agent", "providers", "HttpTransport"));
+
+        const server = http.createServer((req, res) => {
+            setTimeout(() => {
+                res.writeHead(200, { "content-type": "text/plain" });
+                res.end("ok");
+            }, 150);
+        });
+
+        await new Promise(done => server.listen(0, "127.0.0.1", done));
+        const url = `http://127.0.0.1:${server.address().port}/slow`;
+
+        try {
+            const response = await httpTransport.request({ method: "GET", url, timeoutMs: Infinity });
+            assert.equal(response.status, 200, "a slow answer survives an Infinity timeout (Node would clamp it to 1 ms)");
+            await response.text();
+        } finally {
+            await new Promise(done => server.close(done));
+        }
     });
 
 

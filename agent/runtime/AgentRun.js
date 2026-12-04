@@ -14,10 +14,7 @@ const { host } = require("./engineContext");
 
 const Delegation = require("./DelegationRunner");
 
-const { isInitCommand, initTask } = require("../prompt/ProjectInstructionsBuilder");
-const { expandTask } = require("../prompt/TaskMentions");
 const { parseSkillCommand, attachSkill } = require("../tools/skills/SkillCommand");
-const { syncProjectContext, syncSkillIndex } = require("../prompt/SkillIndexMessage");
 const { channel: imageChannel } = require("./ImageChannel");
 const Boundary = require("../context/WorkspaceBoundary");
 
@@ -76,6 +73,8 @@ async function runAgentCore(options = {}) {
     await h.discoverMcpTools();
 
     /* `/init` writes the project's AGENTS.md (roadmap P1-01) */
+    const { isInitCommand, initTask } = require("../prompt/ProjectInstructionsBuilder");
+
     if (isInitCommand(options.task)) {
         options = { ...options, task: initTask() };
     }
@@ -150,7 +149,7 @@ async function runAgentCore(options = {}) {
         parseSkillCommand(options.task);
 
     const prepared =
-        expandTask(
+        require("../prompt/TaskMentions").expandTask(
             skillCommand
                 ? skillCommand.message
                 : options.task && options.task.trim() !== ""
@@ -189,6 +188,8 @@ async function runAgentCore(options = {}) {
     } else {
 
         /* the project of this turn, as the first turn was told (it used to stay the first project's) */
+        const { syncProjectContext, syncSkillIndex } = require("../prompt/SkillIndexMessage");
+
         if (typeof h.createProjectContextMessage === "function") {
             syncProjectContext(messages, h.createProjectContextMessage());
         }
