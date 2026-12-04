@@ -34,6 +34,7 @@ const { ProviderError } = require("./ProviderError");
 const { httpTransport } = require("./HttpTransport");
 const { estimateRequestTokens } = require("./TokenCounter");
 const compatibility = require("./RequestCompatibility");
+const BestEffort = require("../runtime/BestEffort");
 
 
 function trimSlash(value) {
@@ -252,7 +253,8 @@ class LLMProvider {
 
         if (response.status < 200 || response.status >= 300) {
 
-            const text = await response.text().catch(() => ""); /* the status alone describes the failure */
+            /* the status alone describes the failure; any body text is bonus */
+            const text = await BestEffort.settle(response.text()) || "";
 
             throw ProviderError.fromHttp(this.name, response.status, response.header, text);
         }
@@ -262,6 +264,18 @@ class LLMProvider {
 
 
     /* Estimated by default; adapters with a count endpoint override it. */
+    /* A native count endpoint is optional: any failure answers null so the
+       caller falls back to the estimate. */
+    async nativeTokenCount(probe) {
+
+        try {
+            return await probe();
+        } catch {
+            return null;
+        }
+    }
+
+
     async countTokens(request) {
 
         return {

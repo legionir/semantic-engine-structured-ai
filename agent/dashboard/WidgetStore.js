@@ -277,15 +277,14 @@ function seedIfNew(dir) {
 
 async function seedOnce(dir) {
 
-    try {
-        await fs.promises.access(path.dirname(dir));
-        await fs.promises.mkdir(dir, { recursive: true });
-        return;
-    } catch {
-        /* first use: create it and copy the samples */
-    }
+    /* first use: the parent is missing, so the samples are copied in */
+    const parentExisted = fs.existsSync(path.dirname(dir));
 
     await fs.promises.mkdir(dir, { recursive: true });
+
+    if (parentExisted) {
+        return;
+    }
 
     for (const name of await fs.promises.readdir(SAMPLES_DIR)) {
         if (name.endsWith(".json")) {

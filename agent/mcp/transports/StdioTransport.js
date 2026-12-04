@@ -554,14 +554,9 @@ class StdioTransport {
         const timer =
             setTimeout(() => {
 
-                try {
-
-                    if (child.exitCode === null) {
-                        child.kill("SIGKILL");
-                    }
-
-                } catch {
-                    /* nothing left to kill */
+                /* nothing left to kill is not an error */
+                if (child.exitCode === null) {
+                    BestEffort.kill(child, "SIGKILL");
                 }
             }, 3000);
 

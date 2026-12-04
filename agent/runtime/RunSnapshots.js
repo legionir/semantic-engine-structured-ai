@@ -46,6 +46,7 @@ const path = require("path");
 const settings = require("../config");
 const childEnvironment = require("../tools/process/ChildEnvironment");
 const AtomicFile = require("../persistence/AtomicFile");
+const BestEffort = require("./BestEffort");
 
 const REF_ROOT = "refs/structured-ai/runs";
 
@@ -624,12 +625,9 @@ async function remove(root, runId) {
 
     assertRunId(runId);
 
+    /* `update-ref -d` on a ref that is already gone is a no-op, not an error */
     for (const phase of ["before", "after"]) {
-        try {
-            await git(repository.top, ["update-ref", "-d", `${REF_ROOT}/${runId}/${phase}`]);
-        } catch {
-            /* already gone */
-        }
+        await git(repository.top, ["update-ref", "-d", `${REF_ROOT}/${runId}/${phase}`]);
     }
 
     return { run_id: runId, removed: true };
@@ -654,7 +652,7 @@ async function captureQuietly(root, runId, phase, { events = null, log = null, p
         const snapshot = await capture(root, runId, phase);
 
         /* what the run changed travels with its end, for the console's chat */
-        const totals = phase === "after" ? await summary(root, runId).catch(() => null) : null;
+        const totals = phase === "after" ? await BestEffort.settle(summary(root, runId)) ?? null : null;
 
         if (events) {
             events.emit("run:snapshot", {

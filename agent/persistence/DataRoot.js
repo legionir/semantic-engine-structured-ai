@@ -4,6 +4,7 @@ const path = require("path");
 
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 const Layout = require("../projects/Layout");
+const BestEffort = require("../runtime/BestEffort");
 
 
 /*
@@ -58,13 +59,8 @@ function defaultDataRootFor(workspaceRoot = WORKSPACE_ROOT) {
     const laidOut = Layout.agentDirFor(workspaceRoot);
     if (laidOut) return laidOut;
 
-    let real = path.resolve(workspaceRoot);
-
-    try {
-        real = fs.realpathSync.native(real);
-    } catch {
-        /* not created yet: the resolved spelling */
-    }
+    /* not created yet: the resolved spelling */
+    const real = BestEffort.realpath(path.resolve(workspaceRoot));
 
     const folder = (path.basename(real) || "root").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 40);
     const hash = crypto.createHash("sha256").update(real).digest("hex").slice(0, 12);

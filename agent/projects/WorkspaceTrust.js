@@ -225,16 +225,8 @@ function trustStorePath() {
    where the file system ignores case. */
 function canonicalRoot(root) {
 
-    let resolved = path.resolve(String(root));
-
-    try {
-
-        resolved = fs.realpathSync.native(resolved);
-
-    } catch {
-
-        /* a folder that does not exist yet keeps its resolved spelling */
-    }
+    /* a folder that does not exist yet keeps its resolved spelling */
+    let resolved = BestEffort.realpath(path.resolve(String(root)));
 
     if (process.platform === "win32") {
         resolved = resolved.toLowerCase();

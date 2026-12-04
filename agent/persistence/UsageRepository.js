@@ -28,6 +28,7 @@ const path = require("path");
 
 const dataRoot = require("./DataRoot");
 const AppendQueue = require("./AppendQueue");
+const BestEffort = require("../runtime/BestEffort");
 
 const privateFileMode = 0o600;
 const privateDirMode = 0o700;
@@ -167,12 +168,9 @@ function readDay(root, day) {
 
         if (line.trim() === "") continue;
 
-        try {
-            const record = JSON.parse(line);
-            if (record && Number.isFinite(record.at)) out.push(record);
-        } catch {
-            /* a line cut by a crash: the others still count */
-        }
+        /* a line cut by a crash parses to null; the others still count */
+        const record = BestEffort.parseJson(line);
+        if (record && Number.isFinite(record.at)) out.push(record);
     }
 
     return out;

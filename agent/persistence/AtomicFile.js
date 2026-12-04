@@ -59,21 +59,17 @@ function bytesOf(content, encoding) {
 
 function syncDirectory(dir) {
 
-    let descriptor = null;
-
+    /* directory fsync is not supported on every platform; a close that
+       fails for the same reason is equally harmless here */
     try {
-        descriptor = fs.openSync(dir, "r");
-        fs.fsyncSync(descriptor);
-    } catch {
-        /* directory fsync is not supported on every platform */
-    } finally {
-        if (descriptor !== null) {
-            try {
-                fs.closeSync(descriptor);
-            } catch {
-                /* already closed */
-            }
+        const descriptor = fs.openSync(dir, "r");
+        try {
+            fs.fsyncSync(descriptor);
+        } finally {
+            fs.closeSync(descriptor);
         }
+    } catch {
+        /* reported nowhere: the write itself already succeeded */
     }
 }
 
@@ -146,11 +142,8 @@ function writeFile(filePath, content, options) {
                 offset += fs.writeSync(fd, data, offset, data.length - offset);
             }
             if (mode !== undefined) {
-                try {
-                    fs.fchmodSync(fd, mode);
-                } catch {
-                    /* platforms without POSIX modes keep the default */
-                }
+                /* platforms without POSIX modes keep the default */
+                BestEffort.setMode(tempPath, mode);
             }
             if (fsync) fs.fsyncSync(fd);
         } finally {
@@ -190,7 +183,8 @@ async function replace(filePath, content, options) {
         try {
             await handle.writeFile(bytesOf(content, encoding));
             if (mode !== undefined) {
-                await handle.chmod(mode).catch(() => { /* no POSIX modes on this platform */ });
+                /* no POSIX modes on this platform: the default stays */
+                BestEffort.setMode(tempPath, mode);
             }
             if (fsync) await handle.sync();
         } finally {
@@ -203,7 +197,8 @@ async function replace(filePath, content, options) {
 
     } catch (error) {
 
-        await fs.promises.unlink(tempPath).catch(() => { /* the temp file may never have been created */ });
+        /* the temp file may never have been created */
+        BestEffort.removeFile(tempPath);
         throw error;
     }
 }
@@ -213,7 +208,8 @@ function writeFileAsync(filePath, content, options) {
 
     const key = path.resolve(filePath);
     const previous = queues.get(key) || Promise.resolve();
-    const next = previous.catch(() => { /* an earlier write's failure is its caller's */ }).then(() => replace(filePath, content, options));
+    /* an earlier write's failure is its caller's; this one only waits */
+    const next = BestEffort.settle(previous).then(() => replace(filePath, content, options));
 
     queues.set(key, next);
 

@@ -14,6 +14,7 @@
 
 const ModelCatalog = require("../providers/ModelCatalog");
 const ProviderCatalog = require("../providers/ProviderCatalog");
+const BestEffort = require("../runtime/BestEffort");
 
 
 function check(name, status, detail, hint) {
@@ -97,12 +98,8 @@ async function providerChecks(settings, { fetchImpl = globalThis.fetch, timeoutM
                 continue;
             }
 
-            let payload = null;
-            try {
-                payload = await response.json();
-            } catch {
-                /* an answer that is not JSON still proves the endpoint is up */
-            }
+            /* an answer that is not JSON still proves the endpoint is up */
+            const payload = await BestEffort.settle(response.json()) ?? null;
 
             const names = ModelCatalog.modelNames(payload);
 

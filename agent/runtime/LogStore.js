@@ -268,13 +268,10 @@ class LogStore extends EventEmitter {
 
         const restored = [];
         for (const line of text.split("\n").slice(-this.capacity())) {
-            try {
-                const entry = JSON.parse(line);
-                if (entry && LEVEL_RANK[entry.level] !== undefined && entry.message !== undefined) {
-                    restored.push({ ...entry, restored: true });
-                }
-            } catch {
-                /* a partial first line or a corrupt record is skipped */
+            /* a partial first line or a corrupt record parses to null and is skipped */
+            const entry = BestEffort.parseJson(line);
+            if (entry && LEVEL_RANK[entry.level] !== undefined && entry.message !== undefined) {
+                restored.push({ ...entry, restored: true });
             }
         }
 
@@ -352,11 +349,9 @@ class LogStore extends EventEmitter {
     async exportText() {
         await this.flush();
         if (this.file()) {
-            try {
-                return await fs.promises.readFile(this.file(), "utf8");
-            } catch {
-                /* nothing written yet */
-            }
+            /* nothing written yet: the ring is exported instead */
+            const text = await BestEffort.settle(fs.promises.readFile(this.file(), "utf8"));
+            if (text !== undefined) return text;
         }
         return this.entries.map(entry => JSON.stringify(entry)).join("\n") + (this.entries.length ? "\n" : "");
     }

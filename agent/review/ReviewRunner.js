@@ -135,19 +135,21 @@ async function workingDiff(root) {
 
 async function defaultBase(root) {
 
-    try {
-        const head = (await git(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])).trim();
-        if (head) return head;
-    } catch {
-        /* no remote default */
-    }
+    /* a ref that does not answer is null; the caller moves on */
+    const probe = async args => {
+        try {
+            return (await git(root, args)).trim();
+        } catch {
+            return null;
+        }
+    };
+
+    const head = await probe(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
+    if (head) return head;
 
     for (const candidate of ["main", "master"]) {
-        try {
-            await git(root, ["rev-parse", "--verify", "--quiet", candidate]);
+        if (await probe(["rev-parse", "--verify", "--quiet", candidate]) !== null) {
             return candidate;
-        } catch {
-            /* try the next */
         }
     }
 

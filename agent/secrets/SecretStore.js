@@ -234,11 +234,8 @@ function writeDocument(document) {
 
 function changed(name, action) {
 
-    try {
-        require("../events/EventRedactor").resetKnownSecrets();
-    } catch {
-        /* the redactor recomputes within a second anyway */
-    }
+    /* the redactor recomputes within a second anyway; its reset cannot fail */
+    require("../events/EventRedactor").resetKnownSecrets();
 
     changes.emit("change", { name, action });
 }

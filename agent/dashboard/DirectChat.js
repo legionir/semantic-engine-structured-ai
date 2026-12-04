@@ -21,6 +21,7 @@ const fs = require("fs");
 const path = require("path");
 const AtomicFile = require("../persistence/AtomicFile");
 const Settings = require("../config");
+const BestEffort = require("../runtime/BestEffort");
 
 const ID_PATTERN = /^chat-[a-z0-9]{6,32}$/;
 /* fixed by the chat format: characters per message, files per message, turns sent back */
@@ -256,16 +257,11 @@ function unwrapEnvelope(text) {
 
     if (!trimmed.startsWith("{") || !trimmed.includes("\"action\"")) return text;
 
-    try {
+    /* not JSON after all: parseJson hands back null and the raw text stays */
+    const envelope = BestEffort.parseJson(trimmed);
+    const answer = envelope?.response?.content;
 
-        const envelope = JSON.parse(trimmed);
-        const answer = envelope?.response?.content;
-
-        if (envelope?.action === "final" && typeof answer === "string" && answer.trim()) return answer;
-
-    } catch {
-        /* not JSON after all */
-    }
+    if (envelope?.action === "final" && typeof answer === "string" && answer.trim()) return answer;
 
     return text;
 }

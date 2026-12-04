@@ -20,6 +20,8 @@
 |--------------------------------------------------------------------------
 */
 
+const BestEffort = require("../runtime/BestEffort");
+
 function parseDataUrl(url) {
 
     const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(String(url || ""));
@@ -170,16 +172,11 @@ function argumentsObject(value) {
 
     if (typeof value === "string" && value.trim() !== "") {
 
-        try {
+        /* unreadable arguments are replayed as an empty object */
+        const parsed = BestEffort.parseJson(value);
 
-            const parsed = JSON.parse(value);
-
-            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-                return parsed;
-            }
-
-        } catch {
-            /* unreadable arguments are replayed as an empty object */
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            return parsed;
         }
     }
 

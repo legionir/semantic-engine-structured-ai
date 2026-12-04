@@ -375,7 +375,7 @@ class AnthropicProvider extends LLMProvider {
 
     async countTokens(request) {
 
-        try {
+        const tokens = await this.nativeTokenCount(async () => {
 
             const prepared = this.prepare(request);
 
@@ -387,14 +387,14 @@ class AnthropicProvider extends LLMProvider {
 
             const body = JSON.parse(await response.text());
 
-            if (Number.isFinite(body.input_tokens)) {
-                return { tokens: body.input_tokens, method: "native" };
-            }
+            return Number.isFinite(body.input_tokens) ? body.input_tokens : null;
+        });
 
-        } catch {
-            /* fall back to the estimate */
+        if (tokens !== null) {
+            return { tokens, method: "native" };
         }
 
+        /* fall back to the estimate */
         return { tokens: estimateRequestTokens(request), method: "estimate" };
     }
 }

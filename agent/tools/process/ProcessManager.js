@@ -117,39 +117,34 @@ function killTree(child, signal, options = {}) {
         BestEffort.kill(child, signal);
     };
 
+    /* a kill or spawn that throws reports null so the caller falls through */
+    const attempt = fn => {
+        try {
+            return fn();
+        } catch {
+            return null;
+        }
+    };
+
     if (platform !== "win32") {
 
-        try {
-
-            killImpl(-child.pid, signal);
-
+        /* the group is already gone: fall through to the direct kill */
+        if (attempt(() => killImpl(-child.pid, signal)) !== null) {
             return;
-
-        } catch {
-
-            /* the group is already gone, fall through */
         }
     }
 
     if (platform === "win32") {
 
-        let killer;
-
-        try {
-
-            killer = spawnImpl(
-                "taskkill",
-                ["/pid", String(child.pid), "/T", "/F"],
-                {
-                    windowsHide: true,
-                    stdio: "ignore"
-                }
-            );
-
-        } catch {
-
-            /* fall through to the direct kill */
-        }
+        /* fall through to the direct kill */
+        const killer = attempt(() => spawnImpl(
+            "taskkill",
+            ["/pid", String(child.pid), "/T", "/F"],
+            {
+                windowsHide: true,
+                stdio: "ignore"
+            }
+        ));
 
         if (killer && typeof killer.once === "function") {
 

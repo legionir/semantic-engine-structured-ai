@@ -24,6 +24,7 @@ const path = require("path");
 
 const settings = require("../config");
 const DataRootModule = require("./DataRoot");
+const BestEffort = require("../runtime/BestEffort");
 
 /* a day, in milliseconds: the upload age limit and the sweep interval */
 const dayMs = () => 24 * 60 * 60 * 1000;
@@ -86,13 +87,11 @@ function sweepUploads(directory, now = Date.now()) {
 
         const full = path.join(directory, entry.name);
 
-        try {
-            if (now - fs.statSync(full).mtimeMs > dayMs()) {
-                fs.unlinkSync(full);
-                removed.push(entry.name);
-            }
-        } catch {
-            /* vanished or locked: left for the next sweep */
+        /* vanished (stat) or locked (unlink): left for the next sweep */
+        const stat = fs.statSync(full, { throwIfNoEntry: false });
+
+        if (stat && now - stat.mtimeMs > dayMs() && BestEffort.removeFile(full)) {
+            removed.push(entry.name);
         }
     }
 
