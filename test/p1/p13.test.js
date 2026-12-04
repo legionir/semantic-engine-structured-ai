@@ -44,6 +44,26 @@ async function main() {
         }
     }
 
+    /* PTY line echo reaches the reader before the child's own output, and
+       process_read returns on the first chunk — so poll for the marker the
+       same way the startup PTY_READY wait below does, instead of trusting
+       one read that can catch only the echo */
+    const readUntil = async marker => {
+        let output = "";
+        const deadline = Date.now() + 5000;
+        while (!output.includes(marker)) {
+            const chunk = await run("process_read", {
+                process_id: started.process_id,
+                wait_ms: Math.min(250, Math.max(1, deadline - Date.now()))
+            });
+            assert.equal(chunk.status, "running", `the session stopped before ${marker}`);
+            output += chunk.stdout || "";
+            if (Date.now() >= deadline) break;
+        }
+        assert.ok(output.includes(marker), `expected ${marker} in ${JSON.stringify(output)}`);
+        return output;
+    };
+
     try {
         await test("an interactive terminal streams input, handles Ctrl-C, and stays alive", async () => {
 
@@ -98,12 +118,7 @@ async function main() {
                 input: "first"
             });
 
-            const first = await run("process_read", {
-                process_id: started.process_id,
-                wait_ms: 2000
-            });
-
-            assert.match(first.stdout, /PTY_INPUT:first/);
+            await readUntil("PTY_INPUT:first");
             const streamLatency = await Promise.race([
                 liveOutput,
                 new Promise((_, reject) => setTimeout(() => reject(new Error("live PTY output timed out")), 1000))
@@ -117,25 +132,14 @@ async function main() {
                 append_newline: false
             });
 
-            const interrupted = await run("process_read", {
-                process_id: started.process_id,
-                wait_ms: 2000
-            });
-
-            assert.match(interrupted.stdout, /PTY_INTERRUPT/);
+            await readUntil("PTY_INTERRUPT");
 
             await run("process_write", {
                 process_id: started.process_id,
                 input: "again"
             });
 
-            const second = await run("process_read", {
-                process_id: started.process_id,
-                wait_ms: 2000
-            });
-
-            assert.match(second.stdout, /PTY_INPUT:again/);
-            assert.equal(second.status, "running");
+            await readUntil("PTY_INPUT:again");
         });
 
         await test("plan I1: without node-pty, interactive: true is refused with a readable message", async () => {
