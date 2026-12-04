@@ -65,8 +65,12 @@ export function fileEditorSubtitle(files) {
 }
 
 
-export function downloadUrl(files, filePath) {
-    return authenticatedUrl(`/api/files/download${query({ path: filePath, projectId: files.projectId || undefined })}`);
+export function downloadUrl(files, filePath, options = {}) {
+    return authenticatedUrl(`/api/files/download${query({
+        path: filePath,
+        projectId: files.projectId || undefined,
+        archive: options.archive ? 1 : undefined
+    })}`);
 }
 
 
@@ -303,6 +307,7 @@ export function FilesFooter({ files, actions }) {
                 actions.upload(picked);
             }}
         />
+        <button type="button" class="ghost files-download-zip" title="Download the current folder as a ZIP" aria-label="Download ZIP" onClick=${() => actions.downloadZip()}>⇩ ZIP</button>
         <button type="button" class="ghost files-refresh" title="Refresh" aria-label="Refresh" onClick=${() => actions.refresh()}>↻ Refresh</button>
     </div>`;
 }

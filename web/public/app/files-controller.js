@@ -16,7 +16,7 @@
 */
 
 import { state, touch } from "./store.js";
-import { createFilesState, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, FilesFooter, FilesHead, isDirty } from "./files-view.js";
+import { createFilesState, downloadUrl, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, FilesFooter, FilesHead, isDirty } from "./files-view.js";
 import { apiRequest, confirmDialog, promptDialog, query } from "./operator-api.js";
 import { copyText, insertMention, openRootSheet, openWithFooter } from "./files-extras.js";
 import { openEntryMenu } from "./files-transfer.js";
@@ -28,6 +28,19 @@ function files() {
     if (!state.files) state.files = createFilesState();
 
     return state.files;
+}
+
+
+/* a GET the browser downloads: an anchor click, nothing navigates away */
+function triggerDownload(url) {
+
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "";
+    anchor.rel = "noopener";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
 }
 
 
@@ -138,6 +151,13 @@ const actions = {
         if (files().open) files().open.message = copied ? `Copied ${filePath}` : `Copy did not work here; the path is ${filePath}`;
         changed();
         return copied;
+    },
+
+    /* the folder on screen (or a folder's ⋯) as a zip attachment */
+    downloadZip(entry) {
+        const target = files();
+        const current = entry?.path ?? target.listing?.path ?? target.path;
+        triggerDownload(downloadUrl(target, current, { archive: true }));
     },
 
     /* "@path " into the composer at its caret; `leave` closes the dialogs */
@@ -329,6 +349,7 @@ const actions = {
             scoped,
             rename: () => actions.rename(entry),
             remove: () => actions.remove(entry),
+            download: item => actions.downloadZip(item),
             root: target.listing?.root || "",
             copied: (full, ok) => { target.notice = ok ? `Copied ${full}` : `Copy did not work here; the path is ${full}`; changed(); },
             move: (item, to) => actions.moveTo(item, to),

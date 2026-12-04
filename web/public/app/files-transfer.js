@@ -172,7 +172,7 @@ function pickDestination({ entry, verb, startDir, scoped }) {
 
 
 /* every action on one entry; the controller's callbacks do the rest */
-export function openEntryMenu(entry, { dir, root, scoped, rename, remove, copied, move, refresh, fail }) {
+export function openEntryMenu(entry, { dir, root, scoped, rename, remove, copied, move, refresh, fail, download }) {
 
     const body = element("div", "entry-menu");
 
@@ -207,6 +207,10 @@ export function openEntryMenu(entry, { dir, root, scoped, rename, remove, copied
             if (!result.ok) return fail(result.error);
             await refresh();
         }, "extract");
+    }
+
+    if (entry.type === "directory" && download) {
+        action("Download as ZIP", () => download(entry), "download-zip");
     }
 
     action("Copy absolute path", async () => {
