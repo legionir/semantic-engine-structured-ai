@@ -744,7 +744,7 @@ module.exports = async function Conversation({ test, card, console_ }) {
         send({ role: "assistant", kind: "model", agent: "main_agent", iteration: 1, turn_id: "turn-model", model: "gpt-5-mini", content: "{}" });
         let thinking = [...chat.querySelectorAll(".bubble.thinking details")];
         assert.equal(thinking.at(-1).open, true, "the newest reasoning is open");
-        assert.match(thinking.at(-1).querySelector("summary").textContent, /^Thinking · \d\d:\d\d:\d\d · gpt-5-mini · iteration 1$/, "the title carries the time");
+        assert.match(thinking.at(-1).querySelector("summary").textContent, /^Thinking · \d\d:\d\d:\d\d · gpt-5-mini · main_agent · iteration 1$/, "the title carries the time and the agent");
 
         send({ role: "assistant", kind: "thinking", agent: "reviewer", iteration: 2, turn_id: "turn-model", model: "claude-x", content: "step two" });
         thinking = [...chat.querySelectorAll(".bubble.thinking details")];
@@ -761,6 +761,65 @@ module.exports = async function Conversation({ test, card, console_ }) {
 
         send({ role: "assistant", kind: "response", content: "no model known" });
         assert.equal([...chat.querySelectorAll(".bubble")].at(-1).querySelector(".who").textContent, "agent", "unknown model: agent");
+    });
+
+    await test("bubbles credit the layer, agent and role that wrote them; a delegation names its work", async () => {
+
+        const chat = document.getElementById("chat");
+        const send = message => console_.send({ type: "session:message", message: { at: Date.now(), ...message } });
+        const turn = "turn-attrib";
+
+        send({ role: "user", kind: "message", content: "who wrote this", turn_id: turn });
+        send({
+            role: "assistant",
+            kind: "response",
+            agent: "reviewer",
+            depth: 1,
+            persona: "auditor",
+            turn_id: turn,
+            model: "claude-x",
+            content: "checked",
+            usage: {
+                prompt_tokens: 1200,
+                completion_tokens: 40,
+                estimated: false,
+                sections: { system: 300, tools: 200, history: 500, user: 200 }
+            }
+        });
+
+        const answer = [...chat.querySelectorAll(".answer .bubble")].at(-1);
+        assert.match(
+            answer.querySelector(".who").textContent,
+            /^claude-x · reviewer · auditor · layer 1( · |$)/,
+            "model, agent, role and layer in one line"
+        );
+        assert.match(
+            answer.querySelector(".who").getAttribute("title") || "",
+            /system 300 · tools 200 · history 500 · user 200/,
+            "the hover breaks the input down by section"
+        );
+
+        /* the execution banner of the same turn says what a delegation handed over */
+        console_.send({ type: "agent:iteration", agent: "main_agent", scope: "main_agent", iteration: 5, turn_id: turn });
+        console_.send({
+            type: "agent:action",
+            agent: "main_agent",
+            scope: "main_agent",
+            iteration: 5,
+            action: "delegate",
+            delegate: { agent: "implementation", task: "write the parser" },
+            turn_id: turn
+        });
+        console_.send({ type: "tool:start", agent: "main_agent", id: "c1", name: "fs_read", turn_id: turn });
+        console_.send({ type: "tool:end", agent: "main_agent", id: "c1", name: "fs_read", success: true, turn_id: turn });
+
+        const phases = chat.querySelector(`.turn-execution[data-turn-id="${turn}"] .turn-execution-phases`);
+        assert.ok(phases, "the execution banner renders");
+        assert.match(
+            phases.textContent,
+            /action: delegate → implementation: write the parser/,
+            "the delegation line names the agent and the task"
+        );
     });
 
     await test("an execution block is open while a call runs and folds when every call has finished", async () => {

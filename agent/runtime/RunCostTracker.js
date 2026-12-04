@@ -21,7 +21,7 @@
 const settings = require("../config");
 const { costOf } = require("../providers/ModelPricing");
 const { RunCost } = require("./RunBudget");
-const { estimateTokens, estimateRequestTokens } = require("../providers/TokenCounter");
+const { estimateTokens, estimateRequestTokens, estimateRequestSections } = require("../providers/TokenCounter");
 const ModelWindows = require("../providers/ModelWindows");
 
 
@@ -87,6 +87,7 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
         const reported = Boolean(usage && typeof usage === "object");
         const entry = reported ? costOf(model, usage) : null;
         const estimate = reported ? null : estimatedUsage(request, response);
+        const sections = request && typeof request === "object" ? estimateRequestSections(request) : null;
         const tokens = {
             model: model || null,
             provider: provider || settings.get("AGENT_PROVIDER") || null,
@@ -94,7 +95,8 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
             completion_tokens: reported ? entry.completion_tokens : estimate.completion_tokens,
             cached_tokens: reported ? entry.cached_tokens || 0 : 0,
             estimated: !reported,
-            context_window_tokens: contextWindowOf(role, model) || null
+            context_window_tokens: contextWindowOf(role, model) || null,
+            ...(sections ? { sections } : {})
         };
 
         const run = currentRun();

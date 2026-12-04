@@ -1,10 +1,11 @@
 /*
 | Plan card: objective, phases with their steps, and the runtime routine.
 |
-| A phase starts open when it is in progress (or, with nothing in
-| progress, when it is the first). Preact only writes `open` when that
-| default changes, so a phase the operator folded or unfolded stays the
-| way they left it while the plan keeps updating.
+| The phase being developed starts open: the one in progress by status,
+| else the one holding the in-progress step, else the first phase that is
+| not finished. Preact only writes `open` when that default changes, so a
+| phase the operator folded or unfolded stays the way they left it while
+| the plan keeps updating — until the active phase moves.
 */
 
 import { html } from "./dom.js";
@@ -63,7 +64,15 @@ export function Plan({ plan }) {
     }
 
     const phases = plan.phases || [];
-    const anyInProgress = phases.some(item => item.status === "in_progress");
+
+    /* the phase under development, else the first not yet finished */
+    const activeIndex = phases.findIndex(phase =>
+        phase.status === "in_progress"
+        || (phase.steps || []).some(step => step.status === "in_progress")
+    );
+    const current = activeIndex !== -1
+        ? activeIndex
+        : Math.max(0, phases.findIndex(phase => !["done", "skipped"].includes(phase.status || "pending")));
 
     return html`
         ${plan.objective ? html`<p class="plan-objective" dir=${directionOf(plan.objective)}>${plan.objective}</p>` : null}
@@ -71,7 +80,7 @@ export function Plan({ plan }) {
             key=${phase.id || `phase-${index}`}
             phase=${phase}
             index=${index}
-            open=${phase.status === "in_progress" || (index === 0 && !anyInProgress)}
+            open=${index === current}
         />`)}
         ${plan.routine?.enabled ? html`<div class="plan-routine">${
             `Runtime routine · before: ${(plan.routine.before_task || []).join(", ") || "none"} · after: ${

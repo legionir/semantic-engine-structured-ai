@@ -102,6 +102,29 @@ module.exports = async function StaticInvariants({ test }) {
         assert.match(rule(css("styles/home.css"), "\nbody.home-page"), /overflow-y: auto/);
     });
 
+    await test("the writing window fades at both edges, and the centering marks are single-line", () => {
+        const css = file => fs.readFileSync(path.join(harness.PUBLIC_DIR, file), "utf8");
+        const rule = (source, selector) => {
+            const at = source.indexOf(`${selector} {`);
+            assert.ok(at >= 0, `${selector} has a rule`);
+            return source.slice(at, source.indexOf("}", at));
+        };
+        /* the pending model text sits in a fixed-height window that fades to fully transparent top and bottom */
+        const partial = rule(css("styles/panels.css"), ".bubble.pending .partial");
+        assert.match(partial, /height: 116px/, "a fixed window, no scroller");
+        assert.match(partial, /overflow: hidden/);
+        assert.match(partial, /mask-image: linear-gradient\(to bottom, transparent 0%/, "starts fully transparent");
+        assert.match(partial, /transparent 100%\)/, "ends fully transparent");
+        assert.match(partial, /-webkit-mask-image/, "the webkit spelling too");
+        assert.doesNotMatch(partial, /overflow: auto/, "it must never scroll");
+        /* one-line glyph marks stay centered */
+        assert.match(rule(css("styles/workbench.css"), ".step-mark"), /line-height: 1/);
+        assert.match(rule(css("styles/workbench.css"), ".step-mark"), /text-align: center/);
+        /* the active phase reads as the open card, not the first one by accident */
+        assert.match(rule(css("styles/panels.css"), ".plan-phase[open]"), /border-color/);
+        assert.match(rule(css("styles/panels.css"), ".plan-phase[open] > summary::after"), /rotate\(90deg\)/);
+    });
+
     await test("every entry of More (the header menu, the phones' More sheet) has an icon", () => {
         const page = fs.readFileSync(path.join(harness.PUBLIC_DIR, "index.html"), "utf8");
         const start = page.indexOf('id="consoleMenu"');

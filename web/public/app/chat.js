@@ -61,12 +61,17 @@ function SentActions({ message, onEdit, onDelete }) {
 }
 
 
-/* who wrote an agent's message: the model, then a sub-agent's name */
+/* who wrote an agent's message: the model, the agent, its role and the layer */
 export function authorOf(message, model) {
 
     const name = model || WHO.assistant;
+    const parts = [name];
 
-    return message.agent && message.agent !== "main_agent" ? `${name} · ${message.agent}` : name;
+    if (message.agent) parts.push(message.agent);
+    if (message.persona) parts.push(message.persona);
+    if (Number.isFinite(message.depth)) parts.push(`layer ${message.depth}`);
+
+    return parts.join(" · ");
 }
 
 

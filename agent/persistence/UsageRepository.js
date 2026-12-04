@@ -60,6 +60,23 @@ function dayOf(at) {
 const count = value => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
 const text = (value, max = 200) => (typeof value === "string" && value !== "" ? value.slice(0, max) : null);
 
+/* the estimated split of the input tokens, rounded, or null */
+function sectionsOf(value) {
+
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return null;
+    }
+
+    const sections = {};
+
+    for (const [name, tokens] of Object.entries(value)) {
+        const rounded = Number.isFinite(tokens) ? Math.round(tokens) : 0;
+        if (rounded > 0) sections[name] = rounded;
+    }
+
+    return Object.keys(sections).length > 0 ? sections : null;
+}
+
 
 /* the line kept for one request:end that carries tokens, or null */
 function recordOf(event) {
@@ -82,7 +99,8 @@ function recordOf(event) {
         completion_tokens: count(event.completion_tokens),
         cached_tokens: count(event.cached_tokens),
         estimated: event.estimated === true,
-        duration_ms: count(event.duration_ms)
+        duration_ms: count(event.duration_ms),
+        sections: sectionsOf(event.sections)
     };
 }
 

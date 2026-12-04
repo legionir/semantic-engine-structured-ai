@@ -676,6 +676,42 @@ async function main() {
     });
 
 
+    await test("the input's tokens are split into system, tools, history and user", async () => {
+
+        const { estimateRequestSections, estimateRequestTokens, estimateTokens } =
+            require(path.join(REPO, "agent", "providers", "TokenCounter"));
+
+        const request = {
+            messages: [
+                { role: "system", content: "You are a careful agent. ".repeat(40) },
+                { role: "user", content: "the first question" },
+                { role: "assistant", content: "the first answer" },
+                { role: "tool", content: "tool output ".repeat(40) },
+                { role: "user", content: "the real question" }
+            ],
+            tools: runtime.registries.TOOLS,
+            responseFormat: { type: "object", properties: { answer: { type: "string" } } }
+        };
+
+        const sections = estimateRequestSections(request);
+
+        assert.ok(sections.system > 0, JSON.stringify(sections));
+        assert.ok(sections.tools > 0, "the tool declarations are counted");
+        assert.ok(sections.history > 0, "the exchange before the question");
+        assert.equal(sections.user, estimateTokens("the real question"), "only the latest question is the user section");
+        assert.ok(sections.format > 0, "the response schema is counted");
+
+        const total = estimateRequestTokens(request);
+        const sum = sections.system + sections.tools + sections.history + sections.user + sections.format;
+        assert.ok(sum <= total, `sections ${sum} never exceed the request total ${total}`);
+        assert.ok(sum > total * 0.5, `sections ${sum} account for the request total ${total}`);
+
+        /* a bare conversation has no tools or schema to report */
+        const bare = estimateRequestSections({ messages: [{ role: "user", content: "hi" }] });
+        assert.deepEqual(bare, { system: 0, tools: 0, history: 0, user: estimateTokens("hi") });
+    });
+
+
     await test("P2-6: 200 exchanges compact below a configured 32k estimated-token ceiling", async () => {
 
         const settings = require(path.join(REPO, "agent", "config"));

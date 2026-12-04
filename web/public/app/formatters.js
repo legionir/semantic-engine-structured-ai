@@ -62,6 +62,23 @@ export function tokensText(usage) {
 }
 
 
+/*
+| The estimated split of the input tokens: "system 3.1k · tools 2.2k ·
+| history 7k · user 150". Always an estimate — the sections are counted
+| locally, the total is the endpoint's.
+*/
+export function sectionLine(sections) {
+
+    if (!sections || typeof sections !== "object") return "";
+
+    const entries = Object.entries(sections).filter(([, value]) => Number.isFinite(value) && value > 0);
+
+    if (entries.length === 0) return "";
+
+    return entries.map(([name, value]) => `${name} ${formatTokens(value)}`).join(" · ");
+}
+
+
 export function tokensTitle(usage, what = "this request") {
 
     if (!usage || !Number.isFinite(usage.prompt_tokens)) return "";
@@ -69,13 +86,15 @@ export function tokensTitle(usage, what = "this request") {
     const n = value => Math.round(Number(value) || 0).toLocaleString("en-US");
     const requests = usage.requests > 1 ? ` (${usage.requests} requests)` : "";
     const cached = usage.cached_tokens > 0 ? `, ${n(usage.cached_tokens)} of them cached` : "";
+    const split = sectionLine(usage.sections);
+    const breakdown = split ? `\n≈ by section: ${split}` : "";
     const estimated = usage.estimated === true || usage.estimated > 0
         ? usage.requests > 1 && usage.estimated < usage.requests
             ? `\n${usage.estimated} of the requests estimated: the endpoint sent no usage`
             : "\nestimated: the endpoint sent no usage"
         : "";
 
-    return `Tokens of ${what}${requests}: ${n(usage.prompt_tokens)} input${cached} · ${n(usage.completion_tokens)} output${estimated}`;
+    return `Tokens of ${what}${requests}: ${n(usage.prompt_tokens)} input${cached} · ${n(usage.completion_tokens)} output${breakdown}${estimated}`;
 }
 
 
@@ -141,6 +160,11 @@ export function eventLabel(event) {
             return `iter ${event.iteration} · ${event.agent || event.scope}`;
 
         case "agent:action":
+            if (event.action === "delegate" && event.delegate) {
+                const target = event.delegate.agent ? ` → ${event.delegate.agent}` : "";
+                const task = event.delegate.task ? `: ${String(event.delegate.task).slice(0, 90)}` : "";
+                return `action: delegate${target}${task}`;
+            }
             return `action: ${event.action}`;
 
         case "tool:start":

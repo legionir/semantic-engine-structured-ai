@@ -38,6 +38,8 @@ button.files-root-switch {
   border-radius: 10px;
   background: var(--panel-2);
   border: 1px solid var(--line-soft);
+  line-height: 1;
+  text-align: center;
 }
 .file-tile.root { background: rgba(240, 184, 76, .1); border-color: rgba(240, 184, 76, .25); }
 .file-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
@@ -242,6 +244,8 @@ button.root-card[aria-checked="true"] .root-card-check::after {
   color: var(--accent-ink);
   font-size: 12px;
   font-weight: 800;
+  line-height: 1;
+  text-align: center;
 }
 
 /* ============================================================== changes */
@@ -448,6 +452,8 @@ button.filter-pill[aria-pressed="true"] { color: var(--accent); border-color: va
   background: var(--panel);
   font-size: 11px;
   font-weight: 800;
+  line-height: 1;
+  text-align: center;
   color: var(--muted);
 }
 .step.done .step-mark { border-color: var(--ok); color: var(--ok); background: rgba(62, 207, 154, .12); }

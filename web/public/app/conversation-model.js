@@ -190,6 +190,12 @@ export function usageIndex(messages) {
         sum.cached_tokens += Number(usage.cached_tokens) || 0;
         sum.requests += 1;
         if (usage.estimated === true) sum.estimated += 1;
+        if (usage.sections && typeof usage.sections === "object") {
+            sum.sections = sum.sections || {};
+            for (const [name, tokens] of Object.entries(usage.sections)) {
+                if (Number.isFinite(tokens)) sum.sections[name] = (sum.sections[name] || 0) + tokens;
+            }
+        }
         map.set(key, sum);
     };
 
@@ -345,7 +351,7 @@ export function executionSteps(events) {
             const id = `delegate:${event.id}`;
             let step = byId.get(id);
             if (!step) {
-                step = { id, kind: "delegate", name: "delegate", agent: event.agent || "", status: "running", detail: "" };
+                step = { id, kind: "delegate", name: "delegate", agent: event.agent || "", status: "running", detail: oneLine(event.delegate?.task || "") };
                 byId.set(id, step);
                 steps.push(step);
             }

@@ -332,6 +332,11 @@ async function main() {
 
         assert.ok(records.every(record => record && typeof record.provider === "string"));
 
+        /* the input's section split rides along when the request carried one */
+        const split = line({ sections: { system: 4, tools: 3, history: 2, user: 1 } });
+        assert.deepEqual(split.sections, { system: 4, tools: 3, history: 2, user: 1 });
+        assert.ok(!line({}).sections, "a record without a split keeps none");
+
         const summary = UsageRepository.summarize(records);
 
         assert.equal(summary.totals.requests, 3);

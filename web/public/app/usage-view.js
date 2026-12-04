@@ -14,7 +14,7 @@
 import { state, touch } from "./store.js";
 import { html, mountInModal } from "./dom.js";
 import { apiRequest } from "./operator-api.js";
-import { formatTokens, plural, tokensText } from "./formatters.js";
+import { formatTokens, plural, sectionLine, tokensText } from "./formatters.js";
 import { SkeletonCards, SkeletonRows } from "./skeleton-view.js";
 
 
@@ -116,7 +116,9 @@ function RequestTable({ records, truncated }) {
                     <td class="when">${when(record.at)}</td>
                     <td class="name" title=${record.scope || record.agent}>${record.agent}${record.run_id ? null : html` <span class="muted">· outside a task</span>`}</td>
                     <td class="name" title=${record.model || ""}>${record.model || "–"}</td>
-                    <td class="num" title=${record.estimated ? "estimated: the endpoint sent no usage" : record.prompt_tokens.toLocaleString("en-US")}>${record.estimated ? "~" : ""}${formatTokens(record.prompt_tokens)}</td>
+                    <td class="num" title=${record.sections
+                        ? `${record.prompt_tokens.toLocaleString("en-US")} input ≈ ${sectionLine(record.sections)}`
+                        : record.estimated ? "estimated: the endpoint sent no usage" : record.prompt_tokens.toLocaleString("en-US")}>${record.estimated ? "~" : ""}${formatTokens(record.prompt_tokens)}</td>
                     <td class="num">${record.estimated ? "~" : ""}${formatTokens(record.completion_tokens)}</td>
                     <td class="num">${record.cached_tokens ? formatTokens(record.cached_tokens) : "–"}</td>
                     <td class="num">${record.duration_ms ? `${(record.duration_ms / 1000).toFixed(1)} s` : ""}</td>
@@ -185,11 +187,15 @@ export function usageCsv(records) {
         const text = value === null || value === undefined ? "" : String(value);
         return /[",\n]/.test(text) ? `"${text.replace(/"/g, "\"\"")}"` : text;
     };
-    const head = ["time", "project", "run_id", "turn_id", "agent", "role", "model", "input_tokens", "output_tokens", "cached_tokens", "estimated", "duration_ms"];
+    const head = ["time", "project", "run_id", "turn_id", "agent", "role", "model", "input_tokens", "output_tokens", "cached_tokens", "estimated", "duration_ms", "input_by_section"];
+
+    const sections = record => record.sections && typeof record.sections === "object"
+        ? Object.entries(record.sections).map(([name, tokens]) => `${name}:${Math.round(tokens)}`).join(";")
+        : "";
 
     return [head.join(","), ...records.map(record => [
         new Date(record.at).toISOString(), record.project_id, record.run_id, record.turn_id, record.agent, record.role, record.model,
-        record.prompt_tokens, record.completion_tokens, record.cached_tokens, record.estimated ? "yes" : "no", record.duration_ms
+        record.prompt_tokens, record.completion_tokens, record.cached_tokens, record.estimated ? "yes" : "no", record.duration_ms, sections(record)
     ].map(cell).join(","))].join("\n") + "\n";
 }
 

@@ -74,4 +74,43 @@ module.exports = async function DirectionViews({ test }) {
         assert.ok(tabNames.some(([text, dir]) => /پروژه/.test(text) && dir === "rtl"), JSON.stringify(tabNames));
         assert.ok(tabNames.some(([text, dir]) => /My project/.test(text) && dir === "ltr"), JSON.stringify(tabNames));
     });
+
+    await test("the phase being developed starts open — never always the first", async () => {
+
+        const { Plan } = await load("plan-view.js");
+        const open = plan => [...plan.querySelectorAll(".plan-phase")].map(node => node.open);
+        const step = (id, status) => ({ id, title: `step ${id}`, status });
+        const phase = (id, status, steps) => ({ id, title: `phase ${id}`, status, steps: steps || [] });
+
+        /* a step in progress opens its phase, even when it is not the first */
+        const during = draw(html`<${Plan} plan=${{ exists: true, phases: [
+            phase("p1", "done", [step("1", "done")]),
+            phase("p2", "pending", [step("2", "done"), step("3", "in_progress")]),
+            phase("p3", "pending", [step("4", "pending")])
+        ] }} />`);
+        assert.deepEqual(open(during), [false, true, false]);
+
+        /* a phase whose own status is in_progress opens, steps aside */
+        const phaseRunning = draw(html`<${Plan} plan=${{ exists: true, phases: [
+            phase("p1", "done"),
+            phase("p2", "in_progress"),
+            phase("p3", "pending")
+        ] }} />`);
+        assert.deepEqual(open(phaseRunning), [false, true, false]);
+
+        /* nothing in progress: the first phase that is not done opens */
+        const untouched = draw(html`<${Plan} plan=${{ exists: true, phases: [
+            phase("p1", "done"),
+            phase("p2", "pending"),
+            phase("p3", "pending")
+        ] }} />`);
+        assert.deepEqual(open(untouched), [false, true, false]);
+
+        /* all done: the first phase opens as the overview */
+        const finished = draw(html`<${Plan} plan=${{ exists: true, phases: [
+            phase("p1", "done"),
+            phase("p2", "done")
+        ] }} />`);
+        assert.deepEqual(open(finished), [true, false]);
+    });
 };

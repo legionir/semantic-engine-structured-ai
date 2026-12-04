@@ -97,11 +97,18 @@ async function main() {
         assert.equal(end.estimated, false);
         assert.equal(end.model, "llama-local");
         assert.ok(end.run_id, "inside the run");
+        const sections = end.sections;
+        assert.ok(sections, "the request is split by section");
+        assert.ok(sections.system > 0, JSON.stringify(sections));
+        assert.ok(sections.tools > 0, "the tool declarations are their own section");
+        assert.ok(sections.user > 0, "the task is its own section");
         const response = events.find(event => event.type === "agent:response");
         assert.deepEqual(
             { prompt: response.usage.prompt_tokens, completion: response.usage.completion_tokens, estimated: response.usage.estimated },
             { prompt: 3000, completion: 500, estimated: false }
         );
+        assert.equal(response.usage.sections && response.usage.sections.user, sections.user,
+            "the answer's usage carries the same split");
         assert.ok(events.some(event => event.type === "run:cost"), "the run's budget still sees it");
     });
 
@@ -141,6 +148,11 @@ async function main() {
         assert.ok(answered[0].at >= answered.at(-1).at, "newest first");
         const reviewer = answered.find(record => record.agent === "reviewer");
         assert.ok(reviewer && !reviewer.run_id && reviewer.prompt_tokens === 3000);
+        const insideRun = answered.find(record => record.run_id && record.estimated === false);
+        assert.ok(insideRun && insideRun.sections && insideRun.sections.tools > 0,
+            "the stored line keeps the section split");
+        assert.ok(!reviewer.sections || reviewer.sections.tools === undefined,
+            "a request without tools keeps no empty tools section");
         assert.ok(answered.some(record => record.estimated), "the estimated ones are kept");
         assert.equal(usage.totals.requests, answered.length);
         assert.equal(usage.totals.prompt_tokens, answered.reduce((sum, record) => sum + record.prompt_tokens, 0));

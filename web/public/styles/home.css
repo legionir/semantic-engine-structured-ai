@@ -226,6 +226,8 @@ body.home-page[data-tab="chat"] .home { padding-bottom: 18px; }
   background: var(--panel-2);
   color: var(--muted);
   cursor: pointer;
+  line-height: 1;
+  text-align: center;
 }
 .widget-tool:hover, .chat-tool:hover { color: var(--text); border-color: var(--accent); filter: none; }
 .widget-tool::before, .chat-tool::before {
