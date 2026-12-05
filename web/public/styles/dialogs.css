@@ -271,7 +271,6 @@
   font-size: 12.5px;
   line-height: 1.3;
 }
-.mcp-actions button.danger:hover { border-color: var(--bad); color: var(--bad); }
 
 .mcp-tools { margin-top: 6px; }
 .mcp-tools > h3 {
@@ -449,7 +448,6 @@ button.mcp-header-add { min-height: 30px; padding: 4px 10px; font-size: 12px; }
 .mcp-add .modal-row,
 .mcp-activate .modal-row,
 .mcp-secret-add .modal-row { justify-content: flex-start; margin-top: 4px; }
-.modal-row button.danger:hover { border-color: var(--bad); color: var(--bad); }
 
 /* ------------------------------------------------------------ discussion */
 
@@ -645,13 +643,14 @@ button.ghost.active {
 
 /* System resources (roadmap P1-07) */
 .system-view { display: grid; gap: 14px; }
-.system-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
-.system-meter { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel-2); display: grid; gap: 6px; }
-.system-meter .label { font-family: var(--mono); font-size: 11px; color: var(--muted); }
-.system-meter .value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.system-meter .muted { font-size: 12px; }
+.system-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px; }
+.system-meter { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel-2); display: grid; gap: 6px; min-width: 0; }
+.system-meter .label { font-family: var(--mono); font-size: 11px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.system-meter .value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+.system-meter .muted { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
 .system-meter.warning { border-color: rgba(255, 190, 90, .6); }
-.system-meter progress { width: 100%; height: 6px; }
+/* one fixed-length bar per card: the cells share the row's width evenly */
+.system-meter progress { display: block; width: 100%; height: 6px; }
 .system-warnings { margin: 0; padding: 9px 12px; border-radius: 9px; border: 1px solid rgba(255, 190, 90, .6); background: rgba(255, 190, 90, .08); display: grid; gap: 4px; font-size: 13px; }
 .system-processes { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 12px; }
 .system-processes th, .system-processes td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -710,7 +709,12 @@ button.ghost.active {
 .snapshot-files { margin: 0; padding-left: 18px; }
 .snapshot-actions { margin: 8px 0; }
 .snapshot-patch, .review-result pre { max-height: 360px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--panel-2); font-size: 12px; white-space: pre; }
-button.danger { background: var(--bad); color: #fff; }
+/* a danger action is solid red with white text — including on hover and
+   in its ghost form, so the label never takes the background's colour */
+button.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
+button.danger:hover { color: #fff; }
+button.ghost.danger,
+button.ghost.danger:hover { background: var(--bad); color: #fff; border-color: var(--bad); }
 .review-form { display: flex; flex-wrap: wrap; gap: 8px; }
 .review-form select, .review-form input { padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); color: var(--text); font: inherit; }
 .review-findings { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
@@ -1062,6 +1066,8 @@ button.danger { background: var(--bad); color: #fff; }
 /* Agents panel (agents-controller.js) */
 .agents-body { display: flex; flex-direction: column; gap: 8px; }
 .agents-list-view { display: flex; flex-direction: column; gap: 14px; }
+/* Internal / Project / Discussion: one list per tab, counts in the labels */
+.agents-tabs .segment { min-height: 30px; font-size: 12.5px; }
 .agents-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .agents-group-title { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .agents-new { font-size: 12px; padding: 4px 10px; white-space: nowrap; }

@@ -33,11 +33,16 @@ function system() {
 
 function meter(label, value, detail, percent, warning) {
 
+    /* every card draws the same four rows — label, value, bar, detail —
+       so all bars line up at one fixed length; an unknown percent is an
+       empty bar rather than a missing one */
+    const bar = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 0;
+
     return html`
         <div class=${`system-meter${warning ? " warning" : ""}`}>
             <span class="label">${label}</span>
             <span class="value">${value}</span>
-            ${Number.isFinite(percent) ? html`<progress max="100" value=${Math.max(0, Math.min(100, percent))}></progress>` : null}
+            <progress max="100" value=${bar}></progress>
             <span class="muted">${detail}</span>
         </div>
     `;

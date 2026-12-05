@@ -191,7 +191,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.equal(proxyInput.type, "text", "the proxy URL is readable; only its password is masked");
         assert.equal(proxyInput.value, "socks5://proxy-user:****@proxy.local:1080");
 
-        const keyRow = llmDialog.querySelector('.setting[data-key="ENDPOINT_MAIN_API_KEY"]');
+        const keyRow = llmDialog.querySelector('.setting[data-key="ENDPOINT_MAIN_FALLBACKS"]');
         const keyInput = keyRow.querySelector('input[type="password"]');
         assert.ok(keyInput, "a secret still uses a password input");
         assert.equal(keyInput.value, "", "masked credentials are never written back into the field");
@@ -206,7 +206,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.ok(declineClear, "clearing a secret asks first");
         [...declineClear.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Cancel").dispatch("click");
         await new Promise(resolve => setTimeout(resolve, 0));
-        const clearPosts = () => console_.posted.filter(item => item.url === "/api/settings" && item.body && item.body.key === "ENDPOINT_MAIN_API_KEY");
+        const clearPosts = () => console_.posted.filter(item => item.url === "/api/settings" && item.body && item.body.key === "ENDPOINT_MAIN_FALLBACKS");
         assert.equal(clearPosts().length, 0, "declined: nothing saved");
 
         clearSecret.dispatch("click");

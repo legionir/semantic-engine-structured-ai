@@ -519,6 +519,17 @@ module.exports = async function Conversation({ test, card, console_ }) {
         const chat =
             document.getElementById("chat");
 
+        /* nothing streamed yet: no bubble, no dashed box, no seconds */
+        assert.equal(chat.querySelector(".pending"), null,
+            "the waiting bubble waits for the stream's first text");
+
+        console_.send({
+            type: "model:delta",
+            agent: "main_agent",
+            role: "MAIN",
+            reasoning: "let me look at the task"
+        });
+
         /* like a finished thinking bubble: the title above the box, with the time it began */
         assert.match(chat.querySelector(".pending > .who").textContent, /^Thinking · \d\d:\d\d:\d\d · gpt-oss-20b$/, "the model being asked, not the agent");
         assert.ok(chat.querySelector(".pending > .pending-box .text"), "the seconds are inside the box");

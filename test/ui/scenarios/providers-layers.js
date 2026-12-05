@@ -35,7 +35,8 @@ function setting(key, group, value, extra = {}) {
         source: "default",
         description: extra.description || "",
         ...(extra.secret ? { secret: true } : {}),
-        ...(extra.values ? { values: extra.values } : {})
+        ...(extra.values ? { values: extra.values } : {}),
+        ...(extra.fixed ? { fixed: true } : {})
     };
 }
 
@@ -315,6 +316,62 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
             .at(-1);
         assert.equal(saved.body.value, "p1/p1-extra");
         } finally {
+            await closeAll();
+        }
+    });
+
+    await test("LLM settings reads as Provider, Layers, Global config and five agent configs", async () => {
+        try {
+            console_.reply("GET /api/settings", {
+                settings: [
+                    ...settingsList(),
+                    setting("AGENT_MODEL", "endpoint", "auto-switch"),
+                    setting("ENDPOINT_MAIN_TEMPERATURE", "endpoint.main", "0.2"),
+                    setting("ENDPOINT_L1_CONTEXT_TOKENS", "endpoint.l1", "8000"),
+                    /* fixed at startup: a restart-only setting is drawn nowhere */
+                    setting("AGENT_SCHEMA", "endpoint", "compact", { fixed: true }),
+                    setting("TRUSTED_PROXIES", "console", "127.0.0.1", { fixed: true })
+                ]
+            });
+
+            const dialog = await openLlm();
+
+            const headings = [...dialog.querySelectorAll("h3")].map(item => item.textContent);
+            assert.deepEqual(headings, [
+                "providers", "layers", "global config",
+                "main agent config", "l1 agent config", "l2 agent config",
+                "l3 agent config", "summary agent config"
+            ], "the eight sections, in order");
+
+            /* provider identity and credentials come from PROVIDERS only */
+            for (const key of [
+                "AGENT_PROVIDER", "AGENT_BASE_URL", "AGENT_API_KEY",
+                "ENDPOINT_MAIN_BASE_URL", "ENDPOINT_MAIN_API_KEY",
+                "ENDPOINT_L1_BASE_URL", "ENDPOINT_L1_API_KEY"
+            ]) {
+                assert.equal(dialog.querySelector(`.setting[data-key="${key}"]`), null, `${key} is not drawn`);
+            }
+
+            /* a restart-only setting is not drawn either */
+            assert.equal(dialog.querySelector('.setting[data-key="AGENT_SCHEMA"]'), null, "fixed settings stay out");
+            assert.equal(dialog.querySelector('.setting[data-key="TRUSTED_PROXIES"]'), null, "fixed settings stay out of Settings too");
+
+            /* the shared value and a layer's own override are drawn, with
+               the note that the layer's value wins for that layer */
+            assert.ok(dialog.querySelector('.setting[data-key="AGENT_MODEL"]'), "the global config holds the shared model");
+            const main = dialog.querySelector('.config-section [data-key="ENDPOINT_MAIN_TEMPERATURE"]');
+            assert.ok(main, "Main config holds the layer's own temperature");
+            assert.match(main.closest(".config-section").textContent, /overrides the global config/);
+            assert.ok(dialog.querySelector('.config-section [data-key="ENDPOINT_L1_CONTEXT_TOKENS"]'), "L1 config holds the layer's own context tokens");
+
+            /* the general Settings modal drops the same restart-only row */
+            document.getElementById("settingsButton").dispatch("click");
+            await sleep(10);
+            const general = [...document.body.children]
+                .filter(child => child.classList.contains("modal-backdrop")).at(-1)
+                .children[0];
+            assert.equal(general.querySelector('.setting[data-key="TRUSTED_PROXIES"]'), null, "Settings hides it too");
+            } finally {
             await closeAll();
         }
     });

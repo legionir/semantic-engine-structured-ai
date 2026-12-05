@@ -275,6 +275,18 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
         await close();
     });
 
+    await test("Changes empty state names the folder it looked in and the switch behind it", async () => {
+
+        console_.reply("GET /api/snapshots", { enabled: false, root: "/srv/other-project", runs: [] });
+        byId("taskChangesButton").dispatch("click");
+        await settle();
+
+        const text = modal().textContent;
+        assert.match(text, /No task has been recorded yet in \/srv\/other-project/, "the empty state says which folder was asked");
+        assert.match(text, /RUN_SNAPSHOTS is off/, "and why nothing is being recorded");
+        await close();
+    });
+
     await test("plan U5: 600 events and a resumed snapshot keep a turn's steps and its changed-files button", async () => {
 
         let seq = 0;

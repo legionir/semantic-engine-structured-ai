@@ -320,6 +320,52 @@ async function main() {
         }
     });
 
+    await test("413 request_too_large resends once with the history shrunk, not a dead run", async () => {
+        try {
+            resetProviderSettings();
+            settings.set("PROVIDERS", TWO_PROVIDERS);
+            settings.set("ENDPOINT_MAIN_MODEL", "p-oai/gpt-4.1");
+
+            const profile = profiles.endpointFor("MAIN", null);
+            const big = "x".repeat(20000);
+            const t = transport((req, n) => (
+                n === 1
+                    ? failure({
+                        status: 413,
+                        body: { error: { type: "request_too_large", message: "The request is larger than the model accepts" } }
+                    })
+                    : chatAnswer(req)
+            ));
+            const router = new ProviderRouter({ config: routedConfig(settings, profile), transport: t, sleep: async () => {} });
+            const retried = [];
+            const answer = await router.complete({
+                model: "auto-switch",
+                messages: [
+                    { role: "system", content: "You are helpful." },
+                    { role: "user", content: big },
+                    { role: "assistant", content: "ok" },
+                    { role: "tool", content: big, tool_call_id: "c1" },
+                    { role: "user", content: "go" }
+                ],
+                temperature: 0.2
+            }, { role: "MAIN", onRetry: entry => retried.push(entry) });
+
+            assert.equal(t.calls.length, 2, "the 413 resent the same request smaller");
+            assert.ok(retried.some(entry => entry.shrunk), "the shrink is announced as a retry");
+            const resent = JSON.parse(t.calls[1].body);
+            assert.equal(resent.messages.length, 5, "nothing is dropped");
+            assert.ok(resent.messages[1].content.length < 4000, "the oversized history was cut");
+            assert.match(resent.messages[1].content, /cut to fit the model's request limit/);
+            assert.match(resent.messages[1].content, /^x{3000}/, "the head survives");
+            assert.match(resent.messages[1].content, /x{600}$/, "the tail survives");
+            assert.equal(resent.messages[4].content, "go", "the newest wording stays intact");
+            assert.equal(resent.messages[0].content, "You are helpful.", "short messages are untouched");
+            assert.equal(answer.routing.attempts, 2, "413 then the answer");
+        } finally {
+            resetProviderSettings();
+        }
+    });
+
     await test("PROVIDERS and per-layer fallbacks switch the router on; without them nothing changes", () => {
         try {
             resetProviderSettings();

@@ -1,5 +1,8 @@
 "use strict";
 
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 const { EventEmitter } = require("events");
 
 const { DEFINITIONS, coerce, definitionOf } = require("./SettingsSchema");
@@ -34,7 +37,70 @@ bus.setMaxListeners(64);
 const overrides = new Map();
 
 
+/*
+| Console-saved overrides survive a restart: every set/reset rewrites
+| <data home>/settings-overrides.json (an atomic temp+rename write, mode
+| 600 — the same home that already holds mcp-overrides.json). Only the
+| live override map is written, never defaults or environment values, and
+| an unreadable or absent file simply means "no overrides". The path
+| resolves lazily on first use: ProjectStore itself reads settings, so
+| the require must not run while this module (or config/index) loads.
+*/
+let overridesLoaded = false;
+
+
+function overridesPath() {
+
+    return path.join(
+        require("../projects/ProjectStore").resolveDataHome(),
+        "settings-overrides.json"
+    );
+
+}
+
+
+function loadOverrides() {
+
+    if (overridesLoaded) return;
+    overridesLoaded = true;
+
+    try {
+        const raw = JSON.parse(fs.readFileSync(overridesPath(), "utf8"));
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
+
+        const known = new Map(DEFINITIONS.map(definition => [definition.key, definition]));
+        for (const [key, value] of Object.entries(raw)) {
+            const definition = known.get(key);
+            if (definition && !definition.fixed) overrides.set(key, value);
+        }
+    } catch {
+        /* absent or unreadable: the defaults stand */
+    }
+
+}
+
+
+function persistOverrides() {
+
+    try {
+        const file = overridesPath();
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        /* temp + rename, like AtomicFile: a random name, never pid-only */
+        const temp = `${file}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+        fs.writeFileSync(temp, `${JSON.stringify(Object.fromEntries(overrides), null, 2)}\n`, { mode: 0o600 });
+        fs.renameSync(temp, file);
+    } catch {
+        /* the change is live in memory either way; the next set or reset
+           retries the write, so an unwritable home never blocks a change */
+        return;
+    }
+
+}
+
+
 function get(key) {
+
+    loadOverrides();
 
     return resolve(key, overrides, process.env).value;
 
@@ -42,6 +108,8 @@ function get(key) {
 
 
 function sourceOf(key) {
+
+    loadOverrides();
 
     return resolve(key, overrides, process.env).source;
 
@@ -75,6 +143,7 @@ function set(key, value) {
             );
 
     overrides.set(key, coerced);
+    persistOverrides();
 
     bus.emit("change", {
         key,
@@ -102,6 +171,7 @@ function reset(key) {
     const previous = get(key);
 
     overrides.delete(key);
+    persistOverrides();
 
     const value = get(key);
 

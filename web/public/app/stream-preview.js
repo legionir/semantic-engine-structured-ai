@@ -15,12 +15,21 @@ export function appendModelDelta(waiting, event) {
     const text = (waiting.text || "") + (event.text || "");
     const head = text.trimStart();
 
-    return {
+    const next = {
         ...waiting,
         structured: waiting.structured ?? (head ? head.startsWith("{") : undefined),
         text: text.slice(-KEEP.text),
         reasoning: ((waiting.reasoning || "") + (event.reasoning || "")).slice(-KEEP.reasoning)
     };
+
+    /* the seconds are counted from the first thing the stream says, not
+       from the moment the request went out (the bubble draws nothing
+       before that, so its timer must not run either) */
+    if (!next.countSince && (String(next.text || "").trim() || String(next.reasoning || "").trim())) {
+        next.countSince = event.at || Date.now();
+    }
+
+    return next;
 }
 
 

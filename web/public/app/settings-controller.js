@@ -10,7 +10,8 @@
 
 import { state, touch } from "./store.js";
 import { mountInModal } from "./dom.js";
-import { APPROVAL_MODES, isLlmSetting, isModelSetting, modelCatalogConfigChanged, SettingsBody } from "./settings-view.js";
+import { APPROVAL_MODES, isLlmSetting, isModelSetting, modelCatalogConfigChanged } from "./settings-view.js";
+import { SettingsBody } from "./settings-body.js";
 import { failureText, notifyError } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
@@ -183,7 +184,10 @@ export async function loadSettings() {
 }
 
 
-/* the body of one settings modal, drawn from the store */
+/* the body of one settings modal, drawn from the store; settings that
+   only take effect after a restart (fixed at startup) are not editable
+   here — they live in the environment file, and the modal's promise is
+   "applied on next use, no restart" */
 function mountSettings(handle, kind) {
 
     const ui = { filter: "" };
@@ -192,7 +196,7 @@ function mountSettings(handle, kind) {
     const dispose = mountInModal(
         handle,
         () => SettingsBody({
-            list: state.settings.filter(setting => isLlmSetting(setting) === llm),
+            list: state.settings.filter(setting => isLlmSetting(setting) === llm && !setting.fixed),
             ui,
             status: state.settingsStatus,
             catalog: state.modelCatalogResult,

@@ -84,7 +84,18 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
     */
     return function recordUsage({ model, provider, usage, agent = "main_agent", role = "MAIN", request = null, response = null } = {}) {
 
-        const reported = Boolean(usage && typeof usage === "object");
+        /* An endpoint that answers `usage: {prompt_tokens: 0, ...}` (some
+           proxies do) has reported nothing: an all-zero usage counts as
+           absent, so the request is estimated instead of showing 0 tokens
+           on the execution card and in the usage log. */
+        const reported = Boolean(
+            usage &&
+            typeof usage === "object" &&
+            (Number(usage.prompt_tokens) > 0 ||
+                Number(usage.completion_tokens) > 0 ||
+                Number(usage.input_tokens) > 0 ||
+                Number(usage.output_tokens) > 0)
+        );
         const entry = reported ? costOf(model, usage) : null;
         const estimate = reported ? null : estimatedUsage(request, response);
         const sections = request && typeof request === "object" ? estimateRequestSections(request) : null;

@@ -139,7 +139,9 @@ module.exports = function createSessionLog(shared) {
         return [
             event.turn_id || event.run_id || "run",
             event.scope || event.agent || "main_agent",
-            event.iteration ?? "unknown"
+            /* "all", never a one-off spelling: the browser keys events the
+               same way, so a message and its tools meet on one key */
+            event.iteration ?? "all"
         ].join("|");
     }
 

@@ -49,6 +49,7 @@ async function main() {
     const DataRoot = require(path.join(REPO, "agent", "persistence", "DataRoot"));
     const Retention = require(path.join(REPO, "agent", "persistence", "Retention"));
     let withUsage = true;
+    let zeroUsage = false;
     let call = 0;
 
     /* a model that lists the workspace, with or without usage */
@@ -62,7 +63,9 @@ async function main() {
             res.end(JSON.stringify({
                 model: "llama-local",
                 choices: [{ message, finish_reason: "tool_calls" }],
-                ...(withUsage ? { usage: { prompt_tokens: 3000, completion_tokens: 500, total_tokens: 3500, prompt_tokens_details: { cached_tokens: 1000 } } } : {})
+                ...(zeroUsage
+                    ? { usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }
+                    : withUsage ? { usage: { prompt_tokens: 3000, completion_tokens: 500, total_tokens: 3500, prompt_tokens_details: { cached_tokens: 1000 } } } : {})
             }));
         });
     });
@@ -121,6 +124,21 @@ async function main() {
         assert.ok(end.prompt_tokens > 0, `${end.prompt_tokens} input tokens estimated`);
         assert.ok(end.completion_tokens > 0, `${end.completion_tokens} output tokens estimated`);
         assert.equal(events.find(event => event.type === "agent:response").usage.estimated, true);
+    });
+
+    await test("all-zero usage from the endpoint is estimated, never recorded as 0 tokens", async () => {
+        withUsage = true;
+        zeroUsage = true;
+        await run("list the files, endpoint counts nothing");
+        zeroUsage = false;
+        const end = ended()[0];
+        assert.ok(end, "an answered request:end");
+        assert.equal(end.estimated, true, "a zero usage is no usage");
+        assert.ok(end.prompt_tokens > 0, `${end.prompt_tokens} input tokens estimated`);
+        assert.ok(end.completion_tokens > 0, `${end.completion_tokens} output tokens estimated`);
+        const response = events.find(event => event.type === "agent:response");
+        assert.ok(response.usage.prompt_tokens > 0, "the execution card gets numbers, not 0 in · 0 out");
+        assert.equal(response.usage.estimated, true);
     });
 
     await test("a request outside any run (a discussion, a review) is counted too", async () => {

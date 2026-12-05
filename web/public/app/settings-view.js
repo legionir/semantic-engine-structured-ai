@@ -3,13 +3,12 @@
 | Settings view
 |--------------------------------------------------------------------------
 |
-| The Settings and LLM settings modals draw the same body from the store.
-| A save or a server-side change reloads the list and redraws in place, so
+| The Settings and LLM settings modals draw the same body from the store
+| (the section layout lives in settings-body.js). A save or a
+| server-side change reloads the list and redraws in place, so
 | the filter, the focused field, a value being typed, and a row's saved or
 | rejected mark all survive (the old body was rebuilt from scratch on every
 | reload and lost them).
-|
-| The runtime policy row is drawn here too (see PolicyRow).
 |
 | Text inputs are uncontrolled (defaultValue): a redraw never overwrites
 | what the operator is typing, and a Persian IME composition is never cut.
@@ -26,10 +25,9 @@
 */
 
 import { html } from "./dom.js";
-import { SkeletonRows } from "./skeleton-view.js";
 import { pickControl, RadioCards, Segmented, Toggle } from "./form-controls.js";
 import { openModelPicker } from "./model-picker.js";
-import { ProvidersSection, isLayerModelSetting, layerPickerGroups } from "./providers-view.js";
+import { layerPickerGroups } from "./providers-view.js";
 
 
 /*
@@ -39,13 +37,6 @@ import { ProvidersSection, isLayerModelSetting, layerPickerGroups } from "./prov
 */
 const latestCatalog = { catalog: null, loading: false };
 
-
-export const GROUP_ORDER = [
-    "endpoint",
-    "endpoint.main", "endpoint.l1", "endpoint.l2", "endpoint.l3", "endpoint.summary",
-    "memory", "archive", "journal", "context", "budget", "delegation", "planning", "hooks",
-    "persistence", "policy", "tools", "mcp", "output", "workspace", "folders"
-];
 
 const LLM_KEYS = [
     "AGENT_PROVIDER", "AGENT_PROVIDER_REGION", "AGENT_MODEL", "AGENT_BASE_URL", "AGENT_API_KEY",
@@ -124,21 +115,6 @@ export function settingMatches(setting, term) {
         setting.key.toLowerCase().includes(term) ||
         settingTitle(setting.key).toLowerCase().includes(term) ||
         String(setting.description || "").toLowerCase().includes(term);
-}
-
-
-export function groupSettings(list) {
-
-    const groups = new Map();
-
-    for (const setting of list) {
-        if (!groups.has(setting.group)) groups.set(setting.group, []);
-        groups.get(setting.group).push(setting);
-    }
-
-    return [...groups.entries()].sort(
-        ([a], [b]) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b)
-    );
 }
 
 
@@ -361,132 +337,4 @@ export function Row({ setting, status, catalog, catalogLoading, term = "", label
 }
 
 
-/*
-| Phase 3: the five layer models together, each opening the picker
-| grouped by provider (default, then one group per PROVIDERS entry), so
-| a choice saves as `id/model` and the next run uses that provider.
-*/
-function LayersSection({ layers, status, catalog, catalogLoading, term, onSave, onReset, onClear, onModels }) {
-
-    const show = layers.length > 0 && (
-        term === "" ||
-        "layers layer model provider".includes(term) ||
-        layers.some(setting => settingMatches(setting, term))
-    );
-
-    return html`<div class="group layers-section" hidden=${!show}>
-        <h3>layers</h3>
-        <div class="group-card">${layers.map(setting => html`<${Row}
-            key=${setting.key}
-            setting=${setting}
-            status=${status.get(setting.key)}
-            catalog=${catalog}
-            catalogLoading=${catalogLoading}
-            term=${term}
-            onSave=${onSave}
-            onReset=${onReset}
-            onClear=${onClear}
-            onModels=${onModels}
-        />`)}</div>
-    </div>`;
-}
-
-
 export const APPROVAL_MODES = ["auto", "prompt", "deny"];
-
-/* what the settings filter matches the runtime policy row against */
-const UNTIL_DONE_POLICY_TEXT = `runtime policy until done until_done auto continue true false keep starting cycles`;
-
-
-/*
-| The runtime policy control (UNTIL_DONE), drawn from the store using the
-| same .group > .setting row structure as all other settings. Approval mode
-| (and plan mode) lives in the composer toolbar.
-*/
-function PolicyRow({ policy, term }) {
-
-    const showUntilDone = term === "" || UNTIL_DONE_POLICY_TEXT.includes(term);
-
-    return html`<div class="group runtime-policy-settings" hidden=${!policy || !showUntilDone}>
-        <h3>runtime policy</h3>
-        <div class="group-card">
-            <div class="setting policy-row kind-toggle" data-key="UNTIL_DONE" hidden=${!showUntilDone}>
-                <div>
-                    <div class="setting-title">
-                        <span class="label" title="UNTIL_DONE">Until done</span>
-                        <span class="src" title="runtime policy">runtime</span>
-                    </div>
-                    <code class="setting-key">UNTIL_DONE</code>
-                    <div class="hint">Keep starting cycles automatically while the plan has open steps.</div>
-                </div>
-                <${Toggle}
-                    checked=${Boolean(policy.autoContinue)}
-                    label="until done"
-                    onChange=${next => policy.onAutoContinue(next)}
-                />
-            </div>
-        </div>
-    </div>`;
-}
-
-
-/*
-| props: list, ui {filter}, status Map(key → {kind, message}), catalog
-| ({catalog} | {error} | null), policy ({approvalMode, autoContinue,
-| onApprovalMode, onAutoContinue} draws the runtime policy rows; null
-| leaves them out).
-*/
-export function SettingsBody({ list, ui, status, catalog, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels }) {
-
-    const term = ui.filter;
-
-    /* phase 3: PROVIDERS gets its manager and the layer models their own
-       section; every other key stays in its group, unchanged */
-    const providers = list.find(setting => setting.key === "PROVIDERS") || null;
-    const layers = providers ? list.filter(isLayerModelSetting) : [];
-    const generic = providers ? list.filter(setting => setting !== providers && !layers.includes(setting)) : list;
-
-    return html`
-        <input
-            class="filter"
-            type="search"
-            placeholder="filter settings and policy"
-            onInput=${event => onFilter(event.currentTarget.value.trim().toLowerCase())}
-        />
-        ${providers || layers.length ? html`<div class="llm-sections">
-            <${ProvidersSection} setting=${providers} term=${term} onSave=${onSave} />
-            <${LayersSection}
-                layers=${layers}
-                status=${status}
-                catalog=${catalog}
-                catalogLoading=${catalogLoading}
-                term=${term}
-                onSave=${onSave}
-                onReset=${onReset}
-                onClear=${onClear}
-                onModels=${onModels}
-            />
-        </div>` : null}
-        ${policy ? html`<${PolicyRow} policy=${policy} term=${term} />` : null}
-        ${loading && list.length === 0 ? html`<${SkeletonRows} count=${6} label="Loading settings…" />` : null}
-        ${groupSettings(generic).map(([name, settings]) => html`<div
-            class="group"
-            key=${name}
-            hidden=${!settings.some(setting => settingMatches(setting, term))}
-        >
-            <h3>${name === "workspace" ? "project" : String(name).replace(/\./g, " · ")}</h3>
-            <div class="group-card">${settings.map(setting => html`<${Row}
-                key=${setting.key}
-                setting=${setting}
-                status=${status.get(setting.key)}
-                catalog=${catalog}
-                catalogLoading=${catalogLoading}
-                term=${term}
-                onSave=${onSave}
-                onReset=${onReset}
-                onClear=${onClear}
-                onModels=${onModels}
-            />`)}</div>
-        </div>`)}
-    `;
-}

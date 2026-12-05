@@ -304,10 +304,12 @@ button.model-option-custom { color: var(--accent); font-family: var(--sans); }
 /* the two custom sections are plain children of the settings body */
 .llm-sections { display: contents; }
 
+/* one line under a config card's heading: what the section inherits */
+.section-note { margin: 6px 2px 4px; font-size: 11.5px; color: var(--muted); }
+
 .providers-section .provider-entry { align-items: center; }
 .provider-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .provider-actions button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
-.provider-actions button.danger { color: var(--bad); }
 .provider-empty { margin: 6px 4px; font-size: 12px; }
 .provider-empty code { font-family: var(--mono); }
 .provider-section-error { margin: 6px 4px; font-size: 12px; color: var(--bad); }
