@@ -207,11 +207,12 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
     await test("a streamed answer appears in the waiting bubble and goes when the request ends", async () => {
         const chat = byId("chat");
         console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "slow-cpu-model" });
-        assert.equal(chat.querySelector(".pending"), null,
-            "before the stream says anything there is no bubble, box or seconds");
-        console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", reasoning: "Let me look", text: "" });
         const bubble = chat.querySelector(".pending");
-        assert.ok(bubble, "the bubble appears with the first streamed text");
+        assert.ok(bubble, "the card shows from the request's start, title and all");
+        assert.equal(bubble.querySelector(".partial").textContent, "",
+            "before the stream says anything the window is empty");
+        console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", reasoning: "Let me look", text: "" });
+        assert.equal(chat.querySelector(".pending"), bubble, "the same card fills in, it is not rebuilt");
         assert.match(chat.querySelector(".pending .partial.reasoning").textContent, /Let me look/);
         console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text: "{\"type\":\"final\",\"content\":\"سلام، the fix is" });
         console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text: " ready\\n- tests pass" });
@@ -231,7 +232,7 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
         console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "luna" });
         send("{\"version\":\"1.0\",\"action\":\"tool_call\",\"tool_calls\":[{\"id\":\"c1\",\"name\":\"fs_write\",\"arguments\":{\"path\":\"a.json\",\"text\":\"");
         for (let i = 0; i < 12; i++) send("{\\\"version\\\":\\\"1.0\\\"},".repeat(40));
-        assert.equal(chat.querySelector(".pending .partial"), null, "a tool call being written shows no JSON");
+        assert.equal(chat.querySelector(".pending .partial").textContent, "", "a tool call being written shows no JSON");
         assert.match(chat.querySelector(".pending .who").textContent, /luna · writing/);
         assert.equal(chat.querySelector(".pending .call").textContent, "fs_write → a.json", "one line: tool → path");
         console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 1 });
@@ -239,7 +240,7 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
         /* any other tool is the one line only, even when it carries a content or message field */
         console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "luna" });
         send("{\"version\":\"1.0\",\"action\":\"tool_call\",\"tool_calls\":[{\"id\":\"c1\",\"name\":\"fs_edit\",\"arguments\":{\"path\":\"src/app/main.js\",\"old_text\":\"a\",\"new_text\":\"b\",\"message\":\"edit it");
-        assert.equal(chat.querySelector(".pending .partial"), null, "fs_edit shows no arguments");
+        assert.equal(chat.querySelector(".pending .partial").textContent, "", "fs_edit shows no arguments");
         assert.equal(chat.querySelector(".pending .call").textContent, "fs_edit → src/app/main.js");
         console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 1 });
 

@@ -153,8 +153,8 @@ module.exports = async function endpointProfilesCases(ctx) {
                 "the agent model beats the layer"
             );
 
-            /* state 1: a console pick beats them all */
-            settings.set("AGENT_MODEL", "console-model");
+            /* state 1: a console pick (the REPL /model session pick) beats them all */
+            runtime.setModelOverride("console-model");
             assert.equal(
                 runtime.endpointFor("L1", { model: "agent-model" }).model,
                 "console-model",
@@ -164,6 +164,16 @@ module.exports = async function endpointProfilesCases(ctx) {
                 runtime.endpointFor("L1", null).model,
                 "console-model",
                 "the console pick beats the layer too"
+            );
+            runtime.setModelOverride("");
+
+            /* a settings-saved AGENT_MODEL is the default level, not a
+               console pick: the layer's own provider/model wins over it */
+            settings.set("AGENT_MODEL", "settings-model");
+            assert.equal(
+                runtime.endpointFor("L1", null).model,
+                "layer-model",
+                "a Global-config AGENT_MODEL save does not beat the layer"
             );
             settings.reset("AGENT_MODEL");
 
@@ -203,6 +213,7 @@ module.exports = async function endpointProfilesCases(ctx) {
                 "a persona model runs on that model"
             );
         } finally {
+            runtime.setModelOverride("");
             settings.reset("ENDPOINT_L1_MODEL");
             settings.reset("AGENT_MODEL");
             settings.reset("AGENT_OVERRIDES");

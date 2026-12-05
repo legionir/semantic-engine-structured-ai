@@ -383,14 +383,21 @@ module.exports = async function Conversations({ test, console_ }) {
             status: "running",
             started_at: started,
             messages: [],
-            events: [{ seq: 1, type: "request:start", agent: "main_agent", role: "MAIN", model: "m", at: asked }]
+            events: [
+                { seq: 1, type: "request:start", agent: "main_agent", role: "MAIN", model: "m", at: asked },
+                /* the stream had begun before the reload: its first text is in the journal */
+                { seq: 2, type: "model:delta", agent: "main_agent", role: "MAIN", text: "started", at: asked }
+            ]
         });
         await tick();
 
         assert.equal(state.startedAt, started, "the run's start comes from the snapshot, not the reload");
         assert.equal(state.waiting?.since, asked, "the pending request counts from its own event");
         const { waitingText } = await import(pathToFileURL(path.join(harness.PUBLIC_DIR, "app", "chat.js")).href);
-        assert.match(waitingText(state.waiting), /^7\.\d s$/);
+        assert.match(waitingText(state.waiting), /^7\.\d s$/, "the counter counts from the server's first streamed text");
+
+        /* and a request that has said nothing yet shows no seconds at all */
+        assert.equal(waitingText({ since: asked }), "", "no seconds before the stream starts");
 
         console_.send({ type: "run:status", status: "done" });
         await tick();

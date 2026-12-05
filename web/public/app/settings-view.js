@@ -121,9 +121,28 @@ export function settingMatches(setting, term) {
 function modelOptions(setting, catalog) {
 
     const current = setting.value || "";
-    const offered = catalog?.catalog
-        ? catalog.catalog.byRole?.[modelRole(setting.key)] || catalog.catalog.models || []
-        : [];
+    if (!catalog?.catalog) return [current];
+
+    /* AGENT_MODEL is the default for every layer, so its picker offers
+       the union of the role catalogs (main, l1, l2, l3, summary) — a
+       primary endpoint that is down must not empty the list while the
+       layers' own providers still answer */
+    let offered;
+    if (setting.key === "AGENT_MODEL") {
+        const seen = new Set();
+        offered = [];
+        for (const role of ["MAIN", "L1", "L2", "L3", "SUMMARY"]) {
+            for (const name of catalog.catalog.byRole?.[role] || []) {
+                if (!seen.has(name)) {
+                    seen.add(name);
+                    offered.push(name);
+                }
+            }
+        }
+        if (!offered.length) offered = catalog.catalog.models || [];
+    } else {
+        offered = catalog.catalog.byRole?.[modelRole(setting.key)] || catalog.catalog.models || [];
+    }
 
     return [current, ...offered.filter(name => name !== current)];
 }

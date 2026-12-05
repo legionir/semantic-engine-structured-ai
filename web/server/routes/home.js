@@ -12,9 +12,10 @@
 |   DELETE /api/dashboard/widgets/:id         delete a widget (admin)
 |   GET    /api/chats                         direct chats, newest first
 |   POST   /api/chats                         start one
+|   GET    /api/chats/models                  model groups for the chat's picker
 |   GET    /api/chats/:id                     one chat
 |   DELETE /api/chats/:id                     delete it
-|   POST   /api/chats/:id/messages            {content, attachments} → answer
+|   POST   /api/chats/:id/messages            {content, attachments, model} → answer
 |
 | Widgets are read by any signed-in token and changed only with the admin
 | token (a widget makes the server fetch a URL). The direct chat spends
@@ -123,6 +124,42 @@ async function dashboardRoutes(ctx, request) {
 }
 
 
+/* The chat's model picker options: the primary catalog plus every
+   PROVIDERS entry's own list, each fetched from its provider. A dead
+   endpoint fails only its own group — the rest of the picker stays. */
+async function chatModelGroups(settings) {
+
+    const { listModels } = core.ModelCatalog;
+    const { parse } = core.ProviderCatalog;
+    const groups = [];
+    const errors = {};
+
+    const push = async (name, prefix, load) => {
+        try {
+            groups.push({ name, prefix, models: await load() });
+        } catch (error) {
+            errors[name] = String(error.message || error);
+            groups.push({ name, prefix, models: [] });
+        }
+    };
+
+    await push("default", "", () => listModels({ role: "MAIN" }));
+
+    let entries = [];
+    try {
+        entries = parse(settings.get("PROVIDERS"));
+    } catch (error) {
+        errors.providers = String(error.message || error);
+    }
+
+    for (const entry of Array.isArray(entries) ? entries : []) {
+        await push(entry.id, entry.id, () => listModels({ provider: entry.id }));
+    }
+
+    return { groups, errors };
+}
+
+
 async function chatRoutes(ctx, request) {
 
     const { claims, pathname, refuse, req, res } = request;
@@ -138,6 +175,13 @@ async function chatRoutes(ctx, request) {
 
     if (pathname === "/api/chats" && req.method === "POST") {
         sendJson(res, 201, { chat: await DirectChat.create() });
+        return true;
+    }
+
+    /* before CHAT_PATH: the regex would match "models" as a chat id */
+    if (pathname === "/api/chats/models" && req.method === "GET") {
+        const { groups, errors } = await chatModelGroups(ctx.runtime.settings);
+        sendJson(res, 200, { groups, errors });
         return true;
     }
 

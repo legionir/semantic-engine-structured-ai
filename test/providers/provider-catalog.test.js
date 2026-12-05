@@ -61,9 +61,11 @@ const ENVELOPE = JSON.stringify({
 
 const PROVIDER_KEYS = [
     "PROVIDERS",
+    "PROVIDER_ROLES",
     "ENDPOINT_MAIN_MODEL",
     "ENDPOINT_L1_MODEL",
     "ENDPOINT_L2_MODEL",
+    "ENDPOINT_SUMMARY_MODEL",
     "ENDPOINT_MAIN_FALLBACKS",
     "ENDPOINT_MAIN_BASE_URL",
     "AGENT_PROVIDER",
@@ -289,6 +291,63 @@ async function main() {
                 "the request goes to the provider, not the stale layer endpoint");
             assert.equal(answer.routing.provider, "anthropic");
             assert.equal(t.calls[0].url.includes("127.0.0.1"), false, "the stale URL is never dialed");
+        } finally {
+            resetProviderSettings();
+        }
+    });
+
+    await test("a plain layer model wins over PROVIDER_ROLES instead of going to the role's provider", async () => {
+        try {
+            resetProviderSettings();
+            settings.set("PROVIDERS", TWO_PROVIDERS);
+            settings.set("PROVIDER_ROLES", JSON.stringify({
+                SUMMARY: { provider: "openai", model: "role-model", apiKey: "role-key" }
+            }));
+            settings.set("ENDPOINT_SUMMARY_MODEL", "plain-layer-model");
+
+            const profile = profiles.endpointFor("SUMMARY", { name: "context_summariser" });
+            assert.equal(profile.model, "plain-layer-model", "the layer's model is chosen");
+            assert.equal(profile.model_source, "layer");
+
+            const config = routedConfig(settings, profile);
+            assert.equal(config.roles.SUMMARY.model, "plain-layer-model",
+                "the layer's own model survives the role config");
+            assert.equal(config.roles.SUMMARY.provider, "openai-compatible",
+                "a plain layer runs on its own endpoint, not the role's other provider");
+
+            const t = transport(chatAnswer);
+            const router = new ProviderRouter({ config, transport: t });
+            await router.complete(requestBody(), { role: "SUMMARY" });
+
+            assert.equal(JSON.parse(t.calls[0].body).model, "plain-layer-model");
+        } finally {
+            resetProviderSettings();
+        }
+    });
+
+    await test("an AGENT_MODEL default ref never rewrites a role PROVIDER_ROLES configured", async () => {
+        try {
+            resetProviderSettings();
+            settings.set("PROVIDERS", TWO_PROVIDERS);
+            settings.set("PROVIDER_ROLES", JSON.stringify({
+                L1: { provider: "openai", model: "role-model", apiKey: "role-key" }
+            }));
+            settings.set("AGENT_MODEL", "p-anth/claude-default");
+
+            const profile = profiles.endpointFor("L1", null);
+            assert.equal(profile.model, "claude-default", "the default resolves through its provider");
+
+            const config = routedConfig(settings, profile);
+            assert.equal(config.roles.L1.model, "role-model",
+                "the role's own model outranks the global default");
+            assert.equal(config.roles.L1.provider, "openai",
+                "the role's own endpoint is kept");
+
+            /* with no role config the same default ref still routes to its provider */
+            settings.reset("PROVIDER_ROLES");
+            const solo = routedConfig(settings, profiles.endpointFor("L1", null));
+            assert.equal(solo.roles.L1.model, "claude-default");
+            assert.equal(solo.roles.L1.provider, "anthropic");
         } finally {
             resetProviderSettings();
         }

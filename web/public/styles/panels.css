@@ -247,9 +247,14 @@
   border-color: rgba(255, 107, 125, .5);
   background: rgba(255, 107, 125, .08);
 }
-/* the waiting bubble looks like a thinking one: the title above the dashed box */
+/* the waiting bubble looks like a thinking one: the title above the dashed
+   box. The card is on screen from the request's start and keeps one size
+   while it waits, writes and finishes: a fixed width, a single-line title,
+   and always-laid-out slots inside the box */
 .bubble.pending {
   align-self: flex-start;
+  width: min(460px, 100%);
+  box-sizing: border-box;
   padding: 0;
   border: 0;
   background: transparent;
@@ -262,6 +267,9 @@
   font-weight: 400;
   letter-spacing: normal;
   text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .bubble.pending .pending-box {
   margin-top: 10px;
@@ -270,23 +278,43 @@
   border-radius: var(--r-md);
   animation: pulse 1.4s infinite;
 }
-/* plan P5: a streamed answer is shown while it is written */
-.bubble.pending .pending-box:has(.partial) { animation: none; }
+/* plan P5: the pulse runs only while nothing has arrived yet */
+.bubble.pending .pending-box.is-live { animation: none; }
+/* the seconds line: present from the start (empty until the stream) so
+   the box never grows when the counter appears */
+.bubble.pending .text {
+  display: block;
+  min-height: 15px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .bubble.pending .partial {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   margin-top: 6px;
   height: 116px;
+  padding-bottom: 24px;
   overflow: hidden;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--text);
-  /* a fixed window over the stream: opaque in the middle, gone at both edges */
+  /* a fixed window over the stream: opaque in the middle, gone at both
+     edges — bottom-anchored content keeps the newest words in view and
+     scrolls the old ones off under the top fade (never a scrollbar) */
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
 }
+/* the text never shrinks to the window: it overflows at the top, where
+   the fade and the clipping take the old words */
+.bubble.pending .partial > span { flex: none; }
 .bubble.pending .partial.reasoning { color: var(--muted); font-size: 12.5px; }
-/* the tool call being written: always one line, tool → path */
+/* the tool call being written: always one line, tool → path — an empty
+   reserved line before the call appears keeps the box at one size */
 .bubble.pending .call {
   display: block;
+  min-height: 15px;
   margin-top: 4px;
   white-space: nowrap;
   overflow: hidden;

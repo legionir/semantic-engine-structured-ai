@@ -70,7 +70,7 @@ function warnLayerOverride(role) {
     warnedLayers.add(role);
     logs.warn(
         "ai",
-        `ENDPOINT_${role}_MODEL names a PROVIDERS entry and overrides PROVIDER_ROLES["${role}"]; the layer wins.`
+        `ENDPOINT_${role}_MODEL overrides PROVIDER_ROLES["${role}"]; the layer wins.`
     );
 }
 
@@ -108,7 +108,12 @@ function applyRoleProfileOverrides(settings, spec, profile, primaryProvider) {
 }
 
 
-/* the layer specs: one per role whose model names a PROVIDERS entry */
+/* The layer specs: one per role with its own model. A PROVIDERS ref
+   ("p3/qwen") routes the layer to that provider; a plain model runs on
+   the layer's own endpoint (its base or the primary). Either way the
+   layer's spec is built so it wins over PROVIDER_ROLES — a plain layer
+   model used to be dropped whenever the role config named another
+   provider, silently sending the layer's request somewhere else. */
 function layerRoles(settings, baseConfig, entries) {
 
     const out = {};
@@ -117,16 +122,22 @@ function layerRoles(settings, baseConfig, entries) {
 
         const ref = ProviderCatalog.resolveRef(settings.get(`ENDPOINT_${role}_MODEL`), entries);
 
-        if (!ref || ref.providerId === "default") continue;
+        if (!ref) continue;
 
-        const entry = ProviderCatalog.findEntry(entries, ref.providerId);
         const temperature = Number(settings.get(`ENDPOINT_${role}_TEMPERATURE`));
-        const raw = ProviderCatalog.rawSpecFor(
-            entry,
-            ref.model,
-            settings,
-            temperature >= 0 ? temperature : baseConfig.primary.temperature
-        );
+        let raw;
+
+        if (ref.providerId === "default") {
+            raw = { model: ref.model };
+        } else {
+            const entry = ProviderCatalog.findEntry(entries, ref.providerId);
+            raw = ProviderCatalog.rawSpecFor(
+                entry,
+                ref.model,
+                settings,
+                temperature >= 0 ? temperature : baseConfig.primary.temperature
+            );
+        }
 
         out[role] = inherit(raw, baseConfig.primary, "role");
     }
@@ -194,13 +205,17 @@ function routedConfig(settings, profile) {
 
     /* item 32/31: a console pick or the agent's own model outranks
        whatever role spec the layer built, and a Provider/Model reference
-       routes the role to that provider. Runs before the fallback loop so
-       the layer's fallback chain still attaches on top; a layer-sourced
-       profile is skipped — layerRoles already built that spec. */
+       routes the role to that provider. A profile that is only the
+       AGENT_MODEL default does NOT rewrite a role PROVIDER_ROLES already
+       configured — a global default outranks nothing the role was given
+       of its own. Runs before the fallback loop so the layer's fallback
+       chain still attaches on top; a layer-sourced profile is skipped —
+       layerRoles already built that spec. */
+    const role = profile && (profile.role || "MAIN");
     const hasWinner = profile && profile.model && profile.model_source !== "layer" &&
-        (profile.provider_id || profile.model_source === "console" || profile.model_source === "agent");
+        (profile.provider_id || profile.model_source === "console" || profile.model_source === "agent") &&
+        !(profile.model_source === "default" && roles[role]);
     if (hasWinner) {
-        const role = profile.role || "MAIN";
         const roleTemp = Number(settings.get(`ENDPOINT_${role}_TEMPERATURE`));
         const chosenTemp = roleTemp >= 0
             ? roleTemp

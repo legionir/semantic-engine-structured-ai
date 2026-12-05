@@ -277,7 +277,11 @@ async function send(id, input, deps) {
     const { callAI, settings, endpointFor, dataHome } = deps;
     const content = typeof input.content === "string" ? input.content.trim() : "";
     const files = Array.isArray(input.attachments) ? input.attachments : [];
+    /* the picker's choice: "Auto" sends no model and the endpoint
+       profile resolves one; a Provider/Model ref routes to that provider */
+    const chosen = typeof input.model === "string" ? input.model.trim() : "";
 
+    if (chosen.length > 300) throw fail(400, "the model name is at most 300 characters");
     if (!content && files.length === 0) throw fail(400, "write a message or attach a file");
     if (content.length > LIMITS.text) throw fail(413, `a message is at most ${LIMITS.text} characters`);
     if (files.length > LIMITS.attachments) throw fail(400, `at most ${LIMITS.attachments} files per message`);
@@ -311,10 +315,13 @@ async function send(id, input, deps) {
 
         const imagesAllowed = settings?.get?.("MODEL_IMAGE_INPUT") !== "off";
         const history = chat.messages.filter(message => message.role !== "error").slice(-LIMITS.history);
+        const agentDefinition = { name: "direct_chat", ...(chosen ? { model: chosen } : {}) };
         let model = null;
 
         try {
-            model = typeof endpointFor === "function" ? endpointFor("MAIN", null)?.model || null : null;
+            /* the same definition the call gets: a chosen ref shows as its
+               model part, an auto pick as whatever the profile resolves */
+            model = typeof endpointFor === "function" ? endpointFor("MAIN", agentDefinition)?.model || null : null;
         } catch {
             model = null;
         }
@@ -328,7 +335,7 @@ async function send(id, input, deps) {
                     { role: "system", content: SYSTEM_PROMPT },
                     ...history.map(message => ({ role: message.role, content: modelContent(message, imagesAllowed) }))
                 ],
-                agentDefinition: { name: "direct_chat" },
+                agentDefinition,
                 tools: undefined,
                 responseFormat: null,
                 role: "MAIN",

@@ -8,7 +8,12 @@
 | Model priority (plan item 32): a console-selected model beats the
 | agent's own model, which beats the role's layer model, which beats
 | the AGENT_MODEL default — "auto-switch" means "no specific model"
-| and falls through to the next level.
+| and falls through to the next level. The console pick is the REPL's
+| /model session pick, held in memory for this process only; a settings
+| AGENT_MODEL (saved from the Global config UI, env, or defaults) is
+| the default level — a layer's own value overrides it, as the Layers
+| section's note promises. Saving a model in Global config must never
+| masquerade as a console pick and silently beat every layer.
 */
 
 const { parse, resolveRef } = require("./ProviderCatalog");
@@ -17,6 +22,10 @@ const ROLES = ["MAIN", "L1", "L2", "L3", "SUMMARY"];
 
 
 function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRunEffort = () => null }) {
+
+    /* the REPL /model session pick: in-memory on purpose, so it can never
+       be confused with a settings-saved AGENT_MODEL (see header) */
+    let sessionModel = "";
 
     function currentBaseUrl() {
         return settings.get("AGENT_BASE_URL") || defaultBaseUrl;
@@ -81,9 +90,7 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
     }
 
     function activeModel(agentDefinition) {
-        const consoleModel = settings.sourceOf("AGENT_MODEL") === "override"
-            ? specificModel(settings.get("AGENT_MODEL"))
-            : "";
+        const consoleModel = specificModel(sessionModel);
         const agentModel = agentDefinition
             ? overrideModel(agentDefinition.name) || specificModel(agentDefinition.model)
             : "";
@@ -95,10 +102,11 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
         const baseUrl = settings.get(`ENDPOINT_${name}_BASE_URL`) || currentBaseUrl();
         const apiKey = settings.get(`ENDPOINT_${name}_API_KEY`) || currentApiKey();
 
-        /* item 32: console > agent > layer > AGENT_MODEL */
-        const consoleModel = settings.sourceOf("AGENT_MODEL") === "override"
-            ? specificModel(settings.get("AGENT_MODEL"))
-            : "";
+        /* item 32: console (the /model session pick) > agent > layer >
+           AGENT_MODEL. A settings-saved AGENT_MODEL is not a console
+           pick — it falls through to the last level so a layer's own
+           provider/model wins, as the Layers section's note promises. */
+        const consoleModel = specificModel(sessionModel);
         const agentModel = agentDefinition
             ? overrideModel(agentDefinition.name) || specificModel(agentDefinition.model)
             : "";
@@ -163,14 +171,16 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
         });
     }
 
+    /* the REPL's /model pick: a session-scoped, in-memory override — it
+       deliberately does NOT persist, so the Global config's AGENT_MODEL
+       save (which must stay the lowest level) stays distinguishable */
     function setModelOverride(model) {
         if (!model) {
-            if (settings.sourceOf("AGENT_MODEL") === "override") {
-                settings.reset("AGENT_MODEL");
-            }
+            sessionModel = "";
             return settings.get("AGENT_MODEL");
         }
-        return settings.set("AGENT_MODEL", model);
+        sessionModel = String(model);
+        return sessionModel;
     }
 
     return {
