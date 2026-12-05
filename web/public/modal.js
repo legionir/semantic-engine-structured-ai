@@ -44,7 +44,9 @@ const Modal = (() => {
             const holder =
                 document.createElement("div");
 
-            holder.innerHTML = content;
+            /* strings are text, never markup: a message or a template the
+               model or the operator wrote cannot inject into the dialog */
+            holder.innerHTML = escape(content);
 
             return holder;
         }

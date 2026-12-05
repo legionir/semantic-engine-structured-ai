@@ -320,6 +320,17 @@ function twoProjectRoots() {
 }
 
 
+/* one broken scenario file must not take the whole runner down with it */
+async function runScenario(name, ctx) {
+    try {
+        await require(name)(ctx);
+    } catch (error) {
+        results.push({ name, ok: false, error });
+        console.log(`  FAIL ${name}`);
+        console.log(`       ${error.message}`);
+    }
+}
+
 async function main() {
 
     await startStub();
@@ -356,8 +367,8 @@ async function main() {
         twoProjectRoots
     };
 
-    await require("./delegation-projects-cases/01-optional-projectid-is-accepted-unknown-extras")(ctx);
-    await require("./delegation-projects-cases/02-failure-of-one-project-s-sub")(ctx);
+    await runScenario("./delegation-projects-cases/01-optional-projectid-is-accepted-unknown-extras", ctx);
+    await runScenario("./delegation-projects-cases/02-failure-of-one-project-s-sub", ctx);
 
 
     settings.reset("AGENT_BASE_URL");

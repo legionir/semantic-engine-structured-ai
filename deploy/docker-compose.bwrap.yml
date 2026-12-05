@@ -4,12 +4,14 @@
 #   AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
 #     docker compose -f deploy/docker-compose.bwrap.yml up --build
 #
-# bubblewrap needs user namespaces, which Docker's default seccomp and
-# AppArmor profiles block, hence the seccomp and apparmor lines. It also
-# mounts a fresh /proc for the command, which the kernel refuses while
-# Docker masks parts of the container's /proc ("Can't mount proc on
-# /newroot/proc"), hence systempaths=unconfined. On hosts that
-# restrict unprivileged user namespaces (Ubuntu 24.04+), also run once:
+# bubblewrap needs user namespaces and mounts, which Docker's default
+# AppArmor profile blocks, hence the apparmor line; seccomp uses the
+# narrower ./seccomp-bwrap.json (default allow, minus kernel escalation
+# syscalls) instead of unconfined. bubblewrap also mounts a fresh /proc
+# for the command, which the kernel refuses while Docker masks parts of
+# the container's /proc ("Can't mount proc on /newroot/proc"), hence
+# systempaths=unconfined. On hosts that restrict unprivileged user
+# namespaces (Ubuntu 24.04+), also run once:
 #   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
 services:
@@ -28,7 +30,7 @@ services:
       # projects in ./structured-temp/main/projects/<name>/files
       STRUCTURED_AI_ROOT: /data
     security_opt:
-      - seccomp=unconfined
+      - seccomp=./seccomp-bwrap.json
       - apparmor=unconfined
       - systempaths=unconfined
     volumes:

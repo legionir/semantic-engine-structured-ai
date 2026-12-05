@@ -13,8 +13,9 @@
 # structured-ai-data (image ownership is preserved, so the runtime user can
 # write on first boot); deploy/docker-compose.bwrap.yml is the bind-mount
 # variant CI uses, where ./structured-temp must be writable by the user
-# `structured`. See that file for why bubblewrap needs seccomp, apparmor and
-# systempaths unconfined, and the Ubuntu 24.04 sysctl it may require.
+# `structured`. See that file for why bubblewrap needs apparmor and
+# systempaths unconfined (seccomp uses the narrower deploy/seccomp-bwrap.json),
+# and the Ubuntu 24.04 sysctl it may require.
 
 services:
   structured-ai:
@@ -32,7 +33,10 @@ services:
       AGENT_CONSOLE_TOKEN: "${AGENT_CONSOLE_TOKEN:?export AGENT_CONSOLE_TOKEN first, e.g. openssl rand -base64 24}"
       STRUCTURED_AI_ROOT: /data
     security_opt:
-      - seccomp=unconfined
+      # Narrower than unconfined: deploy/seccomp-bwrap.json allows
+      # everything bubblewrap and Node need and refuses the kernel
+      # escalation primitives (module loading, kexec, eBPF, perf).
+      - seccomp=./deploy/seccomp-bwrap.json
       - apparmor=unconfined
       - systempaths=unconfined
     volumes:

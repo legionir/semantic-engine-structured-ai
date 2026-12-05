@@ -54,19 +54,31 @@ const errorBubbles = () =>
     [...byId("chat").querySelectorAll(".bubble")].filter(bubble => bubble.className.includes("error"));
 
 
+/* one broken scenario file must not take the whole runner down with it */
+async function runScenario(name, ctx) {
+    try {
+        await require(name)(ctx);
+    } catch (error) {
+        try { card.close(); } catch { /* the dialog may never have opened */ }
+        results.push({ name, ok: false, error });
+        console.log(`  FAIL ${name}`);
+        console.log(`       ${error.message}`);
+    }
+}
+
 async function staticChecks() {
 
     console.log("static invariants");
 
-    await require("./scenarios/static-invariants")({ test });
+    await runScenario("./scenarios/static-invariants", { test });
 
     console.log("\nsafe markdown");
 
-    await require("./scenarios/markdown")({ test });
+    await runScenario("./scenarios/markdown", { test });
 
     console.log("\nlogin gate");
 
-    await require("./scenarios/auth-gate")({ test });
+    await runScenario("./scenarios/auth-gate", { test });
 }
 
 
@@ -88,9 +100,9 @@ async function behaviour() {
 
     const requests = pattern => console_.posted.filter(item => pattern.test(item.url));
 
-    await require("./scenarios/rendering")({ test, console_, settle, byId, card, requests });
+    await runScenario("./scenarios/rendering", { test, console_, settle, byId, card, requests });
 
-    await require("./scenarios/failures")({ test, console_, settle, byId, card, backdrops, errorBubbles, Modal });
+    await runScenario("./scenarios/failures", { test, console_, settle, byId, card, backdrops, errorBubbles, Modal });
 }
 
 

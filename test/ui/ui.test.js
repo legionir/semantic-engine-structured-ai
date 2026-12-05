@@ -62,71 +62,83 @@ function backdrops() {
 }
 
 
+/* one broken scenario file must not take the whole runner down with it */
+async function runScenario(name, ctx) {
+    try {
+        await require(name)(ctx);
+    } catch (error) {
+        try { card.close(); } catch { /* the dialog may never have opened */ }
+        results.push({ name, ok: false, error });
+        console.log(`  FAIL ${name}`);
+        console.log(`       ${error.message}`);
+    }
+}
+
 async function main() {
 
     console.log("modal service");
 
-    await require("./scenarios/modal-service")({ test, Modal, backdrops });
+    await runScenario("./scenarios/modal-service", { test, Modal, backdrops });
 
     console.log("\nconsole rendering");
 
     const console_ = await loadConsole();
 
-    await require("./scenarios/execution-card")({ test, Modal, backdrops, card, console_ });
+    await runScenario("./scenarios/execution-card", { test, Modal, backdrops, card, console_ });
 
-    await require("./scenarios/conversation")({ test, card, console_ });
+    await runScenario("./scenarios/conversation", { test, card, console_ });
 
-    await require("./scenarios/settings-and-modals")({ test, Modal, backdrops, card, console_ });
+    await runScenario("./scenarios/settings-and-modals", { test, Modal, backdrops, card, console_ });
 
-    await require("./scenarios/providers-layers")({ test, Modal, backdrops, card, console_ });
+    await runScenario("./scenarios/providers-layers", { test, Modal, backdrops, card, console_ });
 
-    await require("./scenarios/events-log")({ test, Modal, backdrops, card, console_ });
+    await runScenario("./scenarios/events-log", { test, Modal, backdrops, card, console_ });
 
-    await require("./scenarios/projects")({ test, Modal, backdrops, card, console_ });
+    await runScenario("./scenarios/projects", { test, Modal, backdrops, card, console_ });
 
     console.log("\nparallel conversations, queue and notifications");
 
-    await require("./scenarios/conversations")({ test, console_ });
+    await runScenario("./scenarios/conversations", { test, console_ });
 
     console.log("\neach project keeps its own page");
 
-    await require("./scenarios/project-switch")({ test, console_ });
+    await runScenario("./scenarios/project-switch", { test, console_ });
 
     console.log("\nprojects manager and attachments");
 
-    await require("./scenarios/project-manager")({ test, backdrops, console_ });
+    await runScenario("./scenarios/project-manager", { test, backdrops, console_ });
 
     console.log("\nlogs, terminal and files");
 
-    await require("./scenarios/operator-tools")({ test, backdrops, console_ });
+    await runScenario("./scenarios/operator-tools", { test, backdrops, console_ });
 
     console.log("\nserver readiness: clone, interrupted, system");
 
-    await require("./scenarios/server-readiness")({ test, backdrops, console_ });
+    await runScenario("./scenarios/server-readiness", { test, backdrops, console_ });
 
     console.log("\nagent quality: plan approval, cost, changes, review");
 
-    await require("./scenarios/agent-quality")({ test, backdrops, console_ });
+    await runScenario("./scenarios/agent-quality", { test, backdrops, console_ });
 
     console.log("\nskills: the Skills panel and /skill");
 
-    await require("./scenarios/skills")({ test, backdrops, console_ });
+    await runScenario("./scenarios/skills", { test, backdrops, console_ });
 
     console.log("\nagents: the Agents panel");
 
-    await require("./scenarios/agents-page")({ test, backdrops, console_ });
+    await runScenario("./scenarios/agents-page", { test, backdrops, console_ });
 
     console.log("\nserver health chip");
 
-    await require("./scenarios/health-chip")({ test, backdrops, console_ });
+    await runScenario("./scenarios/health-chip", { test, backdrops, console_ });
 
     console.log("\ntext direction outside the chat");
 
-    await require("./scenarios/direction-views")({ test });
+    await runScenario("./scenarios/direction-views", { test });
 
     console.log("\nphone tab bar");
 
-    await require("./scenarios/mobile-tabs")({ test, backdrops, console_ });
+    await runScenario("./scenarios/mobile-tabs", { test, backdrops, console_ });
 
     const failed =
         results.filter(item => !item.ok);
