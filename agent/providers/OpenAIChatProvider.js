@@ -172,6 +172,7 @@ class OpenAIChatProvider extends LLMProvider {
         let id = null;
         let model = request.model;
         let text = "";
+        let reasoning = "";
         let finish = null;
         let usage = null;
 
@@ -207,6 +208,18 @@ class OpenAIChatProvider extends LLMProvider {
             }
 
             const delta = choice.delta || {};
+
+            /* reasoning arrives as its own delta (reasoning_content on most
+               OpenAI-compatible servers, reasoning on some); it reaches the
+               console as { type: "reasoning" } and rides into the answer */
+            const thinking = delta.reasoning_content ?? delta.reasoning;
+
+            if (typeof thinking === "string" && thinking !== "") {
+
+                reasoning += thinking;
+
+                onDelta({ type: "reasoning", text: thinking });
+            }
 
             if (typeof delta.content === "string" && delta.content !== "") {
 
@@ -254,6 +267,7 @@ class OpenAIChatProvider extends LLMProvider {
             model,
             provider: this.name,
             text,
+            reasoning,
             toolCalls: calls.filter(Boolean),
             finishReason: finish,
             usage: usageOf(usage)

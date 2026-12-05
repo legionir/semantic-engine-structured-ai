@@ -264,7 +264,7 @@ function makeUsage({ input, output, total, cached } = {}) {
 
 
 /* The chat.completion answer every adapter returns. */
-function chatResponse({ id, model, provider, text, toolCalls, finishReason, usage, raw }) {
+function chatResponse({ id, model, provider, text, toolCalls, finishReason, usage, raw, reasoning }) {
 
     const calls =
         (toolCalls || [])
@@ -285,6 +285,12 @@ function chatResponse({ id, model, provider, text, toolCalls, finishReason, usag
         role: "assistant",
         content: calls.length > 0 && content === "" ? null : content
     };
+
+    /* the reasoning survives into the answer, so the reporter can turn it
+       into agent:thinking the same way a non-streamed message does */
+    if (typeof reasoning === "string" && reasoning !== "") {
+        message.reasoning_content = reasoning;
+    }
 
     if (calls.length > 0) {
         message.tool_calls = calls;

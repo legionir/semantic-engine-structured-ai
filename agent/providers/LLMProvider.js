@@ -15,9 +15,12 @@
 | complete(request, { signal, onDelta, timeoutMs }) runs one request: it
 | does not retry failures (the ProviderRouter does), it turns every
 | failure into a ProviderError, and with request.stream it reports deltas
-| ({ type: "text", text } | { type: "tool_call", index, id, name,
-| arguments }) while it assembles the same final answer a non-streamed
-| call returns.
+| ({ type: "text", text } | { type: "reasoning", text } |
+| { type: "tool_call", index, id, name, arguments }) while it assembles
+| the same final answer a non-streamed call returns. Adapters that read
+| reasoning (the OpenAI-compatible family) also keep it on the answer as
+| message.reasoning_content; Anthropic, Gemini, Ollama, Bedrock and the
+| Responses API do not map their thinking fields yet — document-only.
 |
 | A spec is plain data: { provider, baseUrl, apiKey, model, temperature,
 | headers, promptCaching, timeoutMs, ...adapter options }. It comes from

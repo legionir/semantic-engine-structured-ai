@@ -551,6 +551,22 @@ module.exports = async function Conversation({ test, card, console_ }) {
         const elapsed = /([\d.]+) s/.exec(pending[0].textContent);
         assert.ok(elapsed && Number(elapsed[1]) > 0);
 
+        /* the streamed reasoning and the streamed answer are both shown
+           while the request is still in flight */
+        console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", reasoning: "checking the plan" });
+        assert.match(chat.querySelector(".pending .partial.reasoning").textContent, /checking the plan/, "the reasoning half of the waiting bubble");
+
+        console_.send({
+            type: "model:delta",
+            agent: "main_agent",
+            role: "MAIN",
+            text: "{\"version\":\"1.0\",\"action\":\"final\",\"tool_calls\":null,\"delegations\":null,\"response\":{\"type\":\"text\",\"content\":\"MOCK_OK\"},\"data\":null,\"error\":null,\"performed\":null}"
+        });
+        const streamed = chat.querySelector(".pending .partial");
+        assert.ok(streamed, "the streamed answer is shown while it is still being written");
+        assert.match(streamed.textContent, /MOCK_OK/, "the content field of the action, not the JSON");
+        assert.match(chat.querySelector(".pending > .who").textContent, /· writing$/, "the title says it is writing");
+
         console_.send({
             type: "request:end",
             agent: "main_agent",

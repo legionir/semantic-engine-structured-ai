@@ -290,6 +290,7 @@ function streamSession(deps, { agent, role }, requestSignal) {
             ? delta => {
                 watchdog.touch();
                 if (delta.type === "text" && delta.text) deltas.push({ text: delta.text });
+                if (delta.type === "reasoning" && delta.text) deltas.push({ reasoning: delta.text });
             }
             : undefined,
 

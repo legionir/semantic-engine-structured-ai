@@ -61,12 +61,19 @@ export function streamingCall(text) {
     const calls = raw.indexOf("\"tool_calls\"");
     if (calls === -1) return null;
 
+    /* only the tool_calls array itself: a "name" in "delegations", "data"
+       or anywhere after it is not a call being written, and a final answer
+       (tool_calls: null) has no call at all — returning {tool: null} for it
+       used to suppress the content the user waits for */
     const rest = raw.slice(calls);
+    const boundary = rest.indexOf("\"delegations\"");
+    const scope = boundary === -1 ? rest : rest.slice(0, boundary);
     const name = /"name"\s*:\s*"([^"\\]*)"/g;
     let call = { tool: null, path: null, from: 0 };
-    for (let match; (match = name.exec(rest)) !== null;) call = { tool: match[1], path: null, from: name.lastIndex };
+    for (let match; (match = name.exec(scope)) !== null;) call = { tool: match[1], path: null, from: name.lastIndex };
+    if (call.tool === null) return null;
 
-    const target = /"path"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(rest.slice(call.from));
+    const target = /"path"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(scope.slice(call.from));
     if (target) call.path = target[1].replace(/\\([\\"/])/g, "$1");
 
     return { tool: call.tool, path: call.path };
