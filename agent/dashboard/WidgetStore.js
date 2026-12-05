@@ -277,12 +277,14 @@ function seedIfNew(dir) {
 
 async function seedOnce(dir) {
 
-    /* first use: the parent is missing, so the samples are copied in */
-    const parentExisted = fs.existsSync(path.dirname(dir));
+    /* first use: the folder itself is missing, so the samples are copied in.
+       Checking the folder (not its parent) is what makes seeding fire on a
+       normal first install where the data root already exists. */
+    const dirExisted = fs.existsSync(dir);
 
     await fs.promises.mkdir(dir, { recursive: true });
 
-    if (parentExisted) {
+    if (dirExisted) {
         return;
     }
 

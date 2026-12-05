@@ -23,6 +23,7 @@ const RunLock = require("../persistence/RunLock");
 const DataRoot = require("../persistence/DataRoot");
 const { logs } = require("../runtime/LogStore");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
+const { detectPlanOnly } = require("../runtime/PlanOnlyIntent");
 
 
 module.exports = function createRunAgent(host) {
@@ -61,13 +62,28 @@ module.exports = function createRunAgent(host) {
         const projectContext =
             resolveRunProjectContext(options);
 
+        /* R34: a plain-language plan-only request starts in plan mode even
+           when the composer toggle was not used. */
+        const planIntent =
+            options.plan_mode === true
+                ? { detected: false, marker: null }
+                : detectPlanOnly(options.task);
+
+        if (planIntent.detected) {
+
+            events.emit("run:plan_only_detected", {
+                task: options.task || "",
+                marker: planIntent.marker
+            });
+        }
+
         const context =
             runManager.createRun({
                 task: options.task || "",
                 parentRunId: options.parent_run_id || null,
                 project: projectContext,
                 reasoningEffort: options.reasoning_effort || null,
-                planMode: options.plan_mode === true,
+                planMode: options.plan_mode === true || planIntent.detected,
                 goal: options.goal || null,
                 maxCostUsd: options.max_cost_usd ?? null,
                 approvalPolicy: options.approval_policy || null

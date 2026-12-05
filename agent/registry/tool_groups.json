@@ -62,6 +62,7 @@
     "sensitive": true,
     "default_policy": "mixed: inspection is allowed, mutation needs approval",
     "tools": [
+      "git_init",
       "git_status",
       "git_diff",
       "git_log",

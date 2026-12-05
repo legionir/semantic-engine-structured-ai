@@ -378,7 +378,7 @@ function validateAction(
             ) {
 
                 throw new Error(
-                    "A registered-agent delegation must set persona, skills and tools to null."
+                    "A registered-agent delegation must set persona, skills and tools to null. For a registered agent send only {\"agent\": \"<name>\", \"task\": \"...\"}; the registry already defines its skills and tools."
                 );
             }
 
@@ -388,7 +388,7 @@ function validateAction(
             ) {
 
                 throw new Error(
-                    "A registered-agent delegation must set persona, skills and tools to null."
+                    "A registered-agent delegation must set persona, skills and tools to null. For a registered agent send only {\"agent\": \"<name>\", \"task\": \"...\"}; the registry already defines its skills and tools."
                 );
             }
 

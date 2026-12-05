@@ -97,6 +97,7 @@
       "Never reset or clean user changes without explicit authorization."
     ],
     "tools": [
+      "git_init",
       "git_status",
       "git_diff",
       "git_log",

@@ -315,7 +315,30 @@ async function gitCommit(args, context) {
 }
 
 
+async function gitInit(args, context) {
+
+    const ctx = ToolContext.from(context);
+
+    const argv = ["init"];
+
+    if (args.initial_branch !== undefined) {
+        argv.push("--initial-branch", assertString(args.initial_branch, "initial_branch"));
+    }
+
+    const result = await gitExec(ctx, args.cwd, argv);
+
+    /* confirm the fresh repository answers, and surface the initial branch */
+    const status = await gitExec(ctx, args.cwd, ["status", "--short", "--branch"]);
+
+    return {
+        ...result,
+        stdout: `${result.stdout}${status.stdout}`.trim()
+    };
+}
+
+
 module.exports = {
+    git_init: gitInit,
     git_status: gitStatus,
     git_diff: gitDiff,
     git_log: gitLog,

@@ -380,13 +380,12 @@ async function finalize(ctx) {
 
             progress.continuations++;
 
+            /* R34: the model's final answer is still delivered before the run continues. */
+            RunState.emitInterimFinal(h, message, action, openSteps, progress.continuations);
+
             h.logLine(
                 "main_agent",
-                `Plan still has ${openSteps} open step(s); continuing with "${
-                    planSummary.next_step
-                        ? planSummary.next_step.title
-                        : "the next step"
-                }".`
+                `Plan still has ${openSteps} open step(s); continuing with "${planSummary.next_step?.title ?? "the next step"}".`
             );
 
             h.events.emit("run:continue", {

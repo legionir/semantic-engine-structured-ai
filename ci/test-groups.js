@@ -81,7 +81,8 @@ const GROUPS = [
             "test/tools/project-tools.test.js",
             "test/tools/tool-runtime.test.js",
             "test/tools/process-reliability.test.js",
-            "test/tools/tools.test.js"
+            "test/tools/tools.test.js",
+            "test/tools/git-init.test.js"
         ]
     },
     {
@@ -137,7 +138,8 @@ const GROUPS = [
         description: "action parser",
         files: [
             "test/actions/parser.test.js",
-            "test/actions/shapes.test.js"
+            "test/actions/shapes.test.js",
+            "test/actions/required-arguments.test.js"
         ]
     },
     {
@@ -150,7 +152,8 @@ const GROUPS = [
             "test/runtime/image-channel.test.js",
             "test/runtime/runtime.test.js",
             "test/runtime/token-budget.test.js",
-            "test/runtime/request-usage.test.js"
+            "test/runtime/request-usage.test.js",
+            "test/runtime/plan-only-intent.test.js"
         ]
     },
     {
@@ -188,6 +191,7 @@ const GROUPS = [
             "test/persistence/repositories.test.js",
             "test/persistence/atomic-saves.test.js",
             "test/persistence/concurrent-saves.test.js",
+            "test/persistence/widget-seed.test.js",
             "test/persistence/run-lock.test.js",
             "test/persistence/retention.test.js",
             "test/persistence/session-size.test.js",

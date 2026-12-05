@@ -152,6 +152,23 @@ function loopNoticeMessage(signature, repeats) {
 }
 
 
+/*
+| R34: when the continuation gate keeps a run going, the final answer the
+| model just produced is still delivered as an interim response before the
+| run continues, so a plan the user asked for is never silently swallowed.
+*/
+
+function emitInterimFinal(h, message, action, openSteps, attempt) {
+
+    h.events.emit("run:interim_final", {
+        agent: "main_agent",
+        response: message.content ?? JSON.stringify(action),
+        open_steps: openSteps,
+        attempt
+    });
+}
+
+
 function planContinuationMessage(summary, remainingMs) {
 
     return {
@@ -326,6 +343,7 @@ module.exports = {
     wrapUpMessage,
     loopNoticeMessage,
     planContinuationMessage,
+    emitInterimFinal,
     nudgeMessage,
     delegationHintMessage,
     shouldHintDelegation
