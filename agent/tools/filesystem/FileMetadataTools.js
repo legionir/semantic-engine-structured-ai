@@ -7,7 +7,6 @@ const crypto = require("crypto");
 const settings = require("../../config");
 
 const PathBoundary = require("./PathBoundary");
-const BestEffort = require("../../runtime/BestEffort");
 
 
 /*
