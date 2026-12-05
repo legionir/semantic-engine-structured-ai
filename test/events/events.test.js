@@ -111,6 +111,32 @@ async function main() {
     assert.equal(captured[1].turn_id, "scoped-turn");
   });
 
+  await test("a payload's null correlation fields never erase the context's", async () => {
+    const bus = new eventKit.EventBus({ clock: { now: () => 1 } });
+    bus.setContext({ run_id: "r-1", turn_id: "t-1", scope: "main_agent", iteration: 5 });
+
+    /* a caller whose narrower context has no iteration passes null; the
+       bus's running iteration must survive, or every step of the turn
+       collapses onto one execution key in the console */
+    const kept = bus.emit("tool:start", { iteration: null, scope: null, name: "fs_read" });
+    assert.equal(kept.iteration, 5, "the context's iteration stands");
+    assert.equal(kept.scope, "main_agent");
+    assert.equal(kept.turn_id, "t-1");
+    assert.equal(kept.run_id, "r-1");
+
+    /* a real payload value still wins over the context */
+    const own = bus.emit("tool:end", { iteration: 7, scope: "reviewer", name: "fs_read" });
+    assert.equal(own.iteration, 7);
+    assert.equal(own.scope, "reviewer");
+    assert.equal(own.turn_id, "t-1");
+
+    /* with no context the fields stay null as before */
+    const bare = new eventKit.EventBus({ clock: { now: () => 1 } });
+    const empty = bare.emit("run:start", { iteration: null });
+    assert.equal(empty.iteration, null);
+    assert.equal(empty.turn_id, null);
+  });
+
   await test("EventProjector filters cross-project events and aggregates global metadata", () => {
     const projector = new eventKit.EventProjector();
     const own = { seq: 1, type: "tool:end", at: 1, run_id: "a", turn_id: "a_t1", scope: "a", iteration: 1, project_id: "prj-a", result: "secret" };

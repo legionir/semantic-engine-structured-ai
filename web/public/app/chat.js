@@ -268,7 +268,11 @@ function isAnswer(message) {
 
 export function waitingText(waiting, now = Date.now()) {
 
-    return waiting ? `${(Math.max(0, now - waiting.since) / 1000).toFixed(1)} s` : "";
+    if (!waiting) return "";
+
+    /* the counter runs from the first streamed text; a waiting request
+       that has said nothing yet has no seconds to show */
+    return `${(Math.max(0, now - (waiting.countSince || waiting.since)) / 1000).toFixed(1)} s`;
 }
 
 
@@ -281,6 +285,10 @@ function PendingBubble({ waiting }) {
     /* writing a tool call shows no text, but it is still writing */
     const writing = Boolean(answer || String(waiting.text || "").trim());
     const target = call?.tool ? `${call.tool}${call.path ? ` → ${call.path}` : ""}` : "";
+
+    /* until the stream sends something there is no bubble, no dashed box
+       and no seconds: the timer starts with the first text */
+    if (!writing && !live && !target) return null;
 
     /* like a finished thinking bubble: the title (with the time it began)
        above the dashed box, the seconds and what is streamed inside it */

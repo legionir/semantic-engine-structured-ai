@@ -191,7 +191,8 @@ const GROUPS = [
             "test/persistence/run-lock.test.js",
             "test/persistence/retention.test.js",
             "test/persistence/session-size.test.js",
-            "test/persistence/append-path.test.js"
+            "test/persistence/append-path.test.js",
+            "test/persistence/settings-overrides.test.js"
         ]
     },
     {

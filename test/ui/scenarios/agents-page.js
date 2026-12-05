@@ -145,17 +145,19 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
         const subtitle = dialog().querySelector(".modal-subtitle").textContent.split("·").map(item => item.trim());
         assert.deepEqual(subtitle, ["2 internal", "1 project", "1 personas"]);
 
-        const groups = [...dialog().querySelectorAll(".agents-group-title")]
-            .map(title => title.textContent.split("·").map(item => item.trim()));
-        assert.deepEqual(groups, [
-            ["Internal agents", "2"],
-            ["Project agents", "1"],
-            ["Discussion personas", "1"]
-        ]);
-        assert.ok(dialog().querySelector(".agents-new"), "the project group offers a New project agent button");
+        /* three tabs carry their counts; only the chosen tab's list is drawn */
+        const tabs = () => [...dialog().querySelectorAll(".agents-tabs .segment")];
+        assert.deepEqual(tabs().map(tab => tab.textContent),
+            ["Internal · 2", "Project · 1", "Discussion · 1"]);
+        assert.equal(tabs()[0].getAttribute("aria-checked"), "true", "Internal opens first");
 
+        const groupTitle = () => dialog().querySelector(".agents-group-title").textContent
+            .split("·").map(item => item.trim());
         const row = name => dialog().querySelector(`.agent-row[data-agent="${name}"]`);
-        assert.equal(dialog().querySelectorAll(".agent-row").length, 4);
+
+        assert.deepEqual(groupTitle(), ["Internal agents", "2"]);
+        assert.equal(dialog().querySelectorAll(".agent-row").length, 2, "one list per tab");
+        assert.equal(dialog().querySelector(".agents-new"), null, "New project agent lives on its own tab");
 
         const analysis = row("code_analysis");
         assert.ok(analysis, "the internal row is keyed by name");
@@ -168,13 +170,24 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
         assert.match(main.querySelector(".agent-source").textContent, /default/);
         assert.equal(main.querySelector(".agent-override"), null);
 
+        tabs()[1].dispatch("click");
+        await sleep(5);
+        assert.deepEqual(groupTitle(), ["Project agents", "1"]);
+        assert.ok(dialog().querySelector(".agents-new"), "the Project tab offers a New project agent button");
         const reviewer = row("reviewer");
         assert.match(reviewer.querySelector(".agent-kind").textContent, /project/);
         assert.match(reviewer.querySelector(".agent-layer").textContent, /L1/);
 
+        tabs()[2].dispatch("click");
+        await sleep(5);
+        assert.deepEqual(groupTitle(), ["Discussion personas", "1"]);
         const persona = row("Security Agent");
         assert.match(persona.querySelector(".agent-kind").textContent, /persona/);
         assert.match(persona.querySelector(".agent-model").textContent, /test-model/);
+
+        tabs()[0].dispatch("click");
+        await sleep(5);
+        assert.ok(row("code_analysis"), "back on Internal for the detail tests");
     });
 
     await test("an agent's detail shows every field and renders its instructions as markdown (item 37)", async () => {
@@ -312,6 +325,8 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
         await sleep(5);
 
         console_.reply("/api/projects", { projects: [{ id: "prj-a", name: "Alpha", rootPath: "/tmp/a" }] });
+        [...dialog().querySelectorAll(".agents-tabs .segment")][1].dispatch("click");
+        await sleep(5);
         dialog().querySelector(".agents-new").dispatch("click");
         await sleep(20);
 
@@ -452,6 +467,8 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
     await test("discussion personas open read-only at their model_role layer", async () => {
 
         const dialog = () => document.querySelector(".modal.agents-modal");
+        [...dialog().querySelectorAll(".agents-tabs .segment")][2].dispatch("click");
+        await sleep(5);
         dialog().querySelector('.agent-row[data-agent="Security Agent"]').dispatch("click");
         await sleep(5);
 

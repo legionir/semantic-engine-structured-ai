@@ -60,6 +60,55 @@ function abortedError(provider) {
 }
 
 
+/*
+| A 413 request_too_large means the body itself does not fit the model:
+| one resend with every oversized message cut to a bound — head and tail of
+| long contents survive, structure, images and the newest wording stay —
+| beats failing a run that only needed a smaller history.
+*/
+const SHRINK = Object.freeze({
+    head: 3000,
+    tail: 600,
+    mark: "\n…[cut to fit the model's request limit]…\n"
+});
+
+
+function shrinkText(text) {
+
+    const raw = String(text);
+
+    if (raw.length <= SHRINK.head + SHRINK.tail) return raw;
+
+    return raw.slice(0, SHRINK.head) + SHRINK.mark + raw.slice(-SHRINK.tail);
+
+}
+
+
+function shrinkMessages(messages) {
+
+    return messages.map(message => {
+
+        if (typeof message?.content === "string") {
+            return { ...message, content: shrinkText(message.content) };
+        }
+
+        if (Array.isArray(message?.content)) {
+            return {
+                ...message,
+                content: message.content.map(part =>
+                    part && typeof part.text === "string"
+                        ? { ...part, text: shrinkText(part.text) }
+                        : part
+                )
+            };
+        }
+
+        return message;
+
+    });
+}
+
+
 class ProviderRouter {
 
     constructor({ config, transport, sleep, random } = {}) {
@@ -174,7 +223,8 @@ class ProviderRouter {
                         ? configured
                         : 2;
 
-            const prepared = { ...request, model: this.modelFor(spec, request) };
+            let prepared = { ...request, model: this.modelFor(spec, request) };
+            let shrunk = false;
 
             for (let attempt = 0; attempt <= retries; attempt++) {
 
@@ -234,6 +284,22 @@ class ProviderRouter {
                     if (emitted) {
                         error.attempts = attempts;
                         throw error;
+                    }
+
+                    /* 413: the body does not fit (the endpoint names it
+                       request_too_large, or the status says it alone). One
+                       smaller resend on the same provider — not a transient
+                       fault, so no backoff and no attempt consumed; the
+                       flag bounds it to once. */
+                    if ((error.code === "request_too_large" || error.status === 413) &&
+                        !shrunk && Array.isArray(prepared.messages)) {
+                        shrunk = true;
+                        prepared = { ...prepared, messages: shrinkMessages(prepared.messages) };
+                        if (typeof options.onRetry === "function") {
+                            options.onRetry({ provider: provider.name, attempt: attempt + 1, error, shrunk: true });
+                        }
+                        attempt--;
+                        continue;
                     }
 
                     if (!error.retryable || attempt === retries) {

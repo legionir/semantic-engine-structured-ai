@@ -20,6 +20,7 @@ import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { Markdown } from "./markdown.js";
 import { render } from "./dom.js";
+import { renderAgentsList } from "./agents-list-view.js";
 
 const ui = { modal: null, body: null, data: null, view: "list", group: null, name: null, projectId: null, edit: null, projects: [], flash: null };
 
@@ -177,69 +178,8 @@ async function afterMutation(text, view) {
     ui.view = view;
     paint();
 }
-function renderList(body) {
-    const data = ui.data || {};
-    const message = messageNode();
-    const wrap = node("div", "agents-list-view");
-    for (const [group, title, entries] of [
-        ["internal", "Internal agents", data.internal || []],
-        ["project", "Project agents", data.project || []],
-        ["personas", "Discussion personas", data.personas || []]
-    ]) {
-        const section = node("section", "agents-group");
-        const head = node("div", "agents-group-head");
-        head.append(node("h3", "agents-group-title", `${title} · ${entries.length}`));
-        if (group === "project") {
-            head.append(action("New project agent", "ghost agents-new", async () => {
-                try {
-                    const result = await request("GET", "/api/projects");
-                    if (!result.ok) throw new Error(result.error);
-                    ui.projects = (result.payload && result.payload.projects) || [];
-                    ui.edit = { mode: "create" };
-                    ui.view = "project-form";
-                    paint();
-                } catch (error) {
-                    sayInto(message, error.message, true);
-                }
-            }));
-        }
-        section.append(head);
-        const list = node("ul", "agents-list");
-        if (!entries.length) list.append(node("li", "empty", "None visible to this token."));
-        for (const entry of entries) list.append(rowFor(group, entry));
-        section.append(list);
-        wrap.append(section);
-    }
-    body.replaceChildren(message, wrap);
-}
 
-function rowFor(group, entry) {
-    const key = entry.name || entry.id;
-    const row = node("li", "agent-row");
-    row.dataset.agent = key;
-    row.setAttribute("role", "button");
-    row.tabIndex = 0;
-    const open = () => {
-        ui.view = "detail";
-        ui.group = group;
-        ui.name = key;
-        ui.projectId = entry.project_id || null;
-        paint();
-    };
-    row.addEventListener("click", open);
-    row.addEventListener("keydown", event => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
-    });
-    row.append(
-        node("span", "agent-name", key),
-        chip(group === "personas" ? "persona" : entry.kind, "agent-kind"),
-        chip(entry.layer || entry.model_role || "—", "agent-layer"),
-        node("span", "agent-model", entry.effective_model || "—"),
-        chip(entry.model_source || "—", "agent-source")
-    );
-    if (entry.override) row.append(chip("override", "agent-override"));
-    return row;
-}
+
 
 function detailFields(group, entry, add) {
     add("name", "Name", entry.name || entry.id);
@@ -269,7 +209,7 @@ function renderDetail(body) {
     const entry = entryOf();
     if (!entry) {
         ui.view = "list";
-        renderList(body);
+        drawList(body);
         return;
     }
     const group = ui.group;
@@ -331,7 +271,7 @@ function renderOverrideForm(body) {
     const entry = entryOf();
     if (!entry) {
         ui.view = "list";
-        renderList(body);
+        drawList(body);
         return;
     }
     const message = messageNode();
@@ -382,7 +322,7 @@ function renderProjectForm(body) {
     const entry = creating ? null : entryOf();
     if (!creating && !entry) {
         ui.view = "list";
-        renderList(body);
+        drawList(body);
         return;
     }
     const message = messageNode();
@@ -456,13 +396,19 @@ function renderProjectForm(body) {
     if (first) setTimeout(() => first.focus(), 20);
 }
 
+/* the list view takes the controller's own helpers and state */
+function drawList(body) {
+    renderAgentsList(body, { ui, paint, node, chip, action, messageNode, sayInto, request });
+}
+
+
 function paint() {
     const body = ui.body;
     if (!body) return;
     if (ui.view === "detail") renderDetail(body);
     else if (ui.view === "override-form") renderOverrideForm(body);
     else if (ui.view === "project-form") renderProjectForm(body);
-    else renderList(body);
+    else drawList(body);
 }
 
 export async function openAgentsModal() {
@@ -477,7 +423,7 @@ export async function openAgentsModal() {
     }
 
     const body = node("div", "agents-body");
-    Object.assign(ui, { body, view: "list", group: null, name: null, projectId: null, edit: null, projects: [], flash: null });
+    Object.assign(ui, { body, view: "list", tab: "internal", group: null, name: null, projectId: null, edit: null, projects: [], flash: null });
     const handle = Modal.open({
         title: "Agents",
         subtitle: subtitleText(),

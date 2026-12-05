@@ -62,15 +62,22 @@ class EventBus {
         /* plan D5: the bus's own envelope (seq, type, at) is written after
            the payload, so a payload field of the same name cannot replace it */
         const event = {
-            run_id: this.context.resolve(payload, "run_id"),
-            turn_id: this.context.resolve(payload, "turn_id"),
-            scope: this.context.resolve(payload, "scope"),
-            iteration: this.context.resolve(payload, "iteration"),
             ...payload,
             seq: this.sequence,
             type,
             at: this.clock.now()
         };
+
+        /* Correlation: the payload's own run/turn/scope/iteration wins, but
+           an explicit null is not a value — a caller whose narrower context
+           passes `iteration: null` (a hook's graph, for example) must not
+           detach the event from the iteration the bus is running, or the
+           console groups every step of the turn under one execution key. */
+        for (const key of ["run_id", "turn_id", "scope", "iteration"]) {
+            if (event[key] === null || event[key] === undefined) {
+                event[key] = this.context.resolve({}, key);
+            }
+        }
 
         /* Only a scoped event carries project_id, preserving legacy shape. */
         if (scoped) {

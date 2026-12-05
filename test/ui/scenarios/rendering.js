@@ -207,9 +207,11 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
     await test("a streamed answer appears in the waiting bubble and goes when the request ends", async () => {
         const chat = byId("chat");
         console_.send({ type: "request:start", agent: "main_agent", role: "MAIN", model: "slow-cpu-model" });
-        const bubble = chat.querySelector(".pending");
-        assert.ok(bubble);
+        assert.equal(chat.querySelector(".pending"), null,
+            "before the stream says anything there is no bubble, box or seconds");
         console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", reasoning: "Let me look", text: "" });
+        const bubble = chat.querySelector(".pending");
+        assert.ok(bubble, "the bubble appears with the first streamed text");
         assert.match(chat.querySelector(".pending .partial.reasoning").textContent, /Let me look/);
         console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text: "{\"type\":\"final\",\"content\":\"سلام، the fix is" });
         console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text: " ready\\n- tests pass" });
