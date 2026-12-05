@@ -89,7 +89,9 @@ module.exports = async function AgentQualityRoutes(shared, request) {
 
             const root = rootFor(shared, url.searchParams.get("projectId"));
 
-            sendJson(res, 200, { enabled: RunSnapshots.enabled(), runs: await RunSnapshots.list(root) });
+            /* root travels with the answer so an empty list can say which
+               folder was asked about (the dialog is per project) */
+            sendJson(res, 200, { enabled: RunSnapshots.enabled(), root, runs: await RunSnapshots.list(root) });
             return true;
         }
 

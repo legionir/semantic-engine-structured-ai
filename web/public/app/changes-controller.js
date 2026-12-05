@@ -92,6 +92,8 @@ const actions = {
 
         view.loading = false;
         view.runs = result.ok ? result.payload.runs || [] : [];
+        view.root = result.ok ? result.payload.root || null : null;
+        view.enabled = result.ok ? result.payload.enabled !== false : null;
         view.error = result.ok ? null : result.error;
         redraw();
 

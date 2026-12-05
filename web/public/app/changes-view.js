@@ -30,6 +30,8 @@ export function createChangesState() {
 
     return {
         runs: [],
+        root: null,
+        enabled: null,
         loading: false,
         error: null,
         selected: null,
@@ -277,7 +279,9 @@ export function ChangesBody({ view, actions }) {
     if (view.loading && view.runs.length === 0) return html`<${SkeletonRows} count=${4} label="Loading task changes…" />`;
     if (view.error && view.runs.length === 0) return html`<p class="interrupted-error">${view.error}</p>`;
     if (view.runs.length === 0) {
-        return html`<p class="muted">No task has been recorded yet. Each task in a git project gets a before and after snapshot (RUN_SNAPSHOTS).</p>`;
+        const where = view.root ? ` in ${view.root}` : "";
+        const off = view.enabled === false ? " RUN_SNAPSHOTS is off, so tasks are not being recorded." : "";
+        return html`<p class="muted">No task has been recorded yet${where}. Each task in a git project gets a before and after snapshot (RUN_SNAPSHOTS).${off}</p>`;
     }
 
     const files = view.diff?.files || [];
