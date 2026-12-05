@@ -177,13 +177,13 @@ async function loadConsole() {
             description: "Optional outbound HTTP or SOCKS5 proxy."
         },
         {
-            key: "ENDPOINT_MAIN_API_KEY",
+            key: "ENDPOINT_MAIN_FALLBACKS",
             group: "endpoint.main",
             type: "string",
-            value: "sk…ab",
+            value: "p1/model…",
             source: "override",
             secret: true,
-            description: "Main endpoint API key."
+            description: "Main endpoint fallbacks."
         },
         {
             key: "ENDPOINT_MAIN_MODEL",

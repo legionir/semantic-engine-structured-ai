@@ -271,7 +271,6 @@
   font-size: 12.5px;
   line-height: 1.3;
 }
-.mcp-actions button.danger:hover { border-color: var(--bad); color: var(--bad); }
 
 .mcp-tools { margin-top: 6px; }
 .mcp-tools > h3 {
@@ -449,7 +448,6 @@ button.mcp-header-add { min-height: 30px; padding: 4px 10px; font-size: 12px; }
 .mcp-add .modal-row,
 .mcp-activate .modal-row,
 .mcp-secret-add .modal-row { justify-content: flex-start; margin-top: 4px; }
-.modal-row button.danger:hover { border-color: var(--bad); color: var(--bad); }
 
 /* ------------------------------------------------------------ discussion */
 
@@ -710,7 +708,12 @@ button.ghost.active {
 .snapshot-files { margin: 0; padding-left: 18px; }
 .snapshot-actions { margin: 8px 0; }
 .snapshot-patch, .review-result pre { max-height: 360px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--panel-2); font-size: 12px; white-space: pre; }
-button.danger { background: var(--bad); color: #fff; }
+/* a danger action is solid red with white text — including on hover and
+   in its ghost form, so the label never takes the background's colour */
+button.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
+button.danger:hover { color: #fff; }
+button.ghost.danger,
+button.ghost.danger:hover { background: var(--bad); color: #fff; border-color: var(--bad); }
 .review-form { display: flex; flex-wrap: wrap; gap: 8px; }
 .review-form select, .review-form input { padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); color: var(--text); font: inherit; }
 .review-findings { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
