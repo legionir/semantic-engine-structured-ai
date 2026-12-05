@@ -272,7 +272,8 @@ export function waitingText(waiting, now = Date.now()) {
 
     /* the counter runs from the first streamed text; a waiting request
        that has said nothing yet has no seconds to show */
-    return `${(Math.max(0, now - (waiting.countSince || waiting.since)) / 1000).toFixed(1)} s`;
+    if (!waiting.countSince) return "";
+    return `${(Math.max(0, now - waiting.countSince) / 1000).toFixed(1)} s`;
 }
 
 
@@ -286,21 +287,21 @@ function PendingBubble({ waiting }) {
     const writing = Boolean(answer || String(waiting.text || "").trim());
     const target = call?.tool ? `${call.tool}${call.path ? ` → ${call.path}` : ""}` : "";
 
-    /* until the stream sends something there is no bubble, no dashed box
-       and no seconds: the timer starts with the first text */
-    if (!writing && !live && !target) return null;
-
-    /* like a finished thinking bubble: the title (with the time it began)
-       above the dashed box, the seconds and what is streamed inside it */
+    /* from the request's start the card is on screen with its title —
+       it is never removed, and its three slots (seconds, call line, the
+       writing window) are always laid out, so the card's width and
+       height do not change across waiting, writing and finished: only
+       the slot contents change as the stream arrives */
     const who = waiting.model || waiting.agent;
     const title = writing ? `${who} · writing` : ["Thinking", waiting.since ? clock(waiting.since) : null, who].filter(Boolean).join(" · ");
+    const streaming = Boolean(waiting.countSince || live || target);
 
     return html`<div class="bubble assistant pending" key="pending">
         <span class="who" dir="ltr">${title}</span>
-        <div class="pending-box">
+        <div class=${`pending-box${streaming ? " is-live" : ""}`}>
             <span class="text">${waitingText(waiting)}</span>
-            ${target ? html`<span class="call" dir="ltr" title=${target}>${target}</span>` : null}
-            ${live ? html`<div class=${`partial${answer ? "" : " reasoning"}`} dir="auto">${live.slice(-1500)}</div>` : null}
+            <span class="call" dir="ltr" title=${target || null}>${target}</span>
+            <div class=${`partial${answer ? "" : " reasoning"}`} dir="auto"><span>${live.slice(-1500)}</span></div>
         </div>
     </div>`;
 }

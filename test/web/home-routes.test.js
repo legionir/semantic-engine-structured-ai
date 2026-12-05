@@ -320,6 +320,63 @@ async function main() {
         }
     });
 
+    await test("the chat's model picker lists the default catalog and every provider, and a chosen model reaches the call", async () => {
+
+        /* an OpenAI-compatible /models for one provider */
+        const provider = http.createServer((req, res) => {
+            res.writeHead(req.url.endsWith("/models") ? 200 : 404, { "content-type": "application/json" });
+            res.end(JSON.stringify({ data: [{ id: "pick-a" }, { id: "pick-b" }] }));
+        });
+        await new Promise(resolve => provider.listen(0, "127.0.0.1", resolve));
+        const providerUrl = `http://127.0.0.1:${provider.address().port}/v1`;
+
+        const requests = [];
+        const original = runtime.callAI;
+        runtime.callAI = async options => {
+            requests.push(options);
+            return { model: "test-model", choices: [{ message: { content: "ok" } }] };
+        };
+
+        try {
+            settings.set("PROVIDERS", JSON.stringify([
+                { id: "pp", type: "openai-compatible", baseUrl: providerUrl, apiKey: "" }
+            ]));
+
+            const listed = await call("GET", "/api/chats/models");
+            assert.strictEqual(listed.status, 200, JSON.stringify(listed.body));
+            assert.deepStrictEqual(listed.body.groups.map(group => group.name), ["default", "pp"]);
+            const group = listed.body.groups.find(item => item.name === "pp");
+            assert.strictEqual(group.prefix, "pp");
+            assert.deepStrictEqual(group.models, ["pick-a", "pick-b"]);
+            assert.ok(listed.body.errors, "an unreachable primary endpoint is reported, not fatal");
+
+            const created = await call("POST", "/api/chats");
+            const id = created.body.chat.id;
+
+            const chosen = await call("POST", `/api/chats/${id}/messages`, { content: "use pp", model: "pp/pick-a" });
+            assert.strictEqual(chosen.status, 200, JSON.stringify(chosen.body));
+            assert.strictEqual(requests[0].agentDefinition.model, "pp/pick-a", "the chosen model reaches the model call");
+            assert.strictEqual(chosen.body.chat.messages.at(-1).model, "test-model");
+
+            const auto = await call("POST", `/api/chats/${id}/messages`, { content: "auto" });
+            assert.strictEqual(auto.status, 200, JSON.stringify(auto.body));
+            assert.strictEqual(requests[1].agentDefinition.model, undefined, "no model chosen means no agent model");
+
+            /* a model name is capped before any call goes out */
+            const long = await call("POST", `/api/chats/${id}/messages`, { content: "x", model: "m".repeat(301) });
+            assert.strictEqual(long.status, 400);
+            assert.strictEqual(requests.length, 2);
+
+            /* the picker sits behind the same gate as the chats themselves */
+            const scoped = await call("GET", "/api/chats/models", null, { token: SCOPED });
+            assert.strictEqual(scoped.status, 403);
+        } finally {
+            runtime.callAI = original;
+            settings.reset("PROVIDERS");
+            await new Promise(resolve => provider.close(resolve));
+        }
+    });
+
     await test("a model that answers the plain chat with the agent envelope shows the answer, not the JSON", () => {
 
         const DirectChat = require(path.join(REPO, "agent", "dashboard", "DirectChat"));

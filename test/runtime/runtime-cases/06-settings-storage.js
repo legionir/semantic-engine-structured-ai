@@ -234,7 +234,7 @@ module.exports = async function settingsStorageCases(ctx) {
         settings.reset("MAX_RUN_MS");
     });
 
-    await test("temperature and model overrides outrank a profile", async () => {
+    await test("a temperature override outranks a profile, the console's model pick does too", async () => {
 
         const profile = { model: "profile-model", temperature: 0.9 };
 
@@ -244,11 +244,20 @@ module.exports = async function settingsStorageCases(ctx) {
         settings.set("AGENT_MODEL", "chosen-model");
         settings.set("AGENT_TEMPERATURE", 0.1);
 
-        assert.equal(runtime.activeModel(profile), "chosen-model");
-        assert.equal(runtime.activeTemperature(profile), 0.1);
+        try {
+            /* a settings AGENT_MODEL is the default level: the profile's
+               own model outranks it, the temperature override still wins */
+            assert.equal(runtime.activeModel(profile), "profile-model");
+            assert.equal(runtime.activeTemperature(profile), 0.1);
 
-        settings.reset("AGENT_MODEL");
-        settings.reset("AGENT_TEMPERATURE");
+            /* the console's /model session pick outranks the profile */
+            runtime.setModelOverride("session-model");
+            assert.equal(runtime.activeModel(profile), "session-model");
+        } finally {
+            runtime.setModelOverride("");
+            settings.reset("AGENT_MODEL");
+            settings.reset("AGENT_TEMPERATURE");
+        }
 
         assert.equal(runtime.activeModel(profile), "profile-model");
         assert.equal(runtime.activeTemperature(profile), 0.9);

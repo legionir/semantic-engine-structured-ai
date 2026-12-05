@@ -15,6 +15,8 @@ import { directionOf, syncDirection } from "../app/direction.js";
 import { api, html, bytes, storageGet, storageSet } from "./api.js";
 
 const LAST_CHAT_KEY = "structured-ai.home.chat";
+/* the model the composer's picker chose; "" (Auto) is the default */
+const MODEL_KEY = "structured-ai.home.chat.model";
 /* the server enforces CHAT_MAX_ATTACHMENT_BYTES; this only stops a huge read */
 const LIMITS = Object.freeze({ fileBytes: 20 * 1024 * 1024 });
 
@@ -24,7 +26,9 @@ const state = {
     files: [],
     sending: false,
     error: "",
-    loaded: false
+    loaded: false,
+    model: storageGet(MODEL_KEY) || "",
+    modelGroups: null
 };
 
 let container = null;
@@ -49,6 +53,19 @@ async function refreshList() {
 
     const { chats } = await api("/api/chats");
     state.chats = chats;
+}
+
+
+/* the picker's groups: the default catalog and one per available
+   provider; a failure leaves that group empty, never the whole list */
+async function loadModels() {
+
+    try {
+        const { groups } = await api("/api/chats/models");
+        state.modelGroups = Array.isArray(groups) ? groups : [];
+    } catch {
+        state.modelGroups = [];
+    }
 }
 
 
@@ -181,7 +198,11 @@ async function send(textarea) {
 
         const { chat } = await api(`/api/chats/${encodeURIComponent(state.chat.id)}/messages`, {
             method: "POST",
-            body: { content, attachments: files.map(({ name, type, data }) => ({ name, type, data })) }
+            body: {
+                content,
+                attachments: files.map(({ name, type, data }) => ({ name, type, data })),
+                ...(state.model ? { model: state.model } : {})
+            }
         });
 
         state.chat = chat;
@@ -264,6 +285,36 @@ function Message({ message }) {
 }
 
 
+function modelValue(group, name) {
+
+    return group.prefix ? `${group.prefix}/${name}` : name;
+}
+
+
+function ModelPicker() {
+
+    const groups = (state.modelGroups || []).filter(group => (group.models || []).length > 0);
+    /* a saved choice whose provider disappeared stays selectable */
+    const known = new Set(groups.flatMap(group => group.models.map(name => modelValue(group, name))));
+    const stray = state.model && !known.has(state.model) ? [state.model] : [];
+
+    return html`
+        <select class="chat-model" aria-label="Model" title="Model for this chat"
+            value=${state.model}
+            onChange=${event => {
+                state.model = event.currentTarget.value;
+                storageSet(MODEL_KEY, state.model || null);
+            }}>
+            <option value="">Auto</option>
+            ${stray.map(name => html`<option value=${name}>${name}</option>`)}
+            ${groups.map(group => html`
+                <optgroup key=${group.name} label=${group.name}>
+                    ${group.models.map(name => html`<option value=${modelValue(group, name)}>${name}</option>`)}
+                </optgroup>`)}
+        </select>`;
+}
+
+
 function Chat() {
 
     const chat = state.chat;
@@ -324,6 +375,7 @@ function Chat() {
         <form class="chat-composer" onSubmit=${event => { event.preventDefault(); send(event.currentTarget.querySelector("textarea")); }}>
             <textarea class="chat-input" rows="2" placeholder="Message the model…" aria-label="Message"
                 onInput=${event => syncDirection(event.currentTarget)} onKeyDown=${onKeyDown} onPaste=${onPaste}></textarea>
+            <${ModelPicker} />
             <label class="chat-tool attach" title="Attach images or text files">
                 <span class="visually-hidden">Attach files</span>
                 <input type="file" multiple hidden onChange=${event => { addFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
@@ -350,7 +402,7 @@ export async function mountChat(element) {
     });
 
     try {
-        await refreshList();
+        await Promise.all([refreshList(), loadModels()]);
         const last = storageGet(LAST_CHAT_KEY);
         const target = state.chats.find(item => item.id === last) || state.chats[0];
         if (target) await openChat(target.id);

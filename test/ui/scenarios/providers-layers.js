@@ -376,6 +376,55 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         }
     });
 
+    await test("the Global config's Agent model offers every role's catalog, not only Main's", async () => {
+        try {
+            /* a catalog where each role lists its own models */
+            console_.reply("GET /api/settings", {
+                settings: [
+                    ...settingsList(),
+                    setting("AGENT_MODEL", "endpoint", "auto-switch")
+                ]
+            });
+            console_.reply("/api/models", {
+                models: ["main-a"],
+                byRole: {
+                    MAIN: ["main-a"], L1: ["l1-b"], L2: ["l2-c"],
+                    L3: ["l3-d"], SUMMARY: ["sum-e"]
+                },
+                errors: {}
+            });
+
+            /* saving a catalog-config key drops the cached /api/models, so
+               the open below loads this reply */
+            const agentModel = (await (await fetch("/api/settings")).json()).settings
+                .find(item => item.key === "AGENT_MODEL");
+            await controller.saveSetting(agentModel, { value: String(agentModel.value ?? "") });
+
+            const dialog = await openLlm();
+            const row = dialog.querySelector('.setting[data-key="AGENT_MODEL"]');
+            assert.ok(row, "the global config holds the shared model");
+
+            row.querySelector(".model-picker-trigger").dispatch("click");
+            await sleep(30);
+
+            const picker = document.querySelector(".modal.model-picker-modal");
+            assert.ok(picker, "the Agent model picker opens");
+
+            const names = () =>
+                [...picker.querySelectorAll(".model-option:not(.model-option-custom)")]
+                    .map(item => item.textContent.trim());
+            for (let i = 0; i < 50 && names().length < 6; i++) await sleep(10);
+
+            assert.deepEqual(
+                names(),
+                ["auto-switch", "main-a", "l1-b", "l2-c", "l3-d", "sum-e"],
+                "the current value first, then the union of main, l1, l2, l3 and summary — the layers' models are offered too"
+            );
+        } finally {
+            await closeAll();
+        }
+    });
+
     /* leave the replies the later scenarios found */
     console_.reply("GET /api/settings", { settings: originalSettings });
 };
