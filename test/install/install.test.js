@@ -47,7 +47,14 @@ async function main() {
     await test("plan I2: the compose file runs commands through bwrap with the profiles it needs", () => {
         const compose = fs.readFileSync(path.join(REPO, "deploy", "docker-compose.bwrap.yml"), "utf8");
         assert.match(compose, /PROCESS_SANDBOX_MODE: bwrap/);
-        assert.match(compose, /seccomp=unconfined/);
+        /* the seccomp profile narrows unconfined: allow by default, deny escalation */
+        assert.match(compose, /seccomp=\.\/seccomp-bwrap\.json/);
+        const profile = JSON.parse(fs.readFileSync(path.join(REPO, "deploy", "seccomp-bwrap.json"), "utf8"));
+        assert.equal(profile.defaultAction, "SCMP_ACT_ALLOW");
+        const denied = profile.syscalls[0].names;
+        for (const name of ["kexec_load", "init_module", "finit_module", "bpf", "perf_event_open"]) {
+            assert.ok(denied.includes(name), `${name} must stay denied`);
+        }
         assert.match(compose, /apparmor=unconfined/);
         assert.match(compose, /systempaths=unconfined/, "bwrap mounts its own /proc");
         assert.match(fs.readFileSync(path.join(REPO, "Dockerfile"), "utf8"), /bubblewrap/);

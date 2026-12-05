@@ -172,7 +172,7 @@ async function main() {
            correction); the validator itself still requires one */
         const repaired = runtime.readModelAction(envelopeOf(item.input));
 
-        assert.equal(repaired.structured.tool_calls[0].id, "call_1");
+        assert.equal(repaired.structured.tool_calls[0].id, "native_call_1");
 
         try {
 

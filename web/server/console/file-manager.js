@@ -124,16 +124,15 @@ class FileManager {
             const listMax = this.listMax();
             for (const name of names.slice(0, listMax)) {
                 const child = path.join(target, name);
-                try {
-                    const lstats = await fs.promises.lstat(child);
-                    const entry = this.describe(child, lstats);
-                    if (lstats.isSymbolicLink()) {
-                        entry.target_type = await this.linkTargetType(child);
-                    }
-                    entries.push(entry);
-                } catch {
-                    /* removed while listing */
+                /* removed while listing: nothing to describe */
+                const lstats = await fs.promises.lstat(child, { throwIfNoEntry: false });
+                if (!lstats) continue;
+
+                const entry = this.describe(child, lstats);
+                if (lstats.isSymbolicLink()) {
+                    entry.target_type = await this.linkTargetType(child);
                 }
+                entries.push(entry);
             }
             const rank = entry => (entry.type === "directory" || entry.target_type === "directory" ? 0 : 1);
             entries.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));

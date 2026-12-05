@@ -157,7 +157,9 @@ function adaptNativeToolCalls(message) {
                     return {
                         id:
                             call.id ||
-                            `call_${index + 1}`,
+                            /* never `call_${n}`: that space belongs to model
+                               ids and would collide with an explicit one */
+                            `native_call_${index + 1}`,
 
                         name,
 

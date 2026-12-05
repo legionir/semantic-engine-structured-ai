@@ -241,6 +241,41 @@ async function main() {
         s.reset("AGENT_PROVIDER");
     });
 
+    await test("routed streams carry reasoning to the console and into agent:thinking", async () => {
+        s.set("AGENT_PROVIDER", "openai");
+        s.set("AGENT_API_KEY", "sk-test");
+        live.length = 0;
+        stored.length = 0;
+        const thinks = ["check", "ing the ", "plan. "];
+        const says = ["done."];
+        /* reasoning_content deltas first, then the answer — shaped as an
+           OpenAI-compatible server sends them */
+        handler = (req, res) => (async () => {
+            await sleep(30);
+            res.writeHead(200, { "content-type": "text/event-stream" });
+            for (const piece of thinks) {
+                res.write(`data: ${JSON.stringify({ id: "s1", model: "stub-model", choices: [{ index: 0, delta: { reasoning_content: piece } }] })}\n\n`);
+                await sleep(30);
+            }
+            for (const piece of says) {
+                res.write(`data: ${JSON.stringify({ id: "s1", model: "stub-model", choices: [{ index: 0, delta: { content: piece } }] })}\n\n`);
+                await sleep(30);
+            }
+            res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 6, total_tokens: 11 } })}\n\n`);
+            res.end("data: [DONE]\n\n");
+        })();
+        const action = await runtime.runAgent({ task: "routed reasoning" });
+        assert.equal(action.error, null, JSON.stringify(action.error));
+        const deltas = live.filter(event => event.type === "model:delta");
+        assert.equal(deltas.map(event => event.reasoning || "").join(""), thinks.join(""), "reasoning rides model:delta to the console");
+        assert.equal(deltas.map(event => event.text || "").join(""), says.join(""), "the answer text rides alongside");
+        const thinking = stored.find(event => event.type === "agent:thinking");
+        assert.ok(thinking, "the finished reasoning is reported as agent:thinking");
+        assert.match(thinking.content, /checking the plan/);
+        assert.ok(!stored.some(event => event.type === "model:delta"), "model:delta never reaches the stored channel");
+        s.reset("AGENT_PROVIDER");
+    });
+
     await test("the standalone discussion caller streams through the transport and its clocks", async () => {
         bodies.length = 0;
         const caller = createLlmCaller({ endpointFor: () => ({ endpoint: `${base}/chat/completions`, model: "stub-model" }) });

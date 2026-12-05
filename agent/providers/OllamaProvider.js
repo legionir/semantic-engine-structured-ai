@@ -18,6 +18,7 @@ const { LLMProvider, trimSlash } = require("./LLMProvider");
 const { ProviderError } = require("./ProviderError");
 const { readNdjson } = require("./StreamReaders");
 const ModelWindows = require("./ModelWindows");
+const BestEffort = require("../runtime/BestEffort");
 const {
     partsOf,
     textOf,
@@ -193,7 +194,8 @@ class OllamaProvider extends LLMProvider {
         const cache = OllamaProvider.windowCache;
 
         if (!cache.has(key)) {
-            cache.set(key, this.showContextLength(model, options).catch(() => 0)); /* unknown window: the configured one */
+            /* unknown window: the configured one */
+            cache.set(key, BestEffort.settle(this.showContextLength(model, options)).then(tokens => tokens || 0));
         }
 
         const tokens = await cache.get(key);

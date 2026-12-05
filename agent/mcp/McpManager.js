@@ -346,24 +346,24 @@ class McpManager {
             return [...this.catalogue.values()];
         }
 
-        if (this.discovering && !options.force) {
-            return this.discovering;
+        /* one runDiscovery at a time, even against force: a forced call
+           awaits the run in flight, then starts a fresh one — a slower
+           older run never overwrites a newer catalogue (BestEffort.settle) */
+        while (this.discovering) {
+            const inflight = this.discovering;
+            if (!options.force) return inflight;
+            await require("../runtime/BestEffort").settle(inflight);
         }
 
-        this.discovering =
-            this.runDiscovery(options)
-                .then(result => {
+        const settled = value => {
+            this.discovering = null;
+            return value;
+        };
 
-                    this.discovering = null;
-
-                    return result;
-                })
-                .catch(error => {
-
-                    this.discovering = null;
-
-                    throw error;
-                });
+        this.discovering = this.runDiscovery(options).then(settled, error => {
+            settled(null);
+            throw error;
+        });
 
         return this.discovering;
     }

@@ -107,14 +107,14 @@ async function main() {
         assert.equal(empty.length, 0);
     });
 
-    await test("query can read a historical day, not just today", () => {
+    await test("query can read a historical day, not just today", async () => {
 
-        /* append directly with an explicit past timestamp so it lands in a
+        /* append with an explicit past timestamp so it lands in a
            day file other than today. */
         const yesterday =
             new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-        eventstore.append({
+        await eventstore.appendQueued({
             type: "agent:action",
             at: yesterday.getTime(),
             run_id: "run-old",
@@ -123,6 +123,7 @@ async function main() {
             iteration: 1,
             action: "tool_call"
         });
+        await eventstore.flush();
 
         const byDate =
             eventstore.query({
@@ -142,7 +143,7 @@ async function main() {
         assert.ok(byRange.length >= 1, "date range is queryable");
     });
 
-    await test("EVENTSTORE_ENABLED=false stops appending", () => {
+    await test("EVENTSTORE_ENABLED=false stops appending", async () => {
 
         const settings = require("../../agent/config");
 
@@ -153,7 +154,7 @@ async function main() {
                 ? fs.readFileSync(eventstore.fileFor(), "utf8").split("\n").filter(Boolean).length
                 : 0;
 
-        assert.equal(eventstore.append({ type: "agent:action", at: Date.now() }), null);
+        assert.equal(await eventstore.appendQueued({ type: "agent:action", at: Date.now() }), false);
 
         const after =
             fs.existsSync(eventstore.fileFor())
@@ -165,11 +166,11 @@ async function main() {
         settings.set("EVENTSTORE_ENABLED", true);
     });
 
-    await test("append never throws and skips non-events", () => {
+    await test("queued append never throws and skips non-events", async () => {
 
-        assert.equal(eventstore.append(null), null);
-        assert.equal(eventstore.append({}), null);
-        assert.equal(eventstore.append({ type: "run:start" }), true);
+        assert.equal(await eventstore.appendQueued(null), false);
+        assert.equal(await eventstore.appendQueued({}), false);
+        assert.equal(await eventstore.appendQueued({ type: "run:start" }), true);
     });
 
     /* ------------------------------------------------------------------ */

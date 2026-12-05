@@ -92,6 +92,7 @@ function createPortPolicy({ allowlist, reserved }) {
 function decodeV4(hex) {
 
     const [addressHex, portHex] = hex.split(":");
+    if (!addressHex) return null; /* a line this parser does not understand */
     const bytes = addressHex.match(/../g).map(byte => parseInt(byte, 16)).reverse();
 
     return { address: bytes.join("."), port: parseInt(portHex, 16) };
@@ -102,6 +103,7 @@ function decodeV4(hex) {
 function decodeV6(hex) {
 
     const [addressHex, portHex] = hex.split(":");
+    if (!addressHex || addressHex.length < 8) return null; /* a line this parser does not understand */
     const words = addressHex.match(/.{8}/g).map(word => word.match(/../g).reverse().join(""));
     const groups = words.join("").match(/.{4}/g).map(group => group.replace(/^0+(?=.)/, ""));
     const full = groups.join(":");
@@ -142,11 +144,8 @@ function parseProcNet(text, family) {
 
         if (columns.length < 4 || columns[3] !== LISTEN_STATE) continue;
 
-        try {
-            sockets.push(family === 6 ? decodeV6(columns[1]) : decodeV4(columns[1]));
-        } catch {
-            /* a line this parser does not understand */
-        }
+        const socket = family === 6 ? decodeV6(columns[1]) : decodeV4(columns[1]);
+        if (socket) sockets.push(socket);
     }
 
     return sockets.filter(socket => reachableLocally(socket.address));

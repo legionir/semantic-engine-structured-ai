@@ -36,6 +36,12 @@ function boundedInt(value, fallback, min, max) {
 }
 
 
+/* a step whose failure means the shell is already gone; false when it did */
+function attemptQuietly(step) {
+    try { step(); return true; } catch { return false; /* already gone */ }
+}
+
+
 function defaultShell(platform = process.platform, env = process.env) {
     if (platform === "win32") return env.COMSPEC || "powershell.exe";
     for (const candidate of [env.SHELL, "/bin/bash", "/bin/zsh", "/bin/sh"]) {
@@ -352,11 +358,7 @@ class TerminalSessions {
         session.cols = nextCols;
         session.rows = nextRows;
         if (session.mode === "pty" && !session.exited) {
-            try {
-                session.child.resize(nextCols, nextRows);
-            } catch {
-                /* the shell is exiting */
-            }
+            attemptQuietly(() => session.child.resize(nextCols, nextRows)); /* the shell is exiting */
         } else if (session.mode === "script" && !session.exited) {
             this.resizeScript(session);
         }
@@ -390,7 +392,7 @@ class TerminalSessions {
             } while (session.resizeAgain);
         };
 
-        session.resizing = run().catch(() => {}).finally(() => { /* the shell exited mid-resize */
+        session.resizing = BestEffort.settle(run()).finally(() => { /* the shell exited mid-resize */
             session.resizing = null;
         });
 
@@ -403,7 +405,8 @@ class TerminalSessions {
 
         if (!pid) return null;
 
-        const table = await this.exec("ps", ["-A", "-o", "ppid=,tty="]).catch(() => ""); /* no ps: no tty */
+        /* no ps: no tty */
+        const table = await BestEffort.settle(this.exec("ps", ["-A", "-o", "ppid=,tty="])) || "";
         for (const line of String(table).split("\n")) {
             const [ppid, tty] = line.trim().split(/\s+/);
             if (Number(ppid) === pid && tty && tty !== "?" && !tty.startsWith("-")) {
@@ -442,34 +445,27 @@ class TerminalSessions {
 
 
     signal(session, name) {
-        try {
-            if (session.mode === "pty") {
-                session.child.kill(this.platform === "win32" ? undefined : name);
-            } else if (this.platform !== "win32" && session.pid) {
-                try {
-                    process.kill(session.pid, name);
-                } catch {
-                    session.child.kill(name);
-                }
-            } else if (this.platform === "win32" && session.pid && name === "SIGKILL") {
-                try {
-                    const killer = spawn("taskkill", ["/pid", String(session.pid), "/T", "/F"], {
-                        windowsHide: true,
-                        stdio: "ignore"
-                    });
-                    killer.on("error", () => {
-                        /* already gone */
-                        BestEffort.kill(session.child);
-                    });
-                    killer.unref?.();
-                } catch {
-                    session.child.kill();
-                }
-            } else {
-                session.child.kill();
+        if (session.mode === "pty") {
+            attemptQuietly(() => session.child.kill(this.platform === "win32" ? undefined : name));
+        } else if (this.platform !== "win32" && session.pid) {
+            if (!attemptQuietly(() => process.kill(session.pid, name))) {
+                attemptQuietly(() => session.child.kill(name));
             }
-        } catch {
-            /* already gone */
+        } else if (this.platform === "win32" && session.pid && name === "SIGKILL") {
+            const spawned = attemptQuietly(() => {
+                const killer = spawn("taskkill", ["/pid", String(session.pid), "/T", "/F"], {
+                    windowsHide: true,
+                    stdio: "ignore"
+                });
+                killer.on("error", () => {
+                    /* already gone */
+                    BestEffort.kill(session.child);
+                });
+                killer.unref?.();
+            });
+            if (!spawned) attemptQuietly(() => session.child.kill());
+        } else {
+            attemptQuietly(() => session.child.kill());
         }
     }
 

@@ -10,7 +10,15 @@ if (!fs.existsSync(summaryPath)) {
 }
 
 const summary = JSON.parse(fs.readFileSync(summaryPath, "utf8"));
-const roots = ["agent/policy/", "agent/mcp/", "agent/tools/"];
+const roots = [
+    "agent/policy/",
+    "agent/mcp/",
+    "agent/tools/",
+    "agent/host/",
+    "agent/runtime/",
+    "agent/providers/",
+    "agent/persistence/"
+];
 let failed = false;
 
 for (const root of roots) {
@@ -27,6 +35,6 @@ for (const root of roots) {
 }
 
 if (failed) {
-    console.error("Each P1 coverage area must be strictly above 80% line coverage.");
+    console.error("Each coverage area must be strictly above 80% line coverage.");
     process.exit(1);
 }

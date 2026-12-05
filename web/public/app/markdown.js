@@ -19,9 +19,27 @@ import { h } from "../vendor/preact.module.js";
 
 export function safeMarkdownHref(value) {
 
-    const href = String(value ?? "").trim();
+    /* a tab or newline inside the address is stripped by every browser's
+       URL parser: "/\<TAB>evil.com" would become the protocol-relative
+       "//evil.com" after this string reaches the href attribute */
+    const href = String(value ?? "")
+        .trim()
+        .replace(/[\t\n\r]/g, "");
 
-    if (href.startsWith("//")) {
+    /*
+    | Browsers treat "\" as "/" in a URL: "/\evil.com" and "\evil.com" are
+    | "//evil.com" — an off-origin navigation — and "%5C" is the same path
+    | once decoded. None of those may survive as a link.
+    */
+    const lower = href.toLowerCase();
+
+    if (
+        href.startsWith("//") ||
+        href.startsWith("/\\") ||
+        href.startsWith("\\") ||
+        lower.startsWith("/%5c") ||
+        lower.startsWith("%5c")
+    ) {
         return null;
     }
 

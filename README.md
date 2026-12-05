@@ -361,10 +361,13 @@ AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
   docker compose -f deploy/docker-compose.bwrap.yml up --build
 ```
 
-- bubblewrap به user namespace نیاز دارد که پروفایل‌های پیش‌فرض seccomp و AppArmor
-  در Docker آن را می‌بندند؛ برای همین compose خط‌های `seccomp=unconfined` و
-  `apparmor=unconfined` را دارد. bubblewrap برای هر دستور یک `/proc` تازه mount
-  می‌کند و kernel تا وقتی Docker بخش‌هایی از `/proc` را پوشانده این را رد می‌کند
+- bubblewrap به user namespace و mount نیاز دارد که پروفایل پیش‌فرض AppArmor
+  در Docker آن را می‌بندند؛ برای همین compose خط `apparmor=unconfined` را دارد.
+  seccomp اما `unconfined` نیست: پروفایل `deploy/seccomp-bwrap.json` همهٔ
+  چیزی را که bubblewrap و Node لازم دارند allow می‌کند و فقط primitiveهای
+  escalation kernel (بارگذاری ماژول، kexec، eBPF، perf) را deny دارد.
+  bubblewrap برای هر دستور یک `/proc` تازه mount می‌کند و kernel تا وقتی Docker
+  بخش‌هایی از `/proc` را پوشانده این را رد می‌کند
   (`Can't mount proc on /newroot/proc`)؛ خط `systempaths=unconfined` برای همین است.
 - روی میزبان‌هایی که user namespace بدون امتیاز را محدود می‌کنند (Ubuntu 24.04 به
   بعد) یک بار `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` لازم است.

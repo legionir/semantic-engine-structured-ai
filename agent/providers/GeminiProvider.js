@@ -360,7 +360,7 @@ class GeminiProvider extends LLMProvider {
                 const signature = part.thoughtSignature || part.thought_signature;
 
                 state.calls.push({
-                    id: part.functionCall.id || `call_${state.calls.length + 1}`,
+                    id: part.functionCall.id || `native_call_${state.calls.length + 1}`,
                     name: part.functionCall.name,
                     arguments: part.functionCall.args || {},
                     ...(signature ? { thoughtSignature: signature } : {})
@@ -453,7 +453,7 @@ class GeminiProvider extends LLMProvider {
 
     async countTokens(request) {
 
-        try {
+        const tokens = await this.nativeTokenCount(async () => {
 
             const prepared = this.prepare(request);
 
@@ -467,14 +467,14 @@ class GeminiProvider extends LLMProvider {
 
             const body = JSON.parse(await response.text());
 
-            if (Number.isFinite(body.totalTokens)) {
-                return { tokens: body.totalTokens, method: "native" };
-            }
+            return Number.isFinite(body.totalTokens) ? body.totalTokens : null;
+        });
 
-        } catch {
-            /* fall back to the estimate */
+        if (tokens !== null) {
+            return { tokens, method: "native" };
         }
 
+        /* fall back to the estimate */
         return { tokens: estimateRequestTokens(request), method: "estimate" };
     }
 }

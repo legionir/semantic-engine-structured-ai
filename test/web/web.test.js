@@ -401,6 +401,17 @@ async function test(name, fn) {
 }
 
 
+/* one broken scenario file must not take the whole runner down with it */
+async function runScenario(name, ctx) {
+    try {
+        await require(name)(ctx);
+    } catch (error) {
+        results.push({ name, ok: false, error });
+        console.log(`  FAIL ${name}`);
+        console.log(`       ${error.message}`);
+    }
+}
+
 async function main() {
 
     console.log("web console");
@@ -439,11 +450,11 @@ async function main() {
         waitForRunEnd
     };
 
-    await require("./web-cases/01-the-console-serves-its-own-page")(ctx);
-    await require("./web-cases/02-a-loop-is-reported-as-an")(ctx);
-    await require("./web-cases/03-a-second-task-is-refused-while")(ctx);
-    await require("./web-cases/04-reasoning-reaches-a-live-console-not")(ctx);
-    await require("./web-cases/05-discussion")(ctx);
+    await runScenario("./web-cases/01-the-console-serves-its-own-page", ctx);
+    await runScenario("./web-cases/02-a-loop-is-reported-as-an", ctx);
+    await runScenario("./web-cases/03-a-second-task-is-refused-while", ctx);
+    await runScenario("./web-cases/04-reasoning-reaches-a-live-console-not", ctx);
+    await runScenario("./web-cases/05-discussion", ctx);
 
 
     const failed =

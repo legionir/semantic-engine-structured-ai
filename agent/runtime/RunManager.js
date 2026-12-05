@@ -34,6 +34,11 @@ const runScope = new AsyncLocalStorage();
 
 class RunManager {
 
+    /* how long an issued id stays in the uniqueness set: the base embeds
+       the issue time, so after this window no same-millisecond collision
+       with it is possible any more */
+    static ISSUED_TTL_MS = 60_000;
+
     constructor() {
 
         this.active = new Map();
@@ -45,9 +50,11 @@ class RunManager {
 
         /* Ids handed out by createRun, including runs that have not
            entered execute yet. Two Promise.all callers create both
-           contexts in the same millisecond; without this set they
-           would share a run id and mix their events. */
-        this.issued = new Set();
+           contexts in the same millisecond; without this map they
+           would share a run id and mix their events. Each id carries
+           its issue time so abandoned ones age out (gcIssued) instead
+           of leaking for the life of the process. */
+        this.issued = new Map();
 
     }
 
@@ -138,9 +145,27 @@ class RunManager {
     }
 
 
+    /* Ids older than the TTL are dropped before the next one is issued:
+       active and finished runs are still consulted by issueRunId, so
+       only ids that never reached either (abandoned before execute)
+       actually disappear here. The set holds runs plus a window of
+       recent ids, so a full scan stays trivial. */
+    gcIssued(now = Date.now()) {
+
+        for (const [id, at] of this.issued) {
+
+            if (now - at < RunManager.ISSUED_TTL_MS) continue;
+
+            this.issued.delete(id);
+        }
+    }
+
+
     /* The legacy run id format; a suffix keeps ids unique when two runs
        begin within the same millisecond. */
     issueRunId() {
+
+        this.gcIssued();
 
         const base =
             `run-${new Date(Date.now()).toISOString()
@@ -162,7 +187,7 @@ class RunManager {
 
         }
 
-        this.issued.add(candidate);
+        this.issued.set(candidate, Date.now());
 
         return candidate;
 

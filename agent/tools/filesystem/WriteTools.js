@@ -7,6 +7,7 @@ const settings = require("../../config");
 
 const PathBoundary = require("./PathBoundary");
 const checkpoints = require("../../persistence/FileCheckpointRepository");
+const BestEffort = require("../../runtime/BestEffort");
 const AtomicFile = require("../../persistence/AtomicFile");
 
 
@@ -59,15 +60,9 @@ async function fsWrite(args, context) {
 
     if (existed && mode === "overwrite") {
 
-        try {
-
-            previous =
-                await fs.promises.readFile(target, "utf8");
-
-        } catch {
-
-            /* binary or unreadable: the write is still allowed */
-        }
+        /* binary or unreadable: the write is still allowed */
+        previous =
+            await BestEffort.settle(fs.promises.readFile(target, "utf8")) ?? null;
     }
 
     const checkpoint =

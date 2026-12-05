@@ -20,6 +20,8 @@
 |--------------------------------------------------------------------------
 */
 
+const BestEffort = require("../runtime/BestEffort");
+
 function parseDataUrl(url) {
 
     const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(String(url || ""));
@@ -170,16 +172,11 @@ function argumentsObject(value) {
 
     if (typeof value === "string" && value.trim() !== "") {
 
-        try {
+        /* unreadable arguments are replayed as an empty object */
+        const parsed = BestEffort.parseJson(value);
 
-            const parsed = JSON.parse(value);
-
-            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-                return parsed;
-            }
-
-        } catch {
-            /* unreadable arguments are replayed as an empty object */
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            return parsed;
         }
     }
 
@@ -194,7 +191,7 @@ function toolCallsOf(message) {
 
     return calls
         .map((call, index) => ({
-            id: call.id || `call_${index + 1}`,
+            id: call.id || `native_call_${index + 1}`,
             name: (call.function && call.function.name) || call.name || "",
             arguments: argumentsText(call.function ? call.function.arguments : call.arguments),
             ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {})
@@ -267,13 +264,13 @@ function makeUsage({ input, output, total, cached } = {}) {
 
 
 /* The chat.completion answer every adapter returns. */
-function chatResponse({ id, model, provider, text, toolCalls, finishReason, usage, raw }) {
+function chatResponse({ id, model, provider, text, toolCalls, finishReason, usage, raw, reasoning }) {
 
     const calls =
         (toolCalls || [])
             .filter(call => call && call.name)
             .map((call, index) => ({
-                id: call.id || `call_${index + 1}`,
+                id: call.id || `native_call_${index + 1}`,
                 type: "function",
                 function: {
                     name: call.name,
@@ -288,6 +285,12 @@ function chatResponse({ id, model, provider, text, toolCalls, finishReason, usag
         role: "assistant",
         content: calls.length > 0 && content === "" ? null : content
     };
+
+    /* the reasoning survives into the answer, so the reporter can turn it
+       into agent:thinking the same way a non-streamed message does */
+    if (typeof reasoning === "string" && reasoning !== "") {
+        message.reasoning_content = reasoning;
+    }
 
     if (calls.length > 0) {
         message.tool_calls = calls;

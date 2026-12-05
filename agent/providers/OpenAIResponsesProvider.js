@@ -302,7 +302,7 @@ class OpenAIResponsesProvider extends LLMProvider {
                 if (item && item.type === "function_call") {
                     const idx = Number.isInteger(data.output_index) ? data.output_index : calls.length;
                     const entry = {
-                        id: item.call_id || item.id || `call_${idx + 1}`,
+                        id: item.call_id || item.id || `native_call_${idx + 1}`,
                         itemId: item.id || null,
                         name: item.name || "",
                         arguments: typeof item.arguments === "string" ? item.arguments : ""

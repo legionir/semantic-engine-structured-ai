@@ -218,7 +218,7 @@ module.exports = async function theDataRootResolverFollowsTheCases(ctx) {
 
             assert.equal(
 
-                eventstore.append({
+                await eventstore.appendQueued({
                     type: "run:start",
                     run_id: "run-p8-central",
                     project_id: "prj-a",
@@ -229,13 +229,15 @@ module.exports = async function theDataRootResolverFollowsTheCases(ctx) {
 
             assert.equal(
 
-                eventstore.append({
+                await eventstore.appendQueued({
                     type: "run:start",
                     run_id: "run-p8-legacy",
                     at: Date.parse("2026-08-25T10:00:00Z")
                 }),
                 true
             );
+
+            await eventstore.flush();
 
             /* scoped → central, unscoped → legacy; never mixed */
 

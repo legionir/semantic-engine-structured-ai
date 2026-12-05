@@ -88,6 +88,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
                     history: conv.history,
                     projectId,
                     ...(runOptions.reasoningEffort ? { reasoning_effort: runOptions.reasoningEffort } : {}),
+                    ...(runOptions.schedulerTicket ? { scheduler_ticket: runOptions.schedulerTicket } : {}),
                     ...runFlagOptions(runOptions.runFlags)
                 });
 

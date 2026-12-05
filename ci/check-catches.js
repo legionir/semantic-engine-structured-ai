@@ -15,7 +15,8 @@
 |   1. every empty catch block carries a comment with its reason;
 |   2. every swallowing `.catch(() => …)` has a comment on its line or
 |      the line above;
-|   3. the total stays within the budget (half the audited count).
+|   3. the total stays within the budget (what plan P2 left, plus one
+|      slot of headroom — the count may fall, never creep back up).
 |
 | node ci/check-catches.js [--list]
 |--------------------------------------------------------------------------
@@ -28,8 +29,8 @@ const ROOT = path.resolve(__dirname, "..");
 const SCANNED = ["agent", "web/server", "bin", "ci"];
 const SKIPPED = new Set(["node_modules", "vendor"]);
 
-/* audited: 159 swallowed errors; the plan's target is at most half */
-function budget() { return 79; }
+/* after plan P2: 38 swallowed errors remain; the budget locks that in */
+function budget() { return 39; }
 
 
 function files() {

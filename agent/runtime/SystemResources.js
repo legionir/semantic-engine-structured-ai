@@ -78,19 +78,14 @@ function cpuPercent() {
 /* Linux counts page cache as used; MemAvailable is what can really be had */
 function availableMemory() {
 
-    if (process.platform === "linux") {
+    /* /proc/meminfo is world-readable where it exists; otherwise fall back */
+    if (process.platform === "linux" && fs.existsSync("/proc/meminfo")) {
 
-        try {
+        const text = fs.readFileSync("/proc/meminfo", "utf8");
+        const match = /^MemAvailable:\s+(\d+)\s+kB/m.exec(text);
 
-            const text = fs.readFileSync("/proc/meminfo", "utf8");
-            const match = /^MemAvailable:\s+(\d+)\s+kB/m.exec(text);
-
-            if (match) {
-                return Number(match[1]) * 1024;
-            }
-
-        } catch {
-            /* fall back to os.freemem */
+        if (match) {
+            return Number(match[1]) * 1024;
         }
     }
 

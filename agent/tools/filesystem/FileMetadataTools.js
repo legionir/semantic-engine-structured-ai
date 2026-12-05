@@ -353,16 +353,12 @@ async function summariseDirectory(root, maxDepth) {
 
             files++;
 
-            try {
+            /* the entry disappeared while walking: nothing to count */
+            const stats =
+                await fs.promises.stat(fullPath, { throwIfNoEntry: false });
 
-                const stats =
-                    await fs.promises.stat(fullPath);
-
+            if (stats) {
                 totalBytes += stats.size;
-
-            } catch {
-
-                /* the entry disappeared while walking */
             }
         }
     }

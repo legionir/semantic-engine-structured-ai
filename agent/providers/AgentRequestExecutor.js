@@ -106,7 +106,15 @@ function createAgentRequestExecutor(deps) {
                     temperature: request.temperature,
                     stream: live.streaming
                 },
-                { role: roleKey, signal: live.signal, onDelta: live.providerDelta }
+                {
+                    role: roleKey,
+                    signal: live.signal,
+                    onDelta: live.providerDelta,
+                    /* the watchdog + run deadline own the clock: no second,
+                       raw timeout inside the provider may cut a healthy
+                       stream that is still delivering chunks */
+                    timeoutMs: Infinity
+                }
             );
             live.deltas.flush();
         } catch (caught) {

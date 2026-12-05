@@ -68,9 +68,9 @@ function addSnapshot(target, context, budget, entries) {
         const resolvedTarget = path.resolve(path.dirname(target), linkTarget);
         let linkType = "file";
         if (context.isInside(resolvedTarget)) {
-            try {
-                if (fs.statSync(target).isDirectory()) linkType = "dir";
-            } catch { /* dangling links are restored as file links */ }
+            /* dangling links are restored as file links */
+            const linkStat = fs.statSync(target, { throwIfNoEntry: false });
+            if (linkStat && linkStat.isDirectory()) linkType = "dir";
         }
         entries.push({
             path: relative,

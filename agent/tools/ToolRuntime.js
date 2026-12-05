@@ -130,20 +130,11 @@ function callableToolNames() {
 
 function mcpToolDeclarations(options = {}) {
 
-    let projectId = null;
+    /* delegation frame first, then the run's own project; outside a run
+       effectiveProjectId answers null and the catalogue is unfiltered */
+    const { effectiveProjectId } = require("../runtime/ProjectOverride");
 
-    try {
-
-        /* delegation frame first, then the run's own project */
-        const { effectiveProjectId } = require("../runtime/ProjectOverride");
-
-        projectId = effectiveProjectId() || null;
-
-    } catch {
-        /* outside a run the catalogue is unfiltered (legacy) */
-    }
-
-    return mcp._manager.toolDeclarations(projectId, options);
+    return mcp._manager.toolDeclarations(effectiveProjectId() || null, options);
 }
 
 

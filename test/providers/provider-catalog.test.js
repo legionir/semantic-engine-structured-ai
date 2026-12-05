@@ -65,6 +65,7 @@ const PROVIDER_KEYS = [
     "ENDPOINT_L1_MODEL",
     "ENDPOINT_L2_MODEL",
     "ENDPOINT_MAIN_FALLBACKS",
+    "ENDPOINT_MAIN_BASE_URL",
     "AGENT_PROVIDER",
     "AGENT_MODEL",
     "AGENT_API_KEY",
@@ -258,6 +259,36 @@ async function main() {
             assert.equal(JSON.parse(t.calls[2].body).model, "qwen/qwen-2.5");
 
             assert.ok(l1 && l2);
+        } finally {
+            resetProviderSettings();
+        }
+    });
+
+    await test("a stale layer endpoint cannot redirect a provider model: the selected provider wins", async () => {
+        try {
+            resetProviderSettings();
+            settings.set("PROVIDERS", TWO_PROVIDERS);
+            settings.set("ENDPOINT_MAIN_MODEL", "p-anth/claude-opus-4-1");
+            /* an endpoint left over from the old per-layer form — it must
+               not pull the provider's request away from the provider */
+            settings.set("ENDPOINT_MAIN_BASE_URL", "http://127.0.0.1:9/v1");
+
+            const mainProfile = profiles.endpointFor("MAIN", null);
+            const config = routedConfig(settings, mainProfile);
+
+            assert.equal(config.roles.MAIN.provider, "anthropic", "the selected provider is used");
+            assert.equal(config.roles.MAIN.baseUrl, "https://api.anthropic.com",
+                "the provider entry's endpoint is kept over the stale layer endpoint");
+            assert.equal(config.roles.MAIN.model, "claude-opus-4-1");
+
+            const t = transport(chatAnswer);
+            const router = new ProviderRouter({ config, transport: t });
+            const answer = await router.complete(requestBody(), { role: "MAIN" });
+
+            assert.equal(t.calls[0].url, "https://api.anthropic.com/v1/messages",
+                "the request goes to the provider, not the stale layer endpoint");
+            assert.equal(answer.routing.provider, "anthropic");
+            assert.equal(t.calls[0].url.includes("127.0.0.1"), false, "the stale URL is never dialed");
         } finally {
             resetProviderSettings();
         }

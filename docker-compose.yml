@@ -2,16 +2,20 @@
 # inside the container — the same service as deploy/docker-compose.bwrap.yml,
 # ready to run from the repository root with no extra setup:
 #
+#   export AGENT_CONSOLE_TOKEN="$(openssl rand -base64 24)"
 #   docker compose up --build -d
-#   docker compose logs -f structured-ai    # prints the console URL and token
+#   docker compose logs -f structured-ai    # prints the console URL
 #
-# AGENT_CONSOLE_TOKEN is optional: without it a random token is generated on
-# every start and shown in the logs. Projects live in the named volume
+# AGENT_CONSOLE_TOKEN is required: compose refuses to start without it, so
+# the console never boots on a per-start random token from the logs (which
+# would break bookmarks and put a credential in `docker compose logs`).
+# Projects live in the named volume
 # structured-ai-data (image ownership is preserved, so the runtime user can
 # write on first boot); deploy/docker-compose.bwrap.yml is the bind-mount
 # variant CI uses, where ./structured-temp must be writable by the user
-# `structured`. See that file for why bubblewrap needs seccomp, apparmor and
-# systempaths unconfined, and the Ubuntu 24.04 sysctl it may require.
+# `structured`. See that file for why bubblewrap needs apparmor and
+# systempaths unconfined (seccomp uses the narrower deploy/seccomp-bwrap.json),
+# and the Ubuntu 24.04 sysctl it may require.
 
 services:
   structured-ai:
@@ -22,11 +26,17 @@ services:
       - "127.0.0.1:7777:7777"
     environment:
       PROCESS_SANDBOX_MODE: bwrap
+      # The image bakes AGENT_APPROVAL=deny (a headless container has no
+      # TTY to prompt on); compose runs interactively, so the example
+      # asks the operator instead. See Dockerfile:ENV AGENT_APPROVAL.
       AGENT_APPROVAL: prompt
-      AGENT_CONSOLE_TOKEN: ${AGENT_CONSOLE_TOKEN:-}
+      AGENT_CONSOLE_TOKEN: "${AGENT_CONSOLE_TOKEN:?export AGENT_CONSOLE_TOKEN first, e.g. openssl rand -base64 24}"
       STRUCTURED_AI_ROOT: /data
     security_opt:
-      - seccomp=unconfined
+      # Narrower than unconfined: deploy/seccomp-bwrap.json allows
+      # everything bubblewrap and Node need and refuses the kernel
+      # escalation primitives (module loading, kexec, eBPF, perf).
+      - seccomp=./deploy/seccomp-bwrap.json
       - apparmor=unconfined
       - systempaths=unconfined
     volumes:

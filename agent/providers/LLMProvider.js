@@ -15,9 +15,12 @@
 | complete(request, { signal, onDelta, timeoutMs }) runs one request: it
 | does not retry failures (the ProviderRouter does), it turns every
 | failure into a ProviderError, and with request.stream it reports deltas
-| ({ type: "text", text } | { type: "tool_call", index, id, name,
-| arguments }) while it assembles the same final answer a non-streamed
-| call returns.
+| ({ type: "text", text } | { type: "reasoning", text } |
+| { type: "tool_call", index, id, name, arguments }) while it assembles
+| the same final answer a non-streamed call returns. Adapters that read
+| reasoning (the OpenAI-compatible family) also keep it on the answer as
+| message.reasoning_content; Anthropic, Gemini, Ollama, Bedrock and the
+| Responses API do not map their thinking fields yet — document-only.
 |
 | A spec is plain data: { provider, baseUrl, apiKey, model, temperature,
 | headers, promptCaching, timeoutMs, ...adapter options }. It comes from
@@ -34,6 +37,7 @@ const { ProviderError } = require("./ProviderError");
 const { httpTransport } = require("./HttpTransport");
 const { estimateRequestTokens } = require("./TokenCounter");
 const compatibility = require("./RequestCompatibility");
+const BestEffort = require("../runtime/BestEffort");
 
 
 function trimSlash(value) {
@@ -252,7 +256,8 @@ class LLMProvider {
 
         if (response.status < 200 || response.status >= 300) {
 
-            const text = await response.text().catch(() => ""); /* the status alone describes the failure */
+            /* the status alone describes the failure; any body text is bonus */
+            const text = await BestEffort.settle(response.text()) || "";
 
             throw ProviderError.fromHttp(this.name, response.status, response.header, text);
         }
@@ -262,6 +267,18 @@ class LLMProvider {
 
 
     /* Estimated by default; adapters with a count endpoint override it. */
+    /* A native count endpoint is optional: any failure answers null so the
+       caller falls back to the estimate. */
+    async nativeTokenCount(probe) {
+
+        try {
+            return await probe();
+        } catch {
+            return null;
+        }
+    }
+
+
     async countTokens(request) {
 
         return {

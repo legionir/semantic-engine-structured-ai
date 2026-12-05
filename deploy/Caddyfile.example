@@ -4,6 +4,18 @@
 #
 # Caddy passes the Host header through and streams server-sent events as they
 # come, which is all the console needs.
+#
+# No `log` directive on purpose: the console authenticates its live event
+# stream with ?token=... (or ?session=...) in the URL, and Caddy's access log
+# records the full URI — credential included. If you add `log` yourself,
+# make sure query strings are not persisted (the console token must never
+# reach a log file as plain text).
+#
+# iframe embedding: a browser that blocks cookies inside a cross-site iframe
+# (a platform-level limitation the console cannot work around) falls back to
+# the token/session query parameter, which then appears in whatever the
+# proxy logs — keeping the query string out of the log is what protects
+# that fallback.
 
 agent.example.com {
 	encode gzip

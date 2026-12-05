@@ -145,17 +145,21 @@ function createAdapter(shared, claims) {
             const admission =
                 runtime.runScheduler && typeof runtime.runScheduler.admit === "function"
                     ? runtime.runScheduler.admit(projectId)
-                    : "start";
+                    : { decision: "start", ticket: null };
 
-            if (admission === "reject") {
+            if (admission.decision === "reject") {
                 throw httpError(429, "run queue is full");
             }
 
-            const work = startTask(task, { projectId, runFlags }).catch(core.LogStore.logs.failed("mcp", "a task started over MCP failed"));
+            const work = startTask(task, {
+                projectId,
+                runFlags,
+                schedulerTicket: admission.ticket
+            }).catch(core.LogStore.logs.failed("mcp", "a task started over MCP failed"));
 
             running.set(projectId, work);
 
-            return { accepted: true, queued: admission === "queue", project_id: projectId };
+            return { accepted: true, queued: admission.decision === "queue", project_id: projectId };
         },
 
         async waitFor(projectId, ms) {

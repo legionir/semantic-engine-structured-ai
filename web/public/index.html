@@ -125,7 +125,10 @@
 
       <div id="interruptedBanner" class="interrupted-host"></div>
 
-      <div id="chat" class="chat">
+      <!-- role=log: screen readers hear new bubbles as they land;
+           aria-relevant="additions" throttles that to node additions, so
+           streaming text and step labels inside a bubble stay silent -->
+      <div id="chat" class="chat" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation">
         <p class="empty">No messages yet. Describe a task to start.</p>
       </div>
 

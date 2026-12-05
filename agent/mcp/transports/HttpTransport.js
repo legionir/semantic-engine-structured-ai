@@ -613,8 +613,7 @@ class HttpTransport {
                 });
 
                 request.end();
-
-            }).catch(() => {}); /* closing the session is a courtesy to the server */
+            }); /* courtesy close: the promise only ever resolves */
         }
 
         this.sessionId = null;

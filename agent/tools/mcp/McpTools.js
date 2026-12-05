@@ -114,18 +114,11 @@ async function mcpTools(args = {}) {
     const wanted =
         args.server ? String(args.server) : null;
 
-    /* the ACTIVE project: a delegated child's project, not the parent run's */
-    let projectId = null;
+    /* the ACTIVE project: a delegated child's project, not the parent run's;
+       null outside a run leaves the catalogue unscoped */
+    const { effectiveProjectId } = require("../../runtime/ProjectOverride");
 
-    try {
-
-        const { effectiveProjectId } = require("../../runtime/ProjectOverride");
-
-        projectId = effectiveProjectId() || null;
-
-    } catch {
-        /* unscoped */
-    }
+    const projectId = effectiveProjectId() || null;
 
     const entries =
         manager.catalogueEntries(projectId).filter(
