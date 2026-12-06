@@ -55,6 +55,12 @@ const PROJECTS = [
     { id: "prj-c", name: "gamma", rootPath: "/srv/gamma", busy: false, pendingApprovals: 0, branch: null }
 ];
 
+function daysAgoAtNoon(days) {
+
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12).toISOString();
+}
+
 const CHATS = [
     {
         id: "chat-pin", title: "Fix flaky login test", updated_at: new Date().toISOString(),
@@ -65,9 +71,18 @@ const CHATS = [
         pinned: false, preview: "Compact app bar with project switcher", messages: 2
     },
     {
+        /* noon yesterday, by the local calendar: YESTERDAY at any hour the suite runs */
         id: "chat-old", title: "Docker build fails on arm64",
-        updated_at: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
+        updated_at: daysAgoAtNoon(1),
         pinned: false, preview: "node-pty needs python3 and make", messages: 7
+    },
+    {
+        id: "chat-week", title: "Rate limiter design", updated_at: daysAgoAtNoon(4),
+        pinned: false, preview: "token bucket per project", messages: 3
+    },
+    {
+        id: "chat-ancient", title: "First notes", updated_at: daysAgoAtNoon(40),
+        pinned: false, preview: "hello", messages: 1
     }
 ];
 
@@ -247,6 +262,9 @@ async function main() {
 
         const actions = [...document.querySelectorAll(".home-action")].map(action => action.textContent.trim());
         assert.deepStrictEqual(actions, ["New task", "Quick chat", "New project", "Terminal"]);
+        /* review #21: each opens the console at what it names, not bare /console */
+        const hrefs = [...document.querySelectorAll(".home-action")].map(action => action.getAttribute("href"));
+        assert.deepStrictEqual(hrefs, ["/console?open=new-task", "/?tab=chat", "/console?open=new-project", "/console?open=terminal"]);
 
         await waitFor(() => document.querySelector(".home-continue-card"), { label: "the Continue card" });
         const card = document.querySelector(".home-continue-card");
@@ -294,7 +312,7 @@ async function main() {
         assert.ok(!names.includes("beta"), "idle projects are filtered out");
     });
 
-    await test("chat: the conversation sheet groups PINNED, TODAY and YESTERDAY with previews", async () => {
+    await test("chat: the conversation sheet groups PINNED, TODAY, YESTERDAY, PREVIOUS 7 DAYS and OLDER with previews (review #22)", async () => {
 
         byId("homeTabChat").dispatch("click");
         await waitFor(() => document.querySelector(".chat-picker-button"), { label: "the chat mounting" });
@@ -306,7 +324,18 @@ async function main() {
         assert.ok(sheet, "the conversation sheet opens");
 
         const groups = [...sheet.querySelectorAll(".chat-sheet-group")].map(heading => heading.textContent);
-        assert.deepStrictEqual(groups, ["PINNED", "TODAY", "YESTERDAY"]);
+        assert.deepStrictEqual(groups, ["PINNED", "TODAY", "YESTERDAY", "PREVIOUS 7 DAYS", "OLDER"]);
+        const titlesUnder = name => {
+            const heading = [...sheet.querySelectorAll(".chat-sheet-group")].find(item => item.textContent === name);
+            const titles = [];
+            for (let node = heading.nextElementSibling; node && !node.classList.contains("chat-sheet-group"); node = node.nextElementSibling) {
+                titles.push(node.querySelector(".s-row-title")?.textContent);
+            }
+            return titles;
+        };
+        assert.deepStrictEqual(titlesUnder("YESTERDAY"), ["Docker build fails on arm64"]);
+        assert.deepStrictEqual(titlesUnder("PREVIOUS 7 DAYS"), ["Rate limiter design"]);
+        assert.deepStrictEqual(titlesUnder("OLDER"), ["First notes"], "a chat from weeks ago is not YESTERDAY");
 
         const pinnedRow = [...sheet.querySelectorAll(".s-row-title")].find(title => title.textContent === "Fix flaky login test");
         assert.ok(pinnedRow, "the pinned chat is listed");

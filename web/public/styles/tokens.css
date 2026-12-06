@@ -27,6 +27,30 @@
   --s-bad: #e5484d;
   --s-backdrop: rgba(4, 7, 14, .55);
 
+  /* tints of the state colours (UI-6.1, review #19): one value per role
+     and theme instead of hand-picked rgba() in every stylesheet */
+  --s-ok-soft: rgba(62, 207, 154, .09);
+  --s-ok-line: rgba(62, 207, 154, .45);
+  --s-ok-ring: rgba(62, 207, 154, .18);
+  --s-bad-soft: rgba(255, 107, 125, .09);
+  --s-bad-line: rgba(255, 107, 125, .45);
+  --s-bad-ring: rgba(255, 107, 125, .18);
+  --s-warn-soft: rgba(240, 184, 76, .08);
+  --s-warn-line: rgba(240, 184, 76, .45);
+  --s-warn-ring: rgba(240, 184, 76, .18);
+  --s-accent-faint: rgba(109, 155, 255, .08);
+  --s-accent-line: rgba(109, 155, 255, .5);
+  --s-accent-ring: rgba(109, 155, 255, .18);
+  --s-focus-ring: 0 0 0 3px var(--s-accent-ring);
+  --s-shadow-ink: rgba(3, 7, 18, .45);
+  /* the second stop of the approve / refuse gradients, and the bubble */
+  --s-ok-2: #2bb3c0;
+  --s-bad-2: #ff9a6b;
+  --s-bad-ink: #200a0e;
+  --s-bubble-from: #6b46c1;
+  --s-bubble-to: #9333ea;
+  --s-code-ink: #4ade80;
+
   /* spacing — a 4px base scale */
   --sp-1: 4px;
   --sp-2: 8px;
@@ -97,6 +121,24 @@
   --s-warn: #a86b06;
   --s-bad: #cf3046;
   --s-backdrop: rgba(15, 23, 42, .38);
+
+  --s-ok-soft: rgba(15, 138, 89, .08);
+  --s-ok-line: rgba(15, 138, 89, .4);
+  --s-ok-ring: rgba(15, 138, 89, .18);
+  --s-bad-soft: rgba(207, 48, 70, .08);
+  --s-bad-line: rgba(207, 48, 70, .4);
+  --s-bad-ring: rgba(207, 48, 70, .18);
+  --s-warn-soft: rgba(168, 107, 6, .08);
+  --s-warn-line: rgba(168, 107, 6, .4);
+  --s-warn-ring: rgba(168, 107, 6, .18);
+  --s-accent-faint: rgba(52, 102, 219, .06);
+  --s-accent-line: rgba(52, 102, 219, .45);
+  --s-accent-ring: rgba(52, 102, 219, .2);
+  --s-shadow-ink: rgba(15, 23, 42, .12);
+  --s-ok-2: #1b8f9a;
+  --s-bad-2: #e0743f;
+  --s-bad-ink: #ffffff;
+  --s-code-ink: #157a3c;
 
   --e-1: 0 1px 2px rgba(15, 23, 42, .08);
   --e-2: 0 4px 12px rgba(15, 23, 42, .1);

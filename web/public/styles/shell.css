@@ -44,7 +44,7 @@
   }
   .bar-primary .chip { border: 1px solid transparent; background: transparent; white-space: nowrap; }
   .bar-primary .chip:hover { border-color: var(--s-accent); background: var(--s-accent-soft); }
-  .bar-primary .chip.alert { border-color: rgba(240, 184, 76, .6); color: var(--s-warn); }
+  .bar-primary .chip.alert { border-color: var(--s-warn-line); color: var(--s-warn); }
 
   /* narrow desktop windows: the main views keep their icons, the names stay as tooltips */
   @media (max-width: 899px) {
@@ -160,7 +160,7 @@
 }
 .composer-box:focus-within {
   border-color: var(--s-accent);
-  box-shadow: 0 0 0 3px rgba(109, 155, 255, .18);
+  box-shadow: var(--s-focus-ring);
   background: var(--s-surface-3);
 }
 .composer-box textarea,

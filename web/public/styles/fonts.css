@@ -2,18 +2,20 @@
 | Fonts (UI-0.1, B10)
 |
 | Everything loads from vendor/fonts; the strict CSP forbids any external
-| origin. The UI face is Plus Jakarta Sans: when the operator drops its
-| woff2 files into vendor/fonts, the @font-face below picks them up; until
-| then the system UI stack renders and no request is made at all, so there
-| is neither an external call nor a flash of invisible text.
+| origin. The UI face is Plus Jakarta Sans, the variable latin subset from
+| @fontsource-variable/plus-jakarta-sans (OFL-1.1, pinned in
+| vendor/manifest.json). The unicode-range keeps the browser from fetching
+| it for text it cannot draw (Persian falls through to the system stack),
+| and font-display: swap avoids a flash of invisible text.
 */
 
 @font-face {
   font-family: "Plus Jakarta Sans";
   font-style: normal;
-  font-weight: 400 800;
+  font-weight: 200 800;
   font-display: swap;
   src: url("../vendor/fonts/plus-jakarta-sans.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 :root {

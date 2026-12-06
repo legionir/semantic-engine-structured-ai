@@ -42,7 +42,7 @@
   box-sizing: border-box;
 }
 .preview input::placeholder { color: var(--s-text-faint); }
-.preview input:focus, .preview select:focus { border-color: var(--s-accent); box-shadow: 0 0 0 3px rgba(109, 155, 255, .18); }
+.preview input:focus, .preview select:focus { border-color: var(--s-accent); box-shadow: var(--s-focus-ring); }
 .preview input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .preview input[type="number"]::-webkit-inner-spin-button,
 .preview input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

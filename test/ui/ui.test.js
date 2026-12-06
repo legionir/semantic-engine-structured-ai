@@ -144,6 +144,10 @@ async function main() {
 
     await runScenario("./scenarios/run-outcome", { test, backdrops, console_ });
 
+    console.log("\nretry, resume and deep links");
+
+    await runScenario("./scenarios/run-replay", { test, backdrops, console_ });
+
     const failed =
         results.filter(item => !item.ok);
 

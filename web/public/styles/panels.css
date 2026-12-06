@@ -89,11 +89,11 @@
   overflow: hidden;
   transition: border-color .18s var(--ease), box-shadow .18s var(--ease);
 }
-.plan-phase:hover { border-color: var(--s-surface-3); box-shadow: 0 6px 18px -12px rgba(3, 7, 18, .9); }
+.plan-phase:hover { border-color: var(--s-surface-3); box-shadow: 0 6px 18px -12px var(--s-shadow-ink); }
 .plan-phase[open] {
-  border-color: rgba(109, 155, 255, .45);
+  border-color: var(--s-accent-line);
   background: var(--s-surface);
-  box-shadow: 0 10px 26px -18px rgba(3, 7, 18, .95);
+  box-shadow: 0 10px 26px -18px var(--s-shadow-ink);
 }
 .plan-phase > summary {
   cursor: pointer;
@@ -116,7 +116,7 @@
   background: var(--s-text-muted);
   box-shadow: 0 0 0 3px rgba(143, 211, 255, .08);
 }
-.plan-phase[open] > summary::before { background: var(--s-accent); box-shadow: 0 0 0 3px rgba(109, 155, 255, .18); }
+.plan-phase[open] > summary::before { background: var(--s-accent); box-shadow: var(--s-focus-ring); }
 .plan-phase > summary::after {
   content: "▸";
   flex: none;
@@ -141,13 +141,13 @@
   transition: background .18s var(--ease), border-color .18s var(--ease), transform .15s var(--ease);
 }
 .plan-step:hover { border-color: var(--s-surface-3); transform: translateX(2px); }
-.plan-step.done { border-left-color: var(--s-ok); background: rgba(62, 207, 154, .05); }
+.plan-step.done { border-left-color: var(--s-ok); background: var(--s-ok-soft); }
 .plan-step.in_progress {
   border-left-color: var(--s-accent);
   background: var(--s-accent-soft);
-  box-shadow: inset 0 0 0 1px rgba(109, 155, 255, .18);
+  box-shadow: inset 0 0 0 1px var(--s-accent-ring);
 }
-.plan-step.blocked { border-left-color: var(--s-bad); background: rgba(255, 107, 125, .06); }
+.plan-step.blocked { border-left-color: var(--s-bad); background: var(--s-bad-soft); }
 .plan-step.skipped { opacity: .55; }
 .plan-step-head { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 .plan-step-id {
@@ -192,9 +192,9 @@
   color: var(--s-text-muted);
   background: var(--s-surface-2);
 }
-.badge.running, .badge.in_progress { color: var(--s-accent); border-color: rgba(109, 155, 255, .5); background: var(--s-accent-soft); }
-.badge.done { color: var(--s-ok); border-color: rgba(62, 207, 154, .45); background: rgba(62, 207, 154, .1); }
-.badge.failed, .badge.blocked { color: var(--s-bad); border-color: rgba(255, 107, 125, .45); background: rgba(255, 107, 125, .09); }
+.badge.running, .badge.in_progress { color: var(--s-accent); border-color: var(--s-accent-line); background: var(--s-accent-soft); }
+.badge.done { color: var(--s-ok); border-color: var(--s-ok-line); background: var(--s-ok-soft); }
+.badge.failed, .badge.blocked { color: var(--s-bad); border-color: var(--s-bad-line); background: var(--s-bad-soft); }
 .badge.skipped { opacity: .6; }
 
 /* -------------------------------------------------------------------- chat */
@@ -236,16 +236,16 @@
 }
 .bubble.user {
   align-self: flex-end;
-  background: linear-gradient(160deg, rgba(109, 155, 255, .16), rgba(154, 125, 255, .1));
-  border-color: rgba(109, 155, 255, .45);
+  background: linear-gradient(160deg, var(--s-accent-faint), rgba(154, 125, 255, .1));
+  border-color: var(--s-accent-line);
   border-radius: var(--r-md) var(--r-md) 4px var(--r-md);
 }
 .bubble.assistant { align-self: flex-start; border-radius: var(--r-md) var(--r-md) var(--r-md) 4px; }
 .bubble.error {
   align-self: flex-start;
   color: var(--s-bad);
-  border-color: rgba(255, 107, 125, .5);
-  background: rgba(255, 107, 125, .08);
+  border-color: var(--s-bad-line);
+  background: var(--s-bad-soft);
 }
 /* the waiting bubble looks like a thinking one: the title above the dashed
    box. The card is on screen from the request's start and keeps one size
@@ -356,8 +356,8 @@
 .bubble.model {
   align-self: flex-start;
   max-width: 94%;
-  background: rgba(109, 155, 255, .05);
-  border-color: rgba(109, 155, 255, .28);
+  background: var(--s-accent-faint);
+  border-color: var(--s-accent-line);
 }
 .bubble.model .who { color: var(--s-accent); }
 .bubble.model pre {
@@ -386,7 +386,7 @@
 .session-row .session-delete:hover:not(:disabled) {
   border-color: var(--s-bad);
   color: var(--s-bad);
-  background: rgba(255, 107, 125, .1);
+  background: var(--s-bad-soft);
 }
 .session {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px;
@@ -438,7 +438,7 @@
 .history-scope-filter:focus {
   border-color: var(--s-accent);
   outline: none;
-  box-shadow: 0 0 0 2px rgba(109, 155, 255, .18);
+  box-shadow: 0 0 0 2px var(--s-accent-ring);
 }
 .history-groups {
   display: flex;
@@ -608,7 +608,7 @@
   flex: 0 0 auto;
   border: 1px solid var(--s-line);
   border-radius: 10px;
-  background: linear-gradient(180deg, rgba(109, 155, 255, .07), rgba(109, 155, 255, .03));
+  background: linear-gradient(180deg, var(--s-accent-faint), rgba(109, 155, 255, .03));
   overflow: hidden;
   min-height: 30px;
   height: auto !important;
@@ -626,7 +626,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.turn-execution > summary:hover { color: var(--s-text); background: rgba(109, 155, 255, .08); }
+.turn-execution > summary:hover { color: var(--s-text); background: var(--s-accent-faint); }
 
 .turn-execution-body {
   width: 100%;
@@ -667,14 +667,14 @@
   text-transform: none;
   flex: 0 0 auto;
 }
-.turn-execution-line.tool-ok .tool-chip { border-color: rgba(62, 207, 154, .4); color: var(--s-ok); }
-.turn-execution-line.tool-fail .tool-chip { border-color: rgba(255, 107, 125, .5); color: var(--s-bad); }
+.turn-execution-line.tool-ok .tool-chip { border-color: var(--s-ok-line); color: var(--s-ok); }
+.turn-execution-line.tool-fail .tool-chip { border-color: var(--s-bad-line); color: var(--s-bad); }
 
 /* git report bubble */
 .bubble.git-report {
   align-self: flex-start;
-  background: rgba(62, 207, 154, .07);
-  border-color: rgba(62, 207, 154, .35);
+  background: var(--s-ok-soft);
+  border-color: var(--s-ok-line);
   font-size: 12px;
 }
 .bubble.git-report .who { color: var(--s-ok); }

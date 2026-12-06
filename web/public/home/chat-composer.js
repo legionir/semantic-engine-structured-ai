@@ -6,7 +6,8 @@
 | The floating composer: a textarea that grows with its content, attached
 | files, the model picker and send. `hugViewport` keeps the composer
 | above the on-screen keyboard on phones (visualViewport), with the
-| `interactive-widget=resizes-content` meta as the fallback path.
+| `interactive-widget=resizes-content` meta as the fallback path. Attach
+| is a real button (keyboard reachable) that opens the hidden file input.
 |--------------------------------------------------------------------------
 */
 
@@ -84,10 +85,10 @@ export function Composer({ sending, error, files, model, modelGroups, suggestion
                 onInput=${event => { syncDirection(event.currentTarget); autogrow(event); }}
                 onKeyDown=${onKeyDown} onPaste=${onPaste}></textarea>
             <${ModelPicker} model=${model} modelGroups=${modelGroups} onModelChange=${onModelChange} />
-            <label class="chat-tool attach" title="Attach images or text files">
-                <span class="visually-hidden">Attach files</span>
-                <input type="file" multiple hidden onChange=${event => { onAddFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
-            </label>
+            <button type="button" class="chat-tool attach" title="Attach images or text files" aria-label="Attach files"
+                onClick=${event => event.currentTarget.parentElement?.querySelector(".chat-file-input")?.click()}></button>
+            <input type="file" multiple hidden class="chat-file-input" tabindex="-1" aria-hidden="true"
+                onChange=${event => { onAddFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
             <button type="submit" class="chat-tool send" title="Send" aria-label="Send" disabled=${sending}></button>
         </form>`;
 }
@@ -95,19 +96,33 @@ export function Composer({ sending, error, files, model, modelGroups, suggestion
 
 /*
 | Keyboard hug: with the keyboard open, `window.innerHeight - the visual
-| viewport's height` is the strip the keyboard covers; the composer moves
-| up by exactly that (a browser without visualViewport, or one honouring
-| interactive-widget=resizes-content, reports an inset of 0).
+| viewport's height` is the strip the keyboard covers. It is published as
+| --kb on the element (and `data-kb="open"` while it is non-zero); the CSS
+| turns it into bottom padding of the chat column, a real layout change,
+| so the message list shrinks and its newest message stays above the
+| composer instead of the composer being drawn over it. `onChange(inset)`
+| runs when the inset changes, for the caller to keep the list at its end.
+| A browser without visualViewport, or one honouring
+| interactive-widget=resizes-content, reports an inset of 0.
+| Returns the function that removes the listeners.
 */
-export function hugViewport(element) {
+export function hugViewport(element, onChange = null) {
 
     const viewport = globalThis.visualViewport;
 
     if (!viewport || !element) return () => {};
 
+    let last = null;
+
     const apply = () => {
         const inset = Math.max(0, Math.round(globalThis.innerHeight - viewport.height - viewport.offsetTop));
+        if (inset === last) return;
+        last = inset;
         element.style.setProperty("--kb", `${inset}px`);
+        if (inset > 0) element.setAttribute("data-kb", "open");
+        else element.removeAttribute("data-kb");
+        globalThis.document?.body?.classList.toggle("kb-open", inset > 0);
+        if (onChange) onChange(inset);
     };
 
     apply();
@@ -117,5 +132,8 @@ export function hugViewport(element) {
     return () => {
         viewport.removeEventListener("resize", apply);
         viewport.removeEventListener("scroll", apply);
+        element.style.removeProperty("--kb");
+        element.removeAttribute("data-kb");
+        globalThis.document?.body?.classList.remove("kb-open");
     };
 }
