@@ -27,6 +27,7 @@
 const core = require("../../../agent");
 const { withoutImages } = core.ImageChannel;
 const { liveTurnsOf, trimEvents } = require("./event-retention");
+const { planProgress } = require("./plan-progress");
 
 
 module.exports = function createConversations(shared) {
@@ -183,7 +184,8 @@ module.exports = function createConversations(shared) {
             pending_approvals: pendingApprovals(null),
             queue_length: 0,
             queue_paused: false,
-            messages: foregroundIsDefault ? state.session.messages.length : 0
+            messages: foregroundIsDefault ? state.session.messages.length : 0,
+            plan: foregroundIsDefault ? planProgress(runtime, null) : null
         });
 
         for (const conv of conversations.values()) {
@@ -207,7 +209,8 @@ module.exports = function createConversations(shared) {
                 queue_length: conv.queue.length,
                 queue_paused: conv.queuePaused,
                 waiting_for_slot: conv.status === "running" && waitingForSlot(conv.projectId),
-                messages: conv.messages.length
+                messages: conv.messages.length,
+                plan: planProgress(runtime, conv.projectId)
             });
         }
 

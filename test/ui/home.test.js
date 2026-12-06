@@ -50,9 +50,25 @@ const WIDGET = {
 };
 
 const PROJECTS = [
-    { id: "prj-a", name: "alpha", rootPath: "/srv/alpha", busy: true, pendingApprovals: 0, branch: "main" },
-    { id: "prj-b", name: "beta", rootPath: "/srv/beta", busy: false, pendingApprovals: 2, branch: "feature/x" },
+    { id: "prj-a", name: "alpha", rootPath: "/srv/alpha", busy: true, pendingApprovals: 0, branch: "main", updatedAt: new Date().toISOString() },
+    { id: "prj-b", name: "beta", rootPath: "/srv/beta", busy: false, pendingApprovals: 2, branch: "feature/x", updatedAt: new Date().toISOString() },
     { id: "prj-c", name: "gamma", rootPath: "/srv/gamma", busy: false, pendingApprovals: 0, branch: null }
+];
+
+const CHATS = [
+    {
+        id: "chat-pin", title: "Fix flaky login test", updated_at: new Date().toISOString(),
+        pinned: true, preview: "It's a race: the test clicks Sign in before the listener is up", messages: 4
+    },
+    {
+        id: "chat-today", title: "Mobile header redesign", updated_at: new Date().toISOString(),
+        pinned: false, preview: "Compact app bar with project switcher", messages: 2
+    },
+    {
+        id: "chat-old", title: "Docker build fails on arm64",
+        updated_at: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
+        pinned: false, preview: "node-pty needs python3 and make", messages: 7
+    }
 ];
 
 const results = [];
@@ -94,11 +110,15 @@ async function boot() {
             ? { sections: [{ name: "Widgets", widgets: [WIDGET] }], errors: [], can_edit: true }
             : url === "/api/projects"
                 ? { projects: PROJECTS }
-                : url === "/api/chats"
-                    ? { chats: [] }
-                    : url === "/api/chats/models"
-                        ? { groups: [] }
-                        : { values: [] });
+                : url === "/api/health"
+                    ? { status: "ok", gateway: { active_runs: 1 }, sandbox: { mode: "workspace", network: "off" }, counts: { ok: 2, degraded: 0, down: 0 } }
+                    : url === "/api/conversations"
+                        ? { conversations: [{ project_id: "prj-a", status: "running", task: "Refactor auth middleware", started_at: new Date().toISOString(), pending_approvals: 0, plan: { done: 4, total: 8, in_progress: 1, complete: false } }] }
+                        : url === "/api/chats"
+                            ? { chats: CHATS }
+                            : url === "/api/chats/models"
+                                ? { groups: [] }
+                                : { values: [] });
 
     global.fetch = fetch;
 
@@ -204,7 +224,28 @@ async function main() {
         assert.strictEqual(document.querySelector(".s-toast"), null, "the toast dismisses after Undo");
     });
 
-    await test("projects: search, filter chips, badges and the FAB", async () => {
+    await test("home: greeting, status chips, quick actions and the Continue card", async () => {
+
+        await waitFor(() => document.querySelector(".home-greeting-ask"), { label: "the dashboard mounting" });
+
+        assert.match(document.querySelector(".home-greeting-hello").textContent, /^Good (morning|afternoon|evening|night)\.$/);
+        assert.match(document.querySelector(".home-greeting-ask").textContent, /What should we/);
+
+        const chips = [...document.querySelectorAll(".home-chip")].map(chip => chip.textContent.trim());
+        assert.ok(chips.some(text => text === "Server healthy"), "the health chip shows");
+        assert.ok(chips.some(text => text.includes("1 run")), "the active-runs chip shows");
+
+        const actions = [...document.querySelectorAll(".home-action")].map(action => action.textContent.trim());
+        assert.deepStrictEqual(actions, ["New task", "Quick chat", "New project", "Terminal"]);
+
+        await waitFor(() => document.querySelector(".home-continue-card"), { label: "the Continue card" });
+        const card = document.querySelector(".home-continue-card");
+        assert.match(card.textContent, /Refactor auth middleware/);
+        assert.match(card.textContent, /step 5 of 8/);
+        assert.strictEqual(card.getAttribute("href"), "/console?project=prj-a");
+    });
+
+    await test("projects: search, count chips, state badges and the FAB", async () => {
 
         byId("homeTabProjects").dispatch("click");
         await sleep(20);
@@ -212,26 +253,61 @@ async function main() {
         assert.ok(document.querySelector(".s-fab"), "a FAB offers creating a project");
         assert.strictEqual(document.querySelector(".s-fab").getAttribute("aria-label"), "New project");
 
-        const chips = [...document.querySelectorAll(".home-filter-chips .s-chip")].map(chip => chip.textContent);
-        assert.deepStrictEqual(chips, ["All", "Busy", "Needs approval"]);
+        const search = document.querySelector(".home-search");
+        assert.ok(search, "the search field is always there");
+        assert.strictEqual(search.getAttribute("placeholder"), "Search projects");
+
+        const chips = [...document.querySelectorAll(".home-filter-chips .s-chip")]
+            .map(chip => chip.textContent.replace(/\s+/g, " ").trim());
+        assert.deepStrictEqual(chips, ["All 3", "Running 1", "Waiting 1", "Recent 2"]);
 
         assert.ok(
-            [...document.querySelectorAll(".home-project")].some(row => row.textContent.includes("feature/x")),
-            "the branch badge shows"
+            [...document.querySelectorAll(".home-project-row")].some(row => row.textContent.includes("Running")),
+            "the Running badge shows"
         );
         assert.ok(
-            [...document.querySelectorAll(".home-project")].some(row => row.textContent.includes("2 approvals")),
-            "the pending-approvals badge shows"
+            [...document.querySelectorAll(".home-project-row")].some(row => row.textContent.includes("Needs approval")),
+            "the Needs-approval badge shows"
+        );
+        assert.ok(
+            [...document.querySelectorAll(".home-project-row")].some(row => row.textContent.includes("feature/x")),
+            "the branch shows as the row's subtitle"
         );
 
-        const busyChip = [...document.querySelectorAll(".home-filter-chips .s-chip")]
-            .find(chip => chip.textContent === "Busy");
-        busyChip.dispatch("click");
+        const runningChip = [...document.querySelectorAll(".home-filter-chips .s-chip")]
+            .find(chip => chip.textContent.includes("Running"));
+        runningChip.dispatch("click");
         await sleep(10);
 
         const names = [...document.querySelectorAll(".home-project-name")].map(name => name.textContent);
-        assert.ok(names.includes("alpha"), "the busy project stays");
+        assert.ok(names.includes("alpha"), "the running project stays");
         assert.ok(!names.includes("beta"), "idle projects are filtered out");
+    });
+
+    await test("chat: the conversation sheet groups PINNED, TODAY and YESTERDAY with previews", async () => {
+
+        byId("homeTabChat").dispatch("click");
+        await waitFor(() => document.querySelector(".chat-picker-button"), { label: "the chat mounting" });
+
+        document.querySelector(".chat-picker-button").dispatch("click");
+        await sleep(10);
+
+        const sheet = document.querySelector(".s-sheet-backdrop");
+        assert.ok(sheet, "the conversation sheet opens");
+
+        const groups = [...sheet.querySelectorAll(".chat-sheet-group")].map(heading => heading.textContent);
+        assert.deepStrictEqual(groups, ["PINNED", "TODAY", "YESTERDAY"]);
+
+        const pinnedRow = [...sheet.querySelectorAll(".s-row-title")].find(title => title.textContent === "Fix flaky login test");
+        assert.ok(pinnedRow, "the pinned chat is listed");
+        const row = pinnedRow.closest(".s-row");
+        assert.match(row.querySelector(".s-row-subtitle").textContent, /It's a race/, "the preview shows");
+
+        sheet.querySelector(".chat-sheet-new").dispatch("click");
+        await waitFor(() => !document.querySelector(".s-sheet-backdrop"), { label: "the sheet closing" });
+
+        await waitFor(() => requests().some(request => request.method === "POST" && request.url === "/api/chats"),
+            { label: "the new chat being created" });
     });
 
     await test("chat: failed send offers Retry; the composer hugs the keyboard", async () => {

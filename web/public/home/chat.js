@@ -20,7 +20,7 @@ import { directionOf, syncDirection } from "../app/direction.js";
 import { api, html, storageGet, storageSet } from "./api.js";
 import { MessageLog, when } from "./chat-view.js";
 import { Composer, hugViewport } from "./chat-composer.js";
-import { openConversationSheet } from "./chat-sheet.js";
+import { openConversationSheet, openChatMenuSheet } from "./chat-sheet.js";
 
 const LAST_CHAT_KEY = "structured-ai.home.chat";
 /* the model the composer's picker chose; "" (Auto) is the default */
@@ -137,6 +137,27 @@ async function deleteChat() {
         storageSet(LAST_CHAT_KEY, null);
         await refreshList();
         if (state.chats[0]) await openChat(state.chats[0].id);
+    } catch (error) {
+        state.error = error.message;
+    }
+
+    draw();
+}
+
+
+/* the conversation sheet's PINNED group; the server keeps the flag in
+   the chat's own file and never prunes a pinned chat */
+async function togglePin() {
+
+    if (!state.chat) return;
+
+    try {
+        const { chat } = await api(`/api/chats/${encodeURIComponent(state.chat.id)}/pin`, {
+            method: "PUT",
+            body: { pinned: !(state.chat.pinned === true) }
+        });
+        state.chat = chat;
+        await refreshList();
     } catch (error) {
         state.error = error.message;
     }
@@ -320,6 +341,19 @@ function openConversations(event) {
         chats: state.chats,
         current: state.chat?.id || null,
         onPick: openChat,
+        onNew: newChat,
+        trigger: event.currentTarget
+    });
+}
+
+
+function openMenu(event) {
+
+    openChatMenuSheet({
+        chat: state.chat,
+        onNew: newChat,
+        onPin: togglePin,
+        onDelete: deleteChat,
         trigger: event.currentTarget
     });
 }
@@ -349,16 +383,17 @@ function Chat() {
 
         <div class="chat-main">
         <header class="chat-head">
-            <h2 class="chat-title" dir=${chat ? directionOf(chat.title) : "ltr"}>${chat ? chat.title : "New direct chat"}</h2>
             <button type="button" class="chat-picker-button" aria-haspopup="dialog"
                 aria-label="Conversations" title="Conversations"
                 onClick=${openConversations}>
-                <span class="chat-picker-title">${chat ? chat.title : "New chat"}</span>
+                <span class="chat-picker-main">
+                    <span class="chat-picker-title" dir=${chat ? directionOf(chat.title) : "ltr"}>${chat ? chat.title : "New chat"}</span>
+                    <span class="chat-picker-subtitle">${state.model || "Auto"} · direct chat</span>
+                </span>
                 <span class="chat-picker-caret" aria-hidden="true">▾</span>
             </button>
-            <button type="button" class="chat-tool new" title="New chat" aria-label="New chat" onClick=${newChat}></button>
-            <button type="button" class="chat-tool delete" title="Delete this chat" aria-label="Delete this chat"
-                disabled=${!chat || state.sending} onClick=${deleteChat}></button>
+            <button type="button" class="chat-tool menu" title="Chat menu" aria-label="Chat menu" aria-haspopup="dialog"
+                onClick=${openMenu}></button>
         </header>
 
         <${MessageLog} messages=${messages} sending=${state.sending} empty=${html`
