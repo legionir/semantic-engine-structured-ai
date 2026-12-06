@@ -200,7 +200,7 @@ test("item 9: empty L1–L3 and SUMMARY inherit MAIN's model as inherited:MAIN",
     assert.equal(empty.model_source, "");
 
     /* the overview shows the source per role */
-    const overview = profiles.endpointOverview();
+    const overview = profiles.endpointOverview({ detail: true });
     assert.deepEqual(overview.map(item => item.model_source), ["layer", "inherited:MAIN", "layer", "inherited:MAIN", "inherited:MAIN"]);
     assert.deepEqual(overview.map(item => item.provider), ["numes", "numes", "pa", "numes", "numes"]);
 });

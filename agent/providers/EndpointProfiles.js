@@ -94,9 +94,14 @@ function createEndpointProfiles({ settings, schemaAllowed, getRunEffort = () => 
             : settings.get("AGENT_TEMPERATURE");
     }
 
-    /* the model MAIN runs on for this agent definition (REPL banners) */
+    /* the session pick or the agent's own model (REPL banner); the layer
+       model is shown by the LLM settings and endpointOverview */
     function activeModel(agentDefinition) {
-        return endpointFor("MAIN", agentDefinition || null).model;
+        const consoleModel = specificModel(sessionModel);
+        const agentModel = agentDefinition
+            ? overrideModel(agentDefinition.name) || specificModel(agentDefinition.model)
+            : "";
+        return consoleModel || agentModel;
     }
 
     /* which model a role runs on and why: console (MAIN only) > agent >
@@ -164,21 +169,26 @@ function createEndpointProfiles({ settings, schemaAllowed, getRunEffort = () => 
         };
     }
 
-    function endpointOverview() {
+    /* what each role runs on. The model's runtime context gets the lean
+       form; { detail: true } (the console routes) adds the provider ref
+       and the resolution error */
+    function endpointOverview({ detail = false } = {}) {
         return ROLES.map(role => {
             const resolved = endpointFor(role, null);
             return {
                 role,
                 model: resolved.model,
-                model_ref: resolved.model_ref,
                 model_source: resolved.model_source,
-                provider: resolved.provider,
                 temperature: resolved.temperature,
                 reasoning_effort: resolved.reasoning_effort,
                 base_url: resolved.base_url,
                 inherits: settings.get(`ENDPOINT_${role}_BASE_URL`) === "",
-                ...(resolved.endpoint_error ? { error: resolved.endpoint_error } : {}),
-                sends_schema: schemaAllowed(resolved, role)
+                sends_schema: schemaAllowed(resolved, role),
+                ...(detail ? {
+                    model_ref: resolved.model_ref,
+                    provider: resolved.provider,
+                    ...(resolved.endpoint_error ? { error: resolved.endpoint_error } : {})
+                } : {})
             };
         });
     }

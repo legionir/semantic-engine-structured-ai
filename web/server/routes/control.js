@@ -281,7 +281,7 @@ module.exports = async function ControlRoutes(shared, request) {
     ) {
         if (requireAdmin()) return true;
         sendJson(res, 200, {
-            roles: typeof runtime.endpointOverview === "function" ? runtime.endpointOverview() : []
+            roles: typeof runtime.endpointOverview === "function" ? runtime.endpointOverview({ detail: true }) : []
         });
         return true;
     }
@@ -294,7 +294,7 @@ module.exports = async function ControlRoutes(shared, request) {
         /* ?refresh=1 skips the server's catalog cache (the picker's Refresh) */
         const refresh = ["1", "true"].includes(String(url.searchParams.get("refresh") || "").toLowerCase());
         const roles = () => typeof runtime.endpointOverview === "function"
-            ? runtime.endpointOverview()
+            ? runtime.endpointOverview({ detail: true })
             : [];
         try {
             const providerId = url.searchParams.get("provider");
