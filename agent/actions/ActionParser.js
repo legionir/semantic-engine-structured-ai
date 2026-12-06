@@ -22,6 +22,8 @@ const { repairStructuredAction, salvageActionFromProse } = require("./ResponseRe
 const { adaptNativeToolCalls } = require("./NativeToolCallAdapter");
 const { validateAction } = require("./ActionValidator");
 const shapes = require("./ActionShapes");
+const { emptyAnswerError } = require("./EmptyAnswer");
+const { removeDuplicateKeys } = require("./JsonRepair");
 
 
 function stripCodeFence(text) {
@@ -65,6 +67,35 @@ function parseToolArguments(raw) {
         return { failed: "the arguments are not a JSON object" };
 
     } catch {
+
+        /* RT-4/R8: a loop-writer may have bloated the arguments with the
+           same JSON key many times; strip the duplicates and parse again
+           before the salvage pass runs. */
+        const deduplicated =
+            removeDuplicateKeys(text);
+
+        if (deduplicated !== null) {
+
+            try {
+
+                const repaired = JSON.parse(deduplicated);
+
+                if (
+                    repaired &&
+                    typeof repaired === "object" &&
+                    !Array.isArray(repaired)
+                ) {
+
+                    return {
+                        arguments: repaired,
+                        repaired: true
+                    };
+                }
+
+            } catch {
+                /* fall through to the salvage pass */
+            }
+        }
 
         /* fall through to the salvage pass */
     }
@@ -295,13 +326,7 @@ function parseStructuredResponse(
         return { message, structured: plain.value, source: "structured_content", shape_repairs: plain.repairs };
     }
 
-    throw new Error(
-        `AI returned neither structured JSON nor a native tool call. Content: ${
-            typeof message.content === "string"
-                ? message.content.slice(0, 200)
-                : typeof message.content
-        }`
-    );
+    throw emptyAnswerError(data);
 }
 
 

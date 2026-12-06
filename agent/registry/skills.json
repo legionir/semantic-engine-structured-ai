@@ -375,6 +375,8 @@
     ],
     "instructions": [
       "A task is done only when its real check passes: run the repository's test command or start the server and request a real endpoint.",
+      "Read the result from the test runner's own output, never from its exit code alone: with node:test read the TAP summary lines (# pass / # fail) or the JSON reporter's final totals; fail > 0, a crash mid-run, or a truncated run (\"2 of 9\" tests executed) is a failure.",
+      "Smoke-run a generated server before declaring success: start it as a background process, request its health or root endpoint until it answers HTTP 200 within a bounded wait, and only then declare success; stop the process afterwards.",
       "A crash, a truncated result (\"2 of 9 passed\") or a server that exits during startup is a failure, never a success.",
       "Quote the line of real output that proves the outcome; never report success from a plan or an imagined result.",
       "When the check fails, fix the cause and run it again, or report the failure honestly with its exact error."

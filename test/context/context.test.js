@@ -767,7 +767,10 @@ async function main() {
             });
             const estimatedTokens = estimateRequestTokens(estimateRequest);
             assert.equal(report.tokens_after_estimated, estimatedTokens);
-            assert.ok(estimatedTokens > estimateRequestTokens({ messages, tools: toolDeclarations }),
+            /* RT-11: lean mode defers whole tool groups, so the schema-inclusion
+               check compares against the declaration set the request actually
+               carried, not the full catalogue */
+            assert.ok(estimatedTokens > estimateRequestTokens({ messages, tools: estimateRequest.tools }),
                 "response-format schema tokens must be included in the request budget");
             assert.ok(estimatedTokens > estimateRequestTokens({ messages }),
                 "tool schema tokens must be included in the request budget");

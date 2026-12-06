@@ -1,0 +1,402 @@
+"use strict";
+
+/*
+| Unit coverage for the RT batch of the ui-audit execution plan:
+| WindDown (RT-15), PlanProgressSync (RT-18), JsonRepair (RT-4),
+| the repetition guard (RT-4), ToolLoad (RT-11), the usage log's
+| failed-request records (RT-10), the archive_search loop counter
+| (RT-13) and the TOOL_PROTOCOL pin (RT-3).
+*/
+
+const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const WORKSPACE =
+    fs.mkdtempSync(path.join(os.tmpdir(), "agent-rt-test-"));
+
+process.env.WORKSPACE_ROOT = WORKSPACE;
+process.env.STRUCTURED_AI_DATA_HOME =
+    fs.mkdtempSync(path.join(os.tmpdir(), "agent-rt-state-"));
+
+const results = [];
+
+
+async function test(name, fn) {
+
+    try {
+
+        await fn();
+
+        results.push({ name, ok: true });
+
+        console.log(`  ok   ${name}`);
+
+    } catch (error) {
+
+        results.push({ name, ok: false, error });
+
+        console.log(`  FAIL ${name}`);
+        console.log(`       ${error.message}`);
+    }
+}
+
+
+async function main() {
+
+    console.log("\nwind down (RT-15)");
+
+    const WindDown = require("../../agent/runtime/WindDown");
+
+    await test("budget errors are recognised", () => {
+
+        assert.equal(WindDown.isBudgetError({ cancelledReason: "cost_cap" }), true);
+        assert.equal(WindDown.isBudgetError({ code: "BUDGET_EXCEEDED" }), true);
+        assert.equal(WindDown.isBudgetError({ cancelledReason: "user_stop" }), false);
+        assert.equal(WindDown.isBudgetError(null), false);
+    });
+
+    await test("the wind-down final action keeps the stop reason and reports the plan", () => {
+
+        const fakeHost = {
+            settings: { get: () => 0 },
+            currentPlanSummary: () => ({
+                exists: true, done: 3, pending: 2, in_progress: 1,
+                next_step: { title: "write the report" }
+            }),
+            currentRun: () => ({})
+        };
+
+        const action = WindDown.windDownAction(
+            { cancelledReason: "cost_cap" },
+            fakeHost
+        );
+
+        assert.equal(action.action, "final");
+        assert.equal(action.stop_reason, "cost_cap");
+        assert.equal(action.wind_down, true);
+        assert.match(action.response.content, /cost cap was reached/);
+        assert.match(action.response.content, /3 step\(s\) done/);
+        assert.match(action.response.content, /write the report/);
+    });
+
+    console.log("\nplan progress sync (RT-18)");
+
+    const Sync = require("../../agent/runtime/PlanProgressSync");
+
+    const planOf = steps => ({ phases: [{ name: "p", steps }] });
+
+    await test("a written path marks the one open step that names it", () => {
+
+        const plan = planOf([
+            { id: "s1", title: "Write Parser.js", status: "in_progress" },
+            { id: "s2", title: "Write the report", status: "pending" }
+        ]);
+
+        const step = Sync.matchedStep(plan, ["src/Parser.js"]);
+
+        assert.equal(step && step.id, "s1");
+    });
+
+    await test("two candidates for one path stay untouched", () => {
+
+        const plan = planOf([
+            { id: "s1", title: "Update index.js and app.js", status: "pending" },
+            { id: "s2", title: "Rewrite index.js fully", status: "pending" }
+        ]);
+
+        assert.equal(Sync.matchedStep(plan, ["index.js"]), null);
+    });
+
+    await test("every written path must point at the step", () => {
+
+        const plan = planOf([
+            { id: "s1", title: "Write Parser.js", status: "pending" },
+            { id: "s2", title: "Write the report", status: "pending" }
+        ]);
+
+        assert.equal(Sync.matchedStep(plan, ["src/Parser.js", "docs/report.md"]), null);
+    });
+
+    await test("written paths are collected from successful writes only", () => {
+
+        const paths = Sync.writtenPaths(
+            [
+                { name: "fs_write", arguments: { path: "a.js" } },
+                { name: "fs_write", arguments: { path: "b.js" } },
+                { name: "fs_read", arguments: { path: "c.js" } }
+            ],
+            [
+                { success: true },
+                { success: false },
+                { success: true }
+            ]
+        );
+
+        assert.deepEqual(paths, ["a.js"]);
+    });
+
+    console.log("\njson repair and the repetition guard (RT-4)");
+
+    const { removeDuplicateKeys } = require("../../agent/actions/JsonRepair");
+
+    await test("duplicate keys inside one object are cut to the first value", () => {
+
+        const repaired =
+            removeDuplicateKeys('{"action":"tool_call","title":"a","title":"b","title":"c"}');
+
+        assert.deepEqual(JSON.parse(repaired), { action: "tool_call", title: "a" });
+    });
+
+    await test("sibling objects keep one key each", () => {
+
+        const text = '{"steps":[{"title":"one"},{"title":"two"}]}';
+
+        /* null: nothing had to be repaired */
+        assert.equal(removeDuplicateKeys(text), null);
+    });
+
+    const RepetitionGuardModule = require("../../agent/providers/RepetitionGuard");
+
+    await test("a repeated JSON key trips the guard", () => {
+
+        const text = `{"action":"tool_call","title":"a"${',"title":"a"'.repeat(30)}}`;
+
+        assert.equal(
+            typeof RepetitionGuardModule.describeLoop(text),
+            "string"
+        );
+    });
+
+    console.log("\ntool load (RT-11)");
+
+    const { selectToolLoad } = require("../../agent/prompt/ToolLoad");
+
+    const declarations = ["schedule_create", "fs_read", "dashboard_widgets"].map(
+        name => ({ function: { name } })
+    );
+
+    await test("lean defers the dashboard and scheduling groups", () => {
+
+        const load = selectToolLoad(declarations, { mode: "lean" });
+
+        assert.deepEqual(
+            load.declarations.map(declaration => declaration.function.name),
+            ["fs_read"]
+        );
+        assert.deepEqual(
+            load.deferred.sort(),
+            ["dashboard_widgets", "schedule_create"]
+        );
+    });
+
+    await test("a tool the conversation already used stays declared", () => {
+
+        const load = selectToolLoad(declarations, {
+            mode: "lean",
+            history: [
+                { role: "assistant", tool_calls: [{ function: { name: "dashboard_widgets" } }] }
+            ]
+        });
+
+        assert.deepEqual(
+            load.declarations.map(declaration => declaration.function.name).sort(),
+            ["dashboard_widgets", "fs_read"]
+        );
+    });
+
+    await test("full keeps everything", () => {
+
+        const load = selectToolLoad(declarations, { mode: "full" });
+
+        assert.equal(load.declarations.length, 3);
+        assert.equal(load.deferred.length, 0);
+    });
+
+    console.log("\nusage log (RT-10)");
+
+    const Usage = require("../../agent/persistence/UsageRepository");
+
+    await test("a request that never answered is kept as a failed record", () => {
+
+        const record = Usage.recordOf({
+            type: "request:end",
+            run_id: "run-1",
+            outcome: "error",
+            duration_ms: 40
+        });
+
+        assert.equal(record.failed, true);
+        assert.equal(record.outcome, "error");
+        assert.equal(record.prompt_tokens, 0);
+    });
+
+    await test("an answered request without usage is dropped, not faked", () => {
+
+        assert.equal(Usage.recordOf({ type: "request:end", outcome: "answered" }), null);
+    });
+
+    await test("read filters by run id", async () => {
+
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-rt-usage-"));
+
+        const day = new Date().toISOString().slice(0, 10);
+
+        fs.mkdirSync(path.join(root, "usage"), { recursive: true });
+
+        fs.writeFileSync(
+            path.join(root, "usage", `${day}.jsonl`),
+            `${JSON.stringify({ at: Date.now(), run_id: "run-1", prompt_tokens: 10, completion_tokens: 0, cached_tokens: 0, estimated: false })}\n` +
+            `${JSON.stringify({ at: Date.now(), run_id: "run-2", prompt_tokens: 20, completion_tokens: 0, cached_tokens: 0, estimated: false })}\n`
+        );
+
+        const result = Usage.read({ roots: [root], runId: "run-1" });
+
+        assert.equal(result.records.length, 1);
+        assert.equal(result.records[0].run_id, "run-1");
+    });
+
+    console.log("\narchive_search loop counter (RT-13)");
+
+    const tools = require("../../agent/tools");
+    const { ARCHIVE_SEARCH_LIMIT } = require("../../agent/tools/memory/ArchiveTools");
+
+    await test("past the limit the tool tells the model to stop searching", async () => {
+
+        let last = null;
+
+        for (let index = 0; index <= ARCHIVE_SEARCH_LIMIT + 1; index++) {
+
+            last = await tools.executeTool(
+                "archive_search",
+                { query: "nothing to find", limit: 1 },
+                { runId: "rt-loop-run" }
+            );
+        }
+
+        assert.match(last.note, /called \d+ times this run/);
+        assert.match(last.note, /Stop searching/);
+
+        const fresh = await tools.executeTool(
+            "archive_search",
+            { query: "nothing to find", limit: 1 },
+            { runId: "rt-other-run" }
+        );
+
+        assert.match(fresh.note, /archive_get/);
+    });
+
+    console.log("\ntool protocol pin (RT-3)");
+
+    const settings = require("../../agent/config");
+
+    await test("envelope mode drops the native tools channel from the request", () => {
+
+        const RequestBuilder = require("../../agent/prompt/RequestBuilder");
+        const builder = new RequestBuilder({
+            endpointFor: () => ({ model: "m", temperature: 0.2 }),
+            RESPONSE_FORMAT_OF: () => ({ type: "json_schema" })
+        });
+
+        settings.set("TOOL_PROTOCOL", "envelope");
+
+        const request = builder.build({
+            messages: [{ role: "user", content: "hi" }],
+            responseFormat: {},
+            role: "MAIN"
+        });
+
+        settings.set("TOOL_PROTOCOL", "both");
+
+        assert.equal(request.tools, undefined);
+        assert.equal(request.parallel_tool_calls, undefined);
+        assert.ok(request.messages.length === 1);
+    });
+
+    console.log("\nwind-down exit code (RT-15, direct entry point)");
+
+    const { spawn } = require("child_process");
+    const http = require("http");
+    const REPO = path.join(__dirname, "..", "..");
+
+    await test("a direct run that hits its deadline answers and exits with the budget code", async () => {
+
+        const server = http.createServer((req, res) => {
+
+            let body = "";
+
+            req.on("data", chunk => body += chunk);
+
+            req.on("end", () => {
+
+                setTimeout(() => {
+
+                    res.setHeader("content-type", "application/json");
+                    res.end(JSON.stringify({
+                        choices: [{ message: { role: "assistant", content: JSON.stringify({
+                            version: "1.0", action: "final",
+                            response: { type: "text", content: "too late" }, error: null
+                        }) } }]
+                    }));
+                }, 5000);
+            });
+        });
+
+        const port =
+            await new Promise(resolve =>
+                server.listen(0, "127.0.0.1", () => resolve(server.address().port))
+            );
+
+        try {
+
+            const child = spawn(process.execPath,
+                [path.join(REPO, "agent", "agent.js"), "go"],
+                {
+                    cwd: REPO,
+                    env: {
+                        ...process.env,
+                        WORKSPACE_ROOT: fs.mkdtempSync(path.join(os.tmpdir(), "agent-rt-wd-")),
+                        STRUCTURED_AI_DATA_HOME: fs.mkdtempSync(path.join(os.tmpdir(), "agent-rt-wd-home-")),
+                        AGENT_BASE_URL: `http://127.0.0.1:${port}/v1`,
+                        AGENT_VERBOSE: "1",
+                        AGENT_APPROVAL: "auto",
+                        PROCESS_SANDBOX_MODE: "test",
+                        MAX_RUN_MS: "1200",
+                        RUN_WRAPUP_MS: "0",
+                        MAX_REQUEST_MS: "60000",
+                        MAX_REQUEST_RETRIES: "0"
+                    }
+                }
+            );
+
+            let stdout = "";
+            let stderr = "";
+
+            child.stdout.on("data", chunk => stdout += chunk);
+            child.stderr.on("data", chunk => stderr += chunk);
+
+            const code =
+                await new Promise(resolve => child.on("close", resolve));
+
+            assert.equal(code, 4);
+            assert.match(stdout, /time budget ran out/);
+            assert.match(stderr, /agent: .*time budget ran out/);
+
+        } finally {
+
+            server.close();
+        }
+    });
+
+    console.log(`\n${results.filter(result => result.ok).length}/${results.length} passed`);
+
+    process.exit(results.every(result => result.ok) ? 0 : 1);
+}
+
+
+main().catch(error => {
+
+    console.error(error);
+    process.exit(1);
+});

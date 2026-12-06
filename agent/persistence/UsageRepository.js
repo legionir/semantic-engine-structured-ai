@@ -79,14 +79,14 @@ function sectionsOf(value) {
 }
 
 
-/* the line kept for one request:end that carries tokens, or null */
+/* the line kept for one request:end — answered, or failed with its outcome */
 function recordOf(event) {
 
-    if (!event || event.type !== "request:end" || !Number.isFinite(event.prompt_tokens)) {
+    if (!event || event.type !== "request:end") {
         return null;
     }
 
-    return {
+    const base = {
         at: Number.isFinite(event.at) ? event.at : Date.now(),
         project_id: text(event.project_id),
         run_id: text(event.run_id),
@@ -96,11 +96,38 @@ function recordOf(event) {
         role: text(event.role, 20),
         provider: text(event.provider),
         model: text(event.model),
+        duration_ms: count(event.duration_ms),
+        ttfb_ms: count(event.ttfb_ms) || null
+    };
+
+    /* RT-10/R38: a request that never answered still counts — the usage
+       view must not report 7 requests where 9 were actually sent. */
+    if (!Number.isFinite(event.prompt_tokens)) {
+
+        const outcome = text(event.outcome, 40);
+
+        if (!outcome || outcome === "answered") {
+            return null;
+        }
+
+        return {
+            ...base,
+            failed: true,
+            outcome,
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            estimated: false
+        };
+    }
+
+    return {
+        ...base,
         prompt_tokens: count(event.prompt_tokens),
         completion_tokens: count(event.completion_tokens),
         cached_tokens: count(event.cached_tokens),
+        ...(count(event.reasoning_tokens) > 0 ? { reasoning_tokens: count(event.reasoning_tokens) } : {}),
         estimated: event.estimated === true,
-        duration_ms: count(event.duration_ms),
         sections: sectionsOf(event.sections)
     };
 }
@@ -183,13 +210,36 @@ function addTo(group, record) {
     group.prompt_tokens += count(record.prompt_tokens);
     group.completion_tokens += count(record.completion_tokens);
     group.cached_tokens += count(record.cached_tokens);
+    group.reasoning_tokens += count(record.reasoning_tokens);
     if (record.estimated) group.estimated += 1;
+
+    /* RT-10: failures and latency travel with every grouping */
+    if (record.failed) group.failed += 1;
+
+    if (Number.isFinite(record.ttfb_ms)) {
+
+        group.ttfb_samples += 1;
+        group.ttfb_total_ms += record.ttfb_ms;
+        group.ttfb_max_ms = Math.max(group.ttfb_max_ms, record.ttfb_ms);
+    }
 
     return group;
 }
 
 
-const emptyGroup = extra => ({ ...extra, requests: 0, prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, estimated: 0 });
+const emptyGroup = extra => ({
+    ...extra,
+    requests: 0,
+    prompt_tokens: 0,
+    completion_tokens: 0,
+    cached_tokens: 0,
+    reasoning_tokens: 0,
+    estimated: 0,
+    failed: 0,
+    ttfb_samples: 0,
+    ttfb_total_ms: 0,
+    ttfb_max_ms: 0
+});
 
 
 function groupBy(records, keyOf, name) {
@@ -249,7 +299,13 @@ function summarize(records) {
     for (const record of records) addTo(totals, record);
 
     return {
-        totals,
+        totals: {
+            ...totals,
+            ttfb_avg_ms:
+                totals.ttfb_samples > 0
+                    ? Math.round(totals.ttfb_total_ms / totals.ttfb_samples)
+                    : null
+        },
         by_model: groupBy(records, record => record.model, "model"),
         by_provider_model: byProviderModel(records),
         by_agent: groupBy(records, record => record.agent, "agent"),
@@ -264,7 +320,7 @@ function summarize(records) {
 | workspace) since `since` (ms), newest first, and their summary. A root
 | named twice is read once.
 */
-function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * LIMITS.dayMs, until = Date.now(), limit = LIMITS.maxRecords } = {}) {
+function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * LIMITS.dayMs, until = Date.now(), limit = LIMITS.maxRecords, runId = null } = {}) {
 
     const start = Math.max(Number(since) || 0, Date.now() - LIMITS.maxDays * LIMITS.dayMs);
     const end = Number(until) || Date.now();
@@ -279,7 +335,13 @@ function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * L
             if (day < first || day > last) continue;
 
             for (const record of readDay(root, day)) {
-                if (record.at >= start && record.at <= end) records.push(record);
+
+                if (record.at < start || record.at > end) continue;
+
+                /* RT-10/R38: "this run" — only one run's requests */
+                if (runId && record.run_id !== runId) continue;
+
+                records.push(record);
             }
         }
     }
@@ -298,15 +360,17 @@ function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * L
 }
 
 
-/* read() options from a request's ?since=&limit= */
+/* read() options from a request's ?since=&limit=&run_id= */
 function queryOptions(params) {
 
     const since = Number(params && params.get("since"));
     const limit = Number(params && params.get("limit"));
+    const runId = text(params && params.get("run_id"), 100);
 
     return {
         ...(Number.isFinite(since) && since > 0 ? { since } : {}),
-        ...(Number.isFinite(limit) && limit > 0 ? { limit } : {})
+        ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+        ...(runId ? { runId } : {})
     };
 }
 

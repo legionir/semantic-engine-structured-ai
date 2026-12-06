@@ -105,6 +105,7 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
             prompt_tokens: reported ? entry.prompt_tokens : estimate.prompt_tokens,
             completion_tokens: reported ? entry.completion_tokens : estimate.completion_tokens,
             cached_tokens: reported ? entry.cached_tokens || 0 : 0,
+            reasoning_tokens: reported ? entry.reasoning_tokens || 0 : 0,
             estimated: !reported,
             context_window_tokens: contextWindowOf(role, model) || null,
             ...(sections ? { sections } : {})
@@ -137,6 +138,7 @@ function createUsageRecorder({ events, currentRun, cancelRun, logLine = () => {}
             prompt_tokens: entry.prompt_tokens,
             completion_tokens: entry.completion_tokens,
             cached_tokens: entry.cached_tokens,
+            reasoning_tokens: entry.reasoning_tokens || 0,
             request_cost_usd: entry.cost_usd,
             priced: entry.priced,
             /* how full the request was: the console's context indicator */

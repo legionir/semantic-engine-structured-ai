@@ -235,6 +235,28 @@ class RunScheduler {
 
             queue.push(job);
 
+            /* R37: the wait message is emitted here, where the run truly
+               waits, with the counters that match the reason — never from
+               the caller, where a slot may free before schedule() lands. */
+            if (typeof meta.onQueued === "function") {
+
+                const perProject = settings.get("MAX_RUNS_PER_PROJECT");
+
+                meta.onQueued({
+                    project_id: projectId,
+                    run_id: job.runId,
+                    reason:
+                        this.inflightCount(key) >= perProject
+                            ? "project limit"
+                            : "server-wide limit",
+                    active_in_project: this.inflightCount(key),
+                    queue_depth: queue.length,
+                    total_inflight: this.totalInflight(),
+                    per_project_limit: perProject,
+                    workers_limit: settings.get("MAX_WORKERS_PER_USER")
+                });
+            }
+
             /* a queue decision whose slot freed in the meantime still went
                through the queue — drain it now instead of stranding it */
             this.dispatch();

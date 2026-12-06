@@ -69,8 +69,50 @@ function repeatedLines(text) {
 }
 
 
+/*
+| RT-4/R8: a model stuck on the envelope often repeats one JSON key
+| (',"title"' 126 times) instead of one identical block, which the exact
+| shapes above read too slowly. A key written far more often than any real
+| object could need is its own loop shape.
+*/
+const KEY_LOOP = Object.freeze({
+    minKeyRepeats: 24
+});
+
+
+function repeatedJsonKey(text) {
+
+    const counts = new Map();
+
+    const pattern = /,"([A-Za-z_][A-Za-z0-9_]{1,31})"(?=\s*:)/g;
+
+    let match;
+
+    while ((match = pattern.exec(text)) !== null) {
+
+        const key = match[1];
+
+        const seen = (counts.get(key) || 0) + 1;
+
+        counts.set(key, seen);
+
+        if (seen >= KEY_LOOP.minKeyRepeats) {
+            return { unit: match[0], key, repeats: seen };
+        }
+    }
+
+    return null;
+}
+
+
 /* a sentence for the abort reason, or null while the text looks normal */
 function describeLoop(text) {
+
+    const keyLoop = repeatedJsonKey(text);
+
+    if (keyLoop) {
+        return `the model was stuck repeating the JSON key "${keyLoop.key}" (${keyLoop.repeats} times)`;
+    }
 
     const found = periodicTail(text) || repeatedLines(text);
 

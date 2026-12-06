@@ -335,6 +335,12 @@ module.exports = async function registriesAndSchemaCases(ctx) {
                 }
             })();
 
+        /*
+        | The environment block names the OS, the shell, the platform and
+        | the node version; those spell differently on every machine and
+        | measure the machine, not the budget, so they fold like the root.
+        */
+
         const measured =
             content =>
                 [
@@ -344,6 +350,9 @@ module.exports = async function registriesAndSchemaCases(ctx) {
                 ].reduce(
                     (text, form) => text.split(form).join("<root>"),
                     content
+                ).replace(
+                    /"environment":\{[^{}]*\}/g,
+                    '"environment":{}'
                 );
 
         const sizeOf = type =>
@@ -400,10 +409,14 @@ module.exports = async function registriesAndSchemaCases(ctx) {
         |
         | 2026-11-30: 32,021 with the home_dashboard skill (one index line,
         | about 150 characters, for the home page's widgets): 32,500.
+        |
+        | 2026-12-06, environment-normalised: the OS, shell, platform and
+        | node version now fold with the root, so every platform measures
+        | the same request; 32,469 on Linux, ceiling 32,600.
         */
 
         assert.ok(
-            total < 32500,
+            total < 32600,
             `the fixed messages are ${total} chars, they used to be 39727`
         );
     });

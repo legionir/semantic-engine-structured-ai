@@ -126,11 +126,13 @@ module.exports = async function aFinalAnswerIsRefusedWhileCases(ctx) {
         assert.match(run.stdout, /both steps are done/);
         assert.equal(run.code, 0);
 
-        /* the notice carried the next step, not just a complaint */
+        /* RT-12: the notice reaches the model as a system message */
         const notice =
             JSON.parse(
                 stub.state.requests[2].messages
-                    .filter(message => message.role === "user" && !message.content.includes('"run_status"'))
+                    .filter(message =>
+                        typeof message.content === "string" &&
+                        message.content.includes('"plan_incomplete"'))
                     .pop().content
             );
 

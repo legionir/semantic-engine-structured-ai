@@ -136,9 +136,9 @@
       "system",
       "system",
       "user",
-      "user"
+      "system"
     ],
-    "message_roles_note": "plan P2: the last message is the run_status counters (role user, never stored in the conversation)",
+    "message_roles_note": "plan P2/RT-12: the last message is the run_status counters (role system on the wire, never stored in the conversation)",
     "run_status_keys": [
       "type",
       "note",
