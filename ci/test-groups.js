@@ -235,6 +235,7 @@ const GROUPS = [
             "test/ui/backoff.test.js",
             "test/ui/formatters.test.js",
             "test/ui/segment-scroll.test.js",
+            "test/ui/tokens.test.js",
             "test/ui/ui.test.js",
             "test/ui/reactive.test.js",
             "test/ui/modules.test.js",

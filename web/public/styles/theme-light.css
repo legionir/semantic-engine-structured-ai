@@ -4,39 +4,17 @@
 |--------------------------------------------------------------------------
 |
 | theme.js sets data-theme="light" on <html> when the user picks Light,
-| or picks System on a light desktop. Every surface reads the variables
-| below; the few colours drawn by hand are overridden here. The terminal
-| stays dark, as terminals usually do.
+| or picks System on a light desktop. The palette itself lives in
+| styles/tokens.css under :root[data-theme="light"]; the few colours drawn
+| by hand are overridden here. The terminal stays dark, as terminals do.
 */
 
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --bg: #f4f6fb;
-  --bg-bar: #ffffff;
-  --panel: #ffffff;
-  --panel-2: #f1f4f9;
-  --panel-3: #e5eaf3;
-  --line: #d6dce8;
-  --line-soft: rgba(30, 41, 74, .1);
-  --tint: 15, 23, 42;
-
-  --text: #141a2b;
-  --muted: #56617c;
-  --faint: #66708a;
-
-  --accent: #3466db;
-  --accent-2: #7650ec;
-  --accent-ink: #ffffff;
-  --accent-soft: rgba(52, 102, 219, .1);
-  --ok: #0f8a59;
-  --warn: #a86b06;
-  --bad: #cf3046;
-
   --code-bg: #f3f5fa;
   --code-ink: #2a4fb8;
   --info: #1f6fa8;
-  --backdrop: rgba(15, 23, 42, .38);
 
   --shadow-1: 0 1px 2px rgba(15, 23, 42, .06), 0 6px 16px -10px rgba(15, 23, 42, .16);
   --shadow-2: 0 18px 42px -18px rgba(15, 23, 42, .28), 0 2px 8px rgba(15, 23, 42, .08);
@@ -46,8 +24,8 @@
 /* hand-drawn colours */
 :root[data-theme="light"] .badge.shape.parallel { border-color: #9cc7e6; background: rgba(31, 111, 168, .08); }
 :root[data-theme="light"] .conversation-tab.waiting .tab-dot,
-:root[data-theme="light"] .conversation-switch-trigger.waiting .tab-dot { background: var(--warn); }
-:root[data-theme="light"] #systemButton.alert { color: var(--warn); }
+:root[data-theme="light"] .conversation-switch-trigger.waiting .tab-dot { background: var(--s-warn); }
+:root[data-theme="light"] #systemButton.alert { color: var(--s-warn); }
 :root[data-theme="light"] .mcp-server:hover,
 :root[data-theme="light"] .plan-phase:hover { box-shadow: var(--shadow-1); }
 
@@ -56,8 +34,8 @@
 :root[data-theme="light"] button.primary { color: #ffffff; }
 
 /* the password screen */
-:root[data-theme="light"] .console-login { background: var(--bg); color: var(--text); }
-:root[data-theme="light"] .console-login-card { border-color: var(--line); background: var(--panel); box-shadow: var(--shadow-2); }
+:root[data-theme="light"] .console-login { background: var(--s-bg); color: var(--s-text); }
+:root[data-theme="light"] .console-login-card { border-color: var(--s-line); background: var(--s-surface); box-shadow: var(--shadow-2); }
 :root[data-theme="light"] .console-login-card p,
-:root[data-theme="light"] .console-login-card label { color: var(--muted); }
-:root[data-theme="light"] .console-login-card input { background: var(--panel-2); border-color: var(--line); color: var(--text); }
+:root[data-theme="light"] .console-login-card label { color: var(--s-text-muted); }
+:root[data-theme="light"] .console-login-card input { background: var(--s-surface-2); border-color: var(--s-line); color: var(--s-text); }

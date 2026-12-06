@@ -20,10 +20,10 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--s-line);
   border-radius: var(--r-pill);
-  background: var(--panel-2);
-  color: var(--text);
+  background: var(--s-surface-2);
+  color: var(--s-text);
   cursor: pointer;
 }
 
@@ -62,17 +62,17 @@
 
 .home-edit-hint {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--s-text-muted);
 }
 
 .widget-remove {
   flex: none;
   min-height: 44px;
   padding: 0 var(--sp-3);
-  border: 1px solid var(--bad);
+  border: 1px solid var(--s-bad);
   border-radius: var(--r-sm);
   background: none;
-  color: var(--bad);
+  color: var(--s-bad);
   font-size: var(--fs-xs);
   font-weight: var(--fw-semibold);
   cursor: pointer;
@@ -245,7 +245,7 @@
   border: 0;
   border-radius: var(--r-md);
   background: none;
-  color: var(--text);
+  color: var(--s-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -278,7 +278,7 @@
 
 .chat-picker-caret {
   flex: none;
-  color: var(--muted);
+  color: var(--s-text-muted);
 }
 
 .chat-head .chat-tool.menu {
@@ -401,7 +401,7 @@
   border: 0;
   border-radius: var(--r-sm);
   background: none;
-  color: var(--accent);
+  color: var(--s-accent);
   font: inherit;
   font-size: var(--fs-sm);
   font-weight: var(--fw-semibold);
