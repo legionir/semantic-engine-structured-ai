@@ -13,7 +13,7 @@
 
 const { parseArguments } = require("./ActionNormalizer");
 const { validateActionGraph, requestedDelegationProjectId } = require("./ActionGraph");
-const ctx = require("./context");
+const RegisteredAgentDelegationRepair = require("./RegisteredAgentDelegationRepair");
 
 
 function requireNullFields(action, fields) {
@@ -369,32 +369,7 @@ function validateAction(
                 );
             }
 
-            if (hasAgent && ctx.isRegisteredAgent(delegation.agent)) {
-
-                const suppliedFields = ["persona", "skills", "tools"].filter(
-                    field => Object.prototype.hasOwnProperty.call(delegation, field) &&
-                        delegation[field] !== null
-                );
-
-                delegation.persona = null;
-                delegation.skills = null;
-                delegation.tools = null;
-
-                if (suppliedFields.length > 0) {
-
-                    const detail = {
-                        repair: "registered_agent_delegation",
-                        agent: delegation.agent,
-                        dropped_fields: suppliedFields
-                    };
-
-                    ctx.events.emit("response:repaired", detail);
-                    ctx.logLine(
-                        null,
-                        `Normalized registered-agent delegation "${delegation.agent}", ignoring supplied ${suppliedFields.join(", ")}.`
-                    );
-                }
-            }
+            RegisteredAgentDelegationRepair.normalize(delegation);
 
             if (
                 hasAgent &&
