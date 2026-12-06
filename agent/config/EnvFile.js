@@ -32,8 +32,57 @@ const path = require("path");
 const INSTALL_ROOT = path.resolve(__dirname, "..", "..");
 const LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)?$/;
 
-/* what load() did, for doctor: { file, keys, skipped } or null */
+/* what load() did, for doctor: { file, keys, skipped, ignored } or null */
 let last = null;
+
+/*
+| Variables that are no longer read. AGENT_MODEL used to be a global
+| model fallback; an explicit provider is now the only source of truth
+| (a layer model, or the CLI's --model for one session, MAIN only). A
+| .env (or environment) that still sets it gets ONE warning per process
+| and a doctor line — never a silent fallback.
+*/
+const IGNORED_KEYS = Object.freeze({
+    AGENT_MODEL: "it is ignored: set ENDPOINT_MAIN_MODEL (LLM settings → Layers) or pass --model for one session"
+});
+
+let warnedIgnored = false;
+
+
+/* [{ key, where, reason }] for the ignored variables the file or the environment set */
+function ignoredSettings(env = process.env, result = last) {
+
+    const found = [];
+
+    for (const [key, reason] of Object.entries(IGNORED_KEYS)) {
+        if (result && Array.isArray(result.ignored) && result.ignored.includes(key)) {
+            found.push({ key, where: result.file, reason });
+        } else if (env[key] !== undefined && env[key] !== "") {
+            found.push({ key, where: "the environment", reason });
+        }
+    }
+
+    return found;
+}
+
+
+/* one stderr line per process for each ignored variable; → the lines written */
+function warnIgnoredOnce({ env = process.env, write = text => process.stderr.write(text) } = {}) {
+
+    if (warnedIgnored) return [];
+
+    const found = ignoredSettings(env);
+
+    if (found.length === 0) return [];
+
+    warnedIgnored = true;
+
+    const lines = found.map(item => `agent: warning: ${item.key} in ${item.where} — ${item.reason}\n`);
+
+    for (const line of lines) write(line);
+
+    return lines;
+}
 
 
 function unquote(raw) {
@@ -129,7 +178,9 @@ function load({ env = process.env, file, required } = {}) {
         keys.push(key);
     }
 
-    last = { file: target.file, keys, skipped };
+    const ignored = Object.keys(values).filter(key => Object.prototype.hasOwnProperty.call(IGNORED_KEYS, key));
+
+    last = { file: target.file, keys, skipped, ignored };
     return last;
 }
 
@@ -140,4 +191,10 @@ function loaded() {
 }
 
 
-module.exports = { parse, load, loaded, defaultFile, INSTALL_ROOT };
+function resetWarnings() {
+
+    warnedIgnored = false;
+}
+
+
+module.exports = { parse, load, loaded, defaultFile, ignoredSettings, warnIgnoredOnce, resetWarnings, IGNORED_KEYS, INSTALL_ROOT };

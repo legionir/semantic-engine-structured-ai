@@ -18,7 +18,7 @@ const consoleAuth = core.ConsoleAuth;
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const { validateAgentOverrides } = require("../console/agent-records");
-const { listModels, listModelCatalog, clearModelCatalogCache } = core.ModelCatalog;
+const { listModelsDetailed, listModelCatalog, clearModelCatalogCache } = core.ModelCatalog;
 const ProviderCatalog = core.ProviderCatalog;
 
 
@@ -272,33 +272,53 @@ module.exports = async function ControlRoutes(shared, request) {
 
     /* ------------------------------------------ model catalog */
 
+    /* what each role runs on right now (model, model_source, provider or
+       the resolution error) — no upstream call, so the Options sheet and
+       the LLM modal show it even while a provider is down */
+    if (
+        pathname === "/api/models/effective" &&
+        req.method === "GET"
+    ) {
+        if (requireAdmin()) return true;
+        sendJson(res, 200, {
+            roles: typeof runtime.endpointOverview === "function" ? runtime.endpointOverview() : []
+        });
+        return true;
+    }
+
     if (
         pathname === "/api/models" &&
         req.method === "GET"
     ) {
         if (requireAdmin()) return true;
+        /* ?refresh=1 skips the server's catalog cache (the picker's Refresh) */
+        const refresh = ["1", "true"].includes(String(url.searchParams.get("refresh") || "").toLowerCase());
+        const roles = () => typeof runtime.endpointOverview === "function"
+            ? runtime.endpointOverview()
+            : [];
         try {
             const providerId = url.searchParams.get("provider");
             const role = url.searchParams.get("role");
 
             if (providerId) {
                 /* item 27: one PROVIDERS entry's model list; unknown is 404 */
-                const models = await listModels({ provider: providerId });
-                sendJson(res, 200, { models, provider: providerId });
+                const listing = await listModelsDetailed({ provider: providerId, refresh });
+                sendJson(res, 200, { models: listing.models, provider: providerId, fetched_at: listing.fetchedAt });
             } else if (role) {
-                const models = await listModels({ role });
-                sendJson(res, 200, { models });
+                const listing = await listModelsDetailed({ role, refresh });
+                sendJson(res, 200, { models: listing.models, fetched_at: listing.fetchedAt });
             } else {
-                const catalog = await listModelCatalog();
+                const catalog = await listModelCatalog({ refresh });
                 /* what each role would actually run on right now, so the
                    LLM modal can show the effective models, not just lists */
-                const roles = typeof runtime.endpointOverview === "function"
-                    ? runtime.endpointOverview()
-                    : [];
-                sendJson(res, 200, { ...catalog, roles });
+                sendJson(res, 200, { ...catalog, roles: roles() });
             }
         } catch (error) {
-            sendJson(res, error.status || 502, { error: error.message });
+            sendJson(res, error.status || 502, {
+                error: error.message,
+                ...(error.errors ? { errors: error.errors } : {}),
+                roles: roles()
+            });
         }
         return true;
     }

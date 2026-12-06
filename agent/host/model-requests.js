@@ -42,6 +42,11 @@ module.exports = function createModelRequests(host) {
         createRequestSignal,
         isRunCancelled,
         isRetryableStatus,
+        /* RT-21: a cancelled run stops waiting for a rate-limit slot */
+        runSignal: () => {
+            const run = typeof host.currentRun === "function" ? host.currentRun() : null;
+            return run && run.controller ? run.controller.signal : undefined;
+        },
         recordUsage: createUsageRecorder({
             events,
             currentRun: (...args) => host.currentRun(...args),

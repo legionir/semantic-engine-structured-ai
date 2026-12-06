@@ -24,6 +24,8 @@ if (require.main === module && process.argv.slice(2).some(arg => arg === "--serv
 if (require.main === module) {
     try {
         require("../agent/config/EnvFile").load();
+        /* AGENT_MODEL is no longer read: say so once instead of ignoring it silently */
+        require("../agent/config/EnvFile").warnIgnoredOnce();
     } catch (error) {
         process.stderr.write(`agent: ${error.message}\n`);
         process.exit(2);

@@ -250,7 +250,8 @@ function validate(runtime, name, body) {
             try {
                 core.ProviderCatalog.resolveRef(
                     body.model,
-                    core.ProviderCatalog.parse(runtime.settings.get("PROVIDERS"))
+                    core.ProviderCatalog.parse(runtime.settings.get("PROVIDERS")),
+                    { primaryEndpoint: core.ProviderResolution.hasPrimaryEndpoint(runtime.settings) }
                 );
             } catch (error) {
                 errors.model = error.message;

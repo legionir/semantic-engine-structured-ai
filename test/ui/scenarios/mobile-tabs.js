@@ -19,6 +19,9 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const byId = id => document.getElementById(id);
 
 
+const { waitFor } = require("../../helpers/wait-for");
+
+
 module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
 
     const header = () => byId("consoleHeader");
@@ -192,14 +195,19 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
             { key: "MAX_ITERATIONS", group: "budget", type: "number", value: 50, source: "default", description: "Iterations before the run stops." },
             { key: "MAX_PARALLEL_TOOLS", group: "budget", type: "number", value: 4, source: "default", description: "Not a quick setting." }
         ] };
-        const catalog = { models: ["main-model"], byRole: { MAIN: ["main-model", "big-model"] }, errors: {} };
+        const roles = [
+            { role: "MAIN", model: "main-model", model_ref: "main-model", model_source: "layer", provider: "openai-compatible" },
+            { role: "L1", model: "main-model", model_ref: "main-model", model_source: "inherited:MAIN", provider: "openai-compatible" }
+        ];
+        const catalog = { models: ["main-model"], byRole: { MAIN: ["main-model", "big-model"] }, errors: {}, roles };
         /* earlier scenarios script these routes: this test answers them itself */
         const realFetch = global.fetch;
         global.fetch = async (url, options = {}) => {
             const route = String(url).split("?")[0];
             const method = String(options.method || "GET").toUpperCase();
-            if (method === "GET" && (route === "/api/settings" || route === "/api/models")) {
-                return new Response(JSON.stringify(route === "/api/settings" ? quick : catalog), { status: 200, headers: { "content-type": "application/json" } });
+            if (method === "GET" && (route === "/api/settings" || route === "/api/models" || route === "/api/models/effective")) {
+                const body = route === "/api/settings" ? quick : route === "/api/models" ? catalog : { roles };
+                return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
             }
             return realFetch(url, options);
         };
@@ -215,11 +223,15 @@ module.exports = async function mobileTabsCases({ test, backdrops, console_ }) {
             assert.equal(sheet().querySelector(".options-sheet-discussion"), null, "Discussion is not in the sheet");
             assert.ok(byId("discussionButton").closest("#consoleMenu .bar-nav"), "Discussion is in the More menu");
 
+            await waitFor(() => sheet().querySelector('.quick-settings .effective-model[data-role="MAIN"]'), { label: "the models in effect" });
             const labels = [...sheet().querySelectorAll(".quick-settings .setting .label")].map(item => item.textContent);
             assert.equal(labels[0], "Auto-continue");
-            assert.deepEqual(labels, ["Auto-continue", "Main model", "Max iterations"], `only the quick ones, in order, no Provider: ${labels.join(", ")}`);
-            const modelTrigger = sheet().querySelector('.quick-settings [data-key="ENDPOINT_MAIN_MODEL"] .model-picker-trigger');
+            assert.deepEqual(labels, ["Auto-continue", "Models in effect", "Max iterations"], `only the quick ones, in order, no Provider: ${labels.join(", ")}`);
+            const modelTrigger = sheet().querySelector('.quick-settings .effective-model[data-role="MAIN"] .model-picker-trigger');
             assert.equal(modelTrigger.textContent.trim(), "main-model", "the main model shows the current model");
+            const inherited = sheet().querySelector('.quick-settings .effective-model[data-role="L1"]');
+            assert.match(inherited.textContent, /main-model \(inherited\)/, "an empty layer shows what it inherits");
+            assert.match(inherited.textContent, /inherited from Main/);
             modelTrigger.dispatch("click");
             await sleep(0);
             const picker = document.querySelector(".modal.model-picker-modal");

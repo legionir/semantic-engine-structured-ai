@@ -26,13 +26,14 @@ module.exports = async function endpointProfilesCases(ctx) {
         settings.set("ENDPOINT_MAIN_MODEL", "house-model");
         settings.set("AGENT_BASE_URL", "http://house/v1");
 
-        /* only a configured role has a model; the rest stay empty */
+        /* item 9: a role without a model of its own inherits MAIN's */
         assert.equal(runtime.endpointFor("MAIN", null).model, "house-model");
         assert.equal(runtime.endpointFor("MAIN", null).model_source, "layer");
         for (const role of ["L1", "L2", "L3", "SUMMARY"]) {
             const resolved = runtime.endpointFor(role, null);
-            assert.equal(resolved.model, "", `${role} has no model of its own`);
-            assert.equal(resolved.model_source, "");
+            assert.equal(resolved.model, "house-model", `${role} inherits MAIN's model`);
+            assert.equal(resolved.model_source, "inherited:MAIN");
+            assert.equal(resolved.endpoint, "http://house/v1/chat/completions", `${role} runs on MAIN's endpoint`);
         }
         assert.equal(runtime.endpointFor("MAIN", null).base_url, "http://house/v1");
 
@@ -89,10 +90,10 @@ module.exports = async function endpointProfilesCases(ctx) {
             0
         );
 
-        /* an unconfigured role still has no model */
+        /* an unconfigured role inherits MAIN */
         assert.equal(
-            runtime.endpointFor("L3", null).model,
-            ""
+            runtime.endpointFor("L3", null).model_source,
+            "inherited:MAIN"
         );
 
         for (const key of [
@@ -147,17 +148,18 @@ module.exports = async function endpointProfilesCases(ctx) {
             );
 
             /* a console pick (the REPL /model or CLI --model session
-               pick) beats them all */
+               pick) beats them all — for MAIN only (item 7) */
             runtime.setModelOverride("console-model");
             assert.equal(
-                runtime.endpointFor("L1", { model: "agent-model" }).model,
+                runtime.endpointFor("MAIN", { model: "agent-model" }).model,
                 "console-model",
                 "the console pick beats the agent model"
             );
+            assert.equal(runtime.endpointFor("MAIN", null).model_source, "console");
             assert.equal(
                 runtime.endpointFor("L1", null).model,
-                "console-model",
-                "the console pick beats the layer too"
+                "layer-model",
+                "the console pick never reaches a sub-agent layer"
             );
             runtime.setModelOverride("");
 
@@ -198,14 +200,16 @@ module.exports = async function endpointProfilesCases(ctx) {
             );
 
             /* the session override is scoped: clearing it restores the layer */
+            settings.set("ENDPOINT_MAIN_MODEL", "main-layer");
             runtime.setModelOverride("session-model");
-            assert.equal(runtime.endpointFor("L1", null).model, "session-model");
+            assert.equal(runtime.endpointFor("MAIN", null).model, "session-model");
             runtime.setModelOverride("");
             assert.equal(
-                runtime.endpointFor("L1", null).model,
-                "layer-model",
+                runtime.endpointFor("MAIN", null).model,
+                "main-layer",
                 "clearing the session pick restores the layer model"
             );
+            settings.reset("ENDPOINT_MAIN_MODEL");
         } finally {
             runtime.setModelOverride("");
             settings.reset("ENDPOINT_L1_MODEL");

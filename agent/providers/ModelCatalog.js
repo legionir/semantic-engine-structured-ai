@@ -5,19 +5,38 @@ const settings = require("../config");
 const { httpTransport } = require("./HttpTransport");
 const { signRequest } = require("./AwsSigV4");
 const ProviderCatalog = require("./ProviderCatalog");
+const ProviderResolution = require("./ProviderResolution");
 
 const ROLES = new Set(["MAIN", "L1", "L2", "L3", "SUMMARY"]);
-const DEFAULT_BASE_URLS = Object.freeze({
-    openai: "https://api.openai.com/v1",
-    "openai-responses": "https://api.openai.com/v1",
-    anthropic: "https://api.anthropic.com",
-    gemini: "https://generativelanguage.googleapis.com",
-    "azure-openai": "",
-    bedrock: "",
-    ollama: "http://localhost:11434",
-    openrouter: "https://openrouter.ai/api/v1"
-});
+
+/*
+| The upstream model list is cached per (provider, URL, credential):
+|   - a success for MODEL_CATALOG_TTL_MS (5 min), then fetched again — it used
+|     to be kept for the life of the process, so a provider that added a
+|     model never showed it until a restart (the "list does not refresh"
+|     report);
+|   - a failure for 10 s only (against retry storms) and
+|     as the ERROR, never as an empty or stale list;
+|   - `refresh: true` (GET /api/models?refresh=1, the picker's Refresh)
+|     skips the cache and fetches now.
+| Every result carries when it was fetched (fetchedAt).
+*/
 const catalogCache = new Map();
+
+
+/* MODEL_CATALOG_TTL_MS, read on every use (default 5 min; 0 = no reuse) */
+function catalogTtlMs(settingsStore) {
+
+    const raw = settingsStore && typeof settingsStore.get === "function"
+        ? settingsStore.get("MODEL_CATALOG_TTL_MS")
+        : undefined;
+
+    if (raw === undefined || raw === null || raw === "") return 300000;
+
+    const value = Number(raw);
+
+    return Number.isFinite(value) && value >= 0 ? value : 300000;
+}
 
 
 function appendPath(baseUrl, suffix) {
@@ -144,12 +163,13 @@ function requestCacheKey(provider, request, store) {
 }
 
 
-async function fetchModelsForRequest({ provider, request, settingsStore, transport }) {
+/* { models, fetchedAt } for one upstream request, through the cache */
+async function fetchListing({ provider, request, settingsStore, transport, refresh = false }) {
 
     const key = requestCacheKey(provider, request, settingsStore);
     const cached = catalogCache.get(key);
 
-    if (cached && cached.transport === transport && cached.expiresAt > Date.now()) {
+    if (!refresh && cached && cached.transport === transport && cached.expiresAt > Date.now()) {
         return cached.promise;
     }
 
@@ -164,25 +184,30 @@ async function fetchModelsForRequest({ provider, request, settingsStore, transpo
         });
 
         if (response.status < 200 || response.status >= 300) {
-            throw new Error(`The ${provider} model endpoint returned HTTP ${response.status}.`);
+            throw Object.assign(
+                new Error(`The ${provider} model endpoint returned HTTP ${response.status}.`),
+                { status: 502, upstreamStatus: response.status }
+            );
         }
 
         let payload;
         try {
             payload = JSON.parse(await response.text());
         } catch {
-            throw new Error(`The ${provider} model endpoint did not return valid JSON.`);
+            throw Object.assign(new Error(`The ${provider} model endpoint did not return valid JSON.`), { status: 502 });
         }
 
-        return modelNames(payload);
+        return { models: modelNames(payload), fetchedAt: new Date().toISOString() };
     })().then(
-        models => {
-            entry.expiresAt = Infinity;
-            return models;
+        listing => {
+            entry.expiresAt = Date.now() + catalogTtlMs(settingsStore);
+            return listing;
         },
         error => {
-            /* Avoid retry storms on an unavailable endpoint. A changed
-               endpoint/key gets a different cache key immediately. */
+            /* Avoid retry storms on an unavailable endpoint, but only
+               briefly and as the error itself — a failure is never cached
+               as an empty list. A changed endpoint/key gets a different
+               cache key immediately. */
             entry.expiresAt = Date.now() + 10000;
             throw error;
         }
@@ -193,40 +218,53 @@ async function fetchModelsForRequest({ provider, request, settingsStore, transpo
 }
 
 
+async function fetchModelsForRequest(options) {
+
+    return (await fetchListing(options)).models;
+}
+
+
+/* where a role's model list comes from: the provider its EFFECTIVE model
+   resolves to (its layer, else MAIN's — item 9), through the same
+   ProviderResolution every request uses; with no model, the role's
+   explicit endpoint (so a first model can be picked) */
 function endpointForRole(role, settingsStore) {
-    /* A Provider/Model reference lists from that provider — the very
-       endpoint the run will use — so every configured layer works with
-       no primary endpoint at all (the operator's model is the provider). */
-    const entries = ProviderCatalog.parse(settingsStore.get("PROVIDERS"));
 
-    if (entries.length > 0) {
-        const chosen = specificModel(settingsStore.get(`ENDPOINT_${role}_MODEL`));
-        const ref = ProviderCatalog.resolveRef(chosen, entries);
+    const own = specificModel(settingsStore.get(`ENDPOINT_${role}_MODEL`));
+    const chosen = own || (role !== "MAIN" ? specificModel(settingsStore.get("ENDPOINT_MAIN_MODEL")) : "");
 
-        if (ref && ref.providerId !== "default") {
-            const entry = ProviderCatalog.findEntry(entries, ref.providerId);
-            return { provider: entry.type, request: requestForEntry(entry, settingsStore) };
+    if (chosen) {
+        const resolved = ProviderResolution.resolveProvider(settingsStore, role, chosen);
+
+        if (resolved.error) {
+            throw Object.assign(new Error(resolved.error.message), { status: 400, code: resolved.error.code });
         }
+
+        if (resolved.provider_id) {
+            const entries = ProviderCatalog.parse(settingsStore.get("PROVIDERS"));
+            const entry = ProviderCatalog.findEntry(entries, resolved.provider_id);
+            return { provider: entry.type, providerName: entry.id, request: requestForEntry(entry, settingsStore) };
+        }
+
+        return {
+            provider: resolved.provider_type,
+            providerName: resolved.provider_type,
+            request: requestFor({ provider: resolved.provider_type, baseUrl: resolved.base_url, apiKey: resolved.api_key, store: settingsStore })
+        };
     }
 
-    const provider = settingsStore.get("AGENT_PROVIDER");
-    const roleBase = settingsStore.get(`ENDPOINT_${role}_BASE_URL`);
-    const configuredBase = roleBase || settingsStore.get("AGENT_BASE_URL");
-    const baseIsDefault = typeof settingsStore.sourceOf === "function" &&
-        settingsStore.sourceOf("AGENT_BASE_URL") === "default";
-    const baseUrl = roleBase || (provider === "openai-compatible" || !baseIsDefault
-        ? configuredBase
-        : DEFAULT_BASE_URLS[provider]);
+    const primary = ProviderResolution.primaryBaseUrl(settingsStore, role);
 
-    if (!baseUrl) {
+    if (!primary.baseUrl) {
         throw Object.assign(
-            new Error(`Set ENDPOINT_${role}_BASE_URL or AGENT_BASE_URL before loading models.`),
-            { status: 400 }
+            new Error(`Role ${role} has no model and no endpoint: pick a model from a provider (LLM settings → Providers) or set AGENT_BASE_URL.`),
+            { status: 400, code: "no_endpoint" }
         );
     }
 
+    const provider = String(settingsStore.get("AGENT_PROVIDER") || "openai-compatible");
     const apiKey = settingsStore.get(`ENDPOINT_${role}_API_KEY`) || settingsStore.get("AGENT_API_KEY");
-    return { provider, request: requestFor({ provider, baseUrl, apiKey, store: settingsStore }) };
+    return { provider, providerName: provider, request: requestFor({ provider, baseUrl: primary.baseUrl, apiKey, store: settingsStore }) };
 }
 
 
@@ -255,7 +293,8 @@ function requestForEntry(entry, settingsStore) {
 }
 
 
-async function listModels({ role = "MAIN", provider = null, settingsStore = settings, transport = httpTransport } = {}) {
+/* one listing: { models, fetchedAt } (a role's or one PROVIDERS entry's) */
+async function listModelsDetailed({ role = "MAIN", provider = null, refresh = false, settingsStore = settings, transport = httpTransport } = {}) {
 
     /* item 27: ?provider=<id> lists one PROVIDERS entry; unknown is 404 */
     if (provider) {
@@ -270,11 +309,13 @@ async function listModels({ role = "MAIN", provider = null, settingsStore = sett
             );
         }
 
-        return fetchModelsForRequest({
+        /* the entry's own baseUrl and key — never AGENT_BASE_URL */
+        return fetchListing({
             provider: entry.type,
             request: requestForEntry(entry, settingsStore),
             settingsStore,
-            transport
+            transport,
+            refresh
         });
     }
 
@@ -284,20 +325,29 @@ async function listModels({ role = "MAIN", provider = null, settingsStore = sett
     }
 
     const endpoint = endpointForRole(roleName, settingsStore);
-    return fetchModelsForRequest({ ...endpoint, settingsStore, transport });
+    return fetchListing({ provider: endpoint.provider, request: endpoint.request, settingsStore, transport, refresh });
 }
 
 
-async function listModelCatalog({ settingsStore = settings, transport = httpTransport } = {}) {
+async function listModels(options = {}) {
+
+    return (await listModelsDetailed(options)).models;
+}
+
+
+async function listModelCatalog({ settingsStore = settings, transport = httpTransport, refresh = false } = {}) {
 
     const byRole = Object.create(null);
     const errors = Object.create(null);
     const statuses = Object.create(null);
+    const fetchedAt = Object.create(null);
     let mainModels = [];
 
     try {
-        mainModels = await listModels({ role: "MAIN", settingsStore, transport });
+        const listing = await listModelsDetailed({ role: "MAIN", settingsStore, transport, refresh });
+        mainModels = listing.models;
         byRole.MAIN = mainModels;
+        fetchedAt.MAIN = listing.fetchedAt;
     } catch (error) {
         errors.MAIN = error.message;
         statuses.MAIN = error.status || 502;
@@ -317,28 +367,34 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
     await Promise.all([...ROLES].filter(role => role !== "MAIN").map(async role => {
         if (!explicitRoles.includes(role)) {
             byRole[role] = mainModels;
+            if (fetchedAt.MAIN) fetchedAt[role] = fetchedAt.MAIN;
+            if (errors.MAIN) errors[role] = errors.MAIN;
             return;
         }
 
         try {
-            byRole[role] = await listModels({ role, settingsStore, transport });
+            const listing = await listModelsDetailed({ role, settingsStore, transport, refresh });
+            byRole[role] = listing.models;
+            fetchedAt[role] = listing.fetchedAt;
         } catch (error) {
+            /* a role whose own provider failed shows its error and no
+               list — never MAIN's list, which belongs to another provider */
             errors[role] = error.message;
             statuses[role] = error.status || 502;
-            byRole[role] = mainModels;
+            byRole[role] = [];
         }
     }));
 
-    if (Object.values(byRole).every(models => models.length === 0)) {
+    if (Object.values(byRole).every(models => models.length === 0) && Object.keys(errors).length > 0) {
         const allStatuses = Object.values(statuses);
         const status = allStatuses.length > 0 && allStatuses.every(code => code === 400) ? 400 : 502;
         throw Object.assign(
             new Error(errors.MAIN || Object.values(errors)[0] || "No model catalog is available."),
-            { status }
+            { status, errors: { ...errors } }
         );
     }
 
-    return { models: mainModels, byRole, errors };
+    return { models: mainModels, byRole, errors, fetched_at: fetchedAt };
 }
 
 
@@ -349,9 +405,11 @@ function clearModelCatalogCache() {
 
 module.exports = {
     listModels,
+    listModelsDetailed,
     listModelCatalog,
     clearModelCatalogCache,
     modelNames,
     requestFor,
-    ROLES
+    ROLES,
+    catalogTtlMs
 };

@@ -71,15 +71,16 @@ async function refreshList() {
 }
 
 
-/* the picker's groups: the default catalog and one per available
-   provider; a failure leaves that group empty, never the whole list */
-async function loadModels() {
+/* the picker's groups: one per provider (there is no "default" group);
+   a failure leaves that group empty with its error, never the whole
+   list. `refresh` asks the server to fetch the lists again now. */
+async function loadModels({ refresh = false } = {}) {
 
     try {
-        const { groups } = await api("/api/chats/models");
+        const { groups } = await api(`/api/chats/models${refresh ? "?refresh=1" : ""}`);
         state.modelGroups = Array.isArray(groups) ? groups : [];
     } catch {
-        state.modelGroups = [];
+        state.modelGroups = state.modelGroups || [];
     }
 }
 
@@ -206,7 +207,17 @@ function removeFile(index) {
 }
 
 
+export const REFRESH_MODELS = "__refresh_models__";
+
+
 function setModel(value) {
+
+    /* the picker's "Refresh model list" entry: reload, keep the choice */
+    if (value === REFRESH_MODELS) {
+        draw();
+        void loadModels({ refresh: true }).then(draw);
+        return;
+    }
 
     state.model = value;
     storageSet(MODEL_KEY, value || null);

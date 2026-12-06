@@ -125,32 +125,52 @@ export function providersInUse(entries, settingsList) {
 }
 
 
-/* one provider's model list, cached; a settled load redraws an open picker */
-export function loadProviderModels(id) {
+/* one provider's model list, cached; a settled load redraws an open picker.
+   `refresh` skips this cache and the server's (?refresh=1). */
+export function loadProviderModels(id, { refresh = false } = {}) {
 
     const now = Date.now();
     const cached = state.providerModels[id];
 
-    if (cached && (cached.loading || (cached.expiresAt && cached.expiresAt > now))) return;
+    if (cached && (cached.loading || (!refresh && cached.expiresAt && cached.expiresAt > now))) return;
 
-    state.providerModels[id] = { models: cached?.models || [], error: null, loading: true, expiresAt: 0 };
+    /* while a list loads, an earlier SUCCESSFUL list stays on screen; a
+       failure never leaves an empty list looking like "no models" */
+    state.providerModels[id] = { models: cached?.models || [], error: null, loading: true, expiresAt: 0, fetchedAt: cached?.fetchedAt || null };
 
-    apiFetch(`/api/models?provider=${encodeURIComponent(id)}`)
+    apiFetch(`/api/models?provider=${encodeURIComponent(id)}${refresh ? "&refresh=1" : ""}`)
         .then(async response => {
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
             if (!Array.isArray(payload.models)) throw new Error("the endpoint sent no model list");
-            state.providerModels[id] = { models: payload.models, error: null, loading: false, expiresAt: Date.now() + 60000 };
+            state.providerModels[id] = {
+                models: payload.models,
+                error: null,
+                loading: false,
+                expiresAt: Date.now() + 60000,
+                fetchedAt: payload.fetched_at || new Date().toISOString()
+            };
         })
         .catch(error => {
             state.providerModels[id] = {
                 models: state.providerModels[id]?.models || [],
                 error: error.message || "could not load models",
                 loading: false,
-                expiresAt: Date.now() + 10000
+                expiresAt: Date.now() + 10000,
+                fetchedAt: state.providerModels[id]?.fetchedAt || null
             };
         })
         .then(() => touch("settings"));
+}
+
+
+/* the picker's Refresh: every provider list already shown is fetched
+   again now, past the server's cache */
+export function forgetProviderModels() {
+
+    for (const id of Object.keys(state.providerModels || {})) {
+        loadProviderModels(id, { refresh: true });
+    }
 }
 
 

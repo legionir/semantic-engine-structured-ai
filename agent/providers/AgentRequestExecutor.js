@@ -53,16 +53,40 @@ function createAgentRequestExecutor(deps) {
         return Number(roleRpm) > 0 ? Number(roleRpm) : Number(deps.settings.get("PROVIDER_RPM")) || 0;
     }
 
-    async function respectRateLimit(profile, role) {
+    /* RT-21: one window per resolved provider endpoint — the provider
+       name plus its real URL, never a shared "(invalid endpoint URL)" */
+    function limiterKey(profile) {
+        return `${profile.provider || "unknown"}|${describeEndpoint(profile.endpoint).endpoint}`;
+    }
+
+    function runSignal() {
+        try {
+            return typeof deps.runSignal === "function" ? deps.runSignal() || undefined : undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
+    async function respectRateLimit(profile, role, scope) {
         const rpm = rpmFor(role);
-        if (rpm > 0) {
-            await limiter.acquire(describeEndpoint(profile.endpoint).endpoint, rpm);
+        if (rpm <= 0) return;
+        try {
+            await limiter.acquire(limiterKey(profile), rpm, { signal: runSignal() });
+        } catch (error) {
+            if (error && error.name === "AbortError") {
+                const aborted = new Error(`Model request aborted: run cancelled while waiting for a rate-limit slot (${profile.provider || "unknown provider"})`);
+                aborted.retryable = false;
+                aborted.code = "aborted";
+                deps.logLine(scope, aborted.message);
+                throw aborted;
+            }
+            throw error;
         }
     }
 
     function deferAfter429(profile, retryAfterMs) {
         limiter.defer(
-            describeEndpoint(profile.endpoint).endpoint,
+            limiterKey(profile),
             Number.isFinite(retryAfterMs) && retryAfterMs > 0 ? retryAfterMs : 15000
         );
     }
@@ -70,6 +94,32 @@ function createAgentRequestExecutor(deps) {
     function mentionsSchemaRejection(text) {
         return /json_?schema|response_format|jsonschemavalidation|schema validation|invalid response for the expected schema/i
             .test(String(text || ""));
+    }
+
+    /* the refusal for a profile without a usable endpoint, or null */
+    function missingEndpoint(profile, role) {
+        const roleName = role || "MAIN";
+        let code = null;
+        let message = null;
+
+        if (profile.endpoint_error) {
+            code = profile.endpoint_error.code || "no_endpoint";
+            message = profile.endpoint_error.message;
+        } else if (!profile.endpoint || describeEndpoint(profile.endpoint).endpoint === "(invalid endpoint URL)") {
+            code = "no_endpoint";
+            message = `No endpoint for role ${roleName} (provider ${profile.provider || "none"}, model ${profile.model}): ` +
+                "pick the model from a provider in the LLM settings or set AGENT_BASE_URL.";
+        }
+
+        if (!code) return null;
+
+        const error = new Error(message);
+        error.code = code;
+        error.no_endpoint = code === "no_endpoint";
+        error.retryable = false;
+        error.role = roleName;
+        error.provider = profile.provider || null;
+        return error;
     }
 
     async function sendAgentRequest(options) {
@@ -85,7 +135,27 @@ function createAgentRequestExecutor(deps) {
             deps.logLine(options.scope, message);
             const error = new Error(message);
             error.no_model = true;
+            error.code = "no_model";
+            error.retryable = false;
             throw error;
+        }
+
+        /* item 5: no explicit provider/endpoint resolved for the role —
+           refuse here, naming the role and the provider, instead of a
+           POST to a bare "/chat/completions" */
+        const endpointError = missingEndpoint(profile, role);
+        if (endpointError) {
+            deps.logLine(options.scope, endpointError.message);
+            logs.error("ai", endpointError.message, {
+                agent: role === "SUMMARY" ? "summariser" : agentDefinition?.name || "main_agent",
+                role: role || "MAIN",
+                model: profile.model,
+                model_source: profile.model_source || undefined,
+                provider: profile.provider || undefined,
+                code: endpointError.code,
+                retryable: false
+            });
+            throw endpointError;
         }
 
         const key = schemaKeyFor(profile, role);
@@ -121,7 +191,8 @@ function createAgentRequestExecutor(deps) {
         responseFormat,
         timeoutMs,
         role,
-        reasoning_effort
+        reasoning_effort,
+        scope
     }, profile, schemaKey) {
         const request = deps.buildAgentRequest({
             messages,
@@ -136,7 +207,7 @@ function createAgentRequestExecutor(deps) {
         deps.assertRunActive("model request");
 
         /* RT-21: wait for a free slot before the request is announced */
-        await respectRateLimit(profile, role);
+        await respectRateLimit(profile, role, scope);
 
         const waitingSince = Date.now();
         const agent = role === "SUMMARY" ? "summariser" : agentDefinition?.name || "main_agent";
@@ -156,12 +227,15 @@ function createAgentRequestExecutor(deps) {
 
         /* what every failure record says about the request */
         const target = describeEndpoint(profile.endpoint);
+        /* item 11: the message itself names provider, model and its source */
+        const who = `${profile.provider || target.host}, ${profile.model}${profile.model_source ? `, model_source ${profile.model_source}` : ""}`;
         const failureContext = extra => ({
             agent,
             role: role || "MAIN",
             model: profile.model,
             model_source: profile.model_source || undefined,
             provider: profile.provider || target.host,
+            provider_source: profile.provider_id ? "PROVIDERS" : undefined,
             endpoint: target.endpoint,
             duration_ms: Date.now() - waitingSince,
             ...extra
@@ -173,6 +247,7 @@ function createAgentRequestExecutor(deps) {
             return routedRequest.performRoutedRequest({
                 request,
                 profile,
+                who,
                 role,
                 agent,
                 waitingSince,
@@ -201,7 +276,9 @@ function createAgentRequestExecutor(deps) {
                     /* a cleared key sends no Authorization at all, not "Bearer " */
                     headers: {
                         "Content-Type": "application/json",
-                        ...(profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
+                        ...(profile.headers && Object.keys(profile.headers).length
+                            ? profile.headers
+                            : profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
                     },
                     body: JSON.stringify(live.body(sent)),
                     signal: live.signal
@@ -219,7 +296,7 @@ function createAgentRequestExecutor(deps) {
                     logs.record(
                         deps.isRunCancelled() ? "info" : "warn",
                         "ai",
-                        `AI request aborted (${profile.model}): ${reason}`,
+                        `AI request aborted (${who}): ${reason}`,
                         failureContext({ retryable: aborted.retryable, streamed_chars: live.deltas.chars || undefined })
                     );
                     throw aborted;
@@ -230,7 +307,7 @@ function createAgentRequestExecutor(deps) {
                 const cause = error.cause && (error.cause.message || error.cause.code);
                 logs.error(
                     "ai",
-                    `AI request to ${target.host} failed (${profile.model}): ${error.message}${cause && cause !== error.message ? ` — ${cause}` : ""}`,
+                    `AI request to ${target.host} failed (${who}): ${error.message}${cause && cause !== error.message ? ` — ${cause}` : ""}`,
                     failureContext({ code: error.code || error.cause?.code, cause, retryable: true })
                 );
                 throw error;
@@ -280,7 +357,7 @@ function createAgentRequestExecutor(deps) {
 
                 logs.error(
                     "ai",
-                    `AI request failed: HTTP ${response.status} from ${target.host} (${profile.model})`,
+                    `AI request failed: HTTP ${response.status} from ${target.host} (${who})`,
                     failureContext({
                         status: response.status,
                         retryable: failure.retryable,
@@ -296,7 +373,7 @@ function createAgentRequestExecutor(deps) {
                 finishWaiting("invalid response");
                 logs.error(
                     "ai",
-                    `AI response from ${target.host} is not valid JSON (${profile.model})`,
+                    `AI response from ${target.host} is not valid JSON (${who})`,
                     failureContext({ status: response.status, response: clip(text, 4000) })
                 );
                 throw new Error(`Invalid JSON response: ${text}`);
@@ -320,6 +397,7 @@ function createAgentRequestExecutor(deps) {
 
     return {
         sendAgentRequest,
+        missingEndpoint,
         performAgentRequest,
         schemaKeyFor,
         responseFormatAllowed,

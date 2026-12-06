@@ -52,6 +52,7 @@ const MODULES = {
     Layout: "./projects/Layout",
     ModelCatalog: "./providers/ModelCatalog",
     ProviderCatalog: "./providers/ProviderCatalog",
+    ProviderResolution: "./providers/ProviderResolution",
     MarkdownAgents: "./registry/MarkdownAgents",
     ReviewRunner: "./review/ReviewRunner",
     BestEffort: "./runtime/BestEffort",

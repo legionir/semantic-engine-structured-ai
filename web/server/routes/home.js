@@ -125,26 +125,18 @@ async function dashboardRoutes(ctx, request) {
 }
 
 
-/* The chat's model picker options: the primary catalog plus every
-   PROVIDERS entry's own list, each fetched from its provider. A dead
-   endpoint fails only its own group — the rest of the picker stays. */
-async function chatModelGroups(settings) {
+/* The chat's model picker options: every PROVIDERS entry's own list,
+   each fetched from its provider (its baseUrl and key). There is no
+   "default" group — an explicit provider is the only source of truth,
+   and "Auto" (no model) runs on whatever MAIN resolves to. A dead
+   endpoint fails only its own group, with its error; `refresh` skips
+   the server's catalog cache. */
+async function chatModelGroups(settings, { refresh = false } = {}) {
 
-    const { listModels } = core.ModelCatalog;
+    const { listModelsDetailed } = core.ModelCatalog;
     const { parse } = core.ProviderCatalog;
     const groups = [];
     const errors = {};
-
-    const push = async (name, prefix, load) => {
-        try {
-            groups.push({ name, prefix, models: await load() });
-        } catch (error) {
-            errors[name] = String(error.message || error);
-            groups.push({ name, prefix, models: [] });
-        }
-    };
-
-    await push("default", "", () => listModels({ role: "MAIN" }));
 
     let entries = [];
     try {
@@ -154,7 +146,13 @@ async function chatModelGroups(settings) {
     }
 
     for (const entry of Array.isArray(entries) ? entries : []) {
-        await push(entry.id, entry.id, () => listModels({ provider: entry.id }));
+        try {
+            const listing = await listModelsDetailed({ provider: entry.id, refresh });
+            groups.push({ name: entry.id, prefix: entry.id, models: listing.models, fetched_at: listing.fetchedAt });
+        } catch (error) {
+            errors[entry.id] = String(error.message || error);
+            groups.push({ name: entry.id, prefix: entry.id, models: [], error: errors[entry.id] });
+        }
     }
 
     return { groups, errors };
@@ -181,7 +179,8 @@ async function chatRoutes(ctx, request) {
 
     /* before CHAT_PATH: the regex would match "models" as a chat id */
     if (pathname === "/api/chats/models" && req.method === "GET") {
-        const { groups, errors } = await chatModelGroups(ctx.runtime.settings);
+        const refresh = /[?&]refresh=(1|true)\b/.test(String(req.url || ""));
+        const { groups, errors } = await chatModelGroups(ctx.runtime.settings, { refresh });
         sendJson(res, 200, { groups, errors });
         return true;
     }

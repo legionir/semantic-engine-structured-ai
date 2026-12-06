@@ -30,6 +30,7 @@ const EnvFile = require("../config/EnvFile");
 const Layout = require("../projects/Layout");
 const SystemOverlap = require("../projects/SystemOverlap");
 const ModelCatalog = require("../providers/ModelCatalog");
+const ProviderResolution = require("../providers/ProviderResolution");
 const { providerChecks } = require("./ProviderDoctor");
 const { resolveDataHome } = require("../projects/ProjectStore");
 const PACKAGE = require("../../package.json");
@@ -223,27 +224,145 @@ function isLoopbackUrl(value) {
 
 
 /*
-| Plan I3: "Ready" only when the endpoint answered. One GET of its model
-| list (Ollama: /api/tags) with a 10 s limit: unreachable or a refused key
-| fails, a configured model it does not list is a warning. A local Ollama
-| (or any loopback endpoint) needs no key. Plan I4: the OpenAI-compatible
-| provider pointed at Ollama's :11434/v1 is warned about, because that
-| route ignores the context window and Ollama cuts the prompt silently.
+| Item 8: the doctor checks what the runtime actually uses — the
+| configured providers (ProviderDoctor probes each PROVIDERS entry) and
+| the model each role runs on, resolved exactly like a request
+| (ProviderResolution). It no longer probes AGENT_BASE_URL on its own or
+| keeps a table of vendor default URLs: an explicit endpoint is probed
+| only when a role's model actually runs on it (a bare model name).
+*/
+const ROLES = ["MAIN", "L1", "L2", "L3", "SUMMARY"];
+
+
+function specificModel(value) {
+
+    const text = String(value || "").trim();
+
+    return text && text !== "auto-switch" ? text : "";
+}
+
+
+/* the model a role runs on: its layer, else (L1–L3, SUMMARY) MAIN's */
+function effectiveModel(settings, role) {
+
+    const own = specificModel(settings.get(`ENDPOINT_${role}_MODEL`));
+
+    if (own) return { chosen: own, source: "layer" };
+
+    const main = role === "MAIN" ? "" : specificModel(settings.get("ENDPOINT_MAIN_MODEL"));
+
+    return main ? { chosen: main, source: "inherited:MAIN" } : { chosen: "", source: "" };
+}
+
+
+/* one line: every role's model, its source and the provider it resolves to */
+function roleModelChecks(settings) {
+
+    const lines = [];
+    const problems = [];
+
+    for (const role of ROLES) {
+
+        const { chosen, source } = effectiveModel(settings, role);
+
+        if (!chosen) {
+            if (role === "MAIN") problems.push({ status: "warn", text: "MAIN has no model" });
+            lines.push(`${role}: not set`);
+            continue;
+        }
+
+        const resolved = ProviderResolution.resolveProvider(settings, role, chosen);
+
+        if (resolved.error) {
+            problems.push({ status: "fail", text: `${role}: ${resolved.error.message}` });
+            lines.push(`${role}: ${chosen} (${source}) → ${resolved.error.code}`);
+            continue;
+        }
+
+        lines.push(`${role}: ${chosen} (${source}) → ${resolved.provider}`);
+    }
+
+    const failed = problems.filter(item => item.status === "fail");
+
+    if (failed.length) {
+        return check("models", "fail", failed.map(item => item.text).join("; "), "pick each layer's model from a provider in the console's LLM settings (Provider/Model), or set AGENT_BASE_URL for bare model names");
+    }
+
+    if (problems.length) {
+        return check("models", "warn", `${problems.map(item => item.text).join("; ")} — ${lines.join(", ")}`, "set ENDPOINT_MAIN_MODEL (a Provider/Model from the LLM settings); the other layers inherit it");
+    }
+
+    return check("models", "ok", lines.join(", "));
+}
+
+
+/* AGENT_MODEL (and any other retired variable) in .env or the environment */
+function ignoredSettingsCheck() {
+
+    const found = EnvFile.ignoredSettings();
+
+    if (found.length === 0) return null;
+
+    return check(
+        "ignored settings",
+        "warn",
+        found.map(item => `${item.key} is set in ${item.where} but no longer read`).join("; "),
+        found.map(item => `${item.key}: ${item.reason}`).join("; ")
+    );
+}
+
+
+/*
+| Plan I3: "Ready" only when the endpoint answered. Probed only when a
+| role's model runs on the explicit primary endpoint (a bare model on
+| AGENT_BASE_URL / ENDPOINT_<ROLE>_BASE_URL / a vendor AGENT_PROVIDER);
+| PROVIDERS entries are probed by ProviderDoctor. One GET of its model
+| list (Ollama: /api/tags) with a 10 s limit: unreachable or a refused
+| key fails, a configured model it does not list is a warning. A local
+| Ollama (or any loopback endpoint) needs no key. Plan I4: the
+| OpenAI-compatible provider pointed at Ollama's :11434/v1 is warned
+| about, because that route ignores the context window and Ollama cuts
+| the prompt silently. → a check, or null when no role uses it.
 */
 async function endpointCheck(settings, { fetchImpl = globalThis.fetch, timeoutMs = 10000 } = {}) {
 
     const catalog = ModelCatalog;
-    const provider = String(settings.get("AGENT_PROVIDER") || "openai-compatible");
-    const key = String(settings.get("AGENT_API_KEY") || "");
-    const model = String(settings.get("ENDPOINT_MAIN_MODEL") || "");
-    const defaults = { ollama: "http://localhost:11434", openai: "https://api.openai.com/v1", anthropic: "https://api.anthropic.com", gemini: "https://generativelanguage.googleapis.com", openrouter: "https://openrouter.ai/api/v1" };
-    const base = String(settings.get("AGENT_BASE_URL") || defaults[provider] || "");
+
+    /* the first role whose model runs on the explicit primary endpoint */
+    let role = null;
+    let resolved = null;
+
+    for (const name of ROLES) {
+        const { chosen } = effectiveModel(settings, name);
+        if (!chosen) continue;
+        const candidate = ProviderResolution.resolveProvider(settings, name, chosen);
+        if (!candidate.error && !candidate.provider_id) {
+            role = name;
+            resolved = candidate;
+            break;
+        }
+    }
+
+    /* no model yet: an explicit base URL is still worth one probe, so a
+       first-time setup learns whether the server is up */
+    if (!resolved) {
+        const primary = ProviderResolution.primaryBaseUrl(settings, null);
+        if (!primary.baseUrl || specificModel(settings.get("ENDPOINT_MAIN_MODEL"))) return null;
+        const type = String(settings.get("AGENT_PROVIDER") || "openai-compatible");
+        role = "MAIN";
+        resolved = { provider_type: type, base_url: primary.baseUrl, api_key: settings.get("AGENT_API_KEY") || "", model: "" };
+    }
+
+    const provider = resolved.provider_type || "openai-compatible";
+    const key = String(resolved.api_key || "");
+    const model = String(resolved.model || "");
+    const base = String(resolved.base_url || "");
     const keyless = provider === "ollama" || isLoopbackUrl(base);
     const hasKey = Boolean(key) && key !== "your-api-key";
-    const keyHint = "set AGENT_BASE_URL, AGENT_API_KEY and ENDPOINT_MAIN_MODEL, or configure the providers in the console's LLM settings";
+    const keyHint = `set AGENT_API_KEY (or ENDPOINT_${role}_API_KEY), or pick the model from a provider in the console's LLM settings`;
 
     if (!hasKey && !keyless) {
-        return check("model endpoint", "warn", `AGENT_API_KEY is not set (base URL ${base || "default"})`, keyHint);
+        return check("model endpoint", "warn", `AGENT_API_KEY is not set (base URL ${base})`, keyHint);
     }
 
     const ollamaByCompat = provider !== "ollama" && /:11434(\/v1)?\/?$/.test(base);
@@ -253,7 +372,7 @@ async function endpointCheck(settings, { fetchImpl = globalThis.fetch, timeoutMs
     try {
         request = catalog.requestFor({ provider, baseUrl: base, apiKey: hasKey ? key : "", store: settings });
     } catch {
-        return check("model endpoint", "ok", `${base || "default base URL"} with an API key (${provider} is not probed)`);
+        return check("model endpoint", "ok", `${base} with an API key (${provider} is not probed)`);
     }
 
     let response;
@@ -263,10 +382,7 @@ async function endpointCheck(settings, { fetchImpl = globalThis.fetch, timeoutMs
         response = await fetchImpl(request.url, { headers: request.headers, signal: AbortSignal.timeout(timeoutMs) });
         try { payload = await response.json(); } catch { payload = null; }
     } catch (error) {
-        /* the built-in default address nobody chose is only a warning: the
-           console still starts and the providers can be set up there */
-        const chosen = hasKey || typeof settings.sourceOf !== "function" || settings.sourceOf("AGENT_BASE_URL") !== "default";
-        return check("model endpoint", chosen ? "fail" : "warn", `${base} did not answer (${error && error.name === "TimeoutError" ? `no reply in ${timeoutMs / 1000} s` : (error.cause && (error.cause.code || (error.cause.errors && error.cause.errors[0] && error.cause.errors[0].code))) || error.message})`, "start the model server or correct AGENT_BASE_URL");
+        return check("model endpoint", "fail", `${base} did not answer (${error && error.name === "TimeoutError" ? `no reply in ${timeoutMs / 1000} s` : (error.cause && (error.cause.code || (error.cause.errors && error.cause.errors[0] && error.cause.errors[0].code))) || error.message})`, "start the model server or correct the endpoint's base URL");
     }
 
     if (response.status === 401 || response.status === 403) {
@@ -281,7 +397,7 @@ async function endpointCheck(settings, { fetchImpl = globalThis.fetch, timeoutMs
     const listed = !model || names.length === 0 || names.some(name => name === model || name === `${model}:latest` || name.replace(/:latest$/, "") === model);
 
     if (ollamaByCompat) {
-        return check("model endpoint", "warn", `${base} is Ollama through the OpenAI-compatible route: the context window is not sent and long prompts are cut silently`, "set AGENT_PROVIDER=ollama and AGENT_BASE_URL=http://localhost:11434");
+        return check("model endpoint", "warn", `${base} is Ollama through the OpenAI-compatible route: the context window is not sent and long prompts are cut silently`, "add it as an ollama provider in the LLM settings (or set AGENT_PROVIDER=ollama)");
     }
 
     if (!listed) {
@@ -433,6 +549,8 @@ async function diagnose(options = {}) {
         separationCheck(workspace, options.listProjects || (() => require("../projects").registry().list())),
         secretFileCheck(dataHome),
         consoleTokenCheck(settings, host),
+        ignoredSettingsCheck(),
+        roleModelChecks(settings),
         await endpointCheck(settings, options.endpoint || {}),
         ...(await providerChecks(settings, options.endpoint || {})),
         ...resourceChecks(),
@@ -481,6 +599,8 @@ function formatReport(report) {
 
 module.exports = {
     endpointCheck,
+    roleModelChecks,
+    ignoredSettingsCheck,
     diagnose,
     formatReport,
     portCheck,
