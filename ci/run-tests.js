@@ -224,7 +224,7 @@ function summaryOf(text) {
     }
 
     const metric = name => {
-        const expression = new RegExp("^\\\\s*(?:#|ℹ)\\\\s*" + name + "\\\\s+(\\\\d+)\\\\s*$", "i");
+        const expression = new RegExp("^\\s*(?:#|ℹ)\\s*" + name + "\\s+(\\d+)\\s*$", "i");
         for (let index = lines.length - 1; index >= 0; index -= 1) {
             const match = expression.exec(lines[index]);
             if (match) return Number(match[1]);
