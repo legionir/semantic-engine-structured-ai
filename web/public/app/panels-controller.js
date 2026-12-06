@@ -30,6 +30,15 @@ import { syncDirection } from "./direction.js";
 import { OutcomeView } from "./run-outcome.js";
 
 
+/* U2 / UI-5.2: the Execution header sums the run up: agents and calls,
+   and, when a plan exists, where the task stands */
+function executionSubtitle(state) {
+
+    return [treeSummary(currentRun(state)), planSummary(state.plan)]
+        .filter(Boolean).join(" \u00b7 ") || null;
+}
+
+
 export function openExecutionModal() {
 
     if (state.executionModal && state.executionModal.isOpen()) {
@@ -45,7 +54,7 @@ export function openExecutionModal() {
 
     const handle = Modal.open({
         title: "Execution",
-        subtitle: treeSummary(currentRun(state)) || null,
+        subtitle: executionSubtitle(state),
         size: "large",
         className: "execution-modal",
         onClose: () => {
@@ -62,11 +71,12 @@ export function openExecutionModal() {
                 archive: state.archive,
                 openIds: state.openArchiveIds,
                 onToggle: toggleArchivedRun,
-                onOpenCall: openCallDetail
+                onOpenCall: openCallDetail,
+                progress: runProgress(state)
             }),
             ["tree"]
         ),
-        bind(["tree"], () => handle.setSubtitle(treeSummary(currentRun(state)) || ""))
+        bind(["tree", "plan"], () => handle.setSubtitle(executionSubtitle(state)))
     ];
 
     state.executionModal = handle;
