@@ -456,7 +456,15 @@ function JsonEditor({ mcp, actions }) {
 
 export function McpBody({ mcp, actions, project = null }) {
 
-    const tab = (id, label) => html`<button type="button" class=${`mcp-tab${mcp.tab === id ? " active" : ""}`} onClick=${() => actions.tab(id)}>${label}</button>`;
+    /* B8 / UI-4.1: picking an overflowing tab keeps it in view */
+    const tab = (id, label) => html`<button
+        type="button"
+        class=${`mcp-tab${mcp.tab === id ? " active" : ""}`}
+        onClick=${event => {
+            actions.tab(id);
+            event.currentTarget.scrollIntoView({ inline: "center", block: "nearest" });
+        }}
+    >${label}</button>`;
 
     return html`<div class="mcp-workspace">
         <div class="mcp-tabs">

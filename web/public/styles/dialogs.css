@@ -1108,3 +1108,9 @@ button.ghost.danger:hover { background: var(--bad); color: #fff; border-color: v
 .agents-msg.is-success { color: var(--ok); background: rgba(62, 207, 154, .1); border: 1px solid rgba(62, 207, 154, .3); }
 .agents-msg.is-error { color: var(--bad); background: rgba(255, 107, 125, .1); border: 1px solid rgba(255, 107, 125, .3); }
 .agents-list .empty { color: var(--faint); margin: 6px 0; font-size: 13px; }
+
+/* B8 / UI-4.1: the edge fade marks hidden tabs while .mcp-tabs overflows */
+.mcp-tabs {
+  --fade: 20px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+}

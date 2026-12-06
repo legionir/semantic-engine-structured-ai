@@ -23,6 +23,7 @@ import { html, h, render } from "./dom.js";
 import { state, touch } from "./store.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
+import { showToast } from "../ui/toast.js";
 
 const LAYER_MODEL_RE = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_MODEL$/;
 const LAYER_FALLBACK_RE = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_FALLBACKS$/;
@@ -427,8 +428,19 @@ export function ProvidersSection({ setting, term = "", onSave }) {
                         <span class="src" title=${entry.type}>${entry.type}</span>
                     </div>
                     <code class="setting-key">${entry.baseUrl}</code>
-                    <div class="hint">
-                        key: ${secretNameOf(entry) ? `set (${secretNameOf(entry)})` : "not set"}
+                    <div class="hint provider-key-bar">
+                        <span class="provider-key-value">key: ${secretNameOf(entry) ? `set (${secretNameOf(entry)})` : "not set"}</span>
+                        ${secretNameOf(entry) ? html`<button
+                            type="button"
+                            class="ghost provider-key-copy"
+                            title="copy the secret's name, never the key itself"
+                            onClick=${() => {
+                                navigator.clipboard?.writeText(secretNameOf(entry)).then(
+                                    () => showToast({ message: "Secret name copied" }),
+                                    () => showToast({ message: "Copy failed" })
+                                );
+                            }}
+                        >Copy</button>` : null}
                         ${testStatus.has(entry.id) ? html`<span class="provider-test-status">${` · ${testStatus.get(entry.id)}`}</span>` : null}
                     </div>
                 </div>

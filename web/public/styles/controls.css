@@ -351,3 +351,14 @@ button.model-option-custom { color: var(--accent); font-family: var(--sans); }
   color: var(--muted);
   font-weight: 700;
 }
+
+/* B8 / UI-4.1: a long secret name never breaks the provider row; it is
+   truncated in its bar and the Copy button copies the name only */
+.provider-key-bar { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.provider-key-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.provider-key-copy { flex: none; min-height: 32px; padding: 2px 10px; }
