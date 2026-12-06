@@ -259,13 +259,14 @@ async function main() {
         assert.strictEqual(Modal.openCount, 1, "the confirm is open");
 
         document.dispatch("keydown", { key: "Escape" });
-        await sleep(250);
-        assert.strictEqual(Modal.openCount, 0, "Escape closes the confirm on top");
+        await waitFor(() => Modal.openCount === 0, { label: "Escape closing the confirm on top" });
         assert.ok(sheet.isOpen, "the sheet under it stays open");
 
         document.dispatch("keydown", { key: "Escape" });
         await waitFor(() => !sheet.isOpen, { label: "the sheet closing on the second Escape" });
-        await sleep(250);
+        await waitFor(() => sheetClosed >= 1, { label: "onClose after the sheet closed" });
+        /* both cleanup paths (animation end and the fallback timer) have had their turn */
+        for (let tick = 0; tick < 4; tick++) await sleep(100);
         assert.strictEqual(sheetClosed, 1, "onClose runs exactly once (review #6)");
     });
 
