@@ -43,6 +43,7 @@ import { mountDashboard, primeProjectFromRoute } from "./projects-controller.js"
 import { initProjects } from "./project-manager.js";
 import { installPanelErrorReporting, openLogs, startLogBadge } from "./logs-controller.js";
 import { openTerminal } from "./terminal-controller.js";
+import { applyDeepLink } from "./deep-link.js";
 import { openFiles } from "./files-controller.js";
 import { initLogout } from "./logout-controller.js";
 import { initMentions } from "./mention-controller.js";
@@ -471,3 +472,5 @@ installSegmentScroll();
 
 initCommandPalette();
 
+/* /console?open=… from the home page's quick actions (deep-link.js) */
+applyDeepLink();

@@ -11,7 +11,8 @@
 | UI-1.3 splits the old monolith: chat-view.js draws the messages,
 | chat-composer.js owns the floating composer, chat-sheet.js replaces the
 | conversation <select>. Sending is optimistic; a failed send keeps the
-| text and offers Retry.
+| text and offers Retry. The log follows the newest message only while the
+| reader is at its bottom; scrolled up, a "Jump to latest" button appears.
 |--------------------------------------------------------------------------
 */
 
@@ -21,6 +22,7 @@ import { api, html, storageGet, storageSet } from "./api.js";
 import { MessageLog, when } from "./chat-view.js";
 import { Composer, hugViewport } from "./chat-composer.js";
 import { openConversationSheet, openChatMenuSheet } from "./chat-sheet.js";
+import { createFollower } from "./chat-follow.js";
 
 const LAST_CHAT_KEY = "structured-ai.home.chat";
 /* the model the composer's picker chose; "" (Auto) is the default */
@@ -47,6 +49,7 @@ const state = {
 };
 
 let container = null;
+let disposeViewport = null;
 
 
 function draw() {
@@ -55,13 +58,13 @@ function draw() {
 }
 
 
-function scrollToEnd() {
-
-    requestAnimationFrame(() => {
-        const list = container?.querySelector(".chat-messages");
-        if (list) list.scrollTop = list.scrollHeight;
-    });
-}
+/* the log follows its newest message only while the reader is at the bottom */
+const follow = createFollower({
+    list: () => container?.querySelector(".chat-messages") || null,
+    redraw: () => draw()
+});
+const view = follow.view;
+const scrollToEnd = options => follow.toEnd(options);
 
 
 async function refreshList() {
@@ -99,7 +102,7 @@ async function openChat(id) {
     }
 
     draw();
-    scrollToEnd();
+    scrollToEnd({ force: true });
 }
 
 
@@ -258,7 +261,8 @@ async function doSend(content, files, textarea = null) {
             syncDirection(textarea);
         }
         draw();
-        scrollToEnd();
+        /* the reader's own message: always shown */
+        scrollToEnd({ force: true });
 
         const chatId = state.chat.id;
         const { chat } = await api(`/api/chats/${encodeURIComponent(chatId)}/messages`, {
@@ -309,9 +313,12 @@ function retry() {
     if (!state.failed) return;
 
     const { content, files } = state.failed;
+    const box = container?.querySelector(".chat-input") || null;
     state.files = files;
     state.failed = null;
-    doSend(content, files, container?.querySelector(".chat-input") || null);
+    /* the box holds the failed text: a successful retry clears it, but
+       words typed since then are the reader's next message and stay */
+    doSend(content, files, box && box.value.trim() === content ? box : null);
 }
 
 
@@ -399,11 +406,18 @@ function Chat() {
                 onClick=${openMenu}></button>
         </header>
 
-        <${MessageLog} messages=${messages} sending=${state.sending} empty=${html`
+        <${MessageLog} key=${chat ? chat.id : "none"} messages=${messages} sending=${state.sending} onScroll=${follow.onScroll} empty=${html`
             <div class="chat-empty">
                 <p><strong>Ask anything.</strong></p>
                 <p>A direct chat with the model: no tools, no project and no access to the server's files. Attach images or text files to talk about them.</p>
             </div>`} />
+
+        ${!view.atBottom && messages.length > 0 && html`
+            <div class="chat-jump-anchor">
+                <button type="button" class=${`chat-jump${view.unseen ? " has-new" : ""}`}
+                    aria-label=${view.unseen ? "Jump to latest: new messages" : "Jump to latest"}
+                    onClick=${follow.jump}>Jump to latest</button>
+            </div>`}
 
         <${Composer}
             sending=${state.sending}
@@ -423,10 +437,22 @@ function Chat() {
 }
 
 
+/* the keyboard listeners are released with the chat (and on a remount) */
+export function unmountChat() {
+
+    if (disposeViewport) disposeViewport();
+    disposeViewport = null;
+    if (container) render(null, container);
+    container = null;
+}
+
+
 export async function mountChat(element) {
 
+    if (disposeViewport) disposeViewport();
     container = element;
-    hugViewport(element);
+    /* the keyboard opening shrinks the list: keep its end in view */
+    disposeViewport = hugViewport(element, () => { if (view.atBottom) scrollToEnd(); });
     draw();
 
     element.addEventListener("dragover", event => {

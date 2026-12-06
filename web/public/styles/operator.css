@@ -105,7 +105,7 @@
 
 .log-entry { border-bottom: 1px solid var(--s-line-soft); }
 .log-entry:last-child { border-bottom: none; }
-.log-entry.level-error { background: rgba(255, 107, 125, .05); }
+.log-entry.level-error { background: var(--s-bad-soft); }
 .log-entry.level-warn { background: rgba(240, 184, 76, .04); }
 
 button.log-entry-head {
@@ -542,7 +542,7 @@ button.file-entry-open:hover { background: var(--s-surface-2); transform: none; 
 .process-row:hover { border-color: var(--s-line); background: var(--s-accent-soft); }
 .process-row.active { border-color: var(--s-accent); background: var(--s-accent-soft); }
 .process-dot { grid-row: span 2; width: 8px; height: 8px; border-radius: 50%; background: var(--s-text-muted); }
-.process-row.running .process-dot { background: var(--s-ok); box-shadow: 0 0 0 3px rgba(62, 207, 154, .18); }
+.process-row.running .process-dot { background: var(--s-ok); box-shadow: 0 0 0 3px var(--s-ok-ring); }
 .process-row.failed .process-dot { background: var(--s-bad); }
 .process-row:not(.running) .process-command { color: var(--s-text-muted); }
 .process-command { font-family: var(--mono); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -570,7 +570,7 @@ button.file-entry-open:hover { background: var(--s-surface-2); transform: none; 
   outline: none;
 }
 .process-input-field::placeholder { color: var(--s-text-faint); font-family: var(--sans); }
-.process-input-field:focus { border-color: var(--s-accent); box-shadow: 0 0 0 3px rgba(109, 155, 255, .18); }
+.process-input-field:focus { border-color: var(--s-accent); box-shadow: var(--s-focus-ring); }
 .process-head code.process-command { font-size: 13px; color: var(--s-text); }
 @media (max-width: 639.98px) { .process-input-field { font-size: 16px; } }
 .process-none { margin: auto; }

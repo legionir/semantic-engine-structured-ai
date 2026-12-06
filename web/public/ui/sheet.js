@@ -9,6 +9,8 @@
 |
 |     const sheet = createSheet({ title, content, trigger });
 |     sheet.open();
+|     await sheet.close();   // resolves once the sheet is gone and its
+|                            // history entry has been popped
 |
 |--------------------------------------------------------------------------
 */
@@ -50,7 +52,7 @@ export function createSheet({ title, content, trigger, onClose, label, className
     let dragStartY = null;
     let dragDelta = 0;
     let historyPushed = false;
-    let closing = false;
+    let closing = null;
 
     function onKey(event) {
 
@@ -157,7 +159,7 @@ export function createSheet({ title, content, trigger, onClose, label, className
 
         if (panel) return;
 
-        closing = false;
+        closing = null;
         restoreFocus = trigger || document.activeElement;
 
         build();
@@ -176,11 +178,19 @@ export function createSheet({ title, content, trigger, onClose, label, className
         (focusable || panel).focus();
     }
 
+    /*
+    | Resolves once the sheet is gone (onClose has run, focus is back) and,
+    | when it left its history entry with history.back(), once that back's
+    | popstate has reached every listener. A caller that navigates or opens
+    | another sheet right after closing awaits it, so its own history entry
+    | is not the one the late popstate pops.
+    */
     function close({ fromBack = false } = {}) {
 
-        if (!panel || closing) return;
+        if (closing) return closing;
+        if (!panel) return Promise.resolve();
 
-        closing = true;
+        let backSettled = Promise.resolve();
 
         window.removeEventListener("popstate", onPopState);
         document.removeEventListener("keydown", onKey, true);
@@ -191,55 +201,68 @@ export function createSheet({ title, content, trigger, onClose, label, className
                 /* counted until its popstate has reached every listener,
                    so page handlers (and a sheet opened meanwhile) skip it */
                 pendingBacks += 1;
-                let settled = false;
-                const settle = () => {
-                    if (settled) return;
-                    settled = true;
-                    pendingBacks = Math.max(0, pendingBacks - 1);
-                };
-                window.addEventListener("popstate", () => setTimeout(settle, 0), { once: true });
-                /* a back that never fires popstate must not mute the page */
-                setTimeout(settle, 1000);
+                backSettled = new Promise(resolve => {
+                    let settled = false;
+                    const settle = () => {
+                        if (settled) return;
+                        settled = true;
+                        pendingBacks = Math.max(0, pendingBacks - 1);
+                        resolve();
+                    };
+                    window.addEventListener("popstate", () => setTimeout(settle, 0), { once: true });
+                    /* a back that never fires popstate must not mute the page */
+                    setTimeout(settle, 1000);
+                });
                 history.back();
             }
         }
         historyPushed = false;
 
-        let finished = false;
-        let timer = null;
+        const removed = new Promise(resolve => {
 
-        const done = () => {
-            if (finished) return;
-            finished = true;
-            clearTimeout(timer);
-            backdrop?.remove();
-            panel = null;
-            backdrop = null;
-            if (restoreFocus && typeof restoreFocus.focus === "function") {
-                restoreFocus.focus();
+            let finished = false;
+            let timer = null;
+
+            const done = () => {
+                if (finished) return;
+                finished = true;
+                clearTimeout(timer);
+                backdrop?.remove();
+                panel = null;
+                backdrop = null;
+                if (restoreFocus && typeof restoreFocus.focus === "function") {
+                    restoreFocus.focus();
+                }
+                restoreFocus = null;
+                if (onClose) onClose();
+                resolve();
+            };
+
+            if (typeof panel.animate !== "function") {
+                done();
+                return;
             }
-            restoreFocus = null;
-            closing = false;
-            if (onClose) onClose();
-        };
 
-        if (typeof panel.animate !== "function") {
-            done();
-            return;
-        }
+            const animation = panel.animate(
+                [{ transform: "translateY(0)" }, { transform: "translateY(100%)" }],
+                { duration: 160, easing: "ease-in" }
+            );
 
-        const animation = panel.animate(
-            [{ transform: "translateY(0)" }, { transform: "translateY(100%)" }],
-            { duration: 160, easing: "ease-in" }
-        );
+            /* some engines (happy-dom among them) never deliver the animation
+               events, so the timer below is the authority on completion */
+            if (typeof animation.addEventListener === "function") {
+                animation.addEventListener("finish", done, { once: true });
+                animation.addEventListener("cancel", done, { once: true });
+            }
+            timer = setTimeout(done, 200);
+        });
 
-        /* some engines (happy-dom among them) never deliver the animation
-           events, so the timer below is the authority on completion */
-        if (typeof animation.addEventListener === "function") {
-            animation.addEventListener("finish", done, { once: true });
-            animation.addEventListener("cancel", done, { once: true });
-        }
-        timer = setTimeout(done, 200);
+        const pending = Promise.all([removed, backSettled]).then(() => {
+            if (closing === pending) closing = null;
+        });
+        closing = pending;
+
+        return pending;
     }
 
     return {

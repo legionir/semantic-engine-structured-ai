@@ -63,6 +63,13 @@
       "source": "https://registry.npmjs.org/vazir-code-font/-/vazir-code-font-1.1.2.tgz#package/dist/Vazir-Code-Hack.woff2",
       "license": "Public Domain (Vazir changes); Bitstream Vera / Hack licenses",
       "sha256": "7cac2a79c75fbac89541a9cfdba190fcaf16efeed877c6989f045761141efa9e"
+    },
+    "fonts/plus-jakarta-sans.woff2": {
+      "package": "@fontsource-variable/plus-jakarta-sans",
+      "version": "5.3.1",
+      "source": "https://registry.npmjs.org/@fontsource-variable/plus-jakarta-sans/-/plus-jakarta-sans-5.3.1.tgz#package/files/plus-jakarta-sans-latin-wght-normal.woff2",
+      "license": "OFL-1.1",
+      "sha256": "153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79"
     }
   }
 }

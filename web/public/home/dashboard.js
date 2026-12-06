@@ -22,6 +22,8 @@ const state = {
 };
 
 let container = null;
+/* home.js hands in its tab switch, so Quick chat needs no page load */
+let showTab = null;
 
 
 export function greeting(now = new Date()) {
@@ -79,23 +81,34 @@ function StatusChips() {
 }
 
 
+/* a plain click switches tab in place; a modified one (new tab) follows the href */
+function quickChat(event) {
+
+    if (!showTab || event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+    event.preventDefault();
+    showTab("chat");
+}
+
+
+/* each action opens the console at what it names (app/deep-link.js) */
 function QuickActions() {
 
     return html`
         <div class="home-actions">
-            <a class="home-action primary" href="/console">
+            <a class="home-action primary" href="/console?open=new-task">
                 ${iconVNode("spark")}
                 <span>New task</span>
             </a>
-            <a class="home-action" href="/?tab=chat">
+            <a class="home-action" href="/?tab=chat" onClick=${quickChat}>
                 ${iconVNode("chat")}
                 <span>Quick chat</span>
             </a>
-            <a class="home-action" href="/console">
+            <a class="home-action" href="/console?open=new-project">
                 ${iconVNode("plus")}
                 <span>New project</span>
             </a>
-            <a class="home-action" href="/console">
+            <a class="home-action" href="/console?open=terminal">
                 ${iconVNode("terminal")}
                 <span>Terminal</span>
             </a>
@@ -173,9 +186,10 @@ function draw() {
 }
 
 
-export async function mountDashboard(element) {
+export async function mountDashboard(element, { onShowTab = null } = {}) {
 
     container = element;
+    showTab = onShowTab;
     draw();
 
     const [health, conversations] = await Promise.allSettled([

@@ -14,6 +14,7 @@ import { drainProjectTaskQueue, labelChatForProject, sendCorrection } from "./qu
 import { apiFetch } from "./auth-transport.js";
 import { followDirection } from "./direction.js";
 import { clearStashedComposer, viewKey } from "./project-view-memory.js";
+import { lastRunPayloadFor, rememberRunPayload, resumeTaskText } from "./run-payload.js";
 
 
 /* one draft per project: what was typed in one is not offered in another */
@@ -339,7 +340,7 @@ export async function submitCorrection() {
 }
 
 
-export async function submitTask(task, reasoningEffort, runFlags = selectedRunFlags(), originProjectId = undefined) {
+export async function submitTask(task, reasoningEffort, runFlags = selectedRunFlags(), originProjectId = undefined, { remember = true } = {}) {
 
     if (state.submitting || state.uploading) {
         return false;
@@ -349,10 +350,14 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
     /* everything below belongs to the project the message was sent from,
        even when the operator switches to another one before the answer;
        a Retry pins the project the failed run was started from (UI-2.4) */
-    const origin = originProjectId !== undefined ? originProjectId : (state.currentProjectId || null);
-    const attachments = originProjectId !== undefined ? [] : state.attachments;
+    const replay = originProjectId !== undefined;
+    const origin = replay ? originProjectId : (state.currentProjectId || null);
+    const attachments = replay ? [] : state.attachments;
     const here = () => (state.currentProjectId || null) === origin;
-    const restore = takeComposerText();
+    /* a Retry/Resume sends a stored payload: what the operator is typing
+       in the box meanwhile is theirs and stays (review #10) */
+    const restore = replay ? () => {} : takeComposerText();
+    const sent = () => { if (!replay) clearComposerOf(origin); };
 
     try {
         const goal = runFlags?.plan_mode && !runFlags.goal
@@ -371,7 +376,7 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
 
         if (targets.length > 1) {
             startLabeledProjectQueue(task, targets, files, reasoningEffort, effectiveFlags);
-            clearComposerOf(origin);
+            sent();
             return true;
         }
 
@@ -391,14 +396,6 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
                 : "/api/tasks";
 
         let response;
-
-        /* UI-2.4: what this run was started with, for the Retry action */
-        state.lastRunPayload = {
-            task,
-            reasoningEffort: reasoningEffort || null,
-            runFlags: effectiveFlags || null,
-            projectId
-        };
 
         try {
             response = await apiFetch(url, {
@@ -424,7 +421,13 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
 
         const accepted = typeof response.json === "function" ? await response.json().catch(() => ({})) : {};
 
-        clearComposerOf(origin);
+        /* UI-2.4: what this run was started with, per project, for Retry
+           and Resume; only a run the server accepted (review #12) */
+        if (remember) {
+            rememberRunPayload({ task, reasoningEffort: reasoningEffort || null, runFlags: effectiveFlags || null, projectId });
+        }
+
+        sent();
 
         if (accepted && accepted.queued === true) {
             /* the queue panel shows it; the run on screen goes on */
@@ -454,10 +457,10 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
 
 
 /* UI-2.4: the outcome card's Retry sends the same payload again, to the
-   project the failed run was started from */
+   project on screen (the one whose run failed) */
 export async function retryLastRun() {
 
-    const last = state.lastRunPayload;
+    const last = lastRunPayloadFor();
 
     if (!last || state.submitting || state.uploading) {
         return false;
@@ -468,5 +471,26 @@ export async function retryLastRun() {
         last.reasoningEffort || undefined,
         last.runFlags || selectedRunFlags(),
         last.projectId
+    );
+}
+
+
+/* review #11: Resume continues the stopped turn's conversation (its history
+   holds what was done) instead of starting the task over; the payload it
+   continues stays the original one, so a second Stop/Resume does too */
+export async function resumeLastRun() {
+
+    const last = lastRunPayloadFor();
+
+    if (!last || state.submitting || state.uploading) {
+        return false;
+    }
+
+    return submitTask(
+        resumeTaskText(last.task),
+        last.reasoningEffort || undefined,
+        last.runFlags || selectedRunFlags(),
+        last.projectId,
+        { remember: false }
     );
 }

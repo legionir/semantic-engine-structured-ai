@@ -7,8 +7,10 @@
 | the header and this card come from the same mapping, so a stopped run
 | never reads as failed (U7). The card says in one sentence what happened,
 | what the sandbox allows (U3, from /api/health), and offers the next step:
-| Resume for a stopped run, Retry for a failed one (U4) — Retry sends the
-| same payload the failed run was started with.
+| Resume for a stopped run, Retry for a failed one (U4). Retry sends the
+| same payload the failed run was started with; Resume continues the
+| stopped turn's conversation from where it stopped (run-payload.js), it
+| does not start the task over. Both act on the project on screen only.
 |
 | Pure: outcomeOf and sandboxSentence never touch the DOM, so they are
 | tested in Node; the card is a small view over them.
@@ -17,7 +19,8 @@
 
 import { html } from "./dom.js";
 import { state } from "./store.js";
-import { retryLastRun } from "./composer-controller.js";
+import { resumeLastRun, retryLastRun } from "./composer-controller.js";
+import { lastRunPayloadFor } from "./run-payload.js";
 
 
 /* one mapping for the pill's word and the card's sentence */
@@ -27,7 +30,7 @@ export const OUTCOMES = Object.freeze({
         tone: "warn",
         icon: "⏸",
         label: "Stopped",
-        explanation: "The run was stopped before it finished. Everything it already did stays.",
+        explanation: "The run was stopped before it finished. Everything it already did stays; Resume continues from there.",
         action: "Resume"
     },
     failed: {
@@ -88,6 +91,20 @@ export async function retry() {
 }
 
 
+/* review #11: a stopped run is continued, not restarted */
+export async function resume() {
+
+    return resumeLastRun();
+}
+
+
+/* the card's button: what the outcome's action means */
+export function actionFor(outcome) {
+
+    return outcome && outcome.kind === "stopped" ? resume : retry;
+}
+
+
 function Detail({ message }) {
 
     if (!message) return null;
@@ -105,7 +122,8 @@ export function OutcomeView() {
 
     if (!outcome) return null;
 
-    const hasPayload = Boolean(state.lastRunPayload);
+    const hasPayload = Boolean(lastRunPayloadFor());
+    const act = actionFor(outcome);
     const sandbox = sandboxSentence(state.gatewayHealth);
 
     return html`<section
@@ -130,7 +148,7 @@ export function OutcomeView() {
         ${hasPayload ? html`<button
             type="button"
             class=${`ghost run-outcome-action action-${outcome.kind}`}
-            onClick=${() => void retry()}
+            onClick=${() => void act()}
         >${outcome.action}</button>` : null}
     </section>`;
 }

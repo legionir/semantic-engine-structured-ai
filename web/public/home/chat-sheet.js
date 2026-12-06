@@ -5,9 +5,11 @@
 |
 | The conversation <select> was unreadable on a phone; this sheet lists
 | the chats as rows with the last message as a preview, grouped into
-| PINNED, TODAY and YESTERDAY (older chats fall under YESTERDAY with the
-| day they were last touched as the time), with a search over all of
-| them, a new-chat button, and Back to close.
+| PINNED, TODAY, YESTERDAY, PREVIOUS 7 DAYS and OLDER (by the local
+| calendar day each was last touched), with a search over all of them,
+| a new-chat button, and Back to close. A row acts only after the sheet
+| has closed and popped its history entry, so what it opens next is not
+| undone by the sheet's late popstate.
 |--------------------------------------------------------------------------
 */
 
@@ -18,29 +20,35 @@ import { directionOf } from "../app/direction.js";
 import { when } from "./chat-view.js";
 
 
-function groupOf(chat) {
+export const GROUPS = Object.freeze(["PINNED", "TODAY", "YESTERDAY", "PREVIOUS 7 DAYS", "OLDER"]);
+
+
+/* by local calendar day, so a chat from 23:50 yesterday is YESTERDAY at 00:10 */
+export function groupOf(chat, now = new Date()) {
 
     if (chat.pinned === true) return "PINNED";
 
     const at = new Date(chat.updated_at);
-    const now = new Date();
-    const day = 86400000;
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const touched = Number.isNaN(at.getTime()) ? 0 : at.getTime();
 
-    if (touched >= todayStart) return "TODAY";
-    if (touched >= todayStart - day) return "YESTERDAY";
+    if (Number.isNaN(at.getTime())) return "OLDER";
 
-    return "YESTERDAY";
+    const dayStart = offset => new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset).getTime();
+    const touched = at.getTime();
+
+    if (touched >= dayStart(0)) return "TODAY";
+    if (touched >= dayStart(1)) return "YESTERDAY";
+    if (touched >= dayStart(7)) return "PREVIOUS 7 DAYS";
+
+    return "OLDER";
 }
 
 
 /* pinned first, then newest first inside each group */
-function grouped(chats) {
+export function grouped(chats, now = new Date()) {
 
-    const groups = { PINNED: [], TODAY: [], YESTERDAY: [] };
+    const groups = Object.fromEntries(GROUPS.map(name => [name, []]));
 
-    for (const chat of chats) groups[groupOf(chat)].push(chat);
+    for (const chat of chats) groups[groupOf(chat, now)].push(chat);
 
     for (const key of Object.keys(groups)) {
         groups[key].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
@@ -56,8 +64,10 @@ function rowFor(chat, current, onPick) {
         title: chat.title,
         subtitle: chat.preview || "No messages yet",
         trailing: when(chat.updated_at),
-        onClick: () => {
-            sheetRef.sheet.close();
+        onClick: async () => {
+            if (sheetRef.acted) return;
+            sheetRef.acted = true;
+            await sheetRef.sheet.close();
             onPick(chat.id);
         }
     });
@@ -88,7 +98,7 @@ function buildList({ chats, current, onPick }) {
     const groups = grouped(chats);
     let count = 0;
 
-    for (const name of ["PINNED", "TODAY", "YESTERDAY"]) {
+    for (const name of GROUPS) {
 
         if (groups[name].length === 0) continue;
 
@@ -140,7 +150,8 @@ function wireSearch(input, list) {
 }
 
 
-const sheetRef = { sheet: null };
+/* `acted`: a second tap while the sheet is closing does nothing */
+const sheetRef = { sheet: null, acted: false };
 
 
 export function openConversationSheet({ chats, current, onPick, onNew, trigger }) {
@@ -163,8 +174,10 @@ export function openConversationSheet({ chats, current, onPick, onNew, trigger }
     newButton.setAttribute("aria-label", "New chat");
     newButton.title = "New chat";
     newButton.append(icon("edit"));
-    newButton.addEventListener("click", () => {
-        sheetRef.sheet.close();
+    newButton.addEventListener("click", async () => {
+        if (sheetRef.acted) return;
+        sheetRef.acted = true;
+        await sheetRef.sheet.close();
         if (onNew) onNew();
     });
 
@@ -177,6 +190,7 @@ export function openConversationSheet({ chats, current, onPick, onNew, trigger }
 
     const sheet = createSheet({ title: "Conversations", content: body, trigger, label: "Conversations" });
     sheetRef.sheet = sheet;
+    sheetRef.acted = false;
     sheet.open();
 
     return sheet;
@@ -209,14 +223,16 @@ export function openChatMenuSheet({ chat, onNew, onPin, onDelete, trigger }) {
         main.append(title);
         row.append(main);
 
-        row.addEventListener("click", () => {
+        row.addEventListener("click", async () => {
             /* two-step destructive rows: the first tap arms, the second acts */
             if (twoStep && !row.classList.contains("is-armed")) {
                 row.classList.add("is-armed");
                 title.textContent = twoStep.armed;
                 return;
             }
-            sheet.close();
+            if (sheetRef.acted) return;
+            sheetRef.acted = true;
+            await sheet.close();
             onClick();
         });
 
@@ -230,6 +246,7 @@ export function openChatMenuSheet({ chat, onNew, onPin, onDelete, trigger }) {
 
     const sheet = createSheet({ title: chat ? chat.title : "Chat", content: menu, trigger, label: "Chat menu" });
     sheetRef.sheet = sheet;
+    sheetRef.acted = false;
     sheet.open();
 
     return sheet;

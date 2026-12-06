@@ -50,7 +50,7 @@
 .bar-nav-sep.first { margin-top: 0; padding-top: 0; border-top: 0; }
 
 .bar-nav .logout-button { color: var(--s-text-muted); }
-.bar-nav .logout-button:hover { color: var(--s-bad); border-color: rgba(255, 107, 125, .55); background: rgba(255, 107, 125, .1); }
+.bar-nav .logout-button:hover { color: var(--s-bad); border-color: var(--s-bad-line); background: var(--s-bad-soft); }
 
 @media (min-width: 640px) {
   .bar-nav-sep {
@@ -98,7 +98,7 @@
 }
 .status-pill.running {
   color: var(--s-accent);
-  border-color: rgba(109, 155, 255, .7);
+  border-color: var(--s-accent-line);
   background: var(--s-accent-soft);
   animation: status-pill-pulse 1.8s ease-in-out infinite;
 }
@@ -113,24 +113,24 @@
   animation: status-pill-bar 1.5s linear infinite;
   pointer-events: none;
 }
-.status-pill.done { color: var(--s-ok); border-color: rgba(62, 207, 154, .45); background: rgba(62, 207, 154, .09); }
+.status-pill.done { color: var(--s-ok); border-color: var(--s-ok-line); background: var(--s-ok-soft); }
 /* the last known state while the link to the server is down */
 .status-pill.stale { opacity: .55; animation: none; }
 /* a project just opened: its conversation is still on its way */
 .status-pill.loading { opacity: .7; }
 .status-pill.stale::before { display: none; }
 /* U7: a stopped run is not a failed one — stopped is a calm warn */
-.status-pill.failed { color: var(--s-bad); border-color: rgba(255, 107, 125, .45); background: rgba(255, 107, 125, .09); }
-.status-pill.cancelled { color: var(--s-warn); border-color: rgba(217, 119, 6, .45); background: rgba(217, 119, 6, .09); }
+.status-pill.failed { color: var(--s-bad); border-color: var(--s-bad-line); background: var(--s-bad-soft); }
+.status-pill.cancelled { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
 
 @keyframes status-pill-pulse {
   0%, 100% {
     box-shadow: 0 0 0 0 rgba(109, 155, 255, 0.45);
-    border-color: rgba(109, 155, 255, 0.6);
+    border-color: var(--s-accent-line);
   }
   50% {
-    box-shadow: 0 0 0 4px rgba(109, 155, 255, 0);
-    border-color: rgba(109, 155, 255, 1);
+    box-shadow: 0 0 0 4px var(--s-accent-ring);
+    border-color: var(--s-accent-line);
   }
 }
 
@@ -297,7 +297,7 @@
 #chatFormatToggle::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14'/%3E%3C/svg%3E"); }
 #chatFormatToggle[aria-pressed="true"] {
   color: var(--s-accent);
-  border-color: rgba(109, 155, 255, .5);
+  border-color: var(--s-accent-line);
   background: var(--s-accent-soft);
 }
 #projectsButton::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E"); }
@@ -354,7 +354,7 @@
 }
 
 .composer { transition: border-color .18s var(--ease); }
-.composer:focus-within { border-top-color: rgba(109, 155, 255, .55); }
+.composer:focus-within { border-top-color: var(--s-accent-line); }
 
 @media (max-width: 1280px) {
   .bar-sep { display: none; }

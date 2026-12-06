@@ -52,14 +52,14 @@
 }
 .task-scope-list input[type="checkbox"] { accent-color: var(--s-accent); }
 
-.chip.health-ok { color: var(--s-ok); border-color: rgba(62, 207, 154, .55); background: rgba(62, 207, 154, .09); }
-.chip.health-degraded { color: var(--s-warn); border-color: rgba(240, 184, 76, .55); background: rgba(240, 184, 76, .09); }
-.chip.health-down { color: var(--s-bad); border-color: rgba(255, 107, 125, .55); background: rgba(255, 107, 125, .09); }
+.chip.health-ok { color: var(--s-ok); border-color: var(--s-ok-line); background: var(--s-ok-soft); }
+.chip.health-degraded { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
+.chip.health-down { color: var(--s-bad); border-color: var(--s-bad-line); background: var(--s-bad-soft); }
 /* the browser lost its link to the server: the chip says so, whatever the last health was */
 .chip.link-down,
 .chip.link-down.health-ok,
 .chip.link-down.health-degraded,
-.chip.link-down.health-down { color: var(--s-warn); border-color: rgba(240, 184, 76, .55); background: rgba(240, 184, 76, .09); }
+.chip.link-down.health-down { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
 
 .project-dashboard {
   display: flex;
@@ -134,9 +134,9 @@
   transition: border-color .18s var(--ease), transform .18s var(--ease), box-shadow .18s var(--ease);
 }
 .dashboard-card:hover {
-  border-color: rgba(109, 155, 255, .45);
+  border-color: var(--s-accent-line);
   transform: translateY(-2px);
-  box-shadow: 0 10px 24px -14px rgba(3, 7, 18, .9);
+  box-shadow: 0 10px 24px -14px var(--s-shadow-ink);
 }
 
 .dashboard-card h3 {
@@ -211,8 +211,8 @@
 .health-summary { display: grid; gap: 12px; }
 .health-overall { margin: 0; font-weight: 600; }
 .health-overall.health-ok, .health-project.health-ok .health-project-status { color: var(--s-ok); }
-.health-overall.health-degraded, .health-project.health-degraded .health-project-status { color: var(--s-warn, #e0a030); }
-.health-project.health-down .health-project-status { color: var(--s-bad, #e05555); }
+.health-overall.health-degraded, .health-project.health-degraded .health-project-status { color: var(--s-warn); }
+.health-project.health-down .health-project-status { color: var(--s-bad); }
 .health-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
 .health-facts dt { color: var(--s-text-muted); }
 .health-facts dd { margin: 0; }

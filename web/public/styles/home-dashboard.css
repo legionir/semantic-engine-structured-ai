@@ -38,7 +38,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 28px;
+  min-height: var(--tap-min);
   padding: 2px var(--sp-3);
   border: 1px solid var(--s-line-soft);
   border-radius: var(--r-pill);

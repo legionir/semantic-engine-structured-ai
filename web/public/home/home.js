@@ -248,7 +248,9 @@ function showTab(tab, { push = false, focus = false } = {}) {
     if (!mounted.has(tab)) {
         mounted.add(tab);
         if (tab === "home") {
-            mountDashboard(document.getElementById("homeDashboard"));
+            mountDashboard(document.getElementById("homeDashboard"), {
+                onShowTab: name => showTab(name, { push: true, focus: true })
+            });
             mountWidgets(document.getElementById("homeWidgets"));
         }
         if (tab === "chat") mountChat(document.getElementById("homeChat"));

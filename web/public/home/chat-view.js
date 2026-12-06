@@ -48,10 +48,18 @@ export function Message({ message }) {
 }
 
 
-export function MessageLog({ messages, sending, empty }) {
+/*
+| The log is a polite live region that only announces what is added (a new
+| message), never the whole history again: Preact keeps the keyed message
+| nodes in place, and chat.js remounts the log per conversation (key) so
+| opening a chat does not read every old message out. `onScroll` lets the
+| controller know whether the reader is still at the bottom.
+*/
+export function MessageLog({ messages, sending, empty, onScroll }) {
 
     return html`
-        <div class="chat-messages" role="log" aria-live="polite">
+        <div class="chat-messages" role="log" aria-live="polite" aria-relevant="additions"
+            onScroll=${onScroll}>
             ${messages.length === 0 && empty}
             ${messages.map(message => html`<${Message} key=${message.id} message=${message} />`)}
             ${sending && html`<div class="chat-message assistant"><div class="bubble pending">Thinking…</div></div>`}
