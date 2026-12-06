@@ -77,10 +77,12 @@ module.exports = async function aRefusalWithoutAnyWorkIsCases(ctx) {
         assert.match(run.stdout, /handing the objective back once/);
         assert.match(run.stdout, /started the first item/);
 
-        /* the nudge carried a budget so the model can size its slice */
+        /* RT-12: runtime notices reach the model as system messages */
         const second =
             stub.state.requests[1].messages
-                .filter(message => message.role === "user" && !message.content.includes('"run_status"'))
+                .filter(message =>
+                    typeof message.content === "string" &&
+                    message.content.includes('"unfinished_run"'))
                 .pop();
 
         const notice =

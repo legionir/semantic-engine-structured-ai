@@ -66,10 +66,9 @@ module.exports = async function aDelegationThatFailsSaysSoCases(ctx) {
         assert.equal(run.code, 0);
         assert.match(run.stdout, /Delegation "doomed" to .* failed/);
 
-        /* the parent was told, in the results it reads */
+        /* RT-12: sub_agent_results reach the model as a system message */
         const results =
             stub.state.requests[1].messages
-                .filter(message => message.role === "user")
                 .map(message => message.content)
                 .join("\n");
 

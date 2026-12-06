@@ -40,15 +40,13 @@ module.exports = async function aMalformedActionReceivesAnExactCases(ctx) {
                     };
                 }
 
+                /* RT-12: the correction notice goes out as a system message */
                 const correction =
                     [...request.messages]
                         .reverse()
                         .find(message => {
 
-                            if (
-                                message.role !== "user" ||
-                                typeof message.content !== "string"
-                            ) {
+                            if (typeof message.content !== "string") {
                                 return false;
                             }
 
