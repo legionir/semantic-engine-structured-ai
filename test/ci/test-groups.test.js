@@ -79,9 +79,9 @@ function run(file) {
     });
 
     await test("the runner accepts complete Node TAP summaries across supported reporter formats", () => {
-        const classic = ["TAP version 13", "1..3", "# tests 3", "# pass 3", "# fail 0"].join("\\n");
-        const pretty = ["ℹ tests 2", "ℹ pass 2", "ℹ fail 0"].join("\\n");
-        const failed = ["# tests 2", "# pass 1", "# fail 1"].join("\\n");
+        const classic = ["TAP version 13", "1..3", "# tests 3", "# pass 3", "# fail 0"].join("\n");
+        const pretty = ["ℹ tests 2", "ℹ pass 2", "ℹ fail 0"].join("\n");
+        const failed = ["# tests 2", "# pass 1", "# fail 1"].join("\n");
 
         assert.deepEqual(runner.summaryOf(classic), {
             passed: 3,
@@ -98,7 +98,7 @@ function run(file) {
             total: 2,
             line: "1/2 passed (TAP; 1 failed)"
         });
-        assert.strictEqual(runner.summaryOf("# tests 2\\n# pass 2"), null);
+        assert.strictEqual(runner.summaryOf("# tests 2\n# pass 2"), null);
     });
 
     await test("the tracked-file check names a file a run changed", () => {
