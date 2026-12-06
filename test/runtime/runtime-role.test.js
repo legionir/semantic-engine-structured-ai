@@ -85,6 +85,24 @@ async function main() {
         }
     });
 
+    /* review #22: the role comes from the flag alone, so building a request
+       never parses the history's message contents */
+    await test("wireRole never parses message content (no O(history) JSON.parse per request)", () => {
+        const original = JSON.parse;
+        let parses = 0;
+        JSON.parse = (...args) => { parses++; return original(...args); };
+        try {
+            const history = Array.from({ length: 200 }, (_, i) => ({
+                role: i % 2 ? "assistant" : "user",
+                content: JSON.stringify({ type: "runtime_notice", n: i })
+            }));
+            history.forEach(message => wireMessage(message));
+        } finally {
+            JSON.parse = original;
+        }
+        assert.equal(parses, 0);
+    });
+
     const passed = results.filter(Boolean).length;
     console.log(`\n${passed}/${results.length} passed`);
     process.exit(passed === results.length ? 0 : 1);

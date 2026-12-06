@@ -19,8 +19,7 @@
 
 const fs = require("fs");
 
-const PlanRepository = require("../../../agent/tools/planning/PlanRepository");
-const { logs } = require("../../../agent/runtime/LogStore");
+const core = require("../../../agent");
 
 const cache = new Map();
 
@@ -63,7 +62,7 @@ function planProgress(runtime, projectId) {
 
         return inProject(() => {
 
-            const file = PlanRepository.planPath();
+            const file = core.PlanRepository.planPath();
             const key = `${file}|${fileKey(file)}`;
             const cached = cache.get(cacheKey);
 
@@ -82,7 +81,7 @@ function planProgress(runtime, projectId) {
 
         cache.delete(cacheKey);
 
-        logs.debug("console", `plan progress for the conversation list skipped: ${error && error.message}`, {
+        core.LogStore.logs.debug("console", `plan progress for the conversation list skipped: ${error && error.message}`, {
             project_id: projectId || null
         });
 

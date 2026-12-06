@@ -284,6 +284,5 @@ module.exports = {
     namedFiles,
     nextStatus,
     observeToolResults,
-    syncAfterTools,
     writtenPaths
 };
