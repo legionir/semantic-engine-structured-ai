@@ -24,7 +24,7 @@ import { apiFetch } from "./auth-transport.js";
 
 const LAYER_MODEL_RE = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_MODEL$/;
 const LAYER_FALLBACK_RE = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_FALLBACKS$/;
-const ID_PATTERN = /^[a-z0-9_-]+$/;
+export const ID_PATTERN = /^[a-z0-9_-]+$/;
 
 const LAYER_LABELS = Object.freeze({
     MAIN: "Main",
