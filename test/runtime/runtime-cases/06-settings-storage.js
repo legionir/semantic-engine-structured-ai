@@ -241,12 +241,10 @@ module.exports = async function settingsStorageCases(ctx) {
         assert.equal(runtime.activeModel(profile), "profile-model");
         assert.equal(runtime.activeTemperature(profile), 0.9);
 
-        settings.set("AGENT_MODEL", "chosen-model");
         settings.set("AGENT_TEMPERATURE", 0.1);
 
         try {
-            /* a settings AGENT_MODEL is the default level: the profile's
-               own model outranks it, the temperature override still wins */
+            /* the temperature override still wins over the profile */
             assert.equal(runtime.activeModel(profile), "profile-model");
             assert.equal(runtime.activeTemperature(profile), 0.1);
 
@@ -255,7 +253,6 @@ module.exports = async function settingsStorageCases(ctx) {
             assert.equal(runtime.activeModel(profile), "session-model");
         } finally {
             runtime.setModelOverride("");
-            settings.reset("AGENT_MODEL");
             settings.reset("AGENT_TEMPERATURE");
         }
 

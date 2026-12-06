@@ -3,11 +3,11 @@
 | Model picker
 |--------------------------------------------------------------------------
 |
-| A model setting (Agent model, Main model, a layer's model…) opens this
-| sheet instead of a long <select>: a search box on top and the models
-| under it, filtered as each letter is typed. A tap chooses the model and
-| saves it for that setting. On a phone every dialog is a bottom sheet
-| (styles/execution.css), from 640px up it is a small dialog.
+| A model setting (Main model, a layer's model…) opens this sheet instead
+| of a long <select>: a search box on top and the models under it, filtered
+| as each letter is typed. A tap chooses the model and saves it for that
+| setting; a Clear action empties it. On a phone every dialog is a bottom
+| sheet (styles/execution.css), from 640px up it is a small dialog.
 |
 |   - every word typed must appear in the name, in any order, any case
 |   - Enter chooses the first match
@@ -135,6 +135,11 @@ function PickerBody({ picker }) {
                 </button>
             </li>` : null}
         </ul>
+        ${picker.onClear && picker.current ? html`<button
+            type="button"
+            class="model-picker-clear"
+            onClick=${() => picker.clear()}
+        >Clear model</button>` : null}
     </div>`;
 }
 
@@ -154,8 +159,9 @@ function withPrefix(group, name) {
 |          names (phase 3); null/undefined keeps the flat list
 | regions  store regions whose change redraws the list
 | onChoose (name) => void   (the group's `id/model` value when grouped)
+| onClear  () => void       shown as a footer action; empties the setting
 */
-export function openModelPicker({ title, current = "", list, groups = null, regions = [], onChoose }) {
+export function openModelPicker({ title, current = "", list, groups = null, regions = [], onChoose, onClear = null }) {
 
     const container = document.createElement("div");
     container.className = "model-picker-content";
@@ -181,6 +187,7 @@ export function openModelPicker({ title, current = "", list, groups = null, regi
         current,
         list,
         groups: typeof groups === "function" ? groups : null,
+        onClear,
         search(value) {
             picker.query = value;
             draw();
@@ -188,6 +195,10 @@ export function openModelPicker({ title, current = "", list, groups = null, regi
         choose(name) {
             handle.close("chosen");
             onChoose(name);
+        },
+        clear() {
+            handle.close("cleared");
+            onClear();
         }
     };
 

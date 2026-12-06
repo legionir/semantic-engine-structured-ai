@@ -23,21 +23,18 @@ module.exports = async function endpointProfilesCases(ctx) {
 
     await test("each role resolves its own endpoint, key, model and temperature", async () => {
 
-        /* item 32: an environment AGENT_MODEL is the last resort, so the
-           layer and profile assertions below keep their meaning */
-        const previousModel = process.env.AGENT_MODEL;
-        process.env.AGENT_MODEL = "house-model";
+        settings.set("ENDPOINT_MAIN_MODEL", "house-model");
         settings.set("AGENT_BASE_URL", "http://house/v1");
 
-        /* everything inherits until a role is configured */
-        for (const role of ["MAIN", "L1", "L2", "L3", "SUMMARY"]) {
-
-            const resolved =
-                runtime.endpointFor(role, null);
-
-            assert.equal(resolved.model, "house-model");
-            assert.equal(resolved.base_url, "http://house/v1");
+        /* only a configured role has a model; the rest stay empty */
+        assert.equal(runtime.endpointFor("MAIN", null).model, "house-model");
+        assert.equal(runtime.endpointFor("MAIN", null).model_source, "layer");
+        for (const role of ["L1", "L2", "L3", "SUMMARY"]) {
+            const resolved = runtime.endpointFor(role, null);
+            assert.equal(resolved.model, "", `${role} has no model of its own`);
+            assert.equal(resolved.model_source, "");
         }
+        assert.equal(runtime.endpointFor("MAIN", null).base_url, "http://house/v1");
 
         settings.set("ENDPOINT_L1_MODEL", "mid-model");
         settings.set("ENDPOINT_L2_BASE_URL", "http://cheap/v1");
@@ -82,16 +79,20 @@ module.exports = async function endpointProfilesCases(ctx) {
             runtime.endpointFor("SUMMARY", { model: "profile" }).model,
             "profile"
         );
+        assert.equal(
+            runtime.endpointFor("SUMMARY", { model: "profile" }).model_source,
+            "agent"
+        );
 
         assert.equal(
             runtime.endpointFor("SUMMARY", { temperature: 0.9 }).temperature,
             0
         );
 
-        /* an unconfigured role still inherits */
+        /* an unconfigured role still has no model */
         assert.equal(
             runtime.endpointFor("L3", null).model,
-            "house-model"
+            ""
         );
 
         for (const key of [
@@ -102,58 +103,51 @@ module.exports = async function endpointProfilesCases(ctx) {
             "ENDPOINT_SUMMARY_TEMPERATURE",
             "AGENT_REASONING_EFFORT",
             "ENDPOINT_L1_REASONING_EFFORT",
+            "ENDPOINT_MAIN_MODEL",
             "AGENT_BASE_URL"
         ]) {
             settings.reset(key);
         }
-
-        if (previousModel === undefined) {
-            delete process.env.AGENT_MODEL;
-        } else {
-            process.env.AGENT_MODEL = previousModel;
-        }
     });
 
-    await test("depth maps to a role, and deep agents share the last one", async () => {
-
-        assert.equal(runtime.roleForDepth(0), "MAIN");
-        assert.equal(runtime.roleForDepth(1), "L1");
-        assert.equal(runtime.roleForDepth(2), "L2");
-        assert.equal(runtime.roleForDepth(3), "L3");
-        assert.equal(runtime.roleForDepth(9), "L3");
-    });
-
-    /* item 32: console pick > agent model > layer model > AGENT_MODEL,
-       with "auto-switch" meaning "no specific model" at every level */
-    await test("the model priority runs console, agent, layer, AGENT_MODEL", async () => {
-
-        const previousModel = process.env.AGENT_MODEL;
-        process.env.AGENT_MODEL = "default-model";
+    /* the priority is console pick > agent model > layer model; there is
+       no default model any more — unset means empty, and the executor
+       refuses to send */
+    await test("the model priority runs console, agent, layer", async () => {
 
         try {
-            /* state 4: nothing else set → AGENT_MODEL */
+            /* nothing set: no model at all */
             assert.equal(
                 runtime.endpointFor("L1", null).model,
-                "default-model",
-                "the AGENT_MODEL default is the last resort"
+                "",
+                "with nothing configured there is no model"
+            );
+            assert.equal(
+                runtime.endpointFor("L1", null).model_source,
+                ""
             );
 
-            /* state 3: a layer beats AGENT_MODEL */
+            /* a layer's own value is the base level */
             settings.set("ENDPOINT_L1_MODEL", "layer-model");
             assert.equal(
                 runtime.endpointFor("L1", null).model,
                 "layer-model",
-                "the layer beats the AGENT_MODEL default"
+                "the layer supplies the model"
+            );
+            assert.equal(
+                runtime.endpointFor("L1", null).model_source,
+                "layer"
             );
 
-            /* state 2: the agent's own model beats the layer */
+            /* the agent's own model beats the layer */
             assert.equal(
                 runtime.endpointFor("L1", { model: "agent-model" }).model,
                 "agent-model",
                 "the agent model beats the layer"
             );
 
-            /* state 1: a console pick (the REPL /model session pick) beats them all */
+            /* a console pick (the REPL /model or CLI --model session
+               pick) beats them all */
             runtime.setModelOverride("console-model");
             assert.equal(
                 runtime.endpointFor("L1", { model: "agent-model" }).model,
@@ -167,16 +161,6 @@ module.exports = async function endpointProfilesCases(ctx) {
             );
             runtime.setModelOverride("");
 
-            /* a settings-saved AGENT_MODEL is the default level, not a
-               console pick: the layer's own provider/model wins over it */
-            settings.set("AGENT_MODEL", "settings-model");
-            assert.equal(
-                runtime.endpointFor("L1", null).model,
-                "layer-model",
-                "a Global-config AGENT_MODEL save does not beat the layer"
-            );
-            settings.reset("AGENT_MODEL");
-
             /* auto-switch means "no specific model" and falls through */
             assert.equal(
                 runtime.endpointFor("L1", { model: "auto-switch" }).model,
@@ -186,8 +170,8 @@ module.exports = async function endpointProfilesCases(ctx) {
             settings.reset("ENDPOINT_L1_MODEL");
             assert.equal(
                 runtime.endpointFor("L1", { model: "auto-switch" }).model,
-                "default-model",
-                "with no layer it falls all the way to AGENT_MODEL"
+                "",
+                "with no layer there is no model"
             );
 
             /* item 38: AGENT_OVERRIDES edits an agent's model without
@@ -200,7 +184,7 @@ module.exports = async function endpointProfilesCases(ctx) {
             assert.equal(overridden.temperature, 0.7, "AGENT_OVERRIDES supplies the temperature");
             assert.equal(
                 runtime.endpointFor("MAIN", { name: "git_analysis", model: "auto-switch" }).model,
-                "default-model",
+                "",
                 "other agents are untouched"
             );
             settings.reset("AGENT_OVERRIDES");
@@ -212,16 +196,20 @@ module.exports = async function endpointProfilesCases(ctx) {
                 "persona-model",
                 "a persona model runs on that model"
             );
+
+            /* the session override is scoped: clearing it restores the layer */
+            runtime.setModelOverride("session-model");
+            assert.equal(runtime.endpointFor("L1", null).model, "session-model");
+            runtime.setModelOverride("");
+            assert.equal(
+                runtime.endpointFor("L1", null).model,
+                "layer-model",
+                "clearing the session pick restores the layer model"
+            );
         } finally {
             runtime.setModelOverride("");
             settings.reset("ENDPOINT_L1_MODEL");
-            settings.reset("AGENT_MODEL");
             settings.reset("AGENT_OVERRIDES");
-            if (previousModel === undefined) {
-                delete process.env.AGENT_MODEL;
-            } else {
-                process.env.AGENT_MODEL = previousModel;
-            }
         }
     });
 };

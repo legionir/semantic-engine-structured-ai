@@ -75,6 +75,19 @@ function createAgentRequestExecutor(deps) {
     async function sendAgentRequest(options) {
         const { agentDefinition, responseFormat, role } = options;
         const profile = deps.endpointFor(role, agentDefinition);
+
+        /* there is no default model: a role with nothing configured must
+           stop here, loudly, instead of sending to a dead endpoint */
+        if (!String(profile.model || "").trim()) {
+            const message =
+                `No model is configured for role ${role || "MAIN"}; ` +
+                `set ENDPOINT_${role || "MAIN"}_MODEL in the Layers settings.`;
+            deps.logLine(options.scope, message);
+            const error = new Error(message);
+            error.no_model = true;
+            throw error;
+        }
+
         const key = schemaKeyFor(profile, role);
 
         try {
@@ -147,6 +160,7 @@ function createAgentRequestExecutor(deps) {
             agent,
             role: role || "MAIN",
             model: profile.model,
+            model_source: profile.model_source || undefined,
             provider: profile.provider || target.host,
             endpoint: target.endpoint,
             duration_ms: Date.now() - waitingSince,

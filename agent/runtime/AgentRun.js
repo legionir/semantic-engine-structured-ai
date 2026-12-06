@@ -249,7 +249,7 @@ async function runAgentCore(options = {}) {
                 ...require("../prompt/LiteProfile").applyToMainProfile(base),
 
                 model:
-                    base.model || h.settings.get("AGENT_MODEL"),
+                    base.model,
 
                 temperature:
                     base.temperature ??

@@ -10,7 +10,7 @@
 
 import { state, touch } from "./store.js";
 import { mountInModal } from "./dom.js";
-import { APPROVAL_MODES, isLlmSetting, isModelSetting, modelCatalogConfigChanged } from "./settings-view.js";
+import { APPROVAL_MODES, controlKind, isLlmSetting, isModelSetting, modelCatalogConfigChanged } from "./settings-view.js";
 import { SettingsBody } from "./settings-body.js";
 import { failureText, notifyError } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
@@ -135,6 +135,25 @@ async function clearSecretSetting(setting) {
 }
 
 
+/* a model saved as empty: the picker's Clear action; re-picking is cheap,
+   so no confirmation stands in the way */
+async function clearModelSetting(setting) {
+
+    await saveSetting(setting, { value: "" });
+}
+
+
+async function clearSetting(setting) {
+
+    if (controlKind(setting) === "model") {
+        await clearModelSetting(setting);
+        return;
+    }
+
+    await clearSecretSetting(setting);
+}
+
+
 async function resetSetting(setting) {
 
     try {
@@ -211,7 +230,7 @@ function mountSettings(handle, kind) {
             onFilter: value => { ui.filter = value; touch("settings"); },
             onSave: saveSetting,
             onReset: resetSetting,
-            onClear: clearSecretSetting,
+            onClear: clearSetting,
             onModels: () => loadModelCatalog().catch(() => {})
         }),
         ["settings", "header"],

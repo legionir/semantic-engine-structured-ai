@@ -89,7 +89,7 @@ async function main() {
 
     const s = runtime.settings;
     s.set("AGENT_BASE_URL", base);
-    s.set("AGENT_MODEL", "stub-model");
+    s.set("ENDPOINT_MAIN_MODEL", "stub-model");
     s.set("AGENT_PROFILE", "lite");
     s.set("MAX_REQUEST_RETRIES", 0);
     s.set("MODEL_FIRST_TOKEN_TIMEOUT_MS", 1200);

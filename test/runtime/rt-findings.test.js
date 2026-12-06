@@ -359,6 +359,7 @@ async function main() {
                         WORKSPACE_ROOT: fs.mkdtempSync(path.join(os.tmpdir(), "agent-rt-wd-")),
                         STRUCTURED_AI_DATA_HOME: fs.mkdtempSync(path.join(os.tmpdir(), "agent-rt-wd-home-")),
                         AGENT_BASE_URL: `http://127.0.0.1:${port}/v1`,
+                        ENDPOINT_MAIN_MODEL: "test-model",
                         AGENT_VERBOSE: "1",
                         AGENT_APPROVAL: "auto",
                         PROCESS_SANDBOX_MODE: "test",

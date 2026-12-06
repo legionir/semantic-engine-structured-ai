@@ -205,10 +205,10 @@ function routedConfig(settings, profile) {
 
     /* item 32/31: a console pick or the agent's own model outranks
        whatever role spec the layer built, and a Provider/Model reference
-       routes the role to that provider. A profile that is only the
-       AGENT_MODEL default does NOT rewrite a role PROVIDER_ROLES already
-       configured — a global default outranks nothing the role was given
-       of its own. Runs before the fallback loop so the layer's fallback
+       routes the role to that provider. A profile without a model of its
+       own does NOT rewrite a role PROVIDER_ROLES already configured —
+       an unconfigured layer outranks nothing the role was given of its
+       own. Runs before the fallback loop so the layer's fallback
        chain still attaches on top; a layer-sourced profile is skipped —
        layerRoles already built that spec. */
     const role = profile && (profile.role || "MAIN");

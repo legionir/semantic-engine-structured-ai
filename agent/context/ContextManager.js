@@ -43,7 +43,7 @@ function contextWindowTokensForScope(scope) {
     /* plan I4: else the window the model server reported (Ollama) */
     return settings.get(`ENDPOINT_${role}_CONTEXT_TOKENS`) ||
         settings.get("CONTEXT_WINDOW_TOKENS") ||
-        require("../providers/ModelWindows").windowOf(settings.get(`ENDPOINT_${role}_MODEL`) || settings.get("AGENT_MODEL"));
+        require("../providers/ModelWindows").windowOf(settings.get(`ENDPOINT_${role}_MODEL`));
 }
 
 

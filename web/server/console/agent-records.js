@@ -156,9 +156,9 @@ function readProjectAgents(runtime, root) {
             skills: listOf(data.skills),
             maxTurns: Number.isInteger(maxTurns) && maxTurns > 0 ? maxTurns : null,
             temperature: Number.isFinite(temperature) ? temperature : null,
-            model: typeof data.model === "string" ? data.model : "auto-switch",
+            model: typeof data.model === "string" ? data.model : "",
             effective_model: "",
-            model_source: "default",
+            model_source: "",
             override: null,
             instructions: body.trim(),
             source: `.agent/agents/${file}`

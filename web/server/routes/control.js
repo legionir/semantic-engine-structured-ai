@@ -290,7 +290,12 @@ module.exports = async function ControlRoutes(shared, request) {
                 sendJson(res, 200, { models });
             } else {
                 const catalog = await listModelCatalog();
-                sendJson(res, 200, catalog);
+                /* what each role would actually run on right now, so the
+                   LLM modal can show the effective models, not just lists */
+                const roles = typeof runtime.endpointOverview === "function"
+                    ? runtime.endpointOverview()
+                    : [];
+                sendJson(res, 200, { ...catalog, roles });
             }
         } catch (error) {
             sendJson(res, error.status || 502, { error: error.message });
@@ -359,7 +364,7 @@ module.exports = async function ControlRoutes(shared, request) {
                 );
 
             if (
-                /^(AGENT_PROVIDER|AGENT_PROVIDER_REGION|AGENT_BASE_URL|AGENT_API_KEY|AGENT_PROXY_URL|AZURE_OPENAI_API_VERSION|BEDROCK_ACCESS_KEY_ID|BEDROCK_SECRET_ACCESS_KEY|BEDROCK_SESSION_TOKEN|PROVIDERS|AGENT_MODEL|ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY|MODEL))$/.test(String(body.key))
+                /^(AGENT_PROVIDER|AGENT_PROVIDER_REGION|AGENT_BASE_URL|AGENT_API_KEY|AGENT_PROXY_URL|AZURE_OPENAI_API_VERSION|BEDROCK_ACCESS_KEY_ID|BEDROCK_SECRET_ACCESS_KEY|BEDROCK_SESSION_TOKEN|PROVIDERS|ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY|MODEL))$/.test(String(body.key))
             ) {
                 clearModelCatalogCache();
             }

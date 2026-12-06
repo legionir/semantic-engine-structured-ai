@@ -82,7 +82,7 @@ async function main() {
     });
 
     await test("the router passes CONTEXT_WINDOW_TOKENS to the Ollama adapter", async () => {
-        const store = new Map(Object.entries({ AGENT_PROVIDER: "ollama", AGENT_MODEL: "m", AGENT_BASE_URL: "http://e:11434", CONTEXT_WINDOW_TOKENS: 4096, MAX_REQUEST_RETRIES: 0, RETRY_BASE_MS: 1 }));
+        const store = new Map(Object.entries({ AGENT_PROVIDER: "ollama", ENDPOINT_MAIN_MODEL: "m", AGENT_BASE_URL: "http://e:11434", CONTEXT_WINDOW_TOKENS: 4096, MAX_REQUEST_RETRIES: 0, RETRY_BASE_MS: 1 }));
         const settings = { get: key => store.has(key) ? store.get(key) : null, sourceOf: () => "env" };
         const server = fakeServer(0);
         const router = ProviderRouter.fromSettings({ settings, transport: server });
@@ -102,7 +102,8 @@ async function main() {
         const { maintainContext } = require(path.join(REPO, "agent", "context", "ContextManager"));
         runtime.settings.set("CONTEXT_WINDOW_TOKENS", 0);
         runtime.settings.set("CONTEXT_SUMMARY", false);
-        const model = runtime.settings.get("ENDPOINT_MAIN_MODEL") || runtime.settings.get("AGENT_MODEL");
+        runtime.settings.set("ENDPOINT_MAIN_MODEL", "m");
+        const model = runtime.settings.get("ENDPOINT_MAIN_MODEL");
         ModelWindows.clear();
         const messages = [{ role: "system", content: "rules" }, { role: "user", content: "task" }];
         for (let index = 0; index < 12; index++) {
@@ -121,6 +122,7 @@ async function main() {
         assert.ok(report.tokens_after_estimated < 8192, JSON.stringify(report));
         runtime.settings.reset("CONTEXT_WINDOW_TOKENS");
         runtime.settings.reset("CONTEXT_SUMMARY");
+        runtime.settings.reset("ENDPOINT_MAIN_MODEL");
     });
 
     console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);

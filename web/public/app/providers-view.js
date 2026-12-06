@@ -13,8 +13,8 @@
 |   - a key is entered once and stored through PUT /api/secrets/<name>;
 |     the setting keeps only the ${secret:NAME} reference, and the field
 |     never shows a stored value ("set (NAME)" / "not set")
-|   - layerPickerGroups() builds the picker's groups: "default" (the
-|     primary catalog) then one group per provider, so a chosen model is
+|   - layerPickerGroups() builds the picker's groups: one group per
+|     provider only — there is no default endpoint — so a chosen model is
 |     saved as `id/model`
 |--------------------------------------------------------------------------|
 */
@@ -64,6 +64,25 @@ export function parseProviders(setting) {
     } catch (error) {
         return { entries: [], error: `PROVIDERS is not valid JSON: ${error.message}` };
     }
+}
+
+
+/* a layer model shaped like `id/model` whose id names no PROVIDERS entry:
+   the request would have nowhere to route, so the row warns instead of
+   failing at send time */
+export function unknownProviderRef(setting) {
+
+    if (!isLayerModelSetting(setting)) return null;
+
+    const value = String(setting.value || "").trim();
+    const slash = value.indexOf("/");
+
+    if (slash <= 0) return null;
+
+    const prefix = value.slice(0, slash);
+    const { entries } = parseProviders(state.settings.find(item => item.key === "PROVIDERS"));
+
+    return entries.some(entry => entry.id === prefix) ? null : prefix;
 }
 
 
@@ -136,25 +155,25 @@ export function loadProviderModels(id) {
 
 
 /*
-| The grouped picker's groups for one layer model: "default" (the primary
-| catalog for that role) then one group per PROVIDERS entry. Null when the
-| setting is not a layer model or no providers are named (flat list).
+| The grouped picker's groups for one layer model: one group per PROVIDERS
+| entry only — there is no default endpoint to fall back to. With no
+| providers named the picker shows just the current value, so a saved
+| value stays visible and clearable instead of offering a dead catalog.
 */
 export function layerPickerGroups(setting, catalog) {
 
     if (!isLayerModelSetting(setting)) return null;
 
     const { entries } = parseProviders(state.settings.find(item => item.key === "PROVIDERS"));
-
-    if (entries.length === 0) return null;
-
-    const role = setting.key.match(LAYER_MODEL_RE)[1];
     const current = String(setting.value || "");
-    const groups = [{
-        name: "default",
-        prefix: "",
-        models: [...(catalog?.byRole?.[role] || catalog?.models || [])]
-    }];
+
+    if (entries.length === 0) {
+        return current
+            ? [{ name: "current", prefix: "", models: [current] }]
+            : [];
+    }
+
+    const groups = [];
 
     for (const entry of entries) {
 
@@ -174,8 +193,9 @@ export function layerPickerGroups(setting, catalog) {
         const group = groups.find(item => item.prefix === current.slice(0, slash));
         const model = current.slice(slash + 1);
         if (group && model && !group.models.includes(model)) group.models.unshift(model);
-    } else if (current && !groups[0].models.includes(current)) {
-        groups[0].models.unshift(current);
+    } else if (current) {
+        const first = groups[0];
+        if (first && !first.models.includes(current)) first.models.unshift(current);
     }
 
     return groups;

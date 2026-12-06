@@ -84,25 +84,25 @@ async function main() {
         const base = `http://127.0.0.1:${server.address().port}`;
         const store = values => ({ get: key => values[key] ?? null });
         try {
-            const ok = await endpointCheck(store({ AGENT_BASE_URL: `${base}/v1`, AGENT_API_KEY: "right-key", AGENT_MODEL: "gpt-test" }));
+            const ok = await endpointCheck(store({ AGENT_BASE_URL: `${base}/v1`, AGENT_API_KEY: "right-key", ENDPOINT_MAIN_MODEL: "gpt-test" }));
             assert.equal(ok.status, "ok", ok.detail);
-            const refused = await endpointCheck(store({ AGENT_BASE_URL: `${base}/v1`, AGENT_API_KEY: "wrong-key", AGENT_MODEL: "gpt-test" }));
+            const refused = await endpointCheck(store({ AGENT_BASE_URL: `${base}/v1`, AGENT_API_KEY: "wrong-key", ENDPOINT_MAIN_MODEL: "gpt-test" }));
             assert.equal(refused.status, "fail");
             assert.match(refused.detail, /refused the API key \(401\)/);
-            const missing = await endpointCheck(store({ AGENT_BASE_URL: `${base}/v1`, AGENT_API_KEY: "right-key", AGENT_MODEL: "gpt-other" }));
+            const missing = await endpointCheck(store({ AGENT_BASE_URL: `${base}/v1`, AGENT_API_KEY: "right-key", ENDPOINT_MAIN_MODEL: "gpt-other" }));
             assert.equal(missing.status, "warn");
             assert.match(missing.detail + missing.hint, /does not list the model "gpt-other"[\s\S]*gpt-test/);
-            const ollama = await endpointCheck(store({ AGENT_PROVIDER: "ollama", AGENT_BASE_URL: base, AGENT_MODEL: "llama3" }));
+            const ollama = await endpointCheck(store({ AGENT_PROVIDER: "ollama", AGENT_BASE_URL: base, ENDPOINT_MAIN_MODEL: "llama3" }));
             assert.equal(ollama.status, "ok", "a local Ollama needs no key; llama3 matches llama3:latest");
         } finally {
             server.close();
         }
-        const down = await endpointCheck(store({ AGENT_BASE_URL: base.replace(/:\d+$/, ":1") + "/v1", AGENT_MODEL: "x" }));
+        const down = await endpointCheck(store({ AGENT_BASE_URL: base.replace(/:\d+$/, ":1") + "/v1", ENDPOINT_MAIN_MODEL: "x" }));
         assert.equal(down.status, "fail");
         assert.match(down.detail, /did not answer/);
         const remoteNoKey = await endpointCheck(store({ AGENT_BASE_URL: "https://api.example.com/v1" }), { fetchImpl: () => assert.fail("must not call out without a key") });
         assert.equal(remoteNoKey.status, "warn");
-        const viaCompat = await endpointCheck(store({ AGENT_BASE_URL: "http://localhost:11434/v1", AGENT_MODEL: "llama3" }), {
+        const viaCompat = await endpointCheck(store({ AGENT_BASE_URL: "http://localhost:11434/v1", ENDPOINT_MAIN_MODEL: "llama3" }), {
             fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ data: [{ id: "llama3" }] }) })
         });
         assert.equal(viaCompat.status, "warn");

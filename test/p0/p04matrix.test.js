@@ -38,7 +38,7 @@ process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.AGENT_VERBOSE = "0";
 process.env.AGENT_PRINT_FINAL = "0";
 process.env.MAX_EMPTY_FINAL_NUDGES = "0";
-process.env.AGENT_MODEL = "test-model";
+process.env.ENDPOINT_MAIN_MODEL = "test-model";
 process.env.AGENT_APPROVAL = "deny";
 process.env.SESSIONS_ENABLED = "true";
 process.env.AGENT_BASE_URL = "http://127.0.0.1:9/v1";
@@ -281,7 +281,7 @@ async function main() {
 
     const ADMIN_ONLY = [
         ["GET", "/api/settings"],
-        ["POST", "/api/settings", { key: "AGENT_MODEL", value: "p04m-evil" }],
+        ["POST", "/api/settings", { key: "ENDPOINT_MAIN_MODEL", value: "p04m-evil" }],
         ["POST", "/api/approval-mode", { mode: "auto" }],
         ["POST", "/api/mcp", { name: "p04m", transport: "http", url: "http://127.0.0.1:9/mcp", persist: false }],
         ["DELETE", "/api/mcp/p04m"],
@@ -320,7 +320,7 @@ async function main() {
     await test("P0-4: matrix — scoped tokens (even allowedProjects ['*']) get 403 on admin endpoints", async () => {
 
         const failures = [];
-        const model = runtime.settings.get("AGENT_MODEL");
+        const model = runtime.settings.get("ENDPOINT_MAIN_MODEL");
         const mode = runtime.getApprovalMode();
 
         for (const token of [A_READ, A_WRITE, ALL_WRITE]) {
@@ -333,7 +333,7 @@ async function main() {
         }
 
         assert.deepStrictEqual(failures, [], failures.join("; "));
-        assert.strictEqual(runtime.settings.get("AGENT_MODEL"), model, "a scoped token changed a setting");
+        assert.strictEqual(runtime.settings.get("ENDPOINT_MAIN_MODEL"), model, "a scoped token changed a setting");
         assert.strictEqual(runtime.getApprovalMode(), mode, "a scoped token changed the approval mode");
     });
 

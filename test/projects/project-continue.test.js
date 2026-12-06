@@ -171,7 +171,7 @@ async function main() {
     });
 
     process.env.AGENT_BASE_URL = `http://127.0.0.1:${stub.port}/v1`;
-    process.env.AGENT_MODEL = "test-model";
+    process.env.ENDPOINT_MAIN_MODEL = "test-model";
 
     const projects = require(path.join(REPO_ROOT, "agent", "projects", "index.js"));
 

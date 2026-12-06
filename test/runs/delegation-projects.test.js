@@ -342,7 +342,8 @@ async function main() {
         "AGENT_BASE_URL",
         `http://127.0.0.1:${stub.server.address().port}/v1`
     );
-    settings.set("AGENT_MODEL", "stub-model");
+    settings.set("ENDPOINT_MAIN_MODEL", "stub-model");
+    settings.set("ENDPOINT_L1_MODEL", "stub-model");
     settings.set("AGENT_APPROVAL", "auto");
     settings.set("MAX_EMPTY_FINAL_NUDGES", 0);
 
@@ -373,7 +374,8 @@ async function main() {
 
 
     settings.reset("AGENT_BASE_URL");
-    settings.reset("AGENT_MODEL");
+    settings.reset("ENDPOINT_MAIN_MODEL");
+    settings.reset("ENDPOINT_L1_MODEL");
     settings.reset("AGENT_APPROVAL");
     settings.reset("MAX_EMPTY_FINAL_NUDGES");
 

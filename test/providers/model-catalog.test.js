@@ -113,7 +113,6 @@ async function main() {
             { id: "p1", type: "openai-compatible", baseUrl: "https://p1.example/v1", apiKey: "" },
             { id: "p2", type: "openai-compatible", baseUrl: "https://p2.example/v1", apiKey: "" }
         ]),
-        AGENT_MODEL: "p1/test-model",
         ENDPOINT_MAIN_MODEL: "p1/test-model",
         ENDPOINT_L1_MODEL: "p2/other-model"
     });

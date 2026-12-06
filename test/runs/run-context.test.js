@@ -223,7 +223,8 @@ async function main() {
     const settings = runtime.settings;
 
     settings.set("AGENT_BASE_URL", `http://127.0.0.1:${stub.server.address().port}/v1`);
-    settings.set("AGENT_MODEL", "stub-model");
+    settings.set("ENDPOINT_MAIN_MODEL", "stub-model");
+    settings.set("ENDPOINT_L1_MODEL", "stub-model");
 
 
     await test("the canonical run context is always tracked by RunManager", async () => {
@@ -690,7 +691,8 @@ async function main() {
 
 
     settings.reset("AGENT_BASE_URL");
-    settings.reset("AGENT_MODEL");
+    settings.reset("ENDPOINT_MAIN_MODEL");
+    settings.reset("ENDPOINT_L1_MODEL");
 
     await new Promise(resolve => stub.server.close(resolve));
 

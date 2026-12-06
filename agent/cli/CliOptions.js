@@ -169,9 +169,8 @@ function applyEnvironment(options) {
         environment.AGENT_APPROVAL = "deny";
     }
 
-    if (options.model) {
-        environment.AGENT_MODEL = options.model;
-    }
+    /* options.model is applied as a session override by Cli.js after the
+       runtime loads; it is not an environment variable. */
 
     if (options.temperature !== undefined) {
         environment.AGENT_TEMPERATURE = String(options.temperature);

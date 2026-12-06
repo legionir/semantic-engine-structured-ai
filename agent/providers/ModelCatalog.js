@@ -200,8 +200,7 @@ function endpointForRole(role, settingsStore) {
     const entries = ProviderCatalog.parse(settingsStore.get("PROVIDERS"));
 
     if (entries.length > 0) {
-        const chosen = specificModel(settingsStore.get(`ENDPOINT_${role}_MODEL`)) ||
-            specificModel(settingsStore.get("AGENT_MODEL"));
+        const chosen = specificModel(settingsStore.get(`ENDPOINT_${role}_MODEL`));
         const ref = ProviderCatalog.resolveRef(chosen, entries);
 
         if (ref && ref.providerId !== "default") {
@@ -231,7 +230,7 @@ function endpointForRole(role, settingsStore) {
 }
 
 
-/* the model a role runs on: its layer model, else AGENT_MODEL; "auto-switch" is no model */
+/* the model a role runs on: its layer model; "auto-switch" is no model */
 function specificModel(value) {
 
     const text = String(value || "").trim();

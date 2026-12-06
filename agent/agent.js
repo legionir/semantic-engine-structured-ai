@@ -101,8 +101,10 @@ const bindKits = require("./host/bindings");
 |--------------------------------------------------------------------------
 */
 
-const DEFAULT_BASE_URL =
-    "http://localhost:4414/p/smart_routing/v1";
+/* no built-in default endpoint: without configuration the executor refuses
+   to send, and the LLM settings panel (or the environment) decides where
+   requests go */
+const DEFAULT_BASE_URL = "";
 
 
 const endpointProfiles = createEndpointProfiles({

@@ -30,7 +30,7 @@ const DATA_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "sub-scope-data-"));
 
 Object.assign(process.env, {
     WORKSPACE_ROOT: WORKSPACE, STRUCTURED_AI_DATA_HOME: DATA_HOME, AGENT_VERBOSE: "0", AGENT_PRINT_FINAL: "0",
-    MAX_EMPTY_FINAL_NUDGES: "0", AGENT_MODEL: "test-model", AGENT_APPROVAL: "auto", PROCESS_SANDBOX_MODE: "test", RUN_SNAPSHOTS: "false"
+    MAX_EMPTY_FINAL_NUDGES: "0", ENDPOINT_MAIN_MODEL: "test-model", ENDPOINT_L1_MODEL: "test-model", AGENT_APPROVAL: "auto", PROCESS_SANDBOX_MODE: "test", RUN_SNAPSHOTS: "false"
 });
 
 fs.writeFileSync(path.join(WORKSPACE, "a.txt"), "a");

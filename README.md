@@ -94,7 +94,7 @@ repository-root/
 # Ollama محلی: adapter بومی، بدون کلید؛ پنجرهٔ زمینه (num_ctx) فرستاده می‌شود
 export AGENT_PROVIDER=ollama
 export AGENT_BASE_URL=http://localhost:11434
-export AGENT_MODEL=qwen2.5-coder:32b
+export ENDPOINT_MAIN_MODEL=qwen2.5-coder:32b
 
 # یا هر اندپوینت سازگار با OpenAI (vLLM، LM Studio، OpenRouter، ...)
 # export AGENT_BASE_URL=https://api.example.com/v1
@@ -465,10 +465,9 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 
 | متغیر محیطی | نوع | مقدار پیش‌فرض | توضیح |
 |---|---|---|---|
-| `AGENT_BASE_URL` | string | `"http://localhost:4414/p/smart_routing/v1"` | Base URL of the OpenAI compatible endpoint. |
+| `AGENT_BASE_URL` | string | `""` | Base URL of the OpenAI compatible endpoint. Leave empty when only named providers are used. |
 | `AGENT_API_KEY` | string · secret | `"your-api-key"` | Bearer token sent with every request. |
 | `AGENT_PROXY_URL` | string | `""` | Optional outbound proxy for all LLM provider requests. Supports http://, socks5:// and socks5h://. A password in the URL is shown as ****; saving with **** keeps it. Changes apply to the next request. |
-| `AGENT_MODEL` | string | `"auto-switch"` | Model requested when a profile does not name one. |
 | `AGENT_CONSOLE_TOKEN` | string · secret | `""` | Bearer token for the web console control plane. Empty generates a token at startup. |
 | `AGENT_CONSOLE_TOKENS` | string · secret | `""` | JSON map of extra console tokens to { allowedProjects, permissions }. The AGENT_CONSOLE_TOKEN itself remains a master token. |
 | `AGENT_CONSOLE_PASSWORD_REQUIRED` | boolean · fixed at startup | `false` | Require a password login before the web console UI is loaded. Configure AGENT_CONSOLE_PASSWORD and restart to change this. |
@@ -510,31 +509,31 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `PROVIDERS` | string | `""` | JSON list of named providers a layer may point at: `[{id, type, baseUrl, apiKey, region?, apiVersion?}]`. ids are unique `[a-z0-9_-]` (no `/`, "default" reserved); `type` is an adapter from the provider registry; `apiKey` is only a `${secret:NAME}` reference — the value lives in the SecretStore and no API returns it. A layer model written as `id/model` (split on the first `/`) selects one. Locked for project files. |
 | `ENDPOINT_MAIN_BASE_URL` | string | `""` | Base URL for the root orchestrator. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_MAIN_API_KEY` | string · secret | `""` | API key for the root orchestrator. Empty inherits AGENT_API_KEY. |
-| `ENDPOINT_MAIN_MODEL` | string | `""` | Model for the root orchestrator. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (`p-anthropic/claude-opus-4-1`) into PROVIDERS. |
+| `ENDPOINT_MAIN_MODEL` | string | `""` | Model for the root orchestrator. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference (`p-anthropic/claude-opus-4-1`) into PROVIDERS. |
 | `ENDPOINT_MAIN_CONTEXT_TOKENS` | number | `0` | Configured token context window for the main endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_MAIN_TEMPERATURE` | number | `-1` | Temperature for the root orchestrator. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
 | `ENDPOINT_MAIN_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when the root orchestrator's request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
 | `ENDPOINT_L1_BASE_URL` | string | `""` | Base URL for sub-agents at depth 1. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_L1_API_KEY` | string · secret | `""` | API key for sub-agents at depth 1. Empty inherits AGENT_API_KEY. |
-| `ENDPOINT_L1_MODEL` | string | `""` | Model for sub-agents at depth 1. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (`p-openai/gpt-4.1`) into PROVIDERS. |
+| `ENDPOINT_L1_MODEL` | string | `""` | Model for sub-agents at depth 1. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference (`p-openai/gpt-4.1`) into PROVIDERS. |
 | `ENDPOINT_L1_CONTEXT_TOKENS` | number | `0` | Configured token context window for the l1 endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_L1_TEMPERATURE` | number | `-1` | Temperature for sub-agents at depth 1. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
 | `ENDPOINT_L1_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when a depth-1 request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
 | `ENDPOINT_L2_BASE_URL` | string | `""` | Base URL for sub-agents at depth 2. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_L2_API_KEY` | string · secret | `""` | API key for sub-agents at depth 2. Empty inherits AGENT_API_KEY. |
-| `ENDPOINT_L2_MODEL` | string | `""` | Model for sub-agents at depth 2. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (`p-openrouter/qwen/qwen-2.5`) into PROVIDERS. |
+| `ENDPOINT_L2_MODEL` | string | `""` | Model for sub-agents at depth 2. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference (`p-openrouter/qwen/qwen-2.5`) into PROVIDERS. |
 | `ENDPOINT_L2_CONTEXT_TOKENS` | number | `0` | Configured token context window for the l2 endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_L2_TEMPERATURE` | number | `-1` | Temperature for sub-agents at depth 2. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
 | `ENDPOINT_L2_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when a depth-2 request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
 | `ENDPOINT_L3_BASE_URL` | string | `""` | Base URL for sub-agents at depth 3 and deeper. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_L3_API_KEY` | string · secret | `""` | API key for sub-agents at depth 3 and deeper. Empty inherits AGENT_API_KEY. |
-| `ENDPOINT_L3_MODEL` | string | `""` | Model for sub-agents at depth 3 and deeper. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference into PROVIDERS. |
+| `ENDPOINT_L3_MODEL` | string | `""` | Model for sub-agents at depth 3 and deeper. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference into PROVIDERS. |
 | `ENDPOINT_L3_CONTEXT_TOKENS` | number | `0` | Configured token context window for the l3 endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_L3_TEMPERATURE` | number | `-1` | Temperature for sub-agents at depth 3 and deeper. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
 | `ENDPOINT_L3_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when a depth-3 request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
 | `ENDPOINT_SUMMARY_BASE_URL` | string | `""` | Base URL for the context summariser. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_SUMMARY_API_KEY` | string · secret | `""` | API key for the context summariser. Empty inherits AGENT_API_KEY. |
-| `ENDPOINT_SUMMARY_MODEL` | string | `""` | Model for the context summariser. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference into PROVIDERS. |
+| `ENDPOINT_SUMMARY_MODEL` | string | `""` | Model for the context summariser. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference into PROVIDERS. |
 | `ENDPOINT_SUMMARY_CONTEXT_TOKENS` | number | `0` | Configured token context window for the summary endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_SUMMARY_TEMPERATURE` | number | `-1` | Temperature for the context summariser. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
 | `ENDPOINT_SUMMARY_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when the summariser's request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |

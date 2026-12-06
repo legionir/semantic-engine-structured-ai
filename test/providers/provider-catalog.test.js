@@ -69,7 +69,6 @@ const PROVIDER_KEYS = [
     "ENDPOINT_MAIN_FALLBACKS",
     "ENDPOINT_MAIN_BASE_URL",
     "AGENT_PROVIDER",
-    "AGENT_MODEL",
     "AGENT_API_KEY",
     "AGENT_BASE_URL"
 ];
@@ -304,6 +303,7 @@ async function main() {
                 SUMMARY: { provider: "openai", model: "role-model", apiKey: "role-key" }
             }));
             settings.set("ENDPOINT_SUMMARY_MODEL", "plain-layer-model");
+            settings.set("AGENT_BASE_URL", "http://primary.example/v1");
 
             const profile = profiles.endpointFor("SUMMARY", { name: "context_summariser" });
             assert.equal(profile.model, "plain-layer-model", "the layer's model is chosen");
@@ -325,29 +325,28 @@ async function main() {
         }
     });
 
-    await test("an AGENT_MODEL default ref never rewrites a role PROVIDER_ROLES configured", async () => {
+    await test("an unconfigured L1 never rewrites a role PROVIDER_ROLES configured", async () => {
         try {
             resetProviderSettings();
             settings.set("PROVIDERS", TWO_PROVIDERS);
             settings.set("PROVIDER_ROLES", JSON.stringify({
                 L1: { provider: "openai", model: "role-model", apiKey: "role-key" }
             }));
-            settings.set("AGENT_MODEL", "p-anth/claude-default");
+            settings.set("ENDPOINT_MAIN_MODEL", "p-anth/claude-default");
 
             const profile = profiles.endpointFor("L1", null);
-            assert.equal(profile.model, "claude-default", "the default resolves through its provider");
+            assert.equal(profile.model, "", "with nothing configured L1 has no model");
 
             const config = routedConfig(settings, profile);
             assert.equal(config.roles.L1.model, "role-model",
-                "the role's own model outranks the global default");
+                "the role's own model stands with no layer model to beat it");
             assert.equal(config.roles.L1.provider, "openai",
                 "the role's own endpoint is kept");
 
-            /* with no role config the same default ref still routes to its provider */
-            settings.reset("PROVIDER_ROLES");
-            const solo = routedConfig(settings, profiles.endpointFor("L1", null));
-            assert.equal(solo.roles.L1.model, "claude-default");
-            assert.equal(solo.roles.L1.provider, "anthropic");
+            /* MAIN's own layer ref still routes to its provider */
+            const main = routedConfig(settings, profiles.endpointFor("MAIN", null));
+            assert.equal(main.roles.MAIN.model, "claude-default");
+            assert.equal(main.roles.MAIN.provider, "anthropic");
         } finally {
             resetProviderSettings();
         }

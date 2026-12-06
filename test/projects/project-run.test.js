@@ -314,7 +314,8 @@ async function main() {
                 ["--project", "prj-a", "summarize the project"],
                 {
                     AGENT_BASE_URL: `http://127.0.0.1:${stub.port}/v1`,
-                    AGENT_MODEL: "test-model"
+                    ENDPOINT_MAIN_MODEL: "test-model",
+                    ENDPOINT_L1_MODEL: "test-model"
                 }
             );
 
@@ -404,7 +405,8 @@ async function main() {
         process.env[key] =
             typeof value === "function" ? value() : value;
     }
-    process.env.AGENT_MODEL = "test-model";
+    process.env.ENDPOINT_MAIN_MODEL = "test-model";
+    process.env.ENDPOINT_L1_MODEL = "test-model";
 
     const runtime = require(path.join(REPO_ROOT, "agent", "agent.js"));
     const { createServer } = require(path.join(REPO_ROOT, "web", "server.js"));

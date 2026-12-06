@@ -319,6 +319,7 @@ module.exports = async function workingMemoryCases(ctx) {
 
         settings.set("KEEP_RECENT_EXCHANGES", 2);
         settings.set("MEMORY_CHUNK_CHARS", 4000);
+        settings.set("ENDPOINT_SUMMARY_MODEL", "fold-model");
 
         const messages =
             buildConversation(10, 1500);
@@ -379,6 +380,7 @@ module.exports = async function workingMemoryCases(ctx) {
 
         settings.reset("KEEP_RECENT_EXCHANGES");
         settings.reset("MEMORY_CHUNK_CHARS");
+        settings.reset("ENDPOINT_SUMMARY_MODEL");
         settings.reset("AGENT_BASE_URL");
 
         await new Promise(resolve => server.close(resolve));

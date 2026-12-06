@@ -123,7 +123,8 @@ async function main() {
         }
         assert.strictEqual(WorkspaceTrust.classify("HOOKS_ENABLED", settings), "trust");
         assert.strictEqual(WorkspaceTrust.classify("MCP_AUTO_DISCOVER", settings), "trust");
-        assert.strictEqual(WorkspaceTrust.classify("AGENT_MODEL", settings), "allowed");
+        assert.strictEqual(WorkspaceTrust.classify("ENDPOINT_MAIN_MODEL", settings), "locked",
+            "a repository never chooses where a prompt goes");
     });
 
     await test("trust store lives at the configured user path, not in the workspace", async () => {

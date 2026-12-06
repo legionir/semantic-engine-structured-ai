@@ -118,7 +118,7 @@ Options
   -q, --quiet               Suppress progress output
   -v, --verbose             Show progress output (default)
 
-  -m, --model <name>        Model to request
+  -m, --model <name>        Model for this run (session override, not saved)
   -t, --temperature <n>     Sampling temperature
       --base-url <url>      OpenAI-compatible base URL
       --api-key <key>       API key (prefer AGENT_API_KEY in the environment)
@@ -171,7 +171,7 @@ Exit codes
   130 interrupted
 
 Environment
-  AGENT_BASE_URL, AGENT_API_KEY, AGENT_PROXY_URL, AGENT_MODEL, AGENT_APPROVAL,
+  AGENT_BASE_URL, AGENT_API_KEY, AGENT_PROXY_URL, AGENT_APPROVAL,
   WORKSPACE_ROOT, MAX_RUN_MS, MAX_CONTEXT_CHARS, MAX_TOTAL_AGENTS
 
 Running through npm
@@ -496,6 +496,13 @@ async function main() {
 
             /* fixed at startup, such as the workspace root */
         }
+    }
+
+    /* --model is a session-scoped override: highest precedence for this
+       process only, never persisted to settings or the project file. */
+    if (options.model) {
+
+        runtime.setModelOverride(options.model);
     }
 
     if (

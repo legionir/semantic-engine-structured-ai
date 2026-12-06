@@ -261,6 +261,52 @@ async function main() {
         assert.deepEqual(clock.state.sleeps, []);
     });
 
+    /* no default model exists: an empty profile must be refused before
+       anything is sent, naming the layer to configure */
+    await test("a role without a model is refused before anything is sent", async () => {
+
+        const { createAgentRequestExecutor } = require(path.join(REPO, "agent", "providers", "AgentRequestExecutor"));
+
+        const sent = [];
+        const logged = [];
+        const transport = {
+            async request({ url, body }) {
+                sent.push({ url, body: JSON.parse(body) });
+                return { status: 200, header: () => null, text: async () => OK_BODY, body: null };
+            }
+        };
+
+        const executor = createAgentRequestExecutor({
+            transport,
+            settings: { get: () => 0 },
+            logs: { record() {}, error() {} },
+            endpointFor: role => ({ endpoint: "https://provider.example/v1/chat", model: "", api_key: "k", role }),
+            buildAgentRequest: () => ({ messages: [] }),
+            assertRunActive() {},
+            events: { emit() {} },
+            createRequestSignal: () => ({ signal: undefined, reason: null, release() {} }),
+            isRunCancelled: () => false,
+            isRetryableStatus: () => true,
+            logLine: (scope, message) => logged.push(message),
+            limiter: createRateLimiter(fakeClock())
+        });
+
+        await assert.rejects(
+            executor.sendAgentRequest({
+                agentDefinition: { name: "a" },
+                messages: [],
+                tools: [],
+                responseFormat: null,
+                timeoutMs: 1000,
+                role: "L2"
+            }),
+            /No model is configured for role L2.*ENDPOINT_L2_MODEL/s
+        );
+
+        assert.equal(sent.length, 0, "nothing reached the transport");
+        assert.equal(logged.length, 1, "the refusal is logged once");
+    });
+
     await test("a 429 with Retry-After defers the endpoint in the direct path", async () => {
 
         const clock = fakeClock();

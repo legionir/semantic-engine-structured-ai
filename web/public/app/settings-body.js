@@ -143,6 +143,44 @@ function ConfigSection({ title, note, settings, status, catalog, catalogLoading,
 const UNTIL_DONE_POLICY_TEXT = `runtime policy until done until_done auto continue true false keep starting cycles`;
 
 
+const ROLE_LABELS = Object.freeze({ MAIN: "Main", L1: "L1", L2: "L2", L3: "L3", SUMMARY: "Summary" });
+
+const SOURCE_LABELS = Object.freeze({
+    console: "this session",
+    agent: "agent definition",
+    layer: "layer"
+});
+
+/*
+| There is no default model: what a role runs on is the session pick,
+| else the agent's own model, else its layer — and an empty one refuses
+| to run. This block shows that resolution (from /api/models' `roles`,
+| the runtime's endpoint overview) instead of a phantom default row.
+*/
+function EffectiveModels({ roles, term }) {
+
+    const list = Array.isArray(roles) ? roles : [];
+    const show = term === "" || "models in effect effective model".includes(term);
+
+    return html`<div class="group effective-models" hidden=${!show || list.length === 0}>
+        <h3>models in effect</h3>
+        <div class="group-card">
+            <p class="section-note">What each role runs on right now: a session pick wins, then the agent's own model, then the layer. Empty means the role refuses to run until a model is set.</p>
+            <ul class="effective-model-list">
+                ${list.map(entry => html`<li
+                    key=${entry.role}
+                    class=${`effective-model${entry.model ? "" : " is-unset"}`}
+                >
+                    <span class="effective-role">${ROLE_LABELS[entry.role] || entry.role}</span>
+                    <span class="effective-model-name">${entry.model || "not set"}</span>
+                    <span class="effective-source">${SOURCE_LABELS[entry.model_source] || entry.model_source || ""}</span>
+                </li>`)}
+            </ul>
+        </div>
+    </div>`;
+}
+
+
 /*
 | The runtime policy control (UNTIL_DONE), drawn from the store using the
 | same .group > .setting row structure as all other settings. Approval mode
@@ -237,6 +275,7 @@ export function SettingsBody({ list, ui, status, catalog, loading = false, catal
                 onClear=${onClear}
                 onModels=${onModels}
             />
+            <${EffectiveModels} roles=${catalog?.catalog?.roles} term=${term} />
             <${ConfigSection}
                 title="global config"
                 note="Applies to every layer; a value a layer sets of its own overrides it for that layer."

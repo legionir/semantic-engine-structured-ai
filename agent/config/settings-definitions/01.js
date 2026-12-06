@@ -5,8 +5,8 @@ module.exports = [
         "key": "AGENT_BASE_URL",
         "group": "endpoint",
         "type": "string",
-        "default": "http://localhost:4414/p/smart_routing/v1",
-        "description": "Base URL of the OpenAI compatible endpoint."
+        "default": "",
+        "description": "Base URL of the OpenAI compatible endpoint. Leave empty when only named providers are used."
     },
     {
         "key": "AGENT_API_KEY",
@@ -23,13 +23,6 @@ module.exports = [
         "default": "",
         "format": "proxy-url",
         "description": "Optional outbound proxy for all LLM provider requests. Supports http://, socks5:// and socks5h://. A password in the URL is shown as ****; saving with **** keeps it. Changes apply to the next request."
-    },
-    {
-        "key": "AGENT_MODEL",
-        "group": "endpoint",
-        "type": "string",
-        "default": "auto-switch",
-        "description": "Model requested when a profile does not name one."
     },
     {
         "key": "AGENT_CONSOLE_TOKEN",
@@ -204,7 +197,7 @@ module.exports = [
         "group": "endpoint.main",
         "type": "string",
         "default": "",
-        "description": "Model for the root orchestrator. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (p-anthropic/claude-opus-4-1) into PROVIDERS."
+        "description": "Model for the root orchestrator. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference (p-anthropic/claude-opus-4-1) into PROVIDERS."
     },
     {
         "key": "ENDPOINT_MAIN_CONTEXT_TOKENS",
@@ -252,7 +245,7 @@ module.exports = [
         "group": "endpoint.l1",
         "type": "string",
         "default": "",
-        "description": "Model for sub-agents at depth 1. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (p-openai/gpt-4.1) into PROVIDERS."
+        "description": "Model for sub-agents at depth 1. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference (p-openai/gpt-4.1) into PROVIDERS."
     },
     {
         "key": "ENDPOINT_L1_CONTEXT_TOKENS",
@@ -300,7 +293,7 @@ module.exports = [
         "group": "endpoint.l2",
         "type": "string",
         "default": "",
-        "description": "Model for sub-agents at depth 2. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference (p-openrouter/qwen/qwen-2.5) into PROVIDERS."
+        "description": "Model for sub-agents at depth 2. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference (p-openrouter/qwen/qwen-2.5) into PROVIDERS."
     },
     {
         "key": "ENDPOINT_L2_CONTEXT_TOKENS",
@@ -348,7 +341,7 @@ module.exports = [
         "group": "endpoint.l3",
         "type": "string",
         "default": "",
-        "description": "Model for sub-agents at depth 3 and deeper. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference into PROVIDERS."
+        "description": "Model for sub-agents at depth 3 and deeper. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference into PROVIDERS."
     },
     {
         "key": "ENDPOINT_L3_CONTEXT_TOKENS",
@@ -396,7 +389,7 @@ module.exports = [
         "group": "endpoint.summary",
         "type": "string",
         "default": "",
-        "description": "Model for the context summariser. Empty inherits the profile's model, then AGENT_MODEL. Accepts a Provider/Model reference into PROVIDERS."
+        "description": "Model for the context summariser. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference into PROVIDERS."
     },
     {
         "key": "ENDPOINT_SUMMARY_CONTEXT_TOKENS",

@@ -27,7 +27,7 @@
 import { html } from "./dom.js";
 import { pickControl, RadioCards, Segmented, Toggle } from "./form-controls.js";
 import { openModelPicker } from "./model-picker.js";
-import { layerPickerGroups } from "./providers-view.js";
+import { isLayerModelSetting, layerPickerGroups, unknownProviderRef } from "./providers-view.js";
 
 
 /*
@@ -39,7 +39,7 @@ const latestCatalog = { catalog: null, loading: false };
 
 
 const LLM_KEYS = [
-    "AGENT_PROVIDER", "AGENT_PROVIDER_REGION", "AGENT_MODEL", "AGENT_BASE_URL", "AGENT_API_KEY",
+    "AGENT_PROVIDER", "AGENT_PROVIDER_REGION", "AGENT_BASE_URL", "AGENT_API_KEY",
     "AGENT_PROXY_URL", "AZURE_OPENAI_API_VERSION", "BEDROCK_ACCESS_KEY_ID",
     "BEDROCK_SECRET_ACCESS_KEY", "BEDROCK_SESSION_TOKEN"
 ];
@@ -47,7 +47,7 @@ const LLM_KEYS = [
 const CATALOG_KEYS = [
     "AGENT_PROVIDER", "AGENT_PROVIDER_REGION", "AGENT_BASE_URL", "AGENT_API_KEY",
     "AZURE_OPENAI_API_VERSION", "BEDROCK_ACCESS_KEY_ID", "BEDROCK_SECRET_ACCESS_KEY",
-    "BEDROCK_SESSION_TOKEN", "AGENT_MODEL"
+    "BEDROCK_SESSION_TOKEN"
 ];
 
 
@@ -123,26 +123,8 @@ function modelOptions(setting, catalog) {
     const current = setting.value || "";
     if (!catalog?.catalog) return [current];
 
-    /* AGENT_MODEL is the default for every layer, so its picker offers
-       the union of the role catalogs (main, l1, l2, l3, summary) — a
-       primary endpoint that is down must not empty the list while the
-       layers' own providers still answer */
-    let offered;
-    if (setting.key === "AGENT_MODEL") {
-        const seen = new Set();
-        offered = [];
-        for (const role of ["MAIN", "L1", "L2", "L3", "SUMMARY"]) {
-            for (const name of catalog.catalog.byRole?.[role] || []) {
-                if (!seen.has(name)) {
-                    seen.add(name);
-                    offered.push(name);
-                }
-            }
-        }
-        if (!offered.length) offered = catalog.catalog.models || [];
-    } else {
-        offered = catalog.catalog.byRole?.[modelRole(setting.key)] || catalog.catalog.models || [];
-    }
+    const offered =
+        catalog.catalog.byRole?.[modelRole(setting.key)] || catalog.catalog.models || [];
 
     return [current, ...offered.filter(name => name !== current)];
 }
@@ -155,9 +137,15 @@ function hintText(setting, status, catalog, catalogLoading = false) {
     }
 
     if (isModelSetting(setting)) {
+        const unknown = unknownProviderRef(setting);
+        if (unknown) {
+            return `No provider named “${unknown}” exists in PROVIDERS, so this model cannot route. Pick one from a provider group, or clear the value.`;
+        }
         if (catalog?.error) return `Could not load models: ${catalog.error}`;
-        const roleError = catalog?.catalog?.errors?.[modelRole(setting.key)];
-        if (roleError) return `Using the main model list: ${roleError}`;
+        if (isLayerModelSetting(setting)) {
+            const roleError = catalog?.catalog?.errors?.[modelRole(setting.key)];
+            if (roleError) return `The provider for this layer could not be reached: ${roleError}`;
+        }
         if (catalogLoading && !catalog) return "Loading available models…";
     }
 
@@ -210,9 +198,10 @@ function pickerList(setting) {
 /*
 | `onModels` asks the controller for the catalog (cached there): a saved
 | key or base URL drops the old list, and the picker must not open on a
-| list that nobody reloads.
+| list that nobody reloads. `onClear` empties the setting from the
+| picker's footer.
 */
-function ModelControl({ setting, label, choose, onModels }) {
+function ModelControl({ setting, label, choose, onClear, onModels }) {
 
     const value = String(setting.value ?? "");
 
@@ -227,12 +216,13 @@ function ModelControl({ setting, label, choose, onModels }) {
             title: label || setting.key,
             current: value,
             list: () => pickerList(setting),
-            /* phase 3: a layer model opens grouped by provider (id/model);
+            /* a layer model opens grouped by provider (id/model);
                latestCatalog.catalog is the /api/models result ({catalog}),
                layerPickerGroups wants the catalog itself */
             groups: () => layerPickerGroups(setting, latestCatalog.catalog?.catalog || null),
             regions: ["settings"],
-            onChoose: name => { if (name !== value) choose(name); }
+            onChoose: name => { if (name !== value) choose(name); },
+            onClear: value && onClear ? () => onClear(setting) : null
         }))}
     >
         <span class=${`model-picker-value${value ? "" : " is-empty"}`}>${value || "Choose a model"}</span>
@@ -286,7 +276,7 @@ function Control({ setting, catalog, catalogLoading = false, label, onSave, onCl
     if (kind === "model") {
         latestCatalog.catalog = catalog || null;
         latestCatalog.loading = Boolean(catalogLoading);
-        return html`<${ModelControl} setting=${setting} label=${label} choose=${choose} onModels=${onModels} />`;
+        return html`<${ModelControl} setting=${setting} label=${label} choose=${choose} onClear=${onClear} onModels=${onModels} />`;
     }
 
     if (kind === "select") {
@@ -321,7 +311,9 @@ export function Row({ setting, status, catalog, catalogLoading, term = "", label
 
     const catalogTrouble =
         isModelSetting(setting) &&
-        (catalog?.error || catalog?.catalog?.errors?.[modelRole(setting.key)]);
+        (unknownProviderRef(setting) ||
+            catalog?.error ||
+            (isLayerModelSetting(setting) && catalog?.catalog?.errors?.[modelRole(setting.key)]));
 
     const classes = [
         "setting",
