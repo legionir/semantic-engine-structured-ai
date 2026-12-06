@@ -107,6 +107,7 @@ async function main() {
     projects.registry().register({ id: "prj-b", name: "Beta", rootPath: ROOT_B });
 
     const runtime = require(path.join(REPO, "agent", "agent.js"));
+    runtime.settings.set("PROVIDERS", JSON.stringify([{ id: "p2", type: "openai-compatible", baseUrl: "http://127.0.0.1:9/v1", apiKey: "" }]));
     const { toolNames } = require(path.join(REPO, "web", "server", "console", "agent-records"));
     const { createServer } = require(path.join(REPO, "web", "server.js"));
     const web = createServer(runtime, { apiRateLimit: 100000 });
