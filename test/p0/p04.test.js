@@ -47,7 +47,7 @@ process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.AGENT_VERBOSE = "0";
 process.env.AGENT_PRINT_FINAL = "0";
 process.env.MAX_EMPTY_FINAL_NUDGES = "0";
-process.env.AGENT_MODEL = "test-model";
+process.env.ENDPOINT_MAIN_MODEL = "test-model";
 process.env.AGENT_APPROVAL = "auto";
 process.env.SESSIONS_ENABLED = "true";
 /* never contacted: no task is started by this suite */

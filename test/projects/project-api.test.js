@@ -302,7 +302,7 @@ async function main() {
 
     const stub = await startModelStub();
     process.env.AGENT_BASE_URL = `http://127.0.0.1:${stub.port}/v1`;
-    process.env.AGENT_MODEL = "test-model";
+    process.env.ENDPOINT_MAIN_MODEL = "test-model";
 
     const runtime = require(path.join(REPO_ROOT, "agent", "agent.js"));
     const { createServer } = require(path.join(REPO_ROOT, "web", "server.js"));

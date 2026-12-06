@@ -45,7 +45,7 @@ async function main() {
 
     console.log("shared ui components");
 
-    const { createSheet } = await ui("sheet.js");
+    const { createSheet, isSheetPopState } = await ui("sheet.js");
     const { showToast } = await ui("toast.js");
     const { icon, ICON_NAMES } = await ui("icon.js");
     const { pressable } = await ui("pressable.js");
@@ -239,6 +239,66 @@ async function main() {
 
         await result.finished;
         assert.ok(updated, "the update should run without View Transitions");
+    });
+
+    await test("a confirm opened from a sheet sits above it; Escape closes the confirm first (review #3/#4)", async () => {
+
+        const fs = require("fs");
+        const css = name => fs.readFileSync(path.join(harness.PUBLIC_DIR, "styles", name), "utf8");
+        const token = name => Number(css("tokens.css").match(new RegExp(`${name}:\\s*(\\d+)`))[1]);
+        assert.ok(token("--z-modal") > token("--z-sheet"), "the modal layer is above the sheet layer");
+        assert.match(css("ui/sheet.css"), /z-index:\s*var\(--z-sheet/, "the sheet uses the sheet layer");
+        assert.match(css("execution.css"), /\.modal-backdrop\s*\{[^}]*z-index:\s*var\(--z-modal/, "the modal uses the modal layer");
+
+        const Modal = require(path.join(harness.PUBLIC_DIR, "modal.js"));
+        let sheetClosed = 0;
+        const sheet = createSheet({ title: "Agents", content: document.createElement("div"), onClose: () => { sheetClosed += 1; } });
+        sheet.open();
+
+        Modal.open({ title: "Delete agent?", body: "Sure?" });
+        assert.strictEqual(Modal.openCount, 1, "the confirm is open");
+
+        document.dispatch("keydown", { key: "Escape" });
+        await waitFor(() => Modal.openCount === 0, { label: "Escape closing the confirm on top" });
+        assert.ok(sheet.isOpen, "the sheet under it stays open");
+
+        document.dispatch("keydown", { key: "Escape" });
+        await waitFor(() => !sheet.isOpen, { label: "the sheet closing on the second Escape" });
+        await waitFor(() => sheetClosed >= 1, { label: "onClose after the sheet closed" });
+        /* both cleanup paths (animation end and the fallback timer) have had their turn */
+        for (let tick = 0; tick < 4; tick++) await sleep(100);
+        assert.strictEqual(sheetClosed, 1, "onClose runs exactly once (review #6)");
+    });
+
+    await test("closing a sheet through history.back() is not a page navigation (review #5)", async () => {
+
+        let pageHandled = 0;
+        const pageHandler = event => { if (!isSheetPopState(event)) pageHandled += 1; };
+        window.addEventListener("popstate", pageHandler);
+
+        const realBack = history.back;
+        history.back = () => setTimeout(() => window.dispatch("popstate"), 0);
+
+        try {
+            const sheet = createSheet({ title: "Menu", content: document.createElement("div") });
+            sheet.open();
+            sheet.close();
+            await waitFor(() => !sheet.isOpen, { label: "the sheet closing" });
+            await sleep(30);
+            assert.strictEqual(pageHandled, 0, "the sheet's back() does not reach page popstate handlers");
+
+            const other = createSheet({ title: "Menu", content: document.createElement("div") });
+            other.open();
+            window.dispatch("popstate");
+            await waitFor(() => !other.isOpen, { label: "the sheet closing on Back" });
+            assert.strictEqual(pageHandled, 0, "Back out of a sheet is not a page navigation either");
+
+            window.dispatch("popstate");
+            assert.strictEqual(pageHandled, 1, "a real Back with no sheet open still reaches the page");
+        } finally {
+            history.back = realBack;
+            window.removeEventListener("popstate", pageHandler);
+        }
     });
 
     const failed = results.filter(item => !item.ok);

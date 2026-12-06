@@ -3,6 +3,7 @@ const os = require("os");
 const http = require("http");
 const path = require("path");
 const ProcessOutputBus = require("../../agent/tools/process/ProcessOutputBus");
+const { useTestModels } = require("../helpers/test-models");
 
 /*
 | The console is tested through its own HTTP surface: the event stream,
@@ -18,6 +19,7 @@ const WORKSPACE =
     );
 
 /* plan S5: the default project's state goes to the data home; keep it temporary */
+useTestModels();
 process.env.STRUCTURED_AI_DATA_HOME =
     fs.mkdtempSync(path.join(os.tmpdir(), "agent-web-home-"));
 

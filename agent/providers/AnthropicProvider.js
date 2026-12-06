@@ -29,6 +29,7 @@ const {
     partsOf,
     textOf,
     systemText,
+    inConversation,
     toolCallsOf,
     toolDeclarations,
     argumentsObject,
@@ -172,9 +173,9 @@ class AnthropicProvider extends LLMProvider {
 
     shared(request) {
 
-        const body = { model: request.model, messages: messagesOf(request.messages) };
+        const body = { model: request.model, messages: messagesOf(inConversation(request.messages)) };
 
-        const system = systemText(request.messages);
+        const system = systemText(inConversation(request.messages));
 
         if (system) {
 

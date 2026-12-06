@@ -295,7 +295,7 @@ async function main() {
         "AGENT_BASE_URL",
         `http://127.0.0.1:${stub.server.address().port}/v1`
     );
-    settings.set("AGENT_MODEL", "stub-model");
+    settings.set("ENDPOINT_MAIN_MODEL", "stub-model");
     settings.set("AGENT_VERBOSE", false);
 
 
@@ -471,7 +471,7 @@ async function main() {
 
 
     settings.reset("AGENT_BASE_URL");
-    settings.reset("AGENT_MODEL");
+    settings.reset("ENDPOINT_MAIN_MODEL");
     settings.reset("AGENT_VERBOSE");
 
     await new Promise(resolve => stub.server.close(resolve));

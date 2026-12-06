@@ -20,6 +20,7 @@ const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const { removeTempDirs } = require("../helpers/cleanup");
+const { useTestModels } = require("../helpers/test-models");
 
 /* a restored file comes back through git's checkout filters (CRLF under
    core.autocrlf on Windows), so contents are compared line by line */
@@ -38,7 +39,7 @@ process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.AGENT_VERBOSE = "0";
 process.env.AGENT_PRINT_FINAL = "0";
 process.env.MAX_EMPTY_FINAL_NUDGES = "0";
-process.env.AGENT_MODEL = "gpt-4o";
+useTestModels("gpt-4o");
 process.env.AGENT_APPROVAL = "auto";
 process.env.MAX_PLAN_CONTINUATIONS = "0";
 

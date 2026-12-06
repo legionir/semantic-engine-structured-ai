@@ -5,15 +5,14 @@
 | may be a Provider/Model reference into PROVIDERS; only the model part
 | reaches the profile (the provider is routed in RoleProfileOverrides).
 |
-| Model priority (plan item 32): a console-selected model beats the
-| agent's own model, which beats the role's layer model, which beats
-| the AGENT_MODEL default — "auto-switch" means "no specific model"
-| and falls through to the next level. The console pick is the REPL's
-| /model session pick, held in memory for this process only; a settings
-| AGENT_MODEL (saved from the Global config UI, env, or defaults) is
-| the default level — a layer's own value overrides it, as the Layers
-| section's note promises. Saving a model in Global config must never
-| masquerade as a console pick and silently beat every layer.
+| Model priority: a console-selected model beats the agent's own model,
+| which beats the role's layer model. There is no default model: a role
+| with nothing configured has no model and the executor refuses to send
+| (the LLM settings panel shows what each role actually runs on).
+| "auto-switch" means "no specific model" and falls through to the next
+| level. The console pick is the REPL's /model or the CLI's --model,
+| a session-scoped override held in memory for this process only — it
+| never persists and always beats every saved value.
 */
 
 const { parse, resolveRef } = require("./ProviderCatalog");
@@ -23,8 +22,8 @@ const ROLES = ["MAIN", "L1", "L2", "L3", "SUMMARY"];
 
 function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRunEffort = () => null }) {
 
-    /* the REPL /model session pick: in-memory on purpose, so it can never
-       be confused with a settings-saved AGENT_MODEL (see header) */
+    /* the REPL /model or CLI --model session pick: in-memory on purpose,
+       so it never persists to settings (see header) */
     let sessionModel = "";
 
     function currentBaseUrl() {
@@ -94,7 +93,7 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
         const agentModel = agentDefinition
             ? overrideModel(agentDefinition.name) || specificModel(agentDefinition.model)
             : "";
-        return consoleModel || agentModel || settings.get("AGENT_MODEL");
+        return consoleModel || agentModel;
     }
 
     function endpointFor(role, agentDefinition) {
@@ -102,10 +101,9 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
         const baseUrl = settings.get(`ENDPOINT_${name}_BASE_URL`) || currentBaseUrl();
         const apiKey = settings.get(`ENDPOINT_${name}_API_KEY`) || currentApiKey();
 
-        /* item 32: console (the /model session pick) > agent > layer >
-           AGENT_MODEL. A settings-saved AGENT_MODEL is not a console
-           pick — it falls through to the last level so a layer's own
-           provider/model wins, as the Layers section's note promises. */
+        /* console (the /model session pick or CLI --model) > agent >
+           layer. There is no default model: with nothing configured the
+           profile is empty and the executor refuses to send. */
         const consoleModel = specificModel(sessionModel);
         const agentModel = agentDefinition
             ? overrideModel(agentDefinition.name) || specificModel(agentDefinition.model)
@@ -114,9 +112,8 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
         const modelSource = consoleModel ? "console"
             : agentModel ? "agent"
                 : layerModel ? "layer"
-                    : "default";
-        const chosenModel = consoleModel || agentModel || layerModel ||
-            String(settings.get("AGENT_MODEL") || "");
+                    : "";
+        const chosenModel = consoleModel || agentModel || layerModel;
 
         /* A chosen model may be a Provider/Model reference; only the model
            part reaches the profile, the provider is routed in
@@ -162,6 +159,7 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
             return {
                 role,
                 model: resolved.model,
+                model_source: resolved.model_source,
                 temperature: resolved.temperature,
                 reasoning_effort: resolved.reasoning_effort,
                 base_url: resolved.base_url,
@@ -171,13 +169,13 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
         });
     }
 
-    /* the REPL's /model pick: a session-scoped, in-memory override — it
-       deliberately does NOT persist, so the Global config's AGENT_MODEL
-       save (which must stay the lowest level) stays distinguishable */
+    /* the session pick (REPL /model, CLI --model): a session-scoped,
+       in-memory override — it deliberately does NOT persist, and with no
+       active pick the effective model comes from the layer alone */
     function setModelOverride(model) {
         if (!model) {
             sessionModel = "";
-            return settings.get("AGENT_MODEL");
+            return "";
         }
         sessionModel = String(model);
         return sessionModel;

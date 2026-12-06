@@ -235,12 +235,12 @@ async function endpointCheck(settings, { fetchImpl = globalThis.fetch, timeoutMs
     const catalog = ModelCatalog;
     const provider = String(settings.get("AGENT_PROVIDER") || "openai-compatible");
     const key = String(settings.get("AGENT_API_KEY") || "");
-    const model = String(settings.get("AGENT_MODEL") || "");
+    const model = String(settings.get("ENDPOINT_MAIN_MODEL") || "");
     const defaults = { ollama: "http://localhost:11434", openai: "https://api.openai.com/v1", anthropic: "https://api.anthropic.com", gemini: "https://generativelanguage.googleapis.com", openrouter: "https://openrouter.ai/api/v1" };
     const base = String(settings.get("AGENT_BASE_URL") || defaults[provider] || "");
     const keyless = provider === "ollama" || isLoopbackUrl(base);
     const hasKey = Boolean(key) && key !== "your-api-key";
-    const keyHint = "set AGENT_BASE_URL, AGENT_API_KEY and AGENT_MODEL, or configure the providers in the console's LLM settings";
+    const keyHint = "set AGENT_BASE_URL, AGENT_API_KEY and ENDPOINT_MAIN_MODEL, or configure the providers in the console's LLM settings";
 
     if (!hasKey && !keyless) {
         return check("model endpoint", "warn", `AGENT_API_KEY is not set (base URL ${base || "default"})`, keyHint);

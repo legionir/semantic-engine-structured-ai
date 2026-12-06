@@ -14,7 +14,7 @@
 |                             openai-compatible it is used only when the
 |                             operator set it, otherwise the vendor's own
 |                             endpoint applies
-|   AGENT_API_KEY / AGENT_MODEL / AGENT_TEMPERATURE
+|   AGENT_API_KEY / AGENT_TEMPERATURE
 |   AGENT_PROVIDER_REGION     Bedrock region
 |   AZURE_OPENAI_API_VERSION
 |   BEDROCK_ACCESS_KEY_ID / BEDROCK_SECRET_ACCESS_KEY / BEDROCK_SESSION_TOKEN
@@ -76,7 +76,7 @@ function primarySpec(store = settings) {
     const spec = {
         provider,
         origin: "primary",
-        model: store.get("AGENT_MODEL"),
+        model: "",
         apiKey: store.get("AGENT_API_KEY"),
         temperature: store.get("AGENT_TEMPERATURE"),
         region: store.get("AGENT_PROVIDER_REGION"),

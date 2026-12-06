@@ -9,42 +9,36 @@
 | trust boundary between the two stays visible in every request.
 */
 
-const RUNTIME_TYPES = new Set([
-    "run_status",
-    "runtime_notice",
-    "sub_agent_results"
-]);
-
-
+/*
+| Only the runtime decides what is a runtime message: it sets
+| `runtime: true` where it creates the message (RunState, AgentRun,
+| ActionCorrection, RunGoal, ActionProcessor, PromptBuilder). The content is
+| never trusted: a user who types {"type":"runtime_notice"} stays a user.
+| The flag is a plain property, so it survives the session JSON round trip.
+*/
 function isRuntimeMessage(message) {
 
-    if (!message || message.role !== "user") {
-        return false;
+    return Boolean(message && message.role === "user" && message.runtime === true);
+}
+
+
+/* hides the flag from JSON bodies while adapters can still read it */
+function markRuntime(target, runtime) {
+
+    if (runtime === true) {
+        Object.defineProperty(target, "runtime", { value: true, enumerable: false, configurable: true, writable: true });
     }
 
-    if (message.runtime === true) {
-        return true;
-    }
+    return target;
+}
 
-    const content =
-        typeof message.content === "string"
-            ? message.content
-            : null;
 
-    if (!content || !content.startsWith("{")) {
-        return false;
-    }
+/* the wire form of a history message: role remapped, runtime flag kept non-enumerable */
+function wireMessage(message) {
 
-    try {
+    const { runtime, ...rest } = message || {};
 
-        const parsed = JSON.parse(content);
-
-        return RUNTIME_TYPES.has(parsed && parsed.type);
-
-    } catch {
-
-        return false;
-    }
+    return markRuntime({ ...rest, role: wireRole(message) }, runtime);
 }
 
 
@@ -55,5 +49,6 @@ function wireRole(message) {
 
 
 module.exports = {
-    wireRole
+    wireRole,
+    wireMessage
 };

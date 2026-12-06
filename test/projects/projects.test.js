@@ -144,14 +144,14 @@ function withStubbedModel(server, fn) {
     return (async () => {
 
         const previousUrl = runtime.settings.get("AGENT_BASE_URL");
-        const previousModel = runtime.settings.get("AGENT_MODEL");
+        const previousModel = runtime.settings.get("ENDPOINT_MAIN_MODEL");
 
         runtime.settings.set(
             "AGENT_BASE_URL",
             `http://127.0.0.1:${server.port}/v1`
         );
 
-        runtime.settings.set("AGENT_MODEL", "projects-probe");
+        runtime.settings.set("ENDPOINT_MAIN_MODEL", "projects-probe");
 
         try {
 
@@ -171,11 +171,11 @@ function withStubbedModel(server, fn) {
 
             if (previousModel == null) {
 
-                runtime.settings.reset("AGENT_MODEL");
+                runtime.settings.reset("ENDPOINT_MAIN_MODEL");
 
             } else {
 
-                runtime.settings.set("AGENT_MODEL", previousModel);
+                runtime.settings.set("ENDPOINT_MAIN_MODEL", previousModel);
 
             }
         }

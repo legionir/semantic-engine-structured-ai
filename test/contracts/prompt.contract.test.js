@@ -297,14 +297,14 @@ async function main() {
         await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 
         const previousUrl = runtime.settings.get("AGENT_BASE_URL");
-        const previousModel = runtime.settings.get("AGENT_MODEL");
+        const previousModel = runtime.settings.get("ENDPOINT_MAIN_MODEL");
 
         runtime.settings.set(
             "AGENT_BASE_URL",
             `http://127.0.0.1:${server.address().port}/v1`
         );
 
-        runtime.settings.set("AGENT_MODEL", "contract-model");
+        runtime.settings.set("ENDPOINT_MAIN_MODEL", "contract-model");
 
         /* This test checks the body's shape, not timing. The file-wide 1 s
            request / 2 s run limits are a hang guard, and a cold first request
@@ -338,11 +338,11 @@ async function main() {
 
             if (previousModel === undefined || previousModel === null) {
 
-                runtime.settings.reset("AGENT_MODEL");
+                runtime.settings.reset("ENDPOINT_MAIN_MODEL");
 
             } else {
 
-                runtime.settings.set("AGENT_MODEL", previousModel);
+                runtime.settings.set("ENDPOINT_MAIN_MODEL", previousModel);
 
             }
 

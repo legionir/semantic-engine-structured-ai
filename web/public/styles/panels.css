@@ -744,7 +744,7 @@ select.log-type {
   appearance: none;
   -webkit-appearance: none;
   border: 0;
-  border-radius: var(--r-full, 999px);
+  border-radius: var(--r-pill);
   background: var(--s-surface-2);
   overflow: hidden;
 }

@@ -254,12 +254,14 @@ async function doSend(content, files, textarea = null) {
         state.files = [];
         if (textarea) {
             textarea.value = "";
+            textarea.style.height = "";
             syncDirection(textarea);
         }
         draw();
         scrollToEnd();
 
-        const { chat } = await api(`/api/chats/${encodeURIComponent(state.chat.id)}/messages`, {
+        const chatId = state.chat.id;
+        const { chat } = await api(`/api/chats/${encodeURIComponent(chatId)}/messages`, {
             method: "POST",
             body: {
                 content,
@@ -268,7 +270,8 @@ async function doSend(content, files, textarea = null) {
             }
         });
 
-        state.chat = chat;
+        /* the user may have switched chat while this was in flight */
+        if (state.chat?.id === chatId) state.chat = chat;
         await refreshList();
 
     } catch (error) {
@@ -308,7 +311,7 @@ function retry() {
     const { content, files } = state.failed;
     state.files = files;
     state.failed = null;
-    doSend(content, files);
+    doSend(content, files, container?.querySelector(".chat-input") || null);
 }
 
 

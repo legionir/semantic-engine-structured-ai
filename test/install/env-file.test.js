@@ -102,19 +102,19 @@ async function main() {
 
     await test("bin/agent.js loads the file before a setting is read, and doctor names it", () => {
         const file = path.join(temp, "cli.env");
-        fs.writeFileSync(file, "AGENT_MODEL=model-from-dotenv\n");
+        fs.writeFileSync(file, "ENDPOINT_MAIN_MODEL=model-from-dotenv\n");
         const env = { ...process.env, AGENT_ENV_FILE: file, STRUCTURED_AI_DATA_HOME: path.join(temp, "data") };
-        delete env.AGENT_MODEL;
+        delete env.ENDPOINT_MAIN_MODEL;
 
         const run = spawnSync(process.execPath, ["-e", [
             "process.argv = [process.argv[0], 'bin/agent.js'];",
             "require('./agent/config/EnvFile').load();",
-            "console.log(JSON.stringify({ model: require('./agent/config').get('AGENT_MODEL'), loaded: require('./agent/config/EnvFile').loaded() }));"
+            "console.log(JSON.stringify({ model: require('./agent/config').get('ENDPOINT_MAIN_MODEL'), loaded: require('./agent/config/EnvFile').loaded() }));"
         ].join("\n")], { cwd: REPO, env, encoding: "utf8" });
         assert.equal(run.status, 0, run.stderr);
         const out = JSON.parse(run.stdout.trim().split("\n").pop());
         assert.equal(out.model, "model-from-dotenv");
-        assert.deepEqual(out.loaded.keys, ["AGENT_MODEL"]);
+        assert.deepEqual(out.loaded.keys, ["ENDPOINT_MAIN_MODEL"]);
 
         const missing = spawnSync(process.execPath, ["bin/agent.js", "--help"], { cwd: REPO, env: { ...env, AGENT_ENV_FILE: path.join(temp, "nope.env") }, encoding: "utf8" });
         assert.equal(missing.status, 2);

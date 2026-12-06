@@ -31,7 +31,7 @@ Object.assign(process.env, {
     AGENT_APPROVAL: "auto",
     AGENT_VERBOSE: "0",
     AGENT_PRINT_FINAL: "0",
-    AGENT_MODEL: "model-a",
+    ENDPOINT_MAIN_MODEL: "model-a",
     AGENT_CONSOLE_TOKENS: JSON.stringify({
         [SCOPED]: { allowedProjects: ["prj-a"], permissions: ["project:read", "project:write"] }
     })
@@ -209,7 +209,6 @@ async function main() {
             runtime.settings.set("PROVIDERS", JSON.stringify([
                 { id: "px", type: "openai-compatible", baseUrl: provider.url, apiKey: "" }
             ]));
-            runtime.settings.set("AGENT_MODEL", "px/model-a");
             runtime.settings.set("ENDPOINT_MAIN_MODEL", "px/model-a");
             runtime.settings.set("AGENT_BASE_URL", "http://127.0.0.1:1/v1");
 
@@ -219,7 +218,6 @@ async function main() {
             assert.deepEqual(owned.body.errors, {});
         } finally {
             runtime.settings.reset("PROVIDERS");
-            runtime.settings.reset("AGENT_MODEL");
             runtime.settings.reset("ENDPOINT_MAIN_MODEL");
             runtime.settings.reset("AGENT_BASE_URL");
             await provider.close();

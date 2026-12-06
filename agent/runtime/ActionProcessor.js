@@ -174,7 +174,7 @@ async function processToolCall(ctx) {
     /* RT-17: direct project writes earn one runtime notice. */
     const writeNotice =
         ctx.kind === "main"
-            ? RunState.noticeMainDirectWrite(progress, ctx.agentDefinition, results, h.currentPlanSummary())
+            ? RunState.noticeMainDirectWrite(progress, ctx.agentDefinition, results, h.currentPlanSummary(), toolCalls)
             : null;
     if (writeNotice) messages.push(writeNotice);
 
@@ -271,7 +271,7 @@ async function processDelegate(ctx) {
 
     messages.push({
 
-        role: "user",
+        role: "user", runtime: true,
 
         content:
             JSON.stringify({

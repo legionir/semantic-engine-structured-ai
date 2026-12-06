@@ -234,9 +234,9 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.ok(picker, "the picker opens over the dialog");
         const optionNames = () => [...picker.querySelectorAll(".model-option")].map(option => option.textContent.trim());
         /* the catalog may still be on its way: the open picker fills in when it lands */
-        for (let i = 0; i < 50 && optionNames().length < 2; i++) await new Promise(resolve => setTimeout(resolve, 10));
+        for (let i = 0; i < 50 && optionNames().length < 1; i++) await new Promise(resolve => setTimeout(resolve, 10));
         const layerOptions = optionNames();
-        assert.deepEqual(layerOptions, ["layer-model", "main-model"], "the current model first, then the backend's per-role catalog");
+        assert.deepEqual(layerOptions, ["layer-model"], "with no providers, only the value in effect is offered");
 
         /* each typed letter filters; a tap saves the model for that setting */
         const search = picker.querySelector(".model-picker-search");
@@ -248,9 +248,9 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         search.dispatch("input");
         assert.match(picker.querySelector(".model-picker-note").textContent, /No model matches|0 models/);
         assert.equal(picker.querySelector(".model-option-custom").textContent.trim(), "Use “zz-not-listed”", "a name the catalog lacks can still be used");
-        search.value = "main";
+        search.value = "main-model";
         search.dispatch("input");
-        [...picker.querySelectorAll(".model-option")].find(option => option.textContent.trim() === "main-model").dispatch("click");
+        [...picker.querySelectorAll(".model-option")].find(option => option.textContent.trim() === "Use \u201cmain-model\u201d").dispatch("click");
         await new Promise(resolve => setTimeout(resolve, 0));
         assert.equal(document.querySelector(".modal.model-picker-modal"), null, "choosing closes the picker");
         assert.ok(console_.posted.some(item => item.url === "/api/settings" && item.body?.key === "ENDPOINT_L1_MODEL" && item.body.value === "main-model"), "and saves it for that setting");

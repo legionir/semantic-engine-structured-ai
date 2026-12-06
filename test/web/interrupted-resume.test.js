@@ -160,7 +160,7 @@ function childEnv(extra = {}) {
         AGENT_CONSOLE_TOKEN: TOKEN,
         AGENT_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`,
         AGENT_API_KEY: "test",
-        AGENT_MODEL: "test-model",
+        ENDPOINT_MAIN_MODEL: "test-model",
         AGENT_APPROVAL: "auto",
         AGENT_VERBOSE: "0",
         AGENT_PRINT_FINAL: "0",

@@ -191,6 +191,7 @@ async function removeWidget(widget) {
         onAction: async () => {
             try {
                 await api(`/api/dashboard/widgets/${encodeURIComponent(widget.id)}`, { method: "PUT", body: widget });
+                await loadWidgets();
             } catch (error) {
                 state.error = error.message;
                 draw();

@@ -23,7 +23,7 @@ All values come from the settings store (environment, CLI flags, console), never
 from a project file: `AGENT_PROVIDER`, `AGENT_PROVIDER_REGION` and the secret
 settings below are locked by `WorkspaceTrust`.
 
-- `AGENT_PROVIDER`, `AGENT_BASE_URL`, `AGENT_API_KEY`, `AGENT_MODEL`, `AGENT_TEMPERATURE`
+- `AGENT_PROVIDER`, `AGENT_BASE_URL`, `AGENT_API_KEY`, `AGENT_TEMPERATURE`
   - for any provider other than `openai-compatible`, `AGENT_BASE_URL` is used only when
     it was set; otherwise the vendor endpoint applies.
 - `AGENT_PROVIDER_REGION` (Bedrock), `AZURE_OPENAI_API_VERSION`

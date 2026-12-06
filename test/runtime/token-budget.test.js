@@ -66,7 +66,7 @@ async function main() {
 
     const s = runtime.settings;
     s.set("AGENT_BASE_URL", `http://127.0.0.1:${server.address().port}/v1`);
-    s.set("AGENT_MODEL", "llama-local");
+    s.set("ENDPOINT_MAIN_MODEL", "llama-local");
     s.set("AGENT_PROFILE", "lite");
     s.set("MODEL_STREAM", false);
     s.set("MAX_ITERATIONS", 40);

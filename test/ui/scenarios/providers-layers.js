@@ -230,10 +230,10 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         const groupNames = () =>
             [...picker.querySelectorAll(".model-picker-group-name")].map(item => item.textContent);
 
-        for (let i = 0; i < 50 && groupNames().length < 4; i++) await sleep(10);
-        assert.deepEqual(groupNames(), ["default", "p1", "p2", "p3"], "default first, then one group per provider");
+        for (let i = 0; i < 50 && groupNames().length < 3; i++) await sleep(10);
+        assert.deepEqual(groupNames(), ["p1", "p2", "p3"], "one group per provider; there is no default endpoint");
 
-        /* the default group carries the role's catalog, not an empty shell */
+        /* the current value stays visible in its provider's group */
         const groupItems = name => {
             const children = [...picker.querySelectorAll(".model-picker-list > li")];
             const start = children.findIndex(li => li.querySelector(".model-picker-group-name")?.textContent === name);
@@ -245,8 +245,8 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
             return items;
         };
 
-        for (let i = 0; i < 50 && !groupItems("default").length; i++) await sleep(10);
-        assert.deepEqual(groupItems("default"), ["auto-switch"], `the default group holds the role's catalog (got: ${JSON.stringify(groupItems("default"))})`);
+        for (let i = 0; i < 50 && !groupItems("p1").length; i++) await sleep(10);
+        assert.deepEqual(groupItems("p1"), ["current-model", "p1-extra"], `the p1 group holds the provider's catalog (got: ${JSON.stringify(groupItems("p1"))})`);
 
         const search = picker.querySelector(".model-picker-search");
         search.value = "p2";
@@ -296,7 +296,7 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         assert.ok(picker, "the picker opens from the sheet");
 
         const names = [...picker.querySelectorAll(".model-picker-group-name")].map(item => item.textContent);
-        assert.ok(names.includes("default") && names.includes("p1") && names.includes("p2"),
+        assert.ok(names.includes("p1") && names.includes("p2"),
             `grouped under the provider names, got: ${names.join(", ")}`);
 
         /* the current value stays visible in its own group */
@@ -325,7 +325,6 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
             console_.reply("GET /api/settings", {
                 settings: [
                     ...settingsList(),
-                    setting("AGENT_MODEL", "endpoint", "auto-switch"),
                     setting("ENDPOINT_MAIN_TEMPERATURE", "endpoint.main", "0.2"),
                     setting("ENDPOINT_L1_CONTEXT_TOKENS", "endpoint.l1", "8000"),
                     /* fixed at startup: a restart-only setting is drawn nowhere */
@@ -333,15 +332,36 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
                     setting("TRUSTED_PROXIES", "console", "127.0.0.1", { fixed: true })
                 ]
             });
+            console_.reply("/api/models", {
+                models: ["main-a"],
+                byRole: { MAIN: ["main-a"], L1: ["l1-b"], L2: ["l2-c"], L3: ["l3-d"], SUMMARY: ["sum-e"] },
+                errors: {},
+                roles: [
+                    { role: "MAIN", model: "p1/current-model", model_source: "layer" },
+                    { role: "L1", model: "", model_source: "" },
+                    { role: "L2", model: "", model_source: "" },
+                    { role: "L3", model: "", model_source: "" },
+                    { role: "SUMMARY", model: "", model_source: "" }
+                ]
+            });
 
             const dialog = await openLlm();
 
             const headings = [...dialog.querySelectorAll("h3")].map(item => item.textContent);
             assert.deepEqual(headings, [
-                "providers", "layers", "global config",
+                "providers", "layers", "models in effect", "global config",
                 "main agent config", "l1 agent config", "l2 agent config",
                 "l3 agent config", "summary agent config"
-            ], "the eight sections, in order");
+            ], "the nine sections, in order");
+
+            /* what each role actually runs on: the configured layer, and a
+               warning row for the empty ones — no phantom default */
+            const effective = [...dialog.querySelectorAll(".effective-model")];
+            assert.equal(effective.length, 5, "one row per role");
+            assert.match(effective[0].textContent, /p1\/current-model/);
+            assert.match(effective[0].textContent, /layer/);
+            assert.ok(effective[1].classList.contains("is-unset"), "an empty layer is marked");
+            assert.match(effective[1].textContent, /not set/);
 
             /* provider identity and credentials come from PROVIDERS only */
             for (const key of [
@@ -356,9 +376,8 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
             assert.equal(dialog.querySelector('.setting[data-key="AGENT_SCHEMA"]'), null, "fixed settings stay out");
             assert.equal(dialog.querySelector('.setting[data-key="TRUSTED_PROXIES"]'), null, "fixed settings stay out of Settings too");
 
-            /* the shared value and a layer's own override are drawn, with
-               the note that the layer's value wins for that layer */
-            assert.ok(dialog.querySelector('.setting[data-key="AGENT_MODEL"]'), "the global config holds the shared model");
+            /* AGENT_MODEL is gone: layers are the only model settings */
+            assert.equal(dialog.querySelector('.setting[data-key="AGENT_MODEL"]'), null, "no default-model row is drawn");
             const main = dialog.querySelector('.config-section [data-key="ENDPOINT_MAIN_TEMPERATURE"]');
             assert.ok(main, "Main config holds the layer's own temperature");
             assert.match(main.closest(".config-section").textContent, /overrides the global config/);
@@ -376,50 +395,42 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         }
     });
 
-    await test("the Global config's Agent model offers every role's catalog, not only Main's", async () => {
+    /* the empty-PROVIDERS picker: only the current value, still clearable */
+    await test("with no providers a layer's picker shows only its current value, and Clear empties it", async () => {
         try {
-            /* a catalog where each role lists its own models */
             console_.reply("GET /api/settings", {
-                settings: [
-                    ...settingsList(),
-                    setting("AGENT_MODEL", "endpoint", "auto-switch")
-                ]
+                settings: settingsList().filter(item => item.key !== "PROVIDERS")
             });
             console_.reply("/api/models", {
-                models: ["main-a"],
-                byRole: {
-                    MAIN: ["main-a"], L1: ["l1-b"], L2: ["l2-c"],
-                    L3: ["l3-d"], SUMMARY: ["sum-e"]
-                },
-                errors: {}
+                models: [],
+                byRole: { MAIN: [], L1: [], L2: [], L3: [], SUMMARY: [] },
+                errors: {},
+                roles: []
             });
 
-            /* saving a catalog-config key drops the cached /api/models, so
-               the open below loads this reply */
-            const agentModel = (await (await fetch("/api/settings")).json()).settings
-                .find(item => item.key === "AGENT_MODEL");
-            await controller.saveSetting(agentModel, { value: String(agentModel.value ?? "") });
-
             const dialog = await openLlm();
-            const row = dialog.querySelector('.setting[data-key="AGENT_MODEL"]');
-            assert.ok(row, "the global config holds the shared model");
+            const row = dialog.querySelector('.setting[data-key="ENDPOINT_MAIN_MODEL"]');
+            assert.ok(row, "the Main model row is still there");
 
             row.querySelector(".model-picker-trigger").dispatch("click");
             await sleep(30);
 
             const picker = document.querySelector(".modal.model-picker-modal");
-            assert.ok(picker, "the Agent model picker opens");
+            assert.ok(picker, "the picker opens");
 
-            const names = () =>
-                [...picker.querySelectorAll(".model-option:not(.model-option-custom)")]
-                    .map(item => item.textContent.trim());
-            for (let i = 0; i < 50 && names().length < 6; i++) await sleep(10);
+            const options = [...picker.querySelectorAll(".model-option")].map(item => item.textContent.trim());
+            assert.deepEqual(options, ["p1/current-model"], "only the value in effect, no dead default catalog");
 
-            assert.deepEqual(
-                names(),
-                ["auto-switch", "main-a", "l1-b", "l2-c", "l3-d", "sum-e"],
-                "the current value first, then the union of main, l1, l2, l3 and summary — the layers' models are offered too"
-            );
+            const clear = picker.querySelector(".model-picker-clear");
+            assert.ok(clear, "the Clear action is offered");
+            clear.dispatch("click");
+            await sleep(20);
+
+            assert.equal(document.querySelector(".modal.model-picker-modal"), null, "Clear closes the picker");
+            const saved = console_.posted
+                .filter(item => item.url === "/api/settings" && item.body && item.body.key === "ENDPOINT_MAIN_MODEL")
+                .at(-1);
+            assert.equal(saved.body.value, "", "Clear saves the model as empty");
         } finally {
             await closeAll();
         }

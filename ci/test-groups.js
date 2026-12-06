@@ -104,6 +104,7 @@ const GROUPS = [
             "test/providers/proxy.test.js",
             "test/providers/rate-limiter.test.js",
             "test/providers/compatibility.test.js",
+            "test/providers/runtime-envelope.test.js",
             "test/providers/streaming.test.js",
             "test/providers/model-catalog.test.js",
             "test/providers/provider-catalog.test.js",

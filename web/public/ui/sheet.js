@@ -19,6 +19,29 @@ const FOCUSABLE = [
     "[tabindex]:not([tabindex='-1'])"
 ].join(",");
 
+
+/*
+| Sheet history entries. A sheet pushes `{ sSheet: true }` and leaves it with
+| `history.back()` (or the user's Back). Those transitions are the sheet's,
+| not a page navigation, so page-wide `popstate` handlers ask
+| `isSheetPopState(event)` and ignore them. `openEntries` counts sheet
+| entries on top of the stack; `pendingBacks` counts `history.back()` calls
+| whose popstate has not finished dispatching yet.
+*/
+
+let openEntries = 0;
+let pendingBacks = 0;
+
+export function isSheetPopState(event) {
+    return Boolean(event?.state?.sSheet) || openEntries > 0 || pendingBacks > 0;
+}
+
+/* the overlay drawn last is the one the keyboard belongs to */
+function isTopLayer(backdrop) {
+    const layers = document.querySelectorAll(".s-sheet-backdrop, .modal-backdrop");
+    return layers.length > 0 && layers[layers.length - 1] === backdrop;
+}
+
 export function createSheet({ title, content, trigger, onClose, label, className } = {}) {
 
     let panel = null;
@@ -30,6 +53,9 @@ export function createSheet({ title, content, trigger, onClose, label, className
     let closing = false;
 
     function onKey(event) {
+
+        /* a dialog opened above the sheet owns Escape and Tab */
+        if (!backdrop || !isTopLayer(backdrop)) return;
 
         if (event.key === "Escape") {
             event.stopPropagation();
@@ -57,6 +83,9 @@ export function createSheet({ title, content, trigger, onClose, label, className
     }
 
     function onPopState() {
+        /* the popstate of an earlier sheet's history.back() is not ours */
+        if (pendingBacks > 0) return;
+        if (historyPushed) openEntries = Math.max(0, openEntries - 1);
         historyPushed = false;
         close({ fromBack: true });
     }
@@ -137,6 +166,7 @@ export function createSheet({ title, content, trigger, onClose, label, className
         if (typeof history.pushState === "function") {
             history.pushState({ sSheet: true }, "");
             historyPushed = true;
+            openEntries += 1;
         }
 
         window.addEventListener("popstate", onPopState);
@@ -155,12 +185,33 @@ export function createSheet({ title, content, trigger, onClose, label, className
         window.removeEventListener("popstate", onPopState);
         document.removeEventListener("keydown", onKey, true);
 
-        if (historyPushed && !fromBack && typeof history.back === "function") {
-            history.back();
+        if (historyPushed) {
+            openEntries = Math.max(0, openEntries - 1);
+            if (!fromBack && typeof history.back === "function") {
+                /* counted until its popstate has reached every listener,
+                   so page handlers (and a sheet opened meanwhile) skip it */
+                pendingBacks += 1;
+                let settled = false;
+                const settle = () => {
+                    if (settled) return;
+                    settled = true;
+                    pendingBacks = Math.max(0, pendingBacks - 1);
+                };
+                window.addEventListener("popstate", () => setTimeout(settle, 0), { once: true });
+                /* a back that never fires popstate must not mute the page */
+                setTimeout(settle, 1000);
+                history.back();
+            }
         }
         historyPushed = false;
 
+        let finished = false;
+        let timer = null;
+
         const done = () => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
             backdrop?.remove();
             panel = null;
             backdrop = null;
@@ -188,7 +239,7 @@ export function createSheet({ title, content, trigger, onClose, label, className
             animation.addEventListener("finish", done, { once: true });
             animation.addEventListener("cancel", done, { once: true });
         }
-        setTimeout(done, 200);
+        timer = setTimeout(done, 200);
     }
 
     return {

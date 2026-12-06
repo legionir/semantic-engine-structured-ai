@@ -319,15 +319,14 @@ module.exports = async function liveConfigurationCases(ctx) {
             `http://127.0.0.1:${server.address().port}/v1`
         );
 
-        /* item 32: an environment AGENT_MODEL is the fallback, so the
-           summary layer below still outranks it (a console-set override
-           would now win, by design) */
-        const previousModel = process.env.AGENT_MODEL;
-        process.env.AGENT_MODEL = "main-model";
+        /* the summary layer's first value is the base level; the cheaper
+           model below outranks it (a console-set override would now
+           win, by design) */
+        settings.set("ENDPOINT_SUMMARY_MODEL", "main-model");
 
         try {
 
-            /* by default the agent's own model does the work */
+            /* by default the summary layer's model does the work */
 
             await runtime.summariseTranscript("some history");
 
@@ -347,19 +346,14 @@ module.exports = async function liveConfigurationCases(ctx) {
             assert.equal(seen[1].model, "small-model");
             assert.equal(seen[1].max_tokens, 300);
 
-            /* the agent's own requests are unaffected */
-            assert.equal(runtime.activeModel({}), "main-model");
+            /* the agent's own requests are unaffected: no agent-level
+               model exists, only layers and the session pick */
+            assert.equal(runtime.activeModel({}), "");
 
         } finally {
 
             settings.reset("ENDPOINT_SUMMARY_MODEL");
             settings.reset("CONTEXT_SUMMARY_MAX_TOKENS");
-
-            if (previousModel === undefined) {
-                delete process.env.AGENT_MODEL;
-            } else {
-                process.env.AGENT_MODEL = previousModel;
-            }
 
             if (previousUrl === undefined) {
                 settings.reset("AGENT_BASE_URL");

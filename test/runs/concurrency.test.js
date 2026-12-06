@@ -129,7 +129,8 @@ async function main() {
 
     const stub = await startStub();
     process.env.AGENT_BASE_URL = `http://127.0.0.1:${stub.port}/v1`;
-    process.env.AGENT_MODEL = "stub-model";
+    process.env.ENDPOINT_MAIN_MODEL = "stub-model";
+    process.env.ENDPOINT_L1_MODEL = "stub-model";
 
     const runtime = require(path.join(REPO_ROOT, "agent", "agent.js"));
     const { createServer } = require(path.join(REPO_ROOT, "web", "server.js"));
@@ -140,7 +141,8 @@ async function main() {
     const prjC = registry.register({ id: "prj-c", name: "C", rootPath: ROOT_C });
 
     runtime.settings.set("AGENT_BASE_URL", `http://127.0.0.1:${stub.port}/v1`);
-    runtime.settings.set("AGENT_MODEL", "stub-model");
+    runtime.settings.set("ENDPOINT_MAIN_MODEL", "stub-model");
+    runtime.settings.set("ENDPOINT_L1_MODEL", "stub-model");
     runtime.settings.set("MAX_CONCURRENT_PROJECT_RUNS", 2);
     runtime.settings.set("MAX_RUNS_PER_PROJECT", 1);
     runtime.settings.set("RUN_QUEUE_LIMIT", 4);

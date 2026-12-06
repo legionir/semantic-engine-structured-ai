@@ -167,7 +167,8 @@ async function main() {
                 AGENT_CONSOLE_TOKEN: token,
                 AGENT_BASE_URL: "http://127.0.0.1:9/v1",
                 AGENT_API_KEY: "stub",
-                AGENT_MODEL: "stub",
+                ENDPOINT_MAIN_MODEL: "stub",
+                ENDPOINT_L1_MODEL: "stub",
                 PROCESS_SANDBOX_MODE: "test"
             }),
             stdio: ["ignore", "pipe", "pipe"]

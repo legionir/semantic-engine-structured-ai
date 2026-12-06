@@ -114,7 +114,7 @@ async function checkGoal({ goal, action, messages = [], callAI }) {
 function notMetMessage(goal, verdict, attempt) {
 
     return {
-        role: "user",
+        role: "user", runtime: true,
         content: JSON.stringify({
             type: "runtime_notice",
             notice: "goal_not_met",

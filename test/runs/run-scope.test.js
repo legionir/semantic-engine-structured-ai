@@ -98,7 +98,7 @@ async function main() {
 
     const stub = await startStub();
     process.env.AGENT_BASE_URL = `http://127.0.0.1:${stub.port}/v1`;
-    process.env.AGENT_MODEL = "stub-model";
+    process.env.ENDPOINT_MAIN_MODEL = "stub-model";
 
     const runtime = require(path.join(REPO, "agent", "agent.js"));
     const registry = runtime.projects.registry();

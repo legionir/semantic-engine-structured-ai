@@ -87,7 +87,7 @@ async function main() {
     });
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     runtime.settings.set("AGENT_BASE_URL", `http://127.0.0.1:${server.address().port}/v1`);
-    runtime.settings.set("AGENT_MODEL", "stub-model");
+    runtime.settings.set("ENDPOINT_MAIN_MODEL", "stub-model");
 
     for (const [name, content, expectedAction, expectedRepairs] of SHAPES) {
 
@@ -167,7 +167,7 @@ async function main() {
 
     server.close();
     runtime.settings.reset("AGENT_BASE_URL");
-    runtime.settings.reset("AGENT_MODEL");
+    runtime.settings.reset("ENDPOINT_MAIN_MODEL");
     console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
     process.exit(results.every(Boolean) ? 0 : 1);
 }

@@ -24,6 +24,7 @@ process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 const REPO = path.resolve(__dirname, "..", "..");
 const RunLock = require(path.join(REPO, "agent", "persistence", "RunLock.js"));
 const DataRoot = require(path.join(REPO, "agent", "persistence", "DataRoot.js"));
+const { testModels } = require("../helpers/test-models");
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -128,7 +129,7 @@ function cli(workspace, port) {
     return new Promise(resolve => {
         const child = spawn(process.execPath, [path.join(REPO, "bin", "agent.js"), "--workspace", workspace, "--quiet", "say done"], {
             cwd: REPO,
-            env: { ...process.env, STRUCTURED_AI_DATA_HOME: DATA_HOME, MAX_EMPTY_FINAL_NUDGES: "0", AGENT_BASE_URL: `http://127.0.0.1:${port}/v1` },
+            env: { ...process.env, ...testModels(), STRUCTURED_AI_DATA_HOME: DATA_HOME, MAX_EMPTY_FINAL_NUDGES: "0", AGENT_BASE_URL: `http://127.0.0.1:${port}/v1` },
             stdio: ["ignore", "pipe", "pipe"]
         });
         let stderr = "";

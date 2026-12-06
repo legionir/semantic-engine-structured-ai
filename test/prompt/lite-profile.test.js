@@ -83,7 +83,7 @@ async function main() {
     });
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     runtime.settings.set("AGENT_BASE_URL", `http://127.0.0.1:${server.address().port}/v1`);
-    runtime.settings.set("AGENT_MODEL", "stub-model");
+    runtime.settings.set("ENDPOINT_MAIN_MODEL", "stub-model");
 
     await test("the full profile is unchanged: every tool, the schema and the lists", async () => {
         requests.length = 0;

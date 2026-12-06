@@ -173,6 +173,10 @@ async function main() {
 
     await test("the avatar opens the menu sheet; Back closes it and focus returns", async () => {
 
+        /* review #5: the sheet's own history entry is not a tab change,
+           so closing it must not reset the tab's scroll */
+        byId("homePanelHome").scrollTop = 77;
+
         byId("homeAvatar").dispatch("click");
 
         const backdrop = document.querySelector(".s-sheet-backdrop");
@@ -188,6 +192,8 @@ async function main() {
 
         assert.strictEqual(document.querySelector(".s-sheet-backdrop"), null, "Back should close the sheet");
         assert.strictEqual(document.activeElement, byId("homeAvatar"), "focus should return to the avatar");
+        assert.strictEqual(byId("homePanelHome").scrollTop, 77, "closing the sheet keeps the tab's scroll");
+        assert.strictEqual(document.body.dataset.tab || "home", "home", "closing the sheet keeps the tab");
     });
 
     await test("widgets: delete only in edit mode, with Undo", async () => {
@@ -216,8 +222,12 @@ async function main() {
 
         const undo = document.querySelector(".s-toast-action");
         assert.ok(undo, "a toast with Undo appears");
+        const listsBefore = requests().filter(request => request.method === "GET" && request.url.startsWith("/api/dashboard")).length;
         undo.dispatch("click");
         await sleep(20);
+
+        const listsAfter = requests().filter(request => request.method === "GET" && request.url.startsWith("/api/dashboard")).length;
+        assert.ok(listsAfter > listsBefore, "Undo reloads the widgets so the widget shows again (review #7)");
 
         const restores = requests().filter(request => request.method === "PUT" && request.url.includes(`/api/dashboard/widgets/${WIDGET.id}`));
         assert.strictEqual(restores.length, 1, "Undo puts the widget back");
@@ -380,6 +390,20 @@ async function main() {
         const attempts = requests().filter(request => request.method === "POST" && request.url === "/api/chats/c-1/messages");
         assert.strictEqual(attempts.length, 2, "Retry sends the same message again");
         assert.strictEqual(document.querySelector(".chat-error"), null, "the error clears after a successful retry");
+        assert.strictEqual(document.querySelector(".chat-input").value, "", "a successful retry clears the box (review #8)");
+
+        /* review #1: the Send button (the only way to send on touch) clears
+           the box and its grown height, as Enter does */
+        const box = document.querySelector(".chat-input");
+        box.value = "sent by the button";
+        box.style.height = "120px";
+        document.querySelector(".chat-composer").dispatch("submit");
+        await sleep(30);
+
+        const sends = requests().filter(request => request.method === "POST" && request.url === "/api/chats/c-1/messages");
+        assert.strictEqual(sends.length, 3, "Send posts the message");
+        assert.strictEqual(document.querySelector(".chat-input").value, "", "Send clears the box");
+        assert.strictEqual(document.querySelector(".chat-input").style.height, "", "Send resets the grown height");
 
         const chat = byId("homeChat");
         assert.ok(document.querySelector(".chat-composer"), "the composer is in the document");

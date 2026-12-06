@@ -32,6 +32,7 @@ const {
     partsOf,
     textOf,
     systemText,
+    inConversation,
     toolCallsOf,
     toolDeclarations,
     argumentsObject,
@@ -198,9 +199,9 @@ class BedrockProvider extends LLMProvider {
 
     body(request) {
 
-        const body = { messages: messagesOf(request.messages) };
+        const body = { messages: messagesOf(inConversation(request.messages)) };
 
-        const system = systemText(request.messages);
+        const system = systemText(inConversation(request.messages));
 
         if (system) {
 

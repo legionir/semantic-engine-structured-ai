@@ -23,6 +23,7 @@ const http = require("http");
 const os = require("os");
 const path = require("path");
 const { removeTempDirs } = require("../helpers/cleanup");
+const { useTestModels } = require("../helpers/test-models");
 
 const TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "skills-")));
 const WORKSPACE = path.join(TEMP, "ws");
@@ -30,6 +31,7 @@ const DATA_HOME = path.join(TEMP, "data");
 const SCOPED = "scoped-token-skills";
 
 fs.mkdirSync(WORKSPACE, { recursive: true });
+useTestModels();
 process.env.WORKSPACE_ROOT = WORKSPACE;
 process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.STRUCTURED_AI_TRUST_FILE = path.join(TEMP, "trusted-workspaces.json");

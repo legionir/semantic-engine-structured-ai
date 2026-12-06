@@ -130,7 +130,7 @@ module.exports = async function sessionsAndTheArchiveAreSeparatedCases(ctx) {
                 created_at: "2026-08-01T00:00:00.000Z",
                 opened: 7,
                 settings: {
-                    AGENT_MODEL: "floor-model",
+                    MAX_ITERATIONS: "11",
                     AGENT_VERBOSE: "0"
                 }
             };
@@ -142,7 +142,7 @@ module.exports = async function sessionsAndTheArchiveAreSeparatedCases(ctx) {
                 created_at: "2026-08-01T00:00:00.000Z",
                 opened: 99,
                 settings: {
-                    AGENT_MODEL: "decoy-model",
+                    MAX_ITERATIONS: "99",
                     AGENT_VERBOSE: "9"
                 }
             };
@@ -154,7 +154,7 @@ module.exports = async function sessionsAndTheArchiveAreSeparatedCases(ctx) {
                 created_at: "2026-08-02T00:00:00.000Z",
                 opened: 3,
                 settings: {
-                    AGENT_MODEL: "cap-model"
+                    MAX_ITERATIONS: "33"
                 }
             };
 
@@ -167,7 +167,7 @@ module.exports = async function sessionsAndTheArchiveAreSeparatedCases(ctx) {
             /* cap wins per key, the project's OWN floor fills the rest;
                the process-workspace decoy is ignored entirely */
 
-            assert.equal(merged.settings.AGENT_MODEL, "cap-model");
+            assert.equal(merged.settings.MAX_ITERATIONS, "33");
             assert.equal(merged.settings.AGENT_VERBOSE, "0");
             assert.equal(merged.opened, 3);
 
@@ -178,7 +178,7 @@ module.exports = async function sessionsAndTheArchiveAreSeparatedCases(ctx) {
 
             const opened = projectFile.openProject("prj-a");
 
-            assert.equal(settings.get("AGENT_MODEL"), "cap-model");
+            assert.equal(settings.get("MAX_ITERATIONS"), 33);
             assert.equal(settings.get("AGENT_VERBOSE"), "0");
             assert.equal(
                 opened.path,
@@ -201,11 +201,11 @@ module.exports = async function sessionsAndTheArchiveAreSeparatedCases(ctx) {
             /* the raw legacy (unprojected) read is still the process workspace */
 
             assert.equal(
-                projectFile.loadProject().settings.AGENT_MODEL,
-                "decoy-model"
+                projectFile.loadProject().settings.MAX_ITERATIONS,
+                "99"
             );
 
-            settings.reset("AGENT_MODEL");
+            settings.reset("MAX_ITERATIONS");
             settings.reset("AGENT_VERBOSE");
 
         } finally {
@@ -231,12 +231,12 @@ module.exports = async function sessionsAndTheArchiveAreSeparatedCases(ctx) {
 
             writeJson(path.join(ROOT_A, ".agent", "project.json"), {
                 version: "1",
-                settings: { AGENT_MODEL: "A-model", AGENT_TEMPERATURE: "0.1" }
+                settings: { MAX_ITERATIONS: "21", AGENT_TEMPERATURE: "0.1" }
             });
 
             writeJson(path.join(ROOT_B, ".agent", "project.json"), {
                 version: "1",
-                settings: { AGENT_MODEL: "B-model", AGENT_VERBOSE: "1" }
+                settings: { MAX_ITERATIONS: "22", AGENT_VERBOSE: "1" }
             });
 
             /* neither registered project has a central cap here: the floor is
@@ -247,32 +247,32 @@ module.exports = async function sessionsAndTheArchiveAreSeparatedCases(ctx) {
             const overlayA = projectFile.loadOverlay("prj-a");
             const overlayB = projectFile.loadOverlay("prj-b");
 
-            assert.equal(overlayA.settings.AGENT_MODEL, "A-model");
-            assert.equal(overlayB.settings.AGENT_MODEL, "B-model");
+            assert.equal(overlayA.settings.MAX_ITERATIONS, "21");
+            assert.equal(overlayB.settings.MAX_ITERATIONS, "22");
             assert.equal(overlayA.settings.AGENT_VERBOSE, undefined,
                 "B's settings must not appear under A");
             assert.equal(overlayB.settings.AGENT_TEMPERATURE, undefined,
                 "A's settings must not appear under B");
 
             const openedA = projectFile.openProject("prj-a");
-            assert.equal(settings.get("AGENT_MODEL"), "A-model");
+            assert.equal(settings.get("MAX_ITERATIONS"), 21);
             assert.equal(openedA.path, path.join(ROOT_A, ".agent", "project.json"));
 
             const openedB = projectFile.openProject("prj-b");
-            assert.equal(settings.get("AGENT_MODEL"), "B-model");
+            assert.equal(settings.get("MAX_ITERATIONS"), 22);
             assert.equal(openedB.path, path.join(ROOT_B, ".agent", "project.json"));
 
             /* switching back to A resolves A again — the process cwd/WORKSPACE_ROOT
                is never the deciding factor for a registered project */
             projectFile.openProject("prj-a");
-            assert.equal(settings.get("AGENT_MODEL"), "A-model");
+            assert.equal(settings.get("MAX_ITERATIONS"), 21);
 
             /* an UNKNOWN project id honestly falls back to the process floor
                (deterministic, documented behaviour — not a wrong project's file) */
             const unknown = projectFile.loadOverlay("prj-does-not-exist");
-            assert.equal(unknown.settings.AGENT_MODEL, "decoy-model");
+            assert.equal(unknown.settings.MAX_ITERATIONS, "99");
 
-            settings.reset("AGENT_MODEL");
+            settings.reset("MAX_ITERATIONS");
             settings.reset("AGENT_TEMPERATURE");
             settings.reset("AGENT_VERBOSE");
 

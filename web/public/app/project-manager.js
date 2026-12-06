@@ -17,6 +17,7 @@ import { renderAttachments } from "./composer-controller.js";
 import { startHealth } from "./health-controller.js";
 import { applyProjectRoute, bindProjectHeader, closeProjectDashboard, loadProjects, openProjectDashboard, setCurrentProject } from "./projects-controller.js";
 import { apiFetch } from "./auth-transport.js";
+import { isSheetPopState } from "../ui/sheet.js";
 
 
 /* the task scope the composer sends to: one project (or the default) or several */
@@ -398,7 +399,9 @@ function bindProjectControls() {
 
         if (win && typeof win.addEventListener === "function") {
 
-            win.addEventListener("popstate", () => {
+            win.addEventListener("popstate", event => {
+                /* a sheet (Agents) opening or closing is not a route change */
+                if (isSheetPopState(event)) return;
                 applyProjectRoute(true);
             });
         }

@@ -366,7 +366,7 @@ async function rejection(promise) {
 
 const providerKeys = [
     "AGENT_PROVIDER",
-    "AGENT_MODEL",
+    "ENDPOINT_MAIN_MODEL",
     "AGENT_API_KEY",
     "AGENT_BASE_URL",
     "AGENT_PROXY_URL",
