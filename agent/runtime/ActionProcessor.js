@@ -135,44 +135,39 @@ async function processToolCall(ctx) {
     const repeats =
         RunState.trackRepeatedFailure(progress, results);
 
-    if (repeats >= h.settings.get("MAX_REPEATED_FAILURES")) {
+    /* R3: corrective guidance goes in from the second identical failure, so
+       the run does not burn its whole failure allowance unchanged; the
+       loop event and the stop itself stay at the configured limit. */
+    const stopAfter = h.settings.get("MAX_REPEATED_FAILURES");
 
-        h.logLine(
-            scope,
-            `The same failure repeated ${repeats} times.`
-        );
+    if (repeats >= Math.min(2, stopAfter)) {
 
-        h.events.emit("run:loop", {
-            agent: agentName,
-            scope,
-            depth,
-            iteration,
-            repeats,
-            limit:
-                h.settings.get("MAX_REPEATED_FAILURES"),
-            signature:
-                progress.lastFailure,
-            outcome:
-                repeats > h.settings.get("MAX_REPEATED_FAILURES")
-                    ? "stopped"
-                    : "notice"
-        });
+        h.logLine(scope, `The same failure repeated ${repeats} time(s).`);
 
-        if (repeats > h.settings.get("MAX_REPEATED_FAILURES")) {
+        messages.push(RunState.loopNoticeMessage(progress.lastFailure, repeats));
 
-            throw new Error(
-                ctx.kind === "sub"
-                    ? `Sub-agent "${agentName}" repeated the same failing call ${repeats} times: ${progress.lastFailure}`
-                    : `The agent repeated the same failing call ${repeats} times: ${progress.lastFailure}`
-            );
+        if (repeats >= stopAfter) {
+
+            h.events.emit("run:loop", {
+                agent: agentName,
+                scope,
+                depth,
+                iteration,
+                repeats,
+                limit: stopAfter,
+                signature: progress.lastFailure,
+                outcome: repeats > stopAfter ? "stopped" : "notice"
+            });
+
+            if (repeats > stopAfter) {
+
+                throw new Error(
+                    ctx.kind === "sub"
+                        ? `Sub-agent "${agentName}" repeated the same failing call ${repeats} times: ${progress.lastFailure}`
+                        : `The agent repeated the same failing call ${repeats} times: ${progress.lastFailure}`
+                );
+            }
         }
-
-        messages.push(
-            RunState.loopNoticeMessage(
-                progress.lastFailure,
-                repeats
-            )
-        );
     }
 
     return { type: "continue" };

@@ -30,6 +30,9 @@ if (require.main === module) {
     }
 }
 
+/* R33: one line per distinct process warning, not one per construction */
+require("../agent/runtime/ProcessWarnings").install();
+
 const cli = require("../agent/cli");
 
 

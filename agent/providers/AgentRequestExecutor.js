@@ -343,6 +343,14 @@ function createAgentRequestExecutor(deps) {
             /* P3-05: what the response cost, against the run's cap; request:end carries its tokens */
             finishWaiting("answered", ResponseUsage.record(deps, data, { profile, agent, role: role || "MAIN", request }));
 
+            /* R31: LOG_LEVEL=debug keeps one record per answered model
+               request, so the debug log can be read on its own */
+            logs.debug(
+                "ai",
+                `AI request answered (${profile.model}) in ${Date.now() - waitingSince} ms`,
+                failureContext({ streamed_chars: live.deltas.chars || undefined })
+            );
+
             return data;
         }
     }
