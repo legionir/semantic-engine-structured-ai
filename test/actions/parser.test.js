@@ -623,6 +623,60 @@ async function main() {
     });
 
 
+    await test("registered-agent delegation drops conflicting persona, skills and tools with a warning", async () => {
+
+        const emitted = [];
+        const logged = [];
+
+        actions.bind({
+            isRegisteredAgent: name => name === "code_analysis",
+            events: {
+                emit: (name, payload) => emitted.push({ name, payload })
+            },
+            logLine: (...args) => logged.push(args)
+        });
+
+        const action = {
+            version: "1.0",
+            action: "delegate",
+            tool_calls: null,
+            delegations: [{
+                id: "registered-agent-repair",
+                agent: "code_analysis",
+                persona: "Unexpected persona",
+                skills: ["extra-skill"],
+                tools: ["fs_write"],
+                task: "Analyze the module",
+                depends_on: []
+            }],
+            response: null,
+            data: null,
+            error: null,
+            performed: null
+        };
+
+        assert.doesNotThrow(() => actions.validateAction(action));
+        assert.deepStrictEqual(
+            {
+                persona: action.delegations[0].persona,
+                skills: action.delegations[0].skills,
+                tools: action.delegations[0].tools
+            },
+            { persona: null, skills: null, tools: null }
+        );
+
+        const repair = emitted.find(item =>
+            item.name === "response:repaired" &&
+            item.payload.repair === "registered_agent_delegation"
+        );
+
+        assert.ok(repair, "normalization must emit a repair event");
+        assert.deepStrictEqual(repair.payload.dropped_fields, ["persona", "skills", "tools"]);
+        assert.match(logged[0][1], /Normalized registered-agent delegation/);
+
+    });
+
+
     await test("the actions kit has no require cycle back to agent.js", async () => {
 
         const source = fs.readFileSync(
