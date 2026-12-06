@@ -218,7 +218,47 @@ function resolveProvider(settings, role, chosen) {
 }
 
 
+/*
+| The executor's refusal for a profile without a usable endpoint (an
+| endpoint_error from resolveProvider, or no valid URL), or null. Code
+| no_endpoint / unknown_provider / …, naming the role and the provider.
+*/
+function endpointRefusal(profile, role) {
+
+    const roleName = role || "MAIN";
+    let code = null;
+    let message = null;
+    let valid = false;
+
+    try {
+        valid = Boolean(new URL(String(profile.endpoint || "")).host);
+    } catch {
+        valid = false;
+    }
+
+    if (profile.endpoint_error) {
+        code = profile.endpoint_error.code || "no_endpoint";
+        message = profile.endpoint_error.message;
+    } else if (!valid) {
+        code = "no_endpoint";
+        message = `No endpoint for role ${roleName} (provider ${profile.provider || "none"}, model ${profile.model}): ` +
+            "pick the model from a provider in the LLM settings or set AGENT_BASE_URL.";
+    }
+
+    if (!code) return null;
+
+    return Object.assign(new Error(message), {
+        code,
+        no_endpoint: code === "no_endpoint",
+        retryable: false,
+        role: roleName,
+        provider: profile.provider || null
+    });
+}
+
+
 module.exports = {
+    endpointRefusal,
     resolveProvider,
     hasPrimaryEndpoint,
     primaryBaseUrl,

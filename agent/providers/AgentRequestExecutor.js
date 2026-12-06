@@ -11,6 +11,7 @@ const { streamSession, readChatCompletion } = require("./ChatStream");
 const ResponseUsage = require("./ResponseUsage");
 const { limiter: defaultLimiter } = require("./RateLimiter");
 const { createRoutedRequest } = require("./RoutedRequest");
+const { endpointRefusal } = require("./ProviderResolution");
 
 /* Where a request went, without credentials or query parameters. */
 function describeEndpoint(url) {
@@ -59,19 +60,11 @@ function createAgentRequestExecutor(deps) {
         return `${profile.provider || "unknown"}|${describeEndpoint(profile.endpoint).endpoint}`;
     }
 
-    function runSignal() {
-        try {
-            return typeof deps.runSignal === "function" ? deps.runSignal() || undefined : undefined;
-        } catch {
-            return undefined;
-        }
-    }
-
     async function respectRateLimit(profile, role, scope) {
         const rpm = rpmFor(role);
         if (rpm <= 0) return;
         try {
-            await limiter.acquire(limiterKey(profile), rpm, { signal: runSignal() });
+            await limiter.acquire(limiterKey(profile), rpm, { signal: deps.runSignal?.() || undefined });
         } catch (error) {
             if (error && error.name === "AbortError") {
                 const aborted = new Error(`Model request aborted: run cancelled while waiting for a rate-limit slot (${profile.provider || "unknown provider"})`);
@@ -96,32 +89,6 @@ function createAgentRequestExecutor(deps) {
             .test(String(text || ""));
     }
 
-    /* the refusal for a profile without a usable endpoint, or null */
-    function missingEndpoint(profile, role) {
-        const roleName = role || "MAIN";
-        let code = null;
-        let message = null;
-
-        if (profile.endpoint_error) {
-            code = profile.endpoint_error.code || "no_endpoint";
-            message = profile.endpoint_error.message;
-        } else if (!profile.endpoint || describeEndpoint(profile.endpoint).endpoint === "(invalid endpoint URL)") {
-            code = "no_endpoint";
-            message = `No endpoint for role ${roleName} (provider ${profile.provider || "none"}, model ${profile.model}): ` +
-                "pick the model from a provider in the LLM settings or set AGENT_BASE_URL.";
-        }
-
-        if (!code) return null;
-
-        const error = new Error(message);
-        error.code = code;
-        error.no_endpoint = code === "no_endpoint";
-        error.retryable = false;
-        error.role = roleName;
-        error.provider = profile.provider || null;
-        return error;
-    }
-
     async function sendAgentRequest(options) {
         const { agentDefinition, responseFormat, role } = options;
         const profile = deps.endpointFor(role, agentDefinition);
@@ -140,10 +107,8 @@ function createAgentRequestExecutor(deps) {
             throw error;
         }
 
-        /* item 5: no explicit provider/endpoint resolved for the role —
-           refuse here, naming the role and the provider, instead of a
-           POST to a bare "/chat/completions" */
-        const endpointError = missingEndpoint(profile, role);
+        /* item 5: no endpoint resolved — refuse, never POST a bare path */
+        const endpointError = endpointRefusal(profile, role);
         if (endpointError) {
             deps.logLine(options.scope, endpointError.message);
             logs.error("ai", endpointError.message, {
@@ -397,7 +362,6 @@ function createAgentRequestExecutor(deps) {
 
     return {
         sendAgentRequest,
-        missingEndpoint,
         performAgentRequest,
         schemaKeyFor,
         responseFormatAllowed,
