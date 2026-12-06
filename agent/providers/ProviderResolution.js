@@ -262,7 +262,6 @@ module.exports = {
     resolveProvider,
     hasPrimaryEndpoint,
     primaryBaseUrl,
-    vendorBaseUrl,
     chatEndpoint,
     authHeaders
 };
