@@ -174,6 +174,25 @@ module.exports = async function ProjectsRoutes(shared, request) {
             }
         };
 
+        /* UI-1.4: the card's "updated" stamp is the last observed run
+           activity, falling back to the project directory's mtime */
+        const updatedAtOf = record => {
+
+            const observed =
+                runtime.observability.projectSnapshot(record.id)
+                    ?.project_last_activity;
+
+            if (Number.isFinite(observed)) {
+                return new Date(observed).toISOString();
+            }
+
+            try {
+                return fs.statSync(record.rootPath).mtime.toISOString();
+            } catch {
+                return null;
+            }
+        };
+
         const pendingApprovals = id =>
             shared.approvalStore.pendingValues()
                 .filter(item => item.project_id === id).length;
@@ -188,7 +207,8 @@ module.exports = async function ProjectsRoutes(shared, request) {
                     ...record,
                     busy: busy(record.id),
                     pendingApprovals: pendingApprovals(record.id),
-                    branch: branchOf(record)
+                    branch: branchOf(record),
+                    updatedAt: updatedAtOf(record)
                 }))
             });
             return true;
