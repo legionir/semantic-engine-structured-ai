@@ -153,6 +153,21 @@ function systemText(messages) {
 }
 
 
+/*
+| RT-12: adapters whose system block is one top-level prefix (Anthropic,
+| Gemini, Bedrock) keep runtime envelopes in the conversation as user turns,
+| as before RT-12: the cached system prefix stays byte-identical, the
+| envelope keeps its place, and the request never ends on an assistant turn.
+*/
+function inConversation(messages) {
+
+    return (messages || []).map(message =>
+        message && message.runtime === true && message.role === "system"
+            ? { role: "user", content: message.content }
+            : message);
+}
+
+
 function argumentsText(value) {
 
     if (typeof value === "string") {
@@ -323,6 +338,7 @@ module.exports = {
     partsOf,
     textOf,
     systemText,
+    inConversation,
     argumentsText,
     argumentsObject,
     toolCallsOf,

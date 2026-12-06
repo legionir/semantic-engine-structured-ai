@@ -72,32 +72,85 @@ function repeatedLines(text) {
 /*
 | RT-4/R8: a model stuck on the envelope often repeats one JSON key
 | (',"title"' 126 times) instead of one identical block, which the exact
-| shapes above read too slowly. A key written far more often than any real
-| object could need is its own loop shape.
+| shapes above read too slowly. Counting a key across the whole window
+| misreads every healthy array of objects (a 40-step plan names "title"
+| 40 times), so the count is per object level, as JsonRepair does: the
+| real loop is the same key written again inside the same object, or the
+| same string written back to back with nothing but commas between.
 */
 const KEY_LOOP = Object.freeze({
-    minKeyRepeats: 24
+    maxDuplicateKeys: 12,   /* repeats of one key inside one object */
+    maxStringRun: 24        /* the same string token back to back */
 });
 
 
 function repeatedJsonKey(text) {
 
-    const counts = new Map();
+    /* the window starts anywhere: sync on the first key-looking quote */
+    const start = text.search(/[{,\[]\s*"/);
 
-    const pattern = /,"([A-Za-z_][A-Za-z0-9_]{1,31})"(?=\s*:)/g;
+    if (start < 0) return null;
 
-    let match;
+    const n = text.length;
+    const stack = [new Map()];
+    let lastString = null;
+    let run = 0;
 
-    while ((match = pattern.exec(text)) !== null) {
+    for (let i = start; i < n; i++) {
 
-        const key = match[1];
+        const c = text[i];
 
-        const seen = (counts.get(key) || 0) + 1;
+        if (c === '"') {
 
-        counts.set(key, seen);
+            let j = i + 1;
+            while (j < n && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+            if (j >= n) break;
 
-        if (seen >= KEY_LOOP.minKeyRepeats) {
-            return { unit: match[0], key, repeats: seen };
+            const token = text.slice(i + 1, j);
+
+            /* an escaped quote inside the token means the scan is out of
+               step with the strings (JSON inside a string); the exact
+               shapes above judge that text instead */
+            if (token.includes('\\"')) {
+                lastString = null;
+                run = 0;
+                i = j;
+                continue;
+            }
+            let k = j + 1;
+            while (k < n && /\s/.test(text[k])) k++;
+
+            const keys = stack[stack.length - 1];
+
+            if (text[k] === ":" && keys) {
+                const seen = (keys.get(token) || 0) + 1;
+                keys.set(token, seen);
+                if (seen - 1 >= KEY_LOOP.maxDuplicateKeys) {
+                    return { unit: `,"${token}"`, key: token, repeats: seen };
+                }
+            }
+
+            run = token === lastString ? run + 1 : 1;
+            lastString = token;
+
+            if (run >= KEY_LOOP.maxStringRun && token.trim() !== "") {
+                return { unit: `,"${token}"`, key: token, repeats: run };
+            }
+
+            i = j;
+            continue;
+        }
+
+        if (c === "{" || c === "[") {
+            stack.push(c === "{" ? new Map() : null);
+        } else if (c === "}" || c === "]") {
+            stack.pop();
+            if (stack.length === 0) stack.push(new Map());
+        }
+
+        if (c !== "," && !/\s/.test(c)) {
+            lastString = null;
+            run = 0;
         }
     }
 
@@ -108,18 +161,20 @@ function repeatedJsonKey(text) {
 /* a sentence for the abort reason, or null while the text looks normal */
 function describeLoop(text) {
 
+    const found = periodicTail(text) || repeatedLines(text);
+
+    if (found) {
+        const preview = found.unit.replace(/\s+/g, " ").trim().slice(0, 60);
+        return `the model was stuck repeating the same text ("${preview}", ${found.repeats} times)`;
+    }
+
     const keyLoop = repeatedJsonKey(text);
 
     if (keyLoop) {
-        return `the model was stuck repeating the JSON key "${keyLoop.key}" (${keyLoop.repeats} times)`;
+        return `the model was stuck repeating the JSON key "${keyLoop.key.slice(0, 60)}" (${keyLoop.repeats} times)`;
     }
 
-    const found = periodicTail(text) || repeatedLines(text);
-
-    if (!found) return null;
-
-    const preview = found.unit.replace(/\s+/g, " ").trim().slice(0, 60);
-    return `the model was stuck repeating the same text ("${preview}", ${found.repeats} times)`;
+    return null;
 }
 
 

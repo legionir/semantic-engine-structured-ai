@@ -72,7 +72,8 @@ export function Composer({ sending, error, files, model, modelGroups, suggestion
 
         <form class="chat-composer" onSubmit=${event => {
             event.preventDefault();
-            onSend(event.currentTarget.querySelector("textarea").value);
+            const area = event.currentTarget.querySelector("textarea");
+            onSend(area.value, area);
         }}>
             ${suggestions && suggestions.length > 0 && html`
                 <div class="chat-suggestions" role="group" aria-label="Starter prompts">

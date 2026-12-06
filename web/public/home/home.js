@@ -17,7 +17,7 @@
 import { render } from "../vendor/preact.module.js";
 import { installConsoleAuthTransport } from "../app/auth-transport.js";
 import { installSegmentScroll } from "../ui/segment.js";
-import { createSheet } from "../ui/sheet.js";
+import { createSheet, isSheetPopState } from "../ui/sheet.js";
 import { icon, iconVNode } from "../ui/icon.js";
 import { ago } from "./dashboard.js";
 import { api, html } from "./api.js";
@@ -280,7 +280,11 @@ function wireTabs() {
         showTab(TABS[(current + step + TABS.length) % TABS.length], { push: true, focus: true });
     });
 
-    globalThis.addEventListener?.("popstate", () => showTab(tabFromUrl()));
+    /* a sheet opening or closing is not a tab change: no scroll reset */
+    globalThis.addEventListener?.("popstate", event => {
+        if (isSheetPopState(event)) return;
+        showTab(tabFromUrl());
+    });
 }
 
 

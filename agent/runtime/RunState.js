@@ -87,7 +87,7 @@ function trackRepeatedFailure(progress, results) {
 function wrapUpMessage(remainingMs, planSummary) {
 
     return {
-        role: "user",
+        role: "user", runtime: true,
 
         content:
             JSON.stringify({
@@ -131,7 +131,7 @@ function loopNoticeMessage(signature, repeats) {
             : "");
 
     return {
-        role: "user",
+        role: "user", runtime: true,
 
         content:
             JSON.stringify({
@@ -172,7 +172,7 @@ function emitInterimFinal(h, message, action, openSteps, attempt) {
 function planContinuationMessage(summary, remainingMs) {
 
     return {
-        role: "user",
+        role: "user", runtime: true,
 
         content:
             JSON.stringify({
@@ -216,7 +216,7 @@ function nudgeMessage({
 }) {
 
     return {
-        role: "user",
+        role: "user", runtime: true,
 
         content:
             JSON.stringify({
@@ -246,7 +246,7 @@ function nudgeMessage({
 function delegationHintMessage(planSummary, remainingAgents) {
 
     return {
-        role: "user",
+        role: "user", runtime: true,
 
         content:
             JSON.stringify({
@@ -345,16 +345,38 @@ function emptyFinalNudgeLimit(h, ctx) {
 const DIRECT_WRITE_TOOLS = new Set(["fs_write", "fs_edit"]);
 
 
-function directProjectWrites(results) {
+function writtenPath(result, argsById) {
+
+    /* real graph results are {id, name, success, result: {path}} */
+    const inner = result.result && typeof result.result === "object" ? result.result.path : undefined;
+    const args = argsById.get(result.id);
+    const fromArgs = args && typeof args === "object" ? args.path : undefined;
+
+    return [inner, fromArgs, result.path]
+        .find(value => typeof value === "string" && value.length > 0) || null;
+}
+
+
+function directProjectWrites(results, toolCalls) {
+
+    const argsById = new Map();
+
+    for (const call of toolCalls || []) {
+        if (!call || call.id === undefined) continue;
+        let args = call.arguments !== undefined ? call.arguments : call.function && call.function.arguments;
+        if (typeof args === "string") {
+            try { args = JSON.parse(args); } catch { args = null; }
+        }
+        argsById.set(call.id, args);
+    }
 
     return (results || [])
         .filter(result =>
             result &&
             result.success &&
-            DIRECT_WRITE_TOOLS.has(result.name) &&
-            typeof result.path === "string" &&
-            result.path.length > 0)
-        .map(result => result.path);
+            DIRECT_WRITE_TOOLS.has(result.name))
+        .map(result => writtenPath(result, argsById))
+        .filter(Boolean);
 }
 
 
@@ -370,7 +392,7 @@ function mainWriteNoticeMessage(written, planSummary) {
         : "Open plan steps should be handed to the agent profiles that own them.";
 
     return {
-        role: "user",
+        role: "user", runtime: true,
 
         content:
             JSON.stringify({
@@ -414,13 +436,13 @@ function shouldNoticeMainDirectWrite(progress, planSummary, agentDefinition) {
 
 
 /* One-call hook for the tool loop: null when there is nothing to add. */
-function noticeMainDirectWrite(progress, agentDefinition, results, planSummary) {
+function noticeMainDirectWrite(progress, agentDefinition, results, planSummary, toolCalls) {
 
     if (!shouldNoticeMainDirectWrite(progress, planSummary, agentDefinition)) {
         return null;
     }
 
-    const written = directProjectWrites(results);
+    const written = directProjectWrites(results, toolCalls);
 
     if (written.length === 0) {
         return null;

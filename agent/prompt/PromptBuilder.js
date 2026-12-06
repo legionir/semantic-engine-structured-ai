@@ -16,7 +16,7 @@
 |--------------------------------------------------------------------------
 */
 
-const { wireRole } = require("./RuntimeRole");
+const { wireMessage } = require("./RuntimeRole");
 
 class PromptBuilder {
 
@@ -113,7 +113,7 @@ class PromptBuilder {
             const counters = JSON.stringify(this.runtimeContext.status());
             request.messages = [
                 ...request.messages,
-                { role: wireRole({ role: "user", content: counters }), content: counters }
+                wireMessage({ role: "user", runtime: true, content: counters })
             ];
         }
 

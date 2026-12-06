@@ -317,7 +317,7 @@ async function runAgentCore(options = {}) {
     if (beforeHooks.results.length > 0) {
 
         messages.push({
-            role: "user",
+            role: "user", runtime: true,
             content:
                 JSON.stringify({
                     type: "runtime_notice",
@@ -343,7 +343,7 @@ async function runAgentCore(options = {}) {
         progress.delegations++;
 
         messages.push({
-            role: "user",
+            role: "user", runtime: true,
             content:
                 JSON.stringify({
                     type: "runtime_notice",

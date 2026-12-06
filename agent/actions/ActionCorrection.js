@@ -233,7 +233,7 @@ function malformedNoticeMessage(error, attempt, retryLimit) {
         retryLimit + 1;
 
     return {
-        role: "user",
+        role: "user", runtime: true,
 
         content:
             JSON.stringify({

@@ -373,8 +373,8 @@ button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
 .model-picker-clear {
   flex: none;
   min-height: 40px;
-  border: 1px solid var(--s-border);
-  border-radius: var(--radius, 8px);
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--s-bad);
   font-weight: 600;
@@ -390,8 +390,8 @@ button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
   align-items: baseline;
   min-height: 32px;
   padding: 4px 8px;
-  border: 1px solid var(--s-border);
-  border-radius: var(--radius, 8px);
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-sm);
 }
 .effective-model.is-unset { border-color: var(--s-warn); }
 .effective-role { flex: none; min-width: 72px; font-weight: 700; font-size: 12px; }

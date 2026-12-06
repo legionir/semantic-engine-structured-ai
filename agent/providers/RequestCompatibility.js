@@ -66,6 +66,11 @@ function wireMessage(message, dropFields) {
 
     const out = { role: message.role, content: message.content === undefined ? null : message.content };
 
+    /* RT-12: the runtime flag rides along non-enumerable, never on the wire */
+    if (message.runtime === true) {
+        Object.defineProperty(out, "runtime", { value: true, enumerable: false, configurable: true, writable: true });
+    }
+
     if (typeof message.name === "string" && message.name !== "" && ROLES_WITH_NAME.has(message.role) && !dropFields.has("name")) {
         out.name = message.name;
     }

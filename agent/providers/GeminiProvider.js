@@ -31,6 +31,7 @@ const {
     partsOf,
     textOf,
     systemText,
+    inConversation,
     toolCallsOf,
     toolNameIndex,
     toolDeclarations,
@@ -251,9 +252,9 @@ class GeminiProvider extends LLMProvider {
 
     shared(request) {
 
-        const body = { contents: contentsOf(request.messages) };
+        const body = { contents: contentsOf(inConversation(request.messages)) };
 
-        const system = systemText(request.messages);
+        const system = systemText(inConversation(request.messages));
 
         if (system) {
             body.systemInstruction = { parts: [{ text: system }] };

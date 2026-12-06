@@ -402,6 +402,7 @@ body.home-page[data-tab="chat"] .home { padding-bottom: 18px; }
   gap: 6px;
   align-items: end;
 }
+.chat-composer > .chat-suggestions { grid-column: 1 / -1; }
 .chat-input {
   min-height: 44px;
   max-height: 180px;

@@ -5,7 +5,7 @@
 .s-sheet-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-sheet, 80);
   background: var(--s-backdrop);
 }
 

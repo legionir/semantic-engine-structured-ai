@@ -169,6 +169,34 @@ async function main() {
         );
     });
 
+    const planText = steps => JSON.stringify({
+        action: "tool_call",
+        tool_calls: [{ name: "plan_update", arguments: { steps: Array.from({ length: steps }, (_, i) => ({
+            id: `s${i + 1}`, title: `Step ${i + 1}: implement part ${i + 1}`, status: "pending", agent: "implementation"
+        })) } }]
+    });
+
+    const streamThrough = text => {
+        const guard = new RepetitionGuardModule.RepetitionGuard();
+        for (let i = 0; i < text.length; i += 37) {
+            const found = guard.push(text.slice(i, i + 37));
+            if (found) return found;
+        }
+        return null;
+    };
+
+    await test("a healthy 40-step plan_update streams through the guard", () => {
+        assert.equal(streamThrough(planText(40)), null);
+        assert.equal(streamThrough(planText(25)), null);
+        assert.equal(streamThrough(planText(120)), null, "longer than the window, cut mid-string");
+    });
+
+    await test("the degenerate ','title' x126 sample still trips the guard", () => {
+        const degenerate = '{"action":"tool_call","steps":["a' + '","title'.repeat(126) + '"';
+        assert.equal(typeof streamThrough(degenerate), "string");
+        assert.equal(typeof RepetitionGuardModule.describeLoop('{"a":1' + ',"title"'.repeat(126)), "string");
+    });
+
     console.log("\ntool load (RT-11)");
 
     const { selectToolLoad } = require("../../agent/prompt/ToolLoad");
