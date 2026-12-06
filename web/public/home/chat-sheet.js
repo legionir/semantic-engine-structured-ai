@@ -189,7 +189,7 @@ export function openChatMenuSheet({ chat, onNew, onPin, onDelete, trigger }) {
     const menu = document.createElement("div");
     menu.className = "home-menu";
 
-    const add = (label, glyph, onClick, { disabled = false } = {}) => {
+    const add = (label, glyph, onClick, { disabled = false, twoStep = null } = {}) => {
 
         const row = document.createElement("button");
         row.type = "button";
@@ -210,16 +210,23 @@ export function openChatMenuSheet({ chat, onNew, onPin, onDelete, trigger }) {
         row.append(main);
 
         row.addEventListener("click", () => {
+            /* two-step destructive rows: the first tap arms, the second acts */
+            if (twoStep && !row.classList.contains("is-armed")) {
+                row.classList.add("is-armed");
+                title.textContent = twoStep.armed;
+                return;
+            }
             sheet.close();
             onClick();
         });
 
         menu.append(row);
+        return row;
     };
 
     add("New chat", "edit", onNew);
     add(chat?.pinned ? "Unpin" : "Pin", "pin", onPin, { disabled: !chat });
-    add("Delete chat", "trash", onDelete, { disabled: !chat });
+    add("Delete chat", "trash", onDelete, { disabled: !chat, twoStep: { armed: "Tap again to delete" } });
 
     const sheet = createSheet({ title: chat ? chat.title : "Chat", content: menu, trigger, label: "Chat menu" });
     sheetRef.sheet = sheet;

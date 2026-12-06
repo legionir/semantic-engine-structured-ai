@@ -60,3 +60,13 @@ button.s-row:active {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* a destructive two-step row: armed means the next tap acts (UI-3.1) */
+button.s-row.is-armed {
+  color: var(--s-bad);
+  background: color-mix(in srgb, var(--s-bad) 8%, transparent);
+}
+
+button.s-row.is-armed .s-row-title {
+  color: inherit;
+}

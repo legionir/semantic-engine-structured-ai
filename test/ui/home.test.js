@@ -310,6 +310,48 @@ async function main() {
             { label: "the new chat being created" });
     });
 
+    await test("chat: deleting a chat confirms in the menu sheet, without a native confirm", async () => {
+
+        replies.set("POST /api/chats", { chat: { id: "c-9", title: "Scratch pad", messages: [] } });
+        replies.set("GET /api/chats/c-9", { chat: { id: "c-9", title: "Scratch pad", messages: [] } });
+        replies.set("DELETE /api/chats/c-9", { ok: true });
+
+        byId("homeTabChat").dispatch("click");
+        await waitFor(() => document.querySelector(".chat-new"), { label: "the chat mounting" });
+
+        document.querySelector(".chat-new").dispatch("click");
+        await waitFor(() => requests().some(request => request.method === "POST" && request.url === "/api/chats"),
+            { label: "the chat being created" });
+        await sleep(20);
+
+        document.querySelector(".chat-tool.menu").dispatch("click");
+        await sleep(10);
+
+        const sheet = () => document.querySelector(".s-sheet-backdrop");
+        assert.ok(sheet(), "the chat menu opens");
+
+        const deleteRow = [...sheet().querySelectorAll(".s-row-title")]
+            .find(title => title.textContent === "Delete chat").closest(".s-row");
+        deleteRow.dispatch("click");
+        await sleep(5);
+
+        assert.ok(deleteRow.classList.contains("is-armed"), "the first tap only arms the row");
+        assert.match(deleteRow.querySelector(".s-row-title").textContent, /Tap again to delete/);
+        assert.strictEqual(
+            requests().filter(request => request.method === "DELETE" && request.url === "/api/chats/c-9").length,
+            0,
+            "no delete after the first tap"
+        );
+
+        deleteRow.dispatch("click");
+        await waitFor(() => !document.querySelector(".s-sheet-backdrop"), { label: "the sheet closing" });
+        assert.strictEqual(
+            requests().filter(request => request.method === "DELETE" && request.url === "/api/chats/c-9").length,
+            1,
+            "the second tap deletes"
+        );
+    });
+
     await test("chat: failed send offers Retry; the composer hugs the keyboard", async () => {
 
         replies.set("POST /api/chats", { chat: { id: "c-1", title: "New direct chat", messages: [] } });

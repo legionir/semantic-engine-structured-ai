@@ -129,7 +129,7 @@ async function newChat() {
 
 async function deleteChat() {
 
-    if (!state.chat || !globalThis.confirm?.(`Delete the chat "${state.chat.title}"?`)) return;
+    if (!state.chat) return;
 
     try {
         await api(`/api/chats/${encodeURIComponent(state.chat.id)}`, { method: "DELETE" });
