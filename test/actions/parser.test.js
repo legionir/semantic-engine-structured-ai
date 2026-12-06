@@ -349,6 +349,46 @@ async function main() {
     });
 
 
+    await test("review #18: an unregistered agent name keeps persona, skills and tools for the validator", async () => {
+
+        const structured = {
+            version: "1.0",
+            tool_calls: null,
+            delegations: [
+                {
+                    id: "a3",
+                    agent: "code_analysys",
+                    persona: "Code reviewer",
+                    skills: ["qa-engineer"],
+                    tools: ["fs_read"],
+                    task: "Analyze X",
+                    depends_on: []
+                }
+            ],
+            response: null,
+            data: null,
+            error: null,
+            action: "delegate",
+            performed: null
+        };
+
+        /* the repair leaves the fields alone, so the validator reports the
+           real problem instead of a healed delegation to an unknown agent */
+        assert.throws(
+            () => actions.readModelAction(envelopeOf(structured)),
+            /either a registered agent or an ad-hoc persona/
+        );
+
+        const { repairStructuredAction } = require(path.join(REPO, "agent", "actions", "ResponseRepair"));
+        const repaired = repairStructuredAction(JSON.parse(JSON.stringify(structured)));
+        const delegation = (repaired.action || repaired).delegations[0];
+
+        assert.equal(delegation.persona, "Code reviewer");
+        assert.deepEqual(delegation.skills, ["qa-engineer"]);
+        assert.deepEqual(delegation.tools, ["fs_read"]);
+    });
+
+
     await test("RT-16: an ad-hoc delegation keeps its persona, skills and tools", async () => {
 
         const action = actions.readModelAction(envelopeOf({

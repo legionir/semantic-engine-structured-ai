@@ -107,6 +107,7 @@ module.exports = function bindKits(host) {
 
     actionKit.bind({
         toolsOf: () => TOOLS_OF(),
+        isRegisteredAgent: name => AGENT_REGISTRY_OF().has(name),
         events,
         logLine
     });

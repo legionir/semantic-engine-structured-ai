@@ -314,6 +314,23 @@ async function main() {
         assert.equal(removeDuplicateKeys(text), null);
     });
 
+    await test("tool arguments with duplicate keys keep the first value even when they parse (review #17)", () => {
+
+        const { parseToolArguments } = require("../../agent/actions/ActionParser");
+
+        /* parses cleanly, where JSON.parse alone would keep "b.js" */
+        const parsed = parseToolArguments('{"path":"a.js","content":"x","path":"b.js"}');
+        assert.deepEqual(parsed.arguments, { path: "a.js", content: "x" });
+        assert.equal(parsed.repaired, true);
+
+        /* the salvage pass applies the same rule */
+        const salvaged = parseToolArguments('note {"path":"a.js","path":"b.js"} trailing');
+        assert.deepEqual(salvaged.arguments, { path: "a.js" });
+
+        /* clean arguments are untouched and not reported as repaired */
+        assert.deepEqual(parseToolArguments('{"path":"a.js"}'), { arguments: { path: "a.js" }, repaired: false });
+    });
+
     const RepetitionGuardModule = require("../../agent/providers/RepetitionGuard");
 
     await test("a repeated JSON key trips the guard", () => {

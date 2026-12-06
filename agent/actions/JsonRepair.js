@@ -13,6 +13,10 @@
 | removes duplicate keys per object level, keeping the first value: a
 | loop's later copies carry no new information.
 |
+| JSON.parse keeps the LAST copy of a duplicate key, so the two only agree
+| when this pass runs first: ActionParser.parseToolArguments runs it before
+| its first JSON.parse (review #17), never only after a parse failed.
+|
 | The scan is string-aware and depth-aware, so legitimate repeated keys in
 | sibling objects (one "title" per plan step) are never touched.
 |--------------------------------------------------------------------------

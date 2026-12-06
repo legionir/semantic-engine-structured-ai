@@ -362,10 +362,14 @@ function repairStructuredAction(value) {
                    from its registry entry, so populated copies of those fields
                    are deterministic noise the runtime drops instead of
                    spending a retry on them. Empty arrays stay a validation
-                   error: they are ambiguous, not noise. */
+                   error: they are ambiguous, not noise. Review #18: only for
+                   an agent the registry really has; a misspelled or ad-hoc
+                   name keeps its fields so the validator's real error (and
+                   the model's intent) survive. */
                 if (
                     typeof delegation.agent === "string" &&
-                    delegation.agent.trim() !== ""
+                    delegation.agent.trim() !== "" &&
+                    ctx.isRegisteredAgent(delegation.agent)
                 ) {
 
                     const cleared = [];
