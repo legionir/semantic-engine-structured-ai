@@ -18,6 +18,7 @@ import { refreshSystemWarnings, updateChanged } from "./system-view.js";
 import { refreshInterrupted } from "./interrupted-controller.js";
 import { onMcpEvent } from "./mcp-controller.js";
 import { authenticatedUrl } from "./auth-transport.js";
+import { nextDelay } from "./backoff.js";
 import { restoreScroll } from "./project-switch.js";
 import { loadGatewayHealth } from "./health-controller.js";
 import { refreshSchedules } from "./schedules-controller.js";
@@ -145,7 +146,7 @@ function eventsUrl() {
 */
 const resume = { url: null, id: null };
 let retryTimer = null;
-let retryDelay = 1000;
+let retryAttempt = 0;
 
 
 function streamUrl() {
@@ -161,15 +162,16 @@ function streamUrl() {
 }
 
 
-/* the browser gave up on a stream (an error status): the page retries */
+/* the browser gave up on a stream (an error status): the page retries on
+   the backoff schedule (UI-5.3), jittered so clients do not re-sync */
 function scheduleReconnect() {
 
     clearTimeout(retryTimer);
     retryTimer = setTimeout(() => {
         retryTimer = null;
         if (typeof document === "undefined" || !document.hidden) connect();
-    }, retryDelay);
-    retryDelay = Math.min(retryDelay * 2, 15000);
+    }, nextDelay(retryAttempt));
+    retryAttempt = Math.min(retryAttempt + 1, 10);
 }
 
 
@@ -254,7 +256,7 @@ export function connect() {
         }
 
         if (payload.type === "snapshot") {
-            retryDelay = 1000;
+            retryAttempt = 0;
             /* plan U7: back from a dropped connection, the server's health is read again */
             if (state.reconnecting) void loadGatewayHealth();
             applySnapshot(payload.snapshot);

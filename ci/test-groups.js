@@ -232,6 +232,7 @@ const GROUPS = [
         name: "ui",
         description: "console UI (DOM harness)",
         files: [
+            "test/ui/backoff.test.js",
             "test/ui/ui.test.js",
             "test/ui/reactive.test.js",
             "test/ui/modules.test.js",

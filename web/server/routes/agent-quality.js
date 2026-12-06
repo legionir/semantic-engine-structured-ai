@@ -39,7 +39,7 @@ const core = require("../../../agent");
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const RunSnapshots = core.RunSnapshots;
-const SnapshotGitInit = require("../../../agent/runtime/SnapshotGitInit");
+const SnapshotGitInit = core.SnapshotGitInit;
 const ReviewRunner = core.ReviewRunner;
 
 

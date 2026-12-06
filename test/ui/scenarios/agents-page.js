@@ -17,6 +17,7 @@ const assert = require("assert");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const harness = require("../harness");
+const { waitFor } = require("../../helpers/wait-for");
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -488,7 +489,7 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
         assert.match(dialog().querySelector(".agents-md").textContent, /No instructions/);
 
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-        await sleep(250);
+        await waitFor(() => !document.querySelector(".s-sheet.agents-modal"), { label: "the sheet closing on Escape" });
         assert.equal(document.querySelector(".s-sheet.agents-modal"), null);
         assert.equal(document.querySelectorAll(".s-sheet-backdrop").length, 0);
         assert.equal(backdrops().length, 0);

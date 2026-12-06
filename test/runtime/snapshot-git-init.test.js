@@ -11,7 +11,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const { initRepository } = require("../../agent/runtime/SnapshotGitInit");
+const { initRepository } = require("../../agent").SnapshotGitInit;
 
 const results = [];
 

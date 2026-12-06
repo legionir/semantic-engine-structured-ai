@@ -61,6 +61,7 @@ const MODULES = {
     RunCorrections: "./runtime/RunCorrections",
     RunManager: "./runtime/RunManager",
     RunSnapshots: "./runtime/RunSnapshots",
+    SnapshotGitInit: "./runtime/SnapshotGitInit",
     SystemResources: "./runtime/SystemResources",
     UpdateManager: "./update/UpdateManager",
     UpdateSwap: "./update/UpdateSwap",
