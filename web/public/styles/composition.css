@@ -119,8 +119,9 @@
 /* a project just opened: its conversation is still on its way */
 .status-pill.loading { opacity: .7; }
 .status-pill.stale::before { display: none; }
-.status-pill.failed,
-.status-pill.cancelled { color: var(--bad); border-color: rgba(255, 107, 125, .45); background: rgba(255, 107, 125, .09); }
+/* U7: a stopped run is not a failed one — stopped is a calm warn */
+.status-pill.failed { color: var(--bad); border-color: rgba(255, 107, 125, .45); background: rgba(255, 107, 125, .09); }
+.status-pill.cancelled { color: var(--warn); border-color: rgba(217, 119, 6, .45); background: rgba(217, 119, 6, .09); }
 
 @keyframes status-pill-pulse {
   0%, 100% {

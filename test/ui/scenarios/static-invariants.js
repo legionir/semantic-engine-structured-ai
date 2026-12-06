@@ -159,10 +159,14 @@ module.exports = async function StaticInvariants({ test }) {
         /* the palette offers it too */
         assert.match(app("palette-controller.js"), /\{\s*id:\s*"agentsButton",\s*title:\s*"Agents"/);
 
-        /* on phones the panel opens as a page, but it is not a fifth tab */
+        /* UI-2.5: Agents opens as a bottom sheet, never a phone page */
         const tabs = app("mobile-tabs.js");
-        assert.match(tabs, /PAGE_DIALOGS\s*=\s*\{[^}]*agents:\s*"agents-modal"/);
+        assert.doesNotMatch(tabs, /agents:\s*"agents-modal"/);
         assert.doesNotMatch(tabs, /TAB_TARGETS\s*=\s*\{[^}]*agents/);
+
+        const agentsController = app("agents-controller.js");
+        assert.match(agentsController, /createSheet\(/, "Agents opens through the shared sheet");
+        assert.match(agentsController, /className:\s*"agents-modal"/);
 
         /* the icon rules (shared box + own svg): the generic icon test derives
            them from index.html, so pin them here to keep the wiring standalone */

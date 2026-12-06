@@ -182,6 +182,7 @@
     "PUT /api/projects/:projectId/agents/:name",
     "DELETE /api/projects/:projectId/agents/:name",
     "GET /api/snapshots",
+    "POST /api/snapshots/git-init",
     "GET /api/snapshots/:runId",
     "POST /api/snapshots/:runId/revert",
     "POST /api/snapshots/:runId/decision",

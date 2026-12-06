@@ -119,6 +119,11 @@ export function createState() {
         submitting: false,
         uploading: false,
 
+        /* UI-2.2/2.4: how the last run ended and what started it, so the
+           outcome card can offer Resume/Retry of the same payload */
+        lastRunError: null,
+        lastRunPayload: null,
+
         /* header */
         workspace: "",
         workspaceDir: null,

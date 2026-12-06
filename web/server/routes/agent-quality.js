@@ -7,6 +7,10 @@
 |
 |   GET  /api/snapshots?projectId=               runs with a snapshot,
 |                                                 newest first
+|   POST /api/snapshots/git-init                 create a git repository in
+|                                                 the project root {projectId?}
+|                                                 (UI-2.6; a workspace already
+|                                                 inside one answers 409)
 |   GET  /api/snapshots/:runId?projectId=        what that run changed
 |                                                 (files with their line
 |                                                 counts and review decision,
@@ -35,6 +39,7 @@ const core = require("../../../agent");
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const RunSnapshots = core.RunSnapshots;
+const SnapshotGitInit = require("../../../agent/runtime/SnapshotGitInit");
 const ReviewRunner = core.ReviewRunner;
 
 
@@ -137,6 +142,16 @@ module.exports = async function AgentQualityRoutes(shared, request) {
             const root = rootFor(shared, body.projectId);
 
             sendJson(res, 200, await RunSnapshots.decide(root, decodeURIComponent(decision[1]), body.paths, body.decision));
+            return true;
+        }
+
+        /* UI-2.6: the empty Changes view's "create repository" action */
+        if (pathname === "/api/snapshots/git-init" && req.method === "POST") {
+
+            const body = await jsonBody(req);
+            const root = rootFor(shared, body.projectId);
+
+            sendJson(res, 200, await SnapshotGitInit.initRepository(root));
             return true;
         }
 

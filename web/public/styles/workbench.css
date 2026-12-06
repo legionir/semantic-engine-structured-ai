@@ -278,6 +278,21 @@ button.changes-run[aria-selected="true"] { border-color: var(--accent); backgrou
 .changes-run-id { font-family: var(--mono); font-size: 10.5px; color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .changes-overview { display: flex; flex-direction: column; gap: 12px; }
+
+/* UI-2.6: an empty Changes view in a folder without git explains itself */
+.changes-empty-git {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px 16px;
+  border-radius: var(--r-lg);
+  border: 1px dashed var(--line);
+  background: var(--panel);
+}
+.changes-empty-git h3 { margin: 0; font-size: 14px; }
+.changes-empty-git p { margin: 0; max-width: 52ch; }
+.changes-empty-git .changes-git-init { min-height: 44px; padding: 0 18px; font-weight: 650; }
 .changes-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stat-card {
   display: flex;

@@ -120,13 +120,10 @@ function assertRunId(runId) {
 }
 
 
-/*
-| Whether `root` or a folder above it has a .git entry (a directory, or the
-| file of a worktree / submodule). Checked before any git process starts:
-| spawning one blocks the event loop for a few milliseconds, and a run in a
-| workspace without git must not pay that at its start and end — with ten
-| runs starting together it added up past the P1 lag budget.
-*/
+/* Whether `root` or a folder above it has a .git entry (a directory, or the
+   file of a worktree / submodule). Checked before any git process starts:
+   spawning one blocks the event loop for a few milliseconds, and a run in
+   a workspace without git must not pay that at its start and end. */
 function hasGitAbove(root) {
 
     let current = path.resolve(root);
@@ -687,5 +684,8 @@ module.exports = {
     summary,
     list,
     remove,
-    enabled
+    enabled,
+    git,
+    hasGitAbove,
+    notRepository
 };

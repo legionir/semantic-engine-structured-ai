@@ -27,6 +27,7 @@ import { openTaskChanges } from "./changes-controller.js";
 import { openReview } from "./quality-controller.js";
 import { deleteMessage, editMessage, isRewindable } from "./message-actions.js";
 import { syncDirection } from "./direction.js";
+import { OutcomeView } from "./run-outcome.js";
 
 
 export function openExecutionModal() {
@@ -226,6 +227,9 @@ export function mountViews() {
     });
 
     bindRunControls();
+
+    /* UI-2.2/2.3/2.4: the end-of-run card above the composer */
+    mount(el("runOutcome"), OutcomeView, ["run", "health", "composer"]);
 
     bind(["approvals"], () => approvals.sync());
 

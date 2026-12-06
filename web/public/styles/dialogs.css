@@ -1063,8 +1063,10 @@ button.ghost.danger:hover { background: var(--bad); color: #fff; border-color: v
 .update-stop-choice { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; }
 .warning-text { color: var(--warn, #c98a00); }
 
-/* Agents panel (agents-controller.js) */
-.agents-body { display: flex; flex-direction: column; gap: 8px; }
+/* Agents panel (agents-controller.js, UI-2.5: a bottom sheet, not a modal page) */
+.agents-sheet-content { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.agents-sheet-subtitle { margin: 0; color: var(--muted); font-size: 12px; line-height: var(--lh-tight, 1.35); overflow-wrap: anywhere; }
+.agents-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .agents-list-view { display: flex; flex-direction: column; gap: 14px; }
 /* Internal / Project / Discussion: one list per tab, counts in the labels */
 .agents-tabs .segment { min-height: 30px; font-size: 12.5px; }

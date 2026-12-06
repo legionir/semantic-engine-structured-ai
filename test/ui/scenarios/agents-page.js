@@ -138,11 +138,12 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
         button.dispatch("click");
         await sleep(20);
 
-        const dialog = () => document.querySelector(".modal.agents-modal");
+        const dialog = () => document.querySelector(".s-sheet.agents-modal");
         assert.ok(dialog(), "the Agents panel opened");
-        assert.equal(backdrops().length, 1);
+        assert.equal(document.querySelectorAll(".s-sheet-backdrop").length, 1, "one sheet backdrop, no modal page");
+        assert.equal(backdrops().length, 0, "Agents is no longer a modal page on phones");
 
-        const subtitle = dialog().querySelector(".modal-subtitle").textContent.split("·").map(item => item.trim());
+        const subtitle = dialog().querySelector(".agents-sheet-subtitle").textContent.split("·").map(item => item.trim());
         assert.deepEqual(subtitle, ["2 internal", "1 project", "1 personas"]);
 
         /* three tabs carry their counts; only the chosen tab's list is drawn */
@@ -192,7 +193,7 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
 
     await test("an agent's detail shows every field and renders its instructions as markdown (item 37)", async () => {
 
-        const dialog = () => document.querySelector(".modal.agents-modal");
+        const dialog = () => document.querySelector(".s-sheet.agents-modal");
         const row = name => dialog().querySelector(`.agent-row[data-agent="${name}"]`);
 
         row("code_analysis").dispatch("click");
@@ -239,7 +240,7 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
 
     await test("an internal override is edited through AGENT_OVERRIDES only (item 38)", async () => {
 
-        const dialog = () => document.querySelector(".modal.agents-modal");
+        const dialog = () => document.querySelector(".s-sheet.agents-modal");
         dialog().querySelector('.agent-row[data-agent="code_analysis"]').dispatch("click");
         await sleep(5);
 
@@ -286,7 +287,7 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
 
     await test("resetting an override asks first, then DELETEs it (item 39)", async () => {
 
-        const dialog = () => document.querySelector(".modal.agents-modal");
+        const dialog = () => document.querySelector(".s-sheet.agents-modal");
         console_.reply("DELETE /api/agents/code_analysis", { agent: {} });
         console_.reply("/api/agents", withoutOverride(listing()));
 
@@ -297,7 +298,8 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
         assert.ok(confirm, "reset asks first");
         assert.match(confirm.textContent, /Reset override/);
         assert.match(confirm.textContent, /code_analysis/);
-        assert.equal(backdrops().length, 2);
+        assert.equal(backdrops().length, 1, "the confirm dialog stacks over the sheet");
+        assert.equal(document.querySelectorAll(".s-sheet-backdrop").length, 1, "the sheet stays open under it");
 
         [...confirm.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Cancel").dispatch("click");
         await sleep(10);
@@ -320,7 +322,7 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
 
     await test("a project agent's bad fields never leave the browser; a 400 lands next to its field (item 41)", async () => {
 
-        const dialog = () => document.querySelector(".modal.agents-modal");
+        const dialog = () => document.querySelector(".s-sheet.agents-modal");
         dialog().querySelector(".agents-back").dispatch("click");
         await sleep(5);
 
@@ -375,7 +377,7 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
 
     await test("a valid project agent is created and appears in the list (item 40)", async () => {
 
-        const dialog = () => document.querySelector(".modal.agents-modal");
+        const dialog = () => document.querySelector(".s-sheet.agents-modal");
         const form = dialog().querySelector("form.agents-form");
         assert.ok(form, "the create form is still open from the 400");
 
@@ -397,13 +399,13 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
         assert.match(dialog().querySelector(".agents-msg").textContent, /Created builder/);
         assert.ok(dialog().querySelector('.agent-row[data-agent="builder"]'), "the new agent is listed");
         assert.ok(dialog().querySelector('.agent-row[data-agent="reviewer"]'));
-        const subtitle = dialog().querySelector(".modal-subtitle").textContent.split("·").map(item => item.trim());
+        const subtitle = dialog().querySelector(".agents-sheet-subtitle").textContent.split("·").map(item => item.trim());
         assert.deepEqual(subtitle, ["2 internal", "2 project", "1 personas"], "the counts follow the mutation");
     });
 
     await test("a project agent is edited and deleted through /api/projects/:id/agents (item 40)", async () => {
 
-        const dialog = () => document.querySelector(".modal.agents-modal");
+        const dialog = () => document.querySelector(".s-sheet.agents-modal");
         dialog().querySelector('.agent-row[data-agent="reviewer"]').dispatch("click");
         await sleep(5);
         assert.equal(dialog().querySelector(".agents-detail-title").textContent, "reviewer");
@@ -466,7 +468,7 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
 
     await test("discussion personas open read-only at their model_role layer", async () => {
 
-        const dialog = () => document.querySelector(".modal.agents-modal");
+        const dialog = () => document.querySelector(".s-sheet.agents-modal");
         [...dialog().querySelectorAll(".agents-tabs .segment")][2].dispatch("click");
         await sleep(5);
         dialog().querySelector('.agent-row[data-agent="Security Agent"]').dispatch("click");
@@ -485,9 +487,10 @@ module.exports = async function agentsPageCases({ test, backdrops, console_ }) {
         assert.equal(dialog().querySelector(".agents-delete"), null);
         assert.match(dialog().querySelector(".agents-md").textContent, /No instructions/);
 
-        dialog().querySelector(".modal-close").dispatch("click");
-        await sleep(20);
-        assert.equal(document.querySelector(".modal.agents-modal"), null);
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await sleep(250);
+        assert.equal(document.querySelector(".s-sheet.agents-modal"), null);
+        assert.equal(document.querySelectorAll(".s-sheet-backdrop").length, 0);
         assert.equal(backdrops().length, 0);
         assert.equal(document.body.classList.contains("page-open"), false,
             "the phone page state clears with the dialog");

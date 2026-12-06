@@ -140,6 +140,10 @@ async function main() {
 
     await runScenario("./scenarios/mobile-tabs", { test, backdrops, console_ });
 
+    console.log("\nrun outcome card");
+
+    await runScenario("./scenarios/run-outcome", { test, backdrops, console_ });
+
     const failed =
         results.filter(item => !item.ok);
 
