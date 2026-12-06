@@ -30,6 +30,8 @@ module.exports = {
     truncatedResponseError: ActionErrors.truncatedResponseError,
 
     parseArguments: ActionNormalizer.parseArguments,
+    missingRequiredArguments: ActionNormalizer.missingRequiredArguments,
+    assertRequiredArguments: ActionNormalizer.assertRequiredArguments,
     keepDeclaredArguments: ActionNormalizer.keepDeclaredArguments,
 
     repairMarkdownPathArguments: ResponseRepair.repairMarkdownPathArguments,

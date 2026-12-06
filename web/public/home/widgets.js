@@ -12,6 +12,7 @@
 
 import { render } from "../vendor/preact.module.js";
 import { createEventSource } from "../app/auth-transport.js";
+import { showToast } from "../ui/toast.js";
 import { api, html } from "./api.js";
 
 const LOCALE = "en";
@@ -23,6 +24,7 @@ const state = {
     errors: [],
     dir: "",
     canEdit: false,
+    editing: false,
     data: new Map(),
     timers: new Map()
 };
@@ -168,17 +170,33 @@ export async function loadWidgets() {
 }
 
 
+/* B12: no native confirm. Edit mode guards the delete, and the toast's
+   Undo puts the widget back through the same PUT the editor uses. */
 async function removeWidget(widget) {
-
-    if (!globalThis.confirm?.(`Remove the "${widget.title}" widget?`)) return;
 
     try {
         await api(`/api/dashboard/widgets/${encodeURIComponent(widget.id)}`, { method: "DELETE" });
     } catch (error) {
         state.error = error.message;
+        draw();
+        return;
     }
 
     await loadWidgets();
+
+    showToast({
+        message: `Removed "${widget.title}"`,
+        actionLabel: "Undo",
+        duration: 6000,
+        onAction: async () => {
+            try {
+                await api(`/api/dashboard/widgets/${encodeURIComponent(widget.id)}`, { method: "PUT", body: widget });
+            } catch (error) {
+                state.error = error.message;
+                draw();
+            }
+        }
+    });
 }
 
 
@@ -229,9 +247,9 @@ function Widget({ widget }) {
                 ${widget.source && html`
                     <button type="button" class="widget-tool refresh" title="Refresh" aria-label=${`Refresh ${widget.title}`}
                         onClick=${() => loadData(widget, true)}></button>`}
-                ${state.canEdit && html`
-                    <button type="button" class="widget-tool remove" title="Remove widget" aria-label=${`Remove ${widget.title}`}
-                        onClick=${() => removeWidget(widget)}></button>`}
+                ${state.editing && html`
+                    <button type="button" class="widget-remove" aria-label=${`Remove ${widget.title}`}
+                        onClick=${() => removeWidget(widget)}>Remove</button>`}
             </header>
             ${widget.text && html`<p class="widget-text">${widget.text}</p>`}
             ${widget.source && loaded && html`<${Values} widget=${widget} data=${data} />`}
@@ -248,6 +266,14 @@ function Widgets() {
 
     return html`
         ${state.error && html`<p class="widget-error" role="alert">${state.error}</p>`}
+        ${state.canEdit && html`
+            <div class="home-edit-row">
+                <button type="button" class="s-btn ${state.editing ? "s-btn--primary" : "s-btn--tonal"}"
+                    aria-pressed=${state.editing ? "true" : "false"}
+                    onClick=${() => { state.editing = !state.editing; draw(); }}>
+                    ${state.editing ? "Done" : "Edit"}</button>
+                ${state.editing && html`<span class="home-edit-hint">Tap Remove on a widget; Undo brings it back.</span>`}
+            </div>`}
         ${state.sections.map(section => html`
             <section class="home-section" aria-label=${section.name}>
                 <h2 class="home-section-title">${section.name}</h2>

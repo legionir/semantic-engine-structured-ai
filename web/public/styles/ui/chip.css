@@ -1,0 +1,38 @@
+/*
+| Chips (UI-0.4) — token-only. Display chips stay compact; chips that act
+| as buttons keep the 44px touch target.
+*/
+
+.s-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 32px;
+  padding: 0 var(--sp-3);
+  background: var(--s-surface-2);
+  color: var(--s-text);
+  border: 1px solid var(--s-line-soft);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+button.s-chip,
+.s-chip[role="button"] {
+  min-height: var(--tap-min);
+  border: 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.s-chip--ok    { color: var(--s-ok); }
+.s-chip--warn  { color: var(--s-warn); }
+.s-chip--bad   { color: var(--s-bad); }
+
+.s-chip--accent {
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+  border-color: transparent;
+}

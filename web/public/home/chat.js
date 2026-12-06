@@ -7,18 +7,32 @@
 | The model gets no tools, no project and no access to the server's
 | files (agent/dashboard/DirectChat.js). Images go as images, text files
 | as text; anything else is refused by the server with a clear message.
+|
+| UI-1.3 splits the old monolith: chat-view.js draws the messages,
+| chat-composer.js owns the floating composer, chat-sheet.js replaces the
+| conversation <select>. Sending is optimistic; a failed send keeps the
+| text and offers Retry.
+|--------------------------------------------------------------------------
 */
 
 import { render } from "../vendor/preact.module.js";
-import { Markdown } from "../app/markdown.js";
 import { directionOf, syncDirection } from "../app/direction.js";
-import { api, html, bytes, storageGet, storageSet } from "./api.js";
+import { api, html, storageGet, storageSet } from "./api.js";
+import { MessageLog, when } from "./chat-view.js";
+import { Composer, hugViewport } from "./chat-composer.js";
+import { openConversationSheet } from "./chat-sheet.js";
 
 const LAST_CHAT_KEY = "structured-ai.home.chat";
 /* the model the composer's picker chose; "" (Auto) is the default */
 const MODEL_KEY = "structured-ai.home.chat.model";
 /* the server enforces CHAT_MAX_ATTACHMENT_BYTES; this only stops a huge read */
 const LIMITS = Object.freeze({ fileBytes: 20 * 1024 * 1024 });
+
+const SUGGESTIONS = [
+    "Summarize this in three bullets",
+    "Explain this error and how to fix it",
+    "Draft a short reply"
+];
 
 const state = {
     chats: [],
@@ -27,6 +41,7 @@ const state = {
     sending: false,
     error: "",
     loaded: false,
+    failed: null,
     model: storageGet(MODEL_KEY) || "",
     modelGroups: null
 };
@@ -52,7 +67,7 @@ function scrollToEnd() {
 async function refreshList() {
 
     const { chats } = await api("/api/chats");
-    state.chats = chats;
+    state.chats = Array.isArray(chats) ? chats : [];
 }
 
 
@@ -148,7 +163,7 @@ async function addFiles(fileList) {
     for (const file of [...(fileList || [])]) {
 
         if (file.size > LIMITS.fileBytes) {
-            state.error = `${file.name} is larger than ${bytes(LIMITS.fileBytes)}`;
+            state.error = `${file.name} is larger than ${LIMITS.fileBytes / 1024 / 1024} MB`;
             continue;
         }
 
@@ -163,24 +178,49 @@ async function addFiles(fileList) {
 }
 
 
-async function send(textarea) {
+function removeFile(index) {
 
-    const content = textarea.value.trim();
+    state.files.splice(index, 1);
+    draw();
+}
 
-    if (state.sending || (!content && state.files.length === 0)) return;
+
+function setModel(value) {
+
+    state.model = value;
+    storageSet(MODEL_KEY, value || null);
+    draw();
+}
+
+
+async function ensureChat() {
+
+    if (state.chat) return;
+
+    const { chat } = await api("/api/chats", { method: "POST", body: {} });
+    state.chat = chat;
+    storageSet(LAST_CHAT_KEY, chat.id);
+}
+
+
+/*
+| Optimistic send: the message appears at once and the server's reply
+| replaces the view. A failed send gives the text and the files back and
+| keeps them in `state.failed` so the Retry button can try again.
+*/
+async function doSend(content, files, textarea = null) {
+
+    content = (content || "").trim();
+
+    if (state.sending || (!content && files.length === 0)) return;
 
     state.sending = true;
     state.error = "";
-
-    const files = state.files;
+    state.failed = null;
 
     try {
 
-        if (!state.chat) {
-            const { chat } = await api("/api/chats", { method: "POST", body: {} });
-            state.chat = chat;
-            storageSet(LAST_CHAT_KEY, chat.id);
-        }
+        await ensureChat();
 
         /* shown at once; the server's copy replaces it with the answer */
         state.chat = {
@@ -191,8 +231,10 @@ async function send(textarea) {
             ]
         };
         state.files = [];
-        textarea.value = "";
-        syncDirection(textarea);
+        if (textarea) {
+            textarea.value = "";
+            syncDirection(textarea);
+        }
         draw();
         scrollToEnd();
 
@@ -211,20 +253,41 @@ async function send(textarea) {
     } catch (error) {
 
         state.error = error.message;
+        state.failed = { content, files };
 
         /* the message did not go: give it back to the box */
         if (state.chat) {
             state.chat = { ...state.chat, messages: state.chat.messages.filter(message => message.id !== "local") };
         }
-        textarea.value = content;
-        syncDirection(textarea);
         state.files = files;
+        if (textarea) {
+            textarea.value = content;
+            syncDirection(textarea);
+        }
     } finally {
         state.sending = false;
     }
 
     draw();
     scrollToEnd();
+}
+
+
+async function sendFromComposer(content, textarea) {
+
+    const files = state.files;
+    await doSend(content, files, textarea);
+}
+
+
+function retry() {
+
+    if (!state.failed) return;
+
+    const { content, files } = state.failed;
+    state.files = files;
+    state.failed = null;
+    doSend(content, files);
 }
 
 
@@ -235,7 +298,7 @@ function onKeyDown(event) {
 
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !coarse) {
         event.preventDefault();
-        send(event.currentTarget);
+        sendFromComposer(event.currentTarget.value, event.currentTarget);
     }
 }
 
@@ -251,67 +314,14 @@ function onPaste(event) {
 }
 
 
-/* "14:05" today, "Nov 28" before */
-function when(at) {
+function openConversations(event) {
 
-    const date = new Date(at);
-
-    if (Number.isNaN(date.getTime())) return "";
-
-    return date.toDateString() === new Date().toDateString()
-        ? date.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" })
-        : date.toLocaleDateString("en", { month: "short", day: "numeric" });
-}
-
-
-function Message({ message }) {
-
-    const dir = directionOf(message.content);
-    const attachments = message.attachments || [];
-
-    return html`
-        <div class=${`chat-message ${message.role}`}>
-            <div class=${`bubble ${message.role} ${dir}`} dir=${dir}>
-                ${message.role === "assistant"
-                    ? html`<${Markdown} text=${message.content} />`
-                    : html`<div class="message-content">${message.content}</div>`}
-                ${attachments.length > 0 && html`
-                    <ul class="chat-files">
-                        ${attachments.map(file => html`<li class="chat-file" title=${file.type}>${file.name} <span>${bytes(file.size)}</span></li>`)}
-                    </ul>`}
-            </div>
-            ${message.role !== "user" && message.model && html`<p class="chat-meta">${message.model}</p>`}
-        </div>`;
-}
-
-
-function modelValue(group, name) {
-
-    return group.prefix ? `${group.prefix}/${name}` : name;
-}
-
-
-function ModelPicker() {
-
-    const groups = (state.modelGroups || []).filter(group => (group.models || []).length > 0);
-    /* a saved choice whose provider disappeared stays selectable */
-    const known = new Set(groups.flatMap(group => group.models.map(name => modelValue(group, name))));
-    const stray = state.model && !known.has(state.model) ? [state.model] : [];
-
-    return html`
-        <select class="chat-model" aria-label="Model" title="Model for this chat"
-            value=${state.model}
-            onChange=${event => {
-                state.model = event.currentTarget.value;
-                storageSet(MODEL_KEY, state.model || null);
-            }}>
-            <option value="">Auto</option>
-            ${stray.map(name => html`<option value=${name}>${name}</option>`)}
-            ${groups.map(group => html`
-                <optgroup key=${group.name} label=${group.name}>
-                    ${group.models.map(name => html`<option value=${modelValue(group, name)}>${name}</option>`)}
-                </optgroup>`)}
-        </select>`;
+    openConversationSheet({
+        chats: state.chats,
+        current: state.chat?.id || null,
+        onPick: openChat,
+        trigger: event.currentTarget
+    });
 }
 
 
@@ -340,48 +350,37 @@ function Chat() {
         <div class="chat-main">
         <header class="chat-head">
             <h2 class="chat-title" dir=${chat ? directionOf(chat.title) : "ltr"}>${chat ? chat.title : "New direct chat"}</h2>
-            <select class="chat-picker" aria-label="Conversation"
-                onChange=${event => event.currentTarget.value && openChat(event.currentTarget.value)}>
-                ${!chat && html`<option value="" selected>New chat</option>`}
-                ${chat && !state.chats.some(item => item.id === chat.id) && html`<option value=${chat.id} selected>${chat.title}</option>`}
-                ${state.chats.map(item => html`<option value=${item.id} selected=${Boolean(chat && item.id === chat.id)}>${item.title}</option>`)}
-            </select>
+            <button type="button" class="chat-picker-button" aria-haspopup="dialog"
+                aria-label="Conversations" title="Conversations"
+                onClick=${openConversations}>
+                <span class="chat-picker-title">${chat ? chat.title : "New chat"}</span>
+                <span class="chat-picker-caret" aria-hidden="true">▾</span>
+            </button>
             <button type="button" class="chat-tool new" title="New chat" aria-label="New chat" onClick=${newChat}></button>
             <button type="button" class="chat-tool delete" title="Delete this chat" aria-label="Delete this chat"
                 disabled=${!chat || state.sending} onClick=${deleteChat}></button>
         </header>
 
-        <div class="chat-messages" role="log" aria-live="polite">
-            ${messages.length === 0 && html`
-                <div class="chat-empty">
-                    <p><strong>Ask anything.</strong></p>
-                    <p>A direct chat with the model: no tools, no project and no access to the server's files. Attach images or text files to talk about them.</p>
-                </div>`}
-            ${messages.map(message => html`<${Message} key=${message.id} message=${message} />`)}
-            ${state.sending && html`<div class="chat-message assistant"><div class="bubble pending">Thinking…</div></div>`}
-        </div>
+        <${MessageLog} messages=${messages} sending=${state.sending} empty=${html`
+            <div class="chat-empty">
+                <p><strong>Ask anything.</strong></p>
+                <p>A direct chat with the model: no tools, no project and no access to the server's files. Attach images or text files to talk about them.</p>
+            </div>`} />
 
-        ${state.error && html`<p class="chat-error" role="alert">${state.error}</p>`}
-
-        ${state.files.length > 0 && html`
-            <ul class="chat-files chat-draft-files" aria-label="Files to send">
-                ${state.files.map((file, index) => html`
-                    <li class="chat-file">${file.name} <span>${bytes(file.size)}</span>
-                        <button type="button" class="chat-file-remove" aria-label=${`Remove ${file.name}`}
-                            onClick=${() => { state.files.splice(index, 1); draw(); }}>×</button>
-                    </li>`)}
-            </ul>`}
-
-        <form class="chat-composer" onSubmit=${event => { event.preventDefault(); send(event.currentTarget.querySelector("textarea")); }}>
-            <textarea class="chat-input" rows="2" placeholder="Message the model…" aria-label="Message"
-                onInput=${event => syncDirection(event.currentTarget)} onKeyDown=${onKeyDown} onPaste=${onPaste}></textarea>
-            <${ModelPicker} />
-            <label class="chat-tool attach" title="Attach images or text files">
-                <span class="visually-hidden">Attach files</span>
-                <input type="file" multiple hidden onChange=${event => { addFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
-            </label>
-            <button type="submit" class="chat-tool send" title="Send" aria-label="Send" disabled=${state.sending}></button>
-        </form>
+        <${Composer}
+            sending=${state.sending}
+            error=${state.error}
+            files=${state.files}
+            model=${state.model}
+            modelGroups=${state.modelGroups}
+            suggestions=${messages.length === 0 && !state.sending ? SUGGESTIONS : []}
+            onSend=${sendFromComposer}
+            onRetry=${state.failed ? retry : null}
+            onRemoveFile=${removeFile}
+            onModelChange=${setModel}
+            onAddFiles=${addFiles}
+            onKeyDown=${onKeyDown}
+            onPaste=${onPaste} />
         </div>`;
 }
 
@@ -389,6 +388,7 @@ function Chat() {
 export async function mountChat(element) {
 
     container = element;
+    hugViewport(element);
     draw();
 
     element.addEventListener("dragover", event => {

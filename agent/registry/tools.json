@@ -715,6 +715,30 @@
   {
     "type": "function",
     "function": {
+      "name": "git_init",
+      "description": "Create a new Git repository in the folder (git init). Optionally set the initial branch name. The folder must already exist.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "cwd": {
+            "type": "string",
+            "description": "Folder to turn into a new Git repository."
+          },
+          "initial_branch": {
+            "type": "string",
+            "description": "Initial branch name (--initial-branch). Defaults to the git installation's own default."
+          }
+        },
+        "required": [
+          "cwd"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "git_status",
       "description": "Show the current Git repository status: branch, staged, unstaged, and untracked files, in short format.",
       "parameters": {

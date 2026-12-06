@@ -239,6 +239,14 @@
       "reason": "discards user work or rewrites published history"
     },
     {
+      "id": "repository_creation",
+      "tools": [
+        "git_init"
+      ],
+      "action": "require_approval",
+      "reason": "creates a new Git repository on disk"
+    },
+    {
       "id": "repository_mutations",
       "tools": [
         "git_commit",

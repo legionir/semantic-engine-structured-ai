@@ -105,6 +105,7 @@
     "source": "first POST body observed at the model endpoint during a baseline final-answer run",
     "top_level_keys": [
       "messages",
+      "max_tokens",
       "model",
       "parallel_tool_calls",
       "response_format",

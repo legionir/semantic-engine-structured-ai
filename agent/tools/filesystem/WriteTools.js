@@ -25,7 +25,7 @@ async function fsWrite(args, context) {
     if (typeof args.content !== "string") {
 
         throw new Error(
-            "content must be a string."
+            `content is required and must be a string holding the full text to write. Resend fs_write as one JSON object like {"path": "...", "content": "<file body>"}; omitting content leaves the file unwritten.`
         );
     }
 

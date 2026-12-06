@@ -1,6 +1,7 @@
 "use strict";
 
 const events = require("../events");
+const settings = require("../config");
 
 
 /*
@@ -337,6 +338,12 @@ class Observability {
                 status,
                 memory_bytes: process.memoryUsage().heapUsed,
                 active_runs: this.gateway.gateway_active_runs
+            },
+            /* R9: terminal commands run only under a configured sandbox; the
+               console shows this before a run starts, not after a failure */
+            sandbox: {
+                mode: settings.get("PROCESS_SANDBOX_MODE"),
+                network: settings.get("PROCESS_SANDBOX_NETWORK")
             },
             counts: { ok, degraded, down },
             projects
