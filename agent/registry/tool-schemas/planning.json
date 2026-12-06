@@ -53,11 +53,11 @@
                     "properties": {
                       "id": {
                         "type": "string",
-                        "description": "Stable unique step id."
+                        "description": "Stable unique step id, e.g. \"P2.1\". Every step needs one; later updates and delegations name it."
                       },
                       "title": {
                         "type": "string",
-                        "description": "Concrete work item."
+                        "description": "Concrete work item, e.g. \"Add the input parser with tests\"."
                       },
                       "agent": {
                         "anyOf": [
@@ -96,7 +96,8 @@
                       "id",
                       "title",
                       "agent"
-                    ]
+                    ],
+                    "description": "Real work steps only. Each may assign an agent profile; runtime hooks do not belong in the plan. A complete step is an object like {\"id\": \"P2.1\", \"title\": \"Add the input parser\", \"agent\": \"implementation\", \"status\": \"pending\"} - always send id and title, and never omit the id."
                   },
                   "description": "Real work steps only. Each may assign an agent profile; runtime hooks do not belong in the plan."
                 }

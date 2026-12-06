@@ -13,6 +13,7 @@
 const { host } = require("./engineContext");
 
 const RunState = require("./RunState");
+const PlanProgressSync = require("./PlanProgressSync");
 const RetryController = require("./RetryController");
 const ReportVerifier = require("./ReportVerifier");
 const RunGoal = require("./RunGoal");
@@ -134,6 +135,11 @@ async function processToolCall(ctx) {
 
     const repeats =
         RunState.trackRepeatedFailure(progress, results);
+
+    /* RT-18/R18: plan progress sync; RT-17/R4: direct main write warns once */
+    if (ctx.kind === "main") {
+        PlanProgressSync.observeToolResults({ h, scope, toolCalls, results, progress });
+    }
 
     /* R3: corrective guidance goes in from the second identical failure, so
        the run does not burn its whole failure allowance unchanged; the

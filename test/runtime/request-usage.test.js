@@ -191,7 +191,10 @@ async function main() {
         assert.equal(one.truncated, true);
         assert.equal(one.totals.requests, all.totals.requests, "the totals cover every record, not just the page");
         assert.equal(runtime.usage.read({ roots: [root], since: Date.now() + 60000 }).totals.requests, 0);
-        assert.equal(runtime.usage.recordOf({ type: "request:end", outcome: "http 500", at: 1 }), null, "a failed request has no tokens");
+        /* RT-10/R38: a request that never answered is kept with zero tokens, so the counts match what was really sent */
+        const failed = runtime.usage.recordOf({ type: "request:end", outcome: "http 500", at: 1 });
+        assert.equal(failed && failed.failed, true, "a failed request is kept as a failed record");
+        assert.equal(failed.prompt_tokens, 0, "a failed request has no tokens");
     });
 
     await test("USAGE_RETENTION_DAYS removes old days of the log", async () => {

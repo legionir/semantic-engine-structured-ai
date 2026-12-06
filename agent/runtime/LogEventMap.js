@@ -70,6 +70,30 @@ const MAPPERS = {
         details: context(event, { attempt: event.attempt, max_attempts: event.max_attempts })
     }),
 
+    /* RT-7/R43: an empty answer is logged with the reason it was empty */
+    "response:empty": event => ({
+        level: "warn",
+        source: "ai",
+        message: `Empty model answer: ${event.reason}`,
+        details: context(event, { finish_reason: event.finish_reason, reasoning_chars: event.reasoning_chars, content_chars: event.content_chars })
+    }),
+
+    /* RT-13: repeated archive_search means the retrieval loop is active */
+    "context:archive_loop": event => ({
+        level: "warn",
+        source: "ai",
+        message: `archive_search called ${event.searches} times this run (limit ${event.limit}); the tool now tells the model to stop searching`,
+        details: context(event, { searches: event.searches, limit: event.limit })
+    }),
+
+    /* RT-15: the wind-down summary failed; the budget error still ends the run */
+    "run:winddown_failed": event => ({
+        level: "warn",
+        source: "run",
+        message: `The wind-down summary failed: ${clip(event.message || "unknown error", 300)}`,
+        details: context(event)
+    }),
+
     "endpoint:degraded": event => ({
         level: "warn",
         source: "ai",
@@ -197,11 +221,15 @@ const MAPPERS = {
             details: context(event, { job: event.job, project_id: event.project_id, duration_ms: event.duration_ms })
         }),
 
+    /* R37: emitted only when the run truly queues, with the counters that
+       match the reason (a project slot vs a server-wide worker slot). */
     "run:queued": event => ({
         level: "info",
         source: "run",
-        message: `Run for ${event.project_id || "the default project"} waits for a free slot (${event.active} active, limit ${event.limit})`,
-        details: context(event, { reason: event.reason })
+        message: event.reason === "project limit"
+            ? `Run for ${event.project_id || "the default project"} waits for a free project slot (${event.active} active on this project, limit ${event.limit} (MAX_RUNS_PER_PROJECT), ${event.queue_depth} queued)`
+            : `Run for ${event.project_id || "the default project"} waits for a free worker slot (${event.total_active} active across projects, limit ${event.limit} (MAX_WORKERS_PER_USER), ${event.queue_depth} queued)`,
+        details: context(event, { reason: event.reason, queue_depth: event.queue_depth })
     }),
 
     /* P1-06 */

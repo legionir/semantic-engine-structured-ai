@@ -15,7 +15,6 @@
 
 const toolRuntime = require("../tools");
 const events = require("../events");
-const settings = require("../config");
 const eventstore = require("../persistence/EventStoreRepository");
 const runtimeEngine = require("../runtime/engine");
 const RunSnapshots = require("../runtime/RunSnapshots");
@@ -24,6 +23,7 @@ const DataRoot = require("../persistence/DataRoot");
 const { logs } = require("../runtime/LogStore");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 const { detectPlanOnly } = require("../runtime/PlanOnlyIntent");
+const WindDown = require("../runtime/WindDown");
 
 
 module.exports = function createRunAgent(host) {
@@ -96,24 +96,6 @@ module.exports = function createRunAgent(host) {
 
         runManager.enqueue(context);
 
-        /* P1-07: a run over the server-wide limit waits; the console says so */
-        if (projectId && typeof runScheduler.canStart === "function" && !runScheduler.canStart(runScheduler.keyOf(projectId))) {
-
-            const snapshot = runScheduler.snapshot();
-
-            events.emit("run:queued", {
-                project_id: projectId,
-                turn_id: options.turn_id || null,
-                active: snapshot.total_inflight,
-                active_projects: snapshot.active_projects,
-                limit: settings.get("MAX_CONCURRENT_PROJECT_RUNS"),
-                reason:
-                    runScheduler.inflightCount(runScheduler.keyOf(projectId)) >= settings.get("MAX_RUNS_PER_PROJECT")
-                        ? "project limit"
-                        : "server-wide limit"
-            });
-        }
-
         try {
 
         return await runScheduler.schedule(projectId, () =>
@@ -182,6 +164,43 @@ module.exports = function createRunAgent(host) {
                 | it the run stays "active" forever and the failure never reaches
                 | metrics. A run that already emitted run:end is not ended twice.
                 */
+
+                /* RT-15/R10: a run stopped by its budget still owes the user a
+                   real answer: the wind-down summary goes out as the run's
+                   final action instead of an empty failure. If the summary
+                   itself fails, the budget error still ends the run. */
+                if (WindDown.isBudgetError(error)) {
+
+                    try {
+
+                        const action = WindDown.windDownAction(error, host);
+
+                        if (context.run_open) {
+                            context.run_open = false;
+                        }
+
+                        events.emit("run:winddown", {
+                            run_id: context.id,
+                            reason: error.cancelledReason || "deadline",
+                            answer_chars: action.response.content.length
+                        });
+
+                        events.emit("run:end", {
+                            action,
+                            ok: true,
+                            wind_down: true
+                        });
+
+                        return action;
+
+                    } catch (windDownError) {
+                        events.emit("run:winddown_failed", {
+                            run_id: context.id,
+                            message: windDownError.message
+                        });
+                    }
+                }
+
                 if (context.run_open) {
 
                     context.run_open = false;
@@ -208,7 +227,25 @@ module.exports = function createRunAgent(host) {
 
             /* Leaving the async scopes restores the correlation context:
                run-local state is restored by RunManager's async scope. */
-        }), { runId: context.runId, ticket: options.scheduler_ticket });
+        }), {
+            runId: context.runId,
+            ticket: options.scheduler_ticket,
+
+            /* P1-07/R37: the wait is announced by the scheduler itself, only
+               when the run really queues, with the numbers that match */
+            onQueued: info => events.emit("run:queued", {
+                project_id: info.project_id,
+                turn_id: options.turn_id || null,
+                active: info.active_in_project,
+                total_active: info.total_inflight,
+                queue_depth: info.queue_depth,
+                limit:
+                    info.reason === "project limit"
+                        ? info.per_project_limit
+                        : info.workers_limit,
+                reason: info.reason
+            })
+        });
 
         } catch (error) {
 
@@ -266,7 +303,7 @@ module.exports = function createRunAgent(host) {
 
         try {
 
-            const result =
+            const action =
                 await runAgent();
 
             /*
@@ -280,13 +317,28 @@ module.exports = function createRunAgent(host) {
 
             /*
             | A final action that carries an error is a failed run,
-            | even though the agent loop itself completed.
+            | even though the agent loop itself completed. A wind-down
+            | action is a budget stop (RT-15): the answer goes out and the
+            | exit code says which limit ended the run, so a direct run
+            | through this entry point is never silent.
             */
 
+            if (action?.response?.content && !action?.error) {
+
+                process.stdout.write(`\n${action.response.content}\n`);
+            }
+
+            if (action?.wind_down && !action?.error) {
+
+                process.stderr.write(`\nagent: ${action.response.content}\n`);
+            }
+
             process.exit(
-                result?.error
+                action?.error
                     ? 1
-                    : 0
+                    : action?.wind_down
+                        ? 4
+                        : 0
             );
 
         } catch (error) {

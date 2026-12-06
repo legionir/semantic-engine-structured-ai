@@ -81,7 +81,8 @@ function createAgentRequestExecutor(deps) {
         waitingSince,
         requestSignal,
         finishWaiting,
-        failureContext
+        failureContext,
+        live: shared = null
     }) {
         const config = routedConfig(deps.settings, profile);
         const primaryProvider = config.primary.provider;
@@ -90,8 +91,7 @@ function createAgentRequestExecutor(deps) {
         const roleKey = role || "MAIN";
         let data;
 
-        /* plan P5: the same two clocks and model:delta as the default path */
-        const live = streamSession(deps, { agent, role: roleKey }, requestSignal);
+        const live = shared || streamSession(deps, { agent, role: roleKey }, requestSignal);
 
         try {
             data = await router.complete(
@@ -194,11 +194,14 @@ function createAgentRequestExecutor(deps) {
 
         deps.events.emit("request:start", { agent, role: role || "MAIN", model: profile.model });
 
+        let live;
+
         const finishWaiting = (outcome, usage = null) => deps.events.emit("request:end", {
             agent,
             role: role || "MAIN",
             outcome,
             duration_ms: Date.now() - waitingSince,
+            ttfb_ms: live?.ttfbMs?.() ?? null,
             ...ResponseUsage.endFields(usage, profile.model)
         });
 
@@ -216,6 +219,7 @@ function createAgentRequestExecutor(deps) {
 
         if (hasMultiProviderConfig(deps.settings)) {
             const requestSignal = deps.createRequestSignal(timeoutMs);
+            live = streamSession(deps, { agent, role: role || "MAIN" }, requestSignal);
             return performRoutedRequest({
                 request,
                 profile,
@@ -224,7 +228,8 @@ function createAgentRequestExecutor(deps) {
                 waitingSince,
                 requestSignal,
                 finishWaiting,
-                failureContext
+                failureContext,
+                live
             });
         }
 
@@ -234,8 +239,7 @@ function createAgentRequestExecutor(deps) {
 
             const sent = compatibility.applyLearnedWire(compatTarget, request);
             const requestSignal = deps.createRequestSignal(timeoutMs);
-            /* plan P5: streamed, with a first-token and an idle clock (ChatStream) */
-            const live = streamSession(deps, { agent, role: role || "MAIN" }, requestSignal);
+            live = streamSession(deps, { agent, role: role || "MAIN" }, requestSignal);
 
             let response;
             let text;

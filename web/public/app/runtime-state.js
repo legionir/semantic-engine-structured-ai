@@ -141,6 +141,7 @@ export function reduce(state, event) {
             archiveCurrentExecution(state);
             resetRun(state);
             state.currentTask = event.task;
+            state.currentRunId = event.run_id || null;
             agentNode(state, "main_agent", 0, { task: event.task });
             setRunStatus(state, "running");
             regions.add("tree").add("run").add("approvals");

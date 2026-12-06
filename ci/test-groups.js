@@ -153,7 +153,8 @@ const GROUPS = [
             "test/runtime/runtime.test.js",
             "test/runtime/token-budget.test.js",
             "test/runtime/request-usage.test.js",
-            "test/runtime/plan-only-intent.test.js"
+            "test/runtime/plan-only-intent.test.js",
+            "test/runtime/rt-findings.test.js"
         ]
     },
     {

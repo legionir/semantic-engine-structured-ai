@@ -431,10 +431,16 @@ module.exports = async function nativeOpenaiToolCallsAreAcceptedCases(ctx) {
 
         await stub.close();
 
-        assert.equal(run.code, 1);
+        /* RT-15: the deadline wind-down answers and exits with the
+           budget code instead of a bare failure. */
+        assert.equal(run.code, 4);
+        assert.match(
+            run.stdout,
+            /time budget ran out/i
+        );
         assert.match(
             run.stderr,
-            /run budget of 1500 ms \(MAX_RUN_MS\)/i
+            /agent: .*run budget of 1500 ms \(MAX_RUN_MS\)/i
         );
 
         run.cleanup();
