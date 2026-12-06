@@ -82,6 +82,7 @@ const GROUPS = [
             "test/tools/tool-runtime.test.js",
             "test/tools/process-reliability.test.js",
             "test/tools/tools.test.js",
+            "test/tools/write-guidance.test.js",
             "test/tools/git-init.test.js"
         ]
     },

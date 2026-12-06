@@ -202,7 +202,7 @@
     "type": "function",
     "function": {
       "name": "fs_write",
-      "description": "Create, overwrite, or append to a text file.",
+      "description": "Create, overwrite, or append to a text file. Write one file per call and keep large-file chunks at or below 200 lines or 32 KiB. Use mode=overwrite for the first chunk and mode=append for later chunks; prefer fs_edit or apply_patch for targeted changes.",
       "parameters": {
         "type": "object",
         "properties": {

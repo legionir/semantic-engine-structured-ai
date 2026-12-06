@@ -125,9 +125,15 @@ function loopNoticeMessage(signature, repeats) {
     const pathGuessLoop =
         /does not exist/i.test(signature || "");
 
-    const detail =
-        "The same call failed the same way several times, so repeating it will not help. Read the error text literally and change something concrete: fix the argument it complains about, use a different tool, or split the work. If the error mentions a dependency reference, note that ${...} inside file content is treated as literal text only when it does not name a call in the same action, so rename the call id or escape the sequence as $${...}."
+    const writeFailure =
+        /\\b(fs_write|fs_edit|apply_patch)\\b/i.test(signature || "");
 
+    const detail =
+        "The same call failed the same way several times, so repeating it will not help. Read the error text literally and change something concrete: fix the argument it complains about, use a different tool, or split the work. If the error mentions a dependency reference, note that ${...} inside file content is treated as literal text only when it does not name a call in the same action, so rename the call id or escape the sequence as ${...}."
+
+        + (writeFailure
+            ? " For file-writing failures, change the call instead of resending it unchanged: write one file per tool call and keep each fs_write chunk at or below 200 lines or 32 KiB. For a new file, use mode=overwrite for the first chunk and mode=append for each later chunk; never resend an earlier chunk. For targeted changes, prefer fs_edit or apply_patch. Read the completed file back and verify its content and line count."
+            : "")
         + (pathGuessLoop
             ? " The repeated error is \"does not exist\": you are guessing a path. Do not keep probing guessed paths. Discover the real layout once with fs_list, fs_tree or search_start, and read only a path a tool result actually confirmed."
             : "");
