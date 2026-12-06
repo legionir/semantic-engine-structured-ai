@@ -332,6 +332,13 @@ class Observability {
                 ? "ok"
                 : "degraded";
 
+        /* R9: terminal commands run only under a configured sandbox; the
+           console shows this before a run starts, not after a failure.
+           RT-22: `terminal` says whether terminal_exec can run at all,
+           `isolated` says whether commands run confined (test mode filters
+           credentials but shares the host filesystem and environment). */
+        const sandboxMode = settings.get("PROCESS_SANDBOX_MODE");
+
         return {
             status,
             gateway: {
@@ -339,11 +346,14 @@ class Observability {
                 memory_bytes: process.memoryUsage().heapUsed,
                 active_runs: this.gateway.gateway_active_runs
             },
-            /* R9: terminal commands run only under a configured sandbox; the
-               console shows this before a run starts, not after a failure */
             sandbox: {
-                mode: settings.get("PROCESS_SANDBOX_MODE"),
-                network: settings.get("PROCESS_SANDBOX_NETWORK")
+                mode: sandboxMode,
+                network: settings.get("PROCESS_SANDBOX_NETWORK"),
+                terminal: sandboxMode !== "deny",
+                isolated:
+                    sandboxMode === "bwrap" ||
+                    sandboxMode === "docker" ||
+                    sandboxMode === "podman"
             },
             counts: { ok, degraded, down },
             projects

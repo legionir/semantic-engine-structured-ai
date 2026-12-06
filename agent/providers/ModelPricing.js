@@ -156,9 +156,17 @@ function costOf(model, usage) {
     const prompt = count(usage?.prompt_tokens ?? usage?.input_tokens);
     const completion = count(usage?.completion_tokens ?? usage?.output_tokens);
     const cached = Math.min(prompt, count(usage?.prompt_tokens_details?.cached_tokens ?? usage?.cache_read_input_tokens));
+    /* RT-8: the reasoning share of the completion, when the endpoint
+       reports it; it is inside completion_tokens, not on top of it */
+    const reasoning = count(usage?.completion_tokens_details?.reasoning_tokens ?? usage?.reasoning_tokens);
     const reported = Number(usage?.cost);
 
-    const base = { prompt_tokens: prompt, completion_tokens: completion, cached_tokens: cached };
+    const base = {
+        prompt_tokens: prompt,
+        completion_tokens: completion,
+        cached_tokens: cached,
+        ...(reasoning > 0 ? { reasoning_tokens: reasoning } : {})
+    };
 
     if (Number.isFinite(reported) && reported >= 0 && usage?.cost !== undefined && usage?.cost !== null) {
         return { ...base, cost_usd: reported, priced: true, source: "endpoint" };

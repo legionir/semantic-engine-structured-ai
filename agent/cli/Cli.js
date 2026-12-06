@@ -32,6 +32,7 @@ const { createCliWorkflows } = require("./CliWorkflows");
 const { createCliOptions } = require("./CliOptions");
 const { createCliWorkspaceCommands } = require("./CliWorkspaceCommands");
 const Headless = require("./HeadlessOutput");
+const TerminalOutput = require("./TerminalOutput");
 
 
 const EXIT = {
@@ -735,32 +736,17 @@ async function main() {
         );
 
         process.exit(
-            checked.ok
-                ? EXIT.SUCCESS
-                : action.error
-                    ? (Headless.budgetStop(action) ? EXIT.BUDGET : EXIT.FAILED)
-                    : EXIT.SCHEMA
+            Headless.budgetStop(action)
+                ? EXIT.BUDGET
+                : checked.ok
+                    ? EXIT.SUCCESS
+                    : action.error
+                        ? EXIT.FAILED
+                        : EXIT.SCHEMA
         );
     }
 
-    if (options.json) {
-
-        process.stdout.write(
-            `${JSON.stringify(action, null, 2)}\n`
-        );
-
-    } else if (action.response) {
-
-        process.stdout.write(
-            `\n${action.response.content}\n`
-        );
-    }
-
-    process.exit(
-        action.error
-            ? (Headless.budgetStop(action) ? EXIT.BUDGET : EXIT.FAILED)
-            : EXIT.SUCCESS
-    );
+    TerminalOutput.finish(action, EXIT, { json: options.json });
 }
 
 

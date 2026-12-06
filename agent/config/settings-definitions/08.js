@@ -55,6 +55,28 @@ module.exports = [
         "description": "Ask the model to stream its answer. The console shows the text as it is written, and a slow model is judged by its silences, not by one total timeout. A server that ignores it still works."
     },
     {
+        "key": "TOOL_DECLARATIONS",
+        "group": "endpoint",
+        "type": "string",
+        "enum": [
+            "full",
+            "lean"
+        ],
+        "default": "full",
+        "description": "full sends every declared tool with each request (the default; the full profile is unchanged). lean defers the groups a file task never needs (dashboard authoring, schedules, MCP administration, discussions) from the declarations; a deferred tool is still executable when named, and one the conversation already used stays declared."
+    },
+    {
+        "key": "TOOL_PROTOCOL",
+        "group": "endpoint",
+        "type": "string",
+        "enum": [
+            "both",
+            "envelope"
+        ],
+        "default": "both",
+        "description": "both sends the native tools array alongside the JSON action envelope. envelope pins an endpoint that mixes up the two channels to the action envelope only; a native tool call is still parsed if the model emits one."
+    },
+    {
         "key": "MODEL_REPETITION_GUARD",
         "group": "endpoint",
         "type": "boolean",

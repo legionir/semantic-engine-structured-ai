@@ -37,18 +37,20 @@ const LIMITS = Object.freeze({ shownRequests: 200, dayMs: 24 * 60 * 60 * 1000 })
 
 function usage() {
 
-    if (!state.usage) state.usage = { range: "7", view: "model", data: null, error: null, loading: false, projectId: null };
+    if (!state.usage) state.usage = { range: "7", view: "model", data: null, error: null, loading: false, projectId: null, runId: null };
 
     return state.usage;
 }
 
 
 /* the usage of the conversation on screen: a project's, or the default workspace's */
-export function usageUrl(projectId, since) {
+export function usageUrl(projectId, since, runId = null) {
 
-    return projectId
+    const base = projectId
         ? `/api/projects/${encodeURIComponent(projectId)}/usage?since=${since}`
         : `/api/usage?since=${since}`;
+
+    return runId ? `${base}&run_id=${encodeURIComponent(runId)}` : base;
 }
 
 
@@ -110,17 +112,18 @@ function RequestTable({ records, truncated }) {
 
     return html`<div class="table-scroll">
         <table class="usage-table">
-            <thead><tr><th>time</th><th>agent</th><th>model</th><th class="num">input</th><th class="num">output</th><th class="num">cached</th><th class="num">took</th></tr></thead>
+            <thead><tr><th>time</th><th>agent</th><th>model</th><th class="num">input</th><th class="num">output</th><th class="num">cached</th><th class="num">ttfb</th><th class="num">took</th></tr></thead>
             <tbody>
                 ${shown.map((record, index) => html`<tr key=${`${record.at}-${index}`} class=${record.estimated ? "estimated" : ""}>
                     <td class="when">${when(record.at)}</td>
-                    <td class="name" title=${record.scope || record.agent}>${record.agent}${record.run_id ? null : html` <span class="muted">· outside a task</span>`}</td>
+                    <td class="name" title=${record.scope || record.agent}>${record.agent}${record.run_id ? null : html` <span class="muted">· outside a task</span>`}${record.failed ? html` <span class="muted" title=${record.outcome || "failed"}>· ${record.outcome || "failed"}</span>` : null}</td>
                     <td class="name" title=${record.model || ""}>${record.model || "–"}</td>
                     <td class="num" title=${record.sections
                         ? `${record.prompt_tokens.toLocaleString("en-US")} input ≈ ${sectionLine(record.sections)}`
                         : record.estimated ? "estimated: the endpoint sent no usage" : record.prompt_tokens.toLocaleString("en-US")}>${record.estimated ? "~" : ""}${formatTokens(record.prompt_tokens)}</td>
                     <td class="num">${record.estimated ? "~" : ""}${formatTokens(record.completion_tokens)}</td>
                     <td class="num">${record.cached_tokens ? formatTokens(record.cached_tokens) : "–"}</td>
+                    <td class="num" title="time to the first streamed chunk">${record.ttfb_ms ? `${(record.ttfb_ms / 1000).toFixed(1)} s` : "–"}</td>
                     <td class="num">${record.duration_ms ? `${(record.duration_ms / 1000).toFixed(1)} s` : ""}</td>
                 </tr>`)}
             </tbody>
@@ -141,6 +144,7 @@ export function UsageBody({ view, actions }) {
             ${RANGES.map(range => html`<button type="button" class="segment" role="radio" key=${range.id}
                 aria-checked=${String(view.range === range.id)} onClick=${() => actions.range(range.id)}>${range.label}</button>`)}
         </div>
+        ${state.currentRunId ? html`<button type="button" class="ghost usage-this-run" title="Only the model requests of the run on screen" aria-pressed=${String(Boolean(view.runId))} onClick=${() => actions.thisRun()}>${view.runId ? "All runs" : "This run"}</button>` : null}
         <button type="button" class="ghost usage-refresh" title="Read the usage log again" disabled=${view.loading} onClick=${() => actions.refresh()}>${view.loading ? "Loading…" : "Refresh"}</button>
         <button type="button" class="ghost usage-export" title="Download the requests of this range as a CSV file" disabled=${!data || data.records.length === 0} onClick=${() => actions.exportCsv()}>Export CSV</button>
     </div>`;
@@ -155,6 +159,9 @@ export function UsageBody({ view, actions }) {
     }
 
     const totals = data.totals;
+    const ttfbDetail = totals.ttfb_avg_ms !== null && totals.ttfb_avg_ms !== undefined
+        ? `first byte ${totals.ttfb_avg_ms} ms avg${totals.ttfb_max_ms ? ` · max ${totals.ttfb_max_ms} ms` : ""}`
+        : null;
     const views = {
         model: () => html`<${GroupTable} rows=${data.by_model} name="model" heading="model" />`,
         agent: () => html`<${GroupTable} rows=${data.by_agent} name="agent" heading="agent" />`,
@@ -165,7 +172,11 @@ export function UsageBody({ view, actions }) {
     return html`<div class="usage-view">
         ${toolbar}
         <div class="system-meters usage-meters">
-            <${Meter} label="Requests" value=${String(totals.requests)} detail=${totals.estimated ? `${totals.estimated} estimated` : "all reported by the endpoint"} />
+            <${Meter} label="Requests" value=${String(totals.requests)} detail=${[
+                totals.failed ? `${totals.failed} failed (429/timeout)` : null,
+                totals.estimated ? `${totals.estimated} estimated` : "all reported by the endpoint",
+                ttfbDetail
+            ].filter(Boolean).join(" · ")} />
             <${Meter} label="Input" value=${formatTokens(totals.prompt_tokens)} detail=${totals.cached_tokens ? `${formatTokens(totals.cached_tokens)} cached` : `${totals.prompt_tokens.toLocaleString("en-US")} tokens`} />
             <${Meter} label="Output" value=${formatTokens(totals.completion_tokens)} detail=${`${totals.completion_tokens.toLocaleString("en-US")} tokens`} />
             <${Meter} label="Per request" value=${totals.requests ? tokensText({ prompt_tokens: totals.prompt_tokens / totals.requests, completion_tokens: totals.completion_tokens / totals.requests }) : "–"} detail="average per request" />
@@ -208,7 +219,7 @@ async function refresh() {
     view.loading = true;
     touch("usage");
 
-    const result = await apiRequest(usageUrl(view.projectId, rangeStart(view.range)));
+    const result = await apiRequest(usageUrl(view.projectId, rangeStart(view.range), view.runId));
 
     view.loading = false;
 
@@ -229,6 +240,15 @@ const actions = {
         const view = usage();
         if (view.range === id) return;
         view.range = id;
+        void refresh();
+    },
+
+    /* RT-10/R38: "this run" — only the requests of the last run on screen */
+    thisRun() {
+        const view = usage();
+        const runId = state.currentRunId || null;
+        if (!runId) return;
+        view.runId = view.runId === runId ? null : runId;
         void refresh();
     },
 

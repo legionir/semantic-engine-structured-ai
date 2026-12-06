@@ -16,6 +16,8 @@
 */
 
 const settings = require("../config");
+const { selectToolLoad } = require("./ToolLoad");
+const { wireRole } = require("./RuntimeRole");
 
 
 class RequestBuilder {
@@ -76,20 +78,52 @@ class RequestBuilder {
             return request;
         }
 
+        /* RT-11/R6: lean mode keeps the groups a file task never needs out
+           of the declarations; a deferred tool stays executable, and one the
+           conversation already called is always declared. */
+        const load =
+            selectToolLoad(tools, {
+                mode: settings.get("TOOL_DECLARATIONS"),
+                history: messages
+            });
+
         const request = {
             model:
                 profile.model,
 
-            messages,
+            /* RT-12: runtime envelopes (run_status, runtime_notice,
+               sub_agent_results) leave as system messages */
+            messages:
+                messages.map(message => ({ ...message, role: wireRole(message) })),
 
             temperature:
                 profile.temperature,
 
-            tools,
+            tools:
+                load.declarations,
 
             parallel_tool_calls:
                 true
         };
+
+        /* RT-3/R26: an endpoint that mixes up the native tools channel and
+           the JSON action envelope can be pinned to one channel. The
+           envelope stays the taught contract, and the parser still accepts
+           a native tool call if the model emits one anyway. */
+        if (settings.get("TOOL_PROTOCOL") === "envelope") {
+            delete request.tools;
+            delete request.parallel_tool_calls;
+        }
+
+        if (load.deferred.length > 0) {
+            /* visible to debugging without reaching the wire (non-enumerable:
+               JSON.stringify skips it when the body is written) */
+            Object.defineProperty(request, "tool_load_deferred", {
+                value: load.deferred,
+                enumerable: false,
+                writable: true
+            });
+        }
 
         /*
         | The schema is sent unless this endpoint has already refused

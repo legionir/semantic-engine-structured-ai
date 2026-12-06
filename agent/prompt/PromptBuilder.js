@@ -16,6 +16,8 @@
 |--------------------------------------------------------------------------
 */
 
+const { wireRole } = require("./RuntimeRole");
+
 class PromptBuilder {
 
     constructor({
@@ -105,11 +107,13 @@ class PromptBuilder {
         const request = this.requests.build(lite ? { ...args, withSchema: false } : args);
 
         /* plan P2: the changing counters go last, after the history, so
-           every earlier message is byte-identical to the previous request */
+           every earlier message is byte-identical to the previous request.
+           RT-12: the run_status counters leave as a system message. */
         if (args.responseFormat !== null && Array.isArray(request.messages) && typeof this.runtimeContext.status === "function") {
+            const counters = JSON.stringify(this.runtimeContext.status());
             request.messages = [
                 ...request.messages,
-                { role: "user", content: JSON.stringify(this.runtimeContext.status()) }
+                { role: wireRole({ role: "user", content: counters }), content: counters }
             ];
         }
 

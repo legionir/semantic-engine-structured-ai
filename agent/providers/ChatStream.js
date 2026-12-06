@@ -262,6 +262,15 @@ function streamSession(deps, { agent, role }, requestSignal) {
     });
     const deltas = throttledDeltas(delta => deps.events.emit("model:delta", { agent, role, ...delta }));
 
+    /* RT-10/R17: time to the first chunk, for the usage view */
+    const startedAt = Date.now();
+    let firstDeltaAt = null;
+    const rawPush = deltas.push;
+    deltas.push = delta => {
+        firstDeltaAt = firstDeltaAt || Date.now();
+        rawPush(delta);
+    };
+
     /* a model that writes the same text over and over is stopped and retried:
        the answer, its reasoning and native tool-call arguments, each watched on its own */
     if (deps.settings.get("MODEL_REPETITION_GUARD") !== false) {
@@ -281,6 +290,9 @@ function streamSession(deps, { agent, role }, requestSignal) {
         watchdog,
         deltas,
         signal: anySignal([requestSignal.signal, watchdog.signal]),
+
+        /* ms until the first streamed chunk, or null when nothing streamed */
+        ttfbMs: () => (firstDeltaAt ? firstDeltaAt - startedAt : null),
 
         /* the OpenAI-compatible body; usage is asked for so cost still counts */
         body: sent => (streaming ? { ...sent, stream: true, stream_options: { include_usage: true } } : sent),

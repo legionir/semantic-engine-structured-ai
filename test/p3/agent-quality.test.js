@@ -520,17 +520,12 @@ async function main() {
 
         seen.length = 0;
 
-        let failure = null;
+        /* RT-15/R10: the budget stop winds down into a final action that
+           names the reason, instead of a thrown error. */
+        const failure = await runtime.runAgent({ task: "[cost] read forever", max_cost_usd: 0.02 });
 
-        try {
-            await runtime.runAgent({ task: "[cost] read forever", max_cost_usd: 0.02 });
-        } catch (error) {
-            failure = error;
-        }
-
-        assert.ok(failure, "the run stopped");
-        assert.equal(failure.cancelledReason, "cost_cap");
-        assert.match(failure.message, /cost cap of \$0\.02 was reached: \$0\.0\d+ spent on \d+ model request/);
+        assert.equal(failure.stop_reason, "cost_cap");
+        assert.match(failure.response.content, /cost cap of \$0\.02 was reached: \$0\.0\d+ spent on \d+ model request/);
 
         const costs = seen.filter(event => event.type === "run:cost");
         assert.ok(costs.length >= 2);

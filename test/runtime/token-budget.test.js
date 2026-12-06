@@ -87,14 +87,16 @@ async function main() {
         assert.equal(s.definitionOf("RUN_MAX_TOKENS").default, 0);
     });
 
+    /* RT-15/R10: a budget-stopped run winds down — the caller gets a final
+       action that names the stop reason instead of a thrown error. */
     await test("with usage: the run stops with BUDGET_EXCEEDED at the token budget", async () => {
         s.set("RUN_MAX_TOKENS", 10000);
         requests = 0;
         events.length = 0;
-        const error = await stopped("list forever");
-        assert.equal(error.code, "BUDGET_EXCEEDED", error.message);
-        assert.equal(error.cancelledReason, "token_cap");
-        assert.match(error.message, /token budget of 10000 \(RUN_MAX_TOKENS\) was reached: 10500 tokens on 3 model request\(s\) \(9000 input, 1500 output\)/);
+        const action = await runtime.runAgent({ task: "list forever" });
+        assert.equal(action.stop_reason, "token_cap");
+        assert.equal(action.wind_down, true);
+        assert.match(action.response.content, /token budget of 10000 \(RUN_MAX_TOKENS\) was reached: 10500 tokens on 3 model request\(s\) \(9000 input, 1500 output\)/);
         assert.equal(requests, 3, "3 × 3500 tokens crosses 10000");
         const cap = events.filter(event => event.type === "run:cost_cap");
         assert.equal(cap.length, 1);
@@ -107,10 +109,9 @@ async function main() {
         s.set("RUN_MAX_TOKENS", 9000);
         requests = 0;
         events.length = 0;
-        const error = await stopped("list forever, no usage");
-        assert.equal(error.code, "BUDGET_EXCEEDED", error.message);
-        assert.equal(error.cancelledReason, "token_cap");
-        assert.match(error.message, /token budget of 9000 \(RUN_MAX_TOKENS\) was reached: \d+ tokens .*estimated where the endpoint sent no usage/);
+        const action = await runtime.runAgent({ task: "list forever, no usage" });
+        assert.equal(action.stop_reason, "token_cap");
+        assert.match(action.response.content, /token budget of 9000 \(RUN_MAX_TOKENS\) was reached: \d+ tokens .*estimated where the endpoint sent no usage/);
         assert.ok(requests >= 2 && requests <= 10, `${requests} requests`);
         assert.equal(events.filter(event => event.type === "run:cost_cap").length, 1);
     });

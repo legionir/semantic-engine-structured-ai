@@ -358,6 +358,55 @@ function repairStructuredAction(value) {
                     return delegation;
                 }
 
+                /* RT-16: a registered agent's persona, skills and tools come
+                   from its registry entry, so populated copies of those fields
+                   are deterministic noise the runtime drops instead of
+                   spending a retry on them. Empty arrays stay a validation
+                   error: they are ambiguous, not noise. */
+                if (
+                    typeof delegation.agent === "string" &&
+                    delegation.agent.trim() !== ""
+                ) {
+
+                    const cleared = [];
+                    const healed = { ...delegation };
+
+                    if (
+                        typeof delegation.persona === "string" &&
+                        delegation.persona.trim() !== ""
+                    ) {
+                        healed.persona = null;
+                        cleared.push("persona");
+                    }
+
+                    if (
+                        Array.isArray(delegation.skills) &&
+                        delegation.skills.length > 0
+                    ) {
+                        healed.skills = null;
+                        cleared.push("skills");
+                    }
+
+                    if (
+                        Array.isArray(delegation.tools) &&
+                        delegation.tools.length > 0
+                    ) {
+                        healed.tools = null;
+                        cleared.push("tools");
+                    }
+
+                    if (cleared.length > 0) {
+
+                        removed.push(
+                            ...cleared.map(
+                                field => `${activeField}.${delegation.id || "?"}:${field}`
+                            )
+                        );
+                    }
+
+                    delegation = healed;
+                }
+
                 if (
                     !Object.prototype.hasOwnProperty.call(delegation, "depends_on")
                 ) {

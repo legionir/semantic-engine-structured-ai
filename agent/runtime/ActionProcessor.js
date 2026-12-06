@@ -13,6 +13,7 @@
 const { host } = require("./engineContext");
 
 const RunState = require("./RunState");
+const PlanProgressSync = require("./PlanProgressSync");
 const RetryController = require("./RetryController");
 const ReportVerifier = require("./ReportVerifier");
 const RunGoal = require("./RunGoal");
@@ -44,8 +45,7 @@ async function handleMalformed(progress, error, {
         throw error;
     }
 
-    const note =
-        RetryController.noteMalformed(progress, error);
+    const note = RetryController.noteMalformed(progress, error);
 
     h.logLine(
         scope,
@@ -109,10 +109,7 @@ async function processToolCall(ctx) {
         iteration
     } = ctx;
 
-    const toolCalls =
-        graph().normalizeToolCalls(
-            action.tool_calls
-        );
+    const toolCalls = graph().normalizeToolCalls(action.tool_calls);
 
     const results =
         await graph().executeToolGraph(
@@ -132,8 +129,12 @@ async function processToolCall(ctx) {
         scope
     );
 
-    const repeats =
-        RunState.trackRepeatedFailure(progress, results);
+    const repeats = RunState.trackRepeatedFailure(progress, results);
+
+    /* RT-18/R18: plan progress sync; RT-17/R4: direct main write warns once */
+    if (ctx.kind === "main") {
+        PlanProgressSync.observeToolResults({ h, scope, toolCalls, results, progress });
+    }
 
     /* R3: corrective guidance goes in from the second identical failure, so
        the run does not burn its whole failure allowance unchanged; the
@@ -169,6 +170,13 @@ async function processToolCall(ctx) {
             }
         }
     }
+
+    /* RT-17: direct project writes earn one runtime notice. */
+    const writeNotice =
+        ctx.kind === "main"
+            ? RunState.noticeMainDirectWrite(progress, ctx.agentDefinition, results, h.currentPlanSummary())
+            : null;
+    if (writeNotice) messages.push(writeNotice);
 
     return { type: "continue" };
 
@@ -525,8 +533,7 @@ async function finalize(ctx) {
             JSON.stringify(action)
     });
 
-    const finalized =
-        await h.applyAfterTaskHooks(action, null);
+    const finalized = await h.applyAfterTaskHooks(action, null);
 
     const finalAction =
         finalized && finalized.action && typeof finalized.action === "object"
@@ -538,8 +545,7 @@ async function finalize(ctx) {
             JSON.stringify(finalAction);
     }
 
-    const mismatch =
-        ReportVerifier.checkPerformedClaim(finalAction, progress, "main_agent");
+    const mismatch = ReportVerifier.checkPerformedClaim(finalAction, progress, "main_agent");
 
     h.events.emit("run:end", {
         action: finalAction,

@@ -313,6 +313,75 @@ async function main() {
     });
 
 
+    await test("RT-16: a registered-agent delegation with populated persona/skills/tools self-heals", async () => {
+
+        const action = actions.readModelAction(envelopeOf({
+            version: "1.0",
+            tool_calls: null,
+            delegations: [
+                {
+                    id: "a1",
+                    agent: "code_analysis",
+                    persona: "Code reviewer",
+                    skills: ["qa-engineer"],
+                    tools: ["fs_read"],
+                    task: "Analyze X",
+                    depends_on: []
+                }
+            ],
+            response: null,
+            data: null,
+            error: null,
+            action: "delegate",
+            performed: null
+        }));
+
+        const delegation = action.structured.delegations[0];
+
+        assert.equal(delegation.agent, "code_analysis");
+        assert.equal(delegation.persona, null, "the registry defines the persona");
+        assert.equal(delegation.skills, null, "the registry defines the skills");
+        assert.equal(delegation.tools, null, "the registry defines the tools");
+        assert.equal(delegation.task, "Analyze X");
+
+        /* the healed delegation validates without spending a retry */
+        actions.validateAction(action.structured);
+    });
+
+
+    await test("RT-16: an ad-hoc delegation keeps its persona, skills and tools", async () => {
+
+        const action = actions.readModelAction(envelopeOf({
+            version: "1.0",
+            tool_calls: null,
+            delegations: [
+                {
+                    id: "a2",
+                    agent: null,
+                    persona: "Code reviewer",
+                    skills: ["qa-engineer"],
+                    tools: ["fs_read"],
+                    task: "Analyze X",
+                    depends_on: []
+                }
+            ],
+            response: null,
+            data: null,
+            error: null,
+            action: "delegate",
+            performed: null
+        }));
+
+        const delegation = action.structured.delegations[0];
+
+        assert.equal(delegation.persona, "Code reviewer");
+        assert.deepEqual(delegation.skills, ["qa-engineer"]);
+        assert.deepEqual(delegation.tools, ["fs_read"]);
+
+        actions.validateAction(action.structured);
+    });
+
+
     await test("truncated answers keep TRUNCATED_RESPONSE and response_diagnostics", async () => {
 
         const partial =

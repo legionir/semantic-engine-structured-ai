@@ -81,6 +81,7 @@ export function createState() {
         hooks: new Map(),
         hookOrder: [],
         currentTask: null,
+        currentRunId: null,
         archive: [],
         openArchiveIds: new Set(),
 

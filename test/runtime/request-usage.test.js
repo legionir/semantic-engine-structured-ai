@@ -50,6 +50,7 @@ async function main() {
     const Retention = require(path.join(REPO, "agent", "persistence", "Retention"));
     let withUsage = true;
     let zeroUsage = false;
+    let withReasoning = false;
     let call = 0;
 
     /* a model that lists the workspace, with or without usage */
@@ -65,7 +66,7 @@ async function main() {
                 choices: [{ message, finish_reason: "tool_calls" }],
                 ...(zeroUsage
                     ? { usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }
-                    : withUsage ? { usage: { prompt_tokens: 3000, completion_tokens: 500, total_tokens: 3500, prompt_tokens_details: { cached_tokens: 1000 } } } : {})
+                    : withUsage ? { usage: { prompt_tokens: 3000, completion_tokens: 500, total_tokens: 3500, prompt_tokens_details: { cached_tokens: 1000 }, ...(withReasoning ? { completion_tokens_details: { reasoning_tokens: 200 } } : {}) } } : {})
             }));
         });
     });
@@ -141,6 +142,24 @@ async function main() {
         assert.equal(response.usage.estimated, true);
     });
 
+    await test("reasoning_tokens reported by the endpoint ride along end to end (RT-8)", async () => {
+        withUsage = true;
+        withReasoning = true;
+        await run("list the files, endpoint reports reasoning");
+        withReasoning = false;
+        const end = ended()[0];
+        assert.ok(end, "an answered request:end");
+        assert.equal(end.reasoning_tokens, 200, "request:end carries the reasoning share");
+        assert.equal(end.completion_tokens, 500, "reasoning stays inside completion_tokens");
+        const response = events.find(event => event.type === "agent:response");
+        assert.equal(response.usage.reasoning_tokens, 200, "agent:response carries it too");
+        await runtime.usage.flush();
+        const usage = runtime.usage.read({ roots: [root], since: Date.now() - 60 * 60 * 1000 });
+        const withTokens = usage.records.filter(record => record.reasoning_tokens !== undefined);
+        assert.ok(withTokens.length >= 1, "the usage log keeps the reasoning count");
+        assert.equal(usage.totals.reasoning_tokens, withTokens.reduce((sum, record) => sum + record.reasoning_tokens, 0));
+    });
+
     await test("a request outside any run (a discussion, a review) is counted too", async () => {
         withUsage = true;
         events.length = 0;
@@ -191,7 +210,10 @@ async function main() {
         assert.equal(one.truncated, true);
         assert.equal(one.totals.requests, all.totals.requests, "the totals cover every record, not just the page");
         assert.equal(runtime.usage.read({ roots: [root], since: Date.now() + 60000 }).totals.requests, 0);
-        assert.equal(runtime.usage.recordOf({ type: "request:end", outcome: "http 500", at: 1 }), null, "a failed request has no tokens");
+        /* RT-10/R38: a request that never answered is kept with zero tokens, so the counts match what was really sent */
+        const failed = runtime.usage.recordOf({ type: "request:end", outcome: "http 500", at: 1 });
+        assert.equal(failed && failed.failed, true, "a failed request is kept as a failed record");
+        assert.equal(failed.prompt_tokens, 0, "a failed request has no tokens");
     });
 
     await test("USAGE_RETENTION_DAYS removes old days of the log", async () => {
