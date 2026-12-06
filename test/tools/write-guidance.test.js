@@ -106,6 +106,6 @@ test("a 500-line file can be written in two append-safe chunks", async () => {
     fs.rmSync(WORKSPACE, { recursive: true, force: true });
     fs.rmSync(DATA_HOME, { recursive: true, force: true });
 
-    console.log(`\\n${tests.length - failed}/${tests.length} passed`);
+    console.log(`\n${tests.length - failed}/${tests.length} passed`);
     process.exit(failed ? 1 : 0);
 })();
