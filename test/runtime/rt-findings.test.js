@@ -294,6 +294,57 @@ async function main() {
         assert.deepEqual([...progress.writtenFiles].sort(), ["src/app.js", "src/index.js"]);
     });
 
+    console.log("\nconversation list plan progress (review #16)");
+
+    await test("the list reads a plan once and again only after the file changed; failures are logged", () => {
+
+        const { planProgress, clearPlanProgressCache } = require("../../web/server/console/plan-progress");
+        const PlanRepository = require("../../agent/tools/planning/PlanRepository");
+        const PlanModel = require("../../agent/tools/planning/PlanModel");
+        const { logs } = require("../../agent/runtime/LogStore");
+
+        clearPlanProgressCache();
+
+        let views = 0;
+        const runtime = {
+            runWithProject: (context, fn) => fn(),
+            resolveRunProjectContext: () => ({}),
+            currentPlanView: () => {
+                views++;
+                const plan = PlanRepository.loadPlan();
+                const steps = PlanModel.allSteps(plan);
+                return { exists: true, steps: steps.length, done: steps.filter(step => step.status === "done").length, in_progress: 0, complete: false };
+            }
+        };
+
+        PlanRepository.savePlan({
+            ...PlanModel.emptyPlan(),
+            phases: [{ id: "p1", name: "p", steps: [{ id: "s1", title: "One", status: "done" }, { id: "s2", title: "Two", status: "pending" }] }]
+        });
+
+        assert.deepEqual(planProgress(runtime, "prj-x"), { done: 1, total: 2, in_progress: 0, complete: false });
+        assert.deepEqual(planProgress(runtime, "prj-x"), { done: 1, total: 2, in_progress: 0, complete: false });
+        assert.equal(views, 1, "an unchanged plan file is not read again");
+
+        const plan = PlanRepository.loadPlan();
+        plan.phases[0].steps[1].status = "done";
+        PlanRepository.savePlan(plan);
+
+        assert.equal(planProgress(runtime, "prj-x").done, 2);
+        assert.equal(views, 2, "a changed plan file is read again");
+
+        const failing = { ...runtime, resolveRunProjectContext: () => { throw new Error("no such project prj-gone"); } };
+        const recorded = [];
+        const original = logs.debug;
+        logs.debug = (source, message) => { recorded.push(message); };
+        try {
+            assert.equal(planProgress(failing, "prj-gone"), null);
+        } finally {
+            logs.debug = original;
+        }
+        assert.ok(recorded.some(message => /no such project prj-gone/.test(message)), "the failure is logged at debug level");
+    });
+
     console.log("\njson repair and the repetition guard (RT-4)");
 
     const { removeDuplicateKeys } = require("../../agent/actions/JsonRepair");
