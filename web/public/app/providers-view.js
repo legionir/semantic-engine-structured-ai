@@ -3,7 +3,7 @@ import { state, touch } from "./store.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { showToast } from "../ui/toast.js";
-import { isLayerModelSetting, parseProviders, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
+import { ID_PATTERN, isLayerModelSetting, parseProviders, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
 export { isLayerModelSetting, parseProviders, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
 /* --------------------------- the section --------------------------- */
 
