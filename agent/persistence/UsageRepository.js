@@ -126,6 +126,7 @@ function recordOf(event) {
         prompt_tokens: count(event.prompt_tokens),
         completion_tokens: count(event.completion_tokens),
         cached_tokens: count(event.cached_tokens),
+        ...(count(event.reasoning_tokens) > 0 ? { reasoning_tokens: count(event.reasoning_tokens) } : {}),
         estimated: event.estimated === true,
         sections: sectionsOf(event.sections)
     };
@@ -209,6 +210,7 @@ function addTo(group, record) {
     group.prompt_tokens += count(record.prompt_tokens);
     group.completion_tokens += count(record.completion_tokens);
     group.cached_tokens += count(record.cached_tokens);
+    group.reasoning_tokens += count(record.reasoning_tokens);
     if (record.estimated) group.estimated += 1;
 
     /* RT-10: failures and latency travel with every grouping */
@@ -231,6 +233,7 @@ const emptyGroup = extra => ({
     prompt_tokens: 0,
     completion_tokens: 0,
     cached_tokens: 0,
+    reasoning_tokens: 0,
     estimated: 0,
     failed: 0,
     ttfb_samples: 0,

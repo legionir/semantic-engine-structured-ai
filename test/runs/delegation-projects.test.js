@@ -191,9 +191,10 @@ function subAgentResultsOf(requests) {
 
         for (const message of request.messages || []) {
 
+            /* RT-12: runtime envelopes may arrive as system or user */
             if (
-                message.role !== "user" ||
-                typeof message.content !== "string"
+                typeof message.content !== "string" ||
+                !message.content.includes("sub_agent_results")
             ) {
                 continue;
             }

@@ -82,7 +82,7 @@ module.exports = async function failureOfOneProjectSSubCases(ctx) {
 
                 const payload =
                     parsed.messages
-                        .filter(message => message.role === "user")
+                        .filter(message => message.role === "user" || message.role === "system")
                         .map(message => message.content)
                         .join("\n");
 

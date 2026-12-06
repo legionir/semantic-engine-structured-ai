@@ -57,6 +57,7 @@ function endFields(usage, model) {
         prompt_tokens: usage.prompt_tokens,
         completion_tokens: usage.completion_tokens,
         cached_tokens: usage.cached_tokens,
+        ...(usage.reasoning_tokens > 0 ? { reasoning_tokens: usage.reasoning_tokens } : {}),
         estimated: usage.estimated === true,
         ...(usage.sections && typeof usage.sections === "object" ? { sections: usage.sections } : {})
     } : {};

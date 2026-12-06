@@ -335,6 +335,102 @@ function emptyFinalNudgeLimit(h, ctx) {
         : configured;
 }
 
+/*
+| RT-17 (R4, R15, R35): the orchestrator coordinates, the implementation
+| sub-agents write the project files. When Main writes project files
+| directly while the plan has open steps assigned to agent profiles, the
+| runtime says so once per run, as a runtime_notice.
+*/
+
+const DIRECT_WRITE_TOOLS = new Set(["fs_write", "fs_edit"]);
+
+
+function directProjectWrites(results) {
+
+    return (results || [])
+        .filter(result =>
+            result &&
+            result.success &&
+            DIRECT_WRITE_TOOLS.has(result.name) &&
+            typeof result.path === "string" &&
+            result.path.length > 0)
+        .map(result => result.path);
+}
+
+
+function mainWriteNoticeMessage(written, planSummary) {
+
+    const assigned =
+        (planSummary && planSummary.assigned_open_steps) || [];
+
+    const assignedText = assigned.length > 0
+        ? `Open steps already assigned to agent profiles: ${
+            assigned.map(step => `${step.id} → ${step.agent}`).join(", ")
+        }.`
+        : "Open plan steps should be handed to the agent profiles that own them.";
+
+    return {
+        role: "user",
+
+        content:
+            JSON.stringify({
+                type: "runtime_notice",
+
+                notice: "main_direct_write",
+
+                written: written.slice(0, 8),
+
+                assigned_open_steps: assigned,
+
+                instruction:
+                    `You (the orchestrator) wrote project files directly: ${
+                        written.slice(0, 8).join(", ")
+                    }. Project implementation files belong to the sub-agent profile that owns the step; your job is to decompose, delegate, verify and record evidence. ${
+                        assignedText
+                    } Delegate the owning step in one delegate action, or keep orchestrating after this one exception if the write was coordination plumbing (a plan or scratch file), not project implementation.`
+            })
+    };
+}
+
+
+function shouldNoticeMainDirectWrite(progress, planSummary, agentDefinition) {
+
+    const h = host();
+
+    if (!h.mayDelegate(agentDefinition)) {
+        return false;
+    }
+
+    if ((progress.mainWriteNotices || 0) >= 1) {
+        return false;
+    }
+
+    return Boolean(
+        planSummary &&
+        planSummary.exists &&
+        planSummary.pending + planSummary.in_progress > 0
+    );
+}
+
+
+/* One-call hook for the tool loop: null when there is nothing to add. */
+function noticeMainDirectWrite(progress, agentDefinition, results, planSummary) {
+
+    if (!shouldNoticeMainDirectWrite(progress, planSummary, agentDefinition)) {
+        return null;
+    }
+
+    const written = directProjectWrites(results);
+
+    if (written.length === 0) {
+        return null;
+    }
+
+    progress.mainWriteNotices = 1;
+
+    return mainWriteNoticeMessage(written, planSummary);
+}
+
 module.exports = {
     emptyFinalNudgeLimit,
     isUnfinishedFinal,
@@ -346,5 +442,6 @@ module.exports = {
     emitInterimFinal,
     nudgeMessage,
     delegationHintMessage,
-    shouldHintDelegation
+    shouldHintDelegation,
+    noticeMainDirectWrite
 };

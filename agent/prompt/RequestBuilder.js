@@ -17,6 +17,7 @@
 
 const settings = require("../config");
 const { selectToolLoad } = require("./ToolLoad");
+const { wireRole } = require("./RuntimeRole");
 
 
 class RequestBuilder {
@@ -90,7 +91,10 @@ class RequestBuilder {
             model:
                 profile.model,
 
-            messages,
+            /* RT-12: runtime envelopes (run_status, runtime_notice,
+               sub_agent_results) leave as system messages */
+            messages:
+                messages.map(message => ({ ...message, role: wireRole(message) })),
 
             temperature:
                 profile.temperature,
