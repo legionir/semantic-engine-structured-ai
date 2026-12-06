@@ -235,6 +235,7 @@ const GROUPS = [
             "test/ui/reactive.test.js",
             "test/ui/modules.test.js",
             "test/ui/components.test.js",
+            "test/ui/home.test.js",
             "test/browser/chat-scroll.test.js"
         ]
     },

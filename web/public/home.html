@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0a0e17">
 <meta name="description" content="structured-ai home: your projects, widgets and a direct chat with the model.">
 <script>document.documentElement.classList.add("auth-pending");</script>
@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="/styles/ui/list-row.css">
 <link rel="stylesheet" href="/styles/ui/sheet.css">
 <link rel="stylesheet" href="/styles/ui/toast.css">
+<link rel="stylesheet" href="/styles/home-mobile.css">
 <link rel="stylesheet" href="/styles/theme-light.css">
 <link rel="stylesheet" href="/styles/brand.css">
 <link rel="stylesheet" href="/console-login.css">
@@ -29,13 +30,12 @@
   <a class="brand-home" href="/" title="structured-ai" aria-label="structured-ai: Home"><img class="brand-logo brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="40" height="40"><img class="brand-logo brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="40" height="40"></a>
   <!-- three pages: Home (the widgets, default), Chat and Projects; at the bottom on phones -->
   <nav class="home-tabs" id="homeTabs" role="tablist" aria-label="Pages">
-    <button type="button" role="tab" class="home-tab" id="homeTabChat" data-tab="chat" aria-controls="homePanelChat" aria-selected="false" tabindex="-1" title="Direct chat: the model with your files, without the agent's tools"><span>Chat</span></button>
     <button type="button" role="tab" class="home-tab" id="homeTabHome" data-tab="home" aria-controls="homePanelHome" aria-selected="true"><span>Home</span></button>
+    <button type="button" role="tab" class="home-tab" id="homeTabChat" data-tab="chat" aria-controls="homePanelChat" aria-selected="false" tabindex="-1" title="Direct chat: the model with your files, without the agent's tools"><span>Chat</span></button>
     <button type="button" role="tab" class="home-tab" id="homeTabProjects" data-tab="projects" aria-controls="homePanelProjects" aria-selected="false" tabindex="-1"><span>Projects</span></button>
   </nav>
   <div class="home-bar-tools">
-    <button type="button" id="homeThemeButton" class="home-tool">Theme · System</button>
-    <a class="home-tool home-tool-primary" id="homeConsoleLink" href="/console">Open console</a>
+    <button type="button" id="homeAvatar" class="home-avatar" aria-haspopup="dialog" aria-label="Menu"></button>
   </div>
 </header>
 
