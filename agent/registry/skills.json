@@ -362,5 +362,29 @@
       "schedule_create",
       "schedule_delete"
     ]
+  },
+  {
+    "name": "verification",
+    "description": "Verify.",
+    "when_to_use": "Before declaring a task done: run the project's own checks and read the real output.",
+    "capabilities": [
+      "run_tests",
+      "read_test_output",
+      "start_server",
+      "smoke_check"
+    ],
+    "instructions": [
+      "A task is done only when its real check passes: run the repository's test command or start the server and request a real endpoint.",
+      "A crash, a truncated result (\"2 of 9 passed\") or a server that exits during startup is a failure, never a success.",
+      "Quote the line of real output that proves the outcome; never report success from a plan or an imagined result.",
+      "When the check fails, fix the cause and run it again, or report the failure honestly with its exact error."
+    ],
+    "tools": [
+      "terminal_exec",
+      "process_start",
+      "fs_read",
+      "fs_list",
+      "net_fetch"
+    ]
   }
 ]
