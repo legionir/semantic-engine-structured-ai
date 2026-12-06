@@ -11,6 +11,7 @@ const { routedConfig, hasMultiProviderConfig } = require("./RoleProfileOverrides
 const { logs: defaultLogs, clip } = require("../runtime/LogStore");
 const { streamSession, readChatCompletion } = require("./ChatStream");
 const ResponseUsage = require("./ResponseUsage");
+const { limiter: defaultLimiter } = require("./RateLimiter");
 
 /* Where a request went, without credentials or query parameters. */
 function describeEndpoint(url) {
@@ -26,6 +27,7 @@ function createAgentRequestExecutor(deps) {
 
     const transport = deps.transport || httpTransport;
     const logs = deps.logs || defaultLogs;
+    const limiter = deps.limiter || defaultLimiter;
     const degradedSchemas = new Set();
 
     function schemaKeyFor(profile, role) {
@@ -37,6 +39,26 @@ function createAgentRequestExecutor(deps) {
         if (mode === "never") return false;
         if (mode === "always") return true;
         return !degradedSchemas.has(key);
+    }
+
+    /* RT-21: the client's own RPM gate, one sliding window per endpoint */
+    function rpmFor(role) {
+        const roleRpm = deps.settings.get(`ENDPOINT_${(role || "MAIN").toUpperCase()}_RPM`);
+        return Number(roleRpm) > 0 ? Number(roleRpm) : Number(deps.settings.get("PROVIDER_RPM")) || 0;
+    }
+
+    async function respectRateLimit(profile, role) {
+        const rpm = rpmFor(role);
+        if (rpm > 0) {
+            await limiter.acquire(describeEndpoint(profile.endpoint).endpoint, rpm);
+        }
+    }
+
+    function deferAfter429(profile, retryAfterMs) {
+        limiter.defer(
+            describeEndpoint(profile.endpoint).endpoint,
+            Number.isFinite(retryAfterMs) && retryAfterMs > 0 ? retryAfterMs : 15000
+        );
     }
 
     function mentionsSchemaRejection(text) {
@@ -133,6 +155,10 @@ function createAgentRequestExecutor(deps) {
                 throw aborted;
             }
 
+            if (err.status === 429) {
+                deferAfter429(profile, err.retryAfterMs);
+            }
+
             finishWaiting(err.status ? `http ${err.status}` : "failed");
             const failure = new Error(
                 err.status
@@ -189,6 +215,10 @@ function createAgentRequestExecutor(deps) {
         });
 
         deps.assertRunActive("model request");
+
+        /* RT-21: wait for a free slot before the request is announced */
+        await respectRateLimit(profile, role);
+
         const waitingSince = Date.now();
         const agent = role === "SUMMARY" ? "summariser" : agentDefinition?.name || "main_agent";
 
@@ -307,6 +337,14 @@ function createAgentRequestExecutor(deps) {
                 failure.retryAfter = response.header("retry-after");
                 failure.schema_rejected = Boolean(sent.response_format) && mentionsSchemaRejection(text);
                 Object.defineProperty(failure, "body", { value: parsed ? data : undefined, enumerable: false });
+
+                if (failure.status === 429) {
+                    const retrySeconds = Number(failure.retryAfter);
+                    deferAfter429(
+                        profile,
+                        Number.isFinite(retrySeconds) && retrySeconds > 0 ? retrySeconds * 1000 : NaN
+                    );
+                }
 
                 /* an optional parameter the model refuses: sent again without it (RequestCompatibility) */
                 const adjustment = compatibility.retryWire(compatTarget, sent, failure, attempt);

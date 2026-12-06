@@ -102,6 +102,7 @@ const GROUPS = [
         description: "model providers and proxy",
         files: [
             "test/providers/proxy.test.js",
+            "test/providers/rate-limiter.test.js",
             "test/providers/compatibility.test.js",
             "test/providers/streaming.test.js",
             "test/providers/model-catalog.test.js",
@@ -157,7 +158,8 @@ const GROUPS = [
             "test/runtime/main-write-notice.test.js",
             "test/runtime/diagnostics.test.js",
             "test/runtime/plan-only-intent.test.js",
-            "test/runtime/rt-findings.test.js"
+            "test/runtime/rt-findings.test.js",
+            "test/runtime/sandbox-health.test.js"
         ]
     },
     {
