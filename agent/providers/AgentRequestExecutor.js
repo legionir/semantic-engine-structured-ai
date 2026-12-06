@@ -345,7 +345,8 @@ function createAgentRequestExecutor(deps) {
 
             /* R31: LOG_LEVEL=debug keeps one record per answered model
                request, so the debug log can be read on its own */
-            logs.debug(
+            logs.record(
+                "debug",
                 "ai",
                 `AI request answered (${profile.model}) in ${Date.now() - waitingSince} ms`,
                 failureContext({ streamed_chars: live.deltas.chars || undefined })

@@ -142,7 +142,7 @@ async function processToolCall(ctx) {
 
     if (repeats >= Math.min(2, stopAfter)) {
 
-        h.logLine(scope, `The same failure repeated ${repeats} time(s).`);
+        h.logLine(scope, `The same failure repeated ${repeats} ${repeats === 1 ? "time" : "times"}.`);
 
         messages.push(RunState.loopNoticeMessage(progress.lastFailure, repeats));
 

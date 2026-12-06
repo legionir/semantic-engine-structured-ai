@@ -100,14 +100,14 @@ async function main() {
     runtime.events.bus.on("transient", event => live.push(event));
     runtime.events.bus.on("event", event => stored.push(event));
 
-    await test("defaults: streaming on, first token 5 min, idle 60 s, no total cap", async () => {
+    await test("defaults: streaming on, first token 5 min, idle 120 s, no total cap", async () => {
         for (const key of ["MODEL_STREAM", "MODEL_FIRST_TOKEN_TIMEOUT_MS", "MODEL_IDLE_TIMEOUT_MS", "MAX_REQUEST_MS"]) {
             const definition = s.definitionOf(key);
             assert.ok(definition, key);
         }
         assert.equal(s.definitionOf("MODEL_STREAM").default, true);
         assert.equal(s.definitionOf("MODEL_FIRST_TOKEN_TIMEOUT_MS").default, 300000);
-        assert.equal(s.definitionOf("MODEL_IDLE_TIMEOUT_MS").default, 60000);
+        assert.equal(s.definitionOf("MODEL_IDLE_TIMEOUT_MS").default, 120000);
         assert.equal(s.definitionOf("MAX_REQUEST_MS").default, 0);
     });
 

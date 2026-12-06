@@ -18,6 +18,7 @@ const path = require("path");
 const assert = require("assert");
 const { pathToFileURL } = require("url");
 const harness = require("./harness");
+const { waitFor } = require("../helpers/wait-for");
 
 const browser = harness.createWindow();
 harness.installGlobals(browser);
@@ -163,7 +164,7 @@ async function main() {
 
         byId("homeAvatar").focus?.();
         window.dispatch("popstate");
-        await sleep(250);
+        await waitFor(() => !document.querySelector(".s-sheet-backdrop"), { label: "the menu sheet closing on Back" });
 
         assert.strictEqual(document.querySelector(".s-sheet-backdrop"), null, "Back should close the sheet");
         assert.strictEqual(document.activeElement, byId("homeAvatar"), "focus should return to the avatar");

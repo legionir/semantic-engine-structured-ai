@@ -15,6 +15,7 @@
 const path = require("path");
 const assert = require("assert");
 const { pathToFileURL } = require("url");
+const { waitFor } = require("../helpers/wait-for");
 const harness = require("./harness");
 
 const browser = harness.createWindow();
@@ -76,7 +77,7 @@ async function main() {
         );
 
         window.dispatch("popstate");
-        await sleep(250);
+        await waitFor(() => !sheet.isOpen, { label: "the sheet closing on Back" });
 
         assert.ok(!sheet.isOpen, "Back should close the sheet");
         assert.strictEqual(
@@ -99,7 +100,7 @@ async function main() {
 
         sheet.open();
         document.dispatch("keydown", { key: "Escape" });
-        await sleep(250);
+        await waitFor(() => !sheet.isOpen, { label: "the sheet closing on Escape" });
 
         assert.ok(!sheet.isOpen, "Escape should close the sheet");
     });
@@ -114,7 +115,7 @@ async function main() {
         handle.dispatch("pointerdown", { clientY: 100 });
         handle.dispatch("pointermove", { clientY: 220 });
         handle.dispatch("pointerup", { clientY: 220 });
-        await sleep(250);
+        await waitFor(() => !sheet.isOpen, { label: "the sheet dismissing on drag" });
 
         assert.ok(!sheet.isOpen, "a decisive downward drag should dismiss the sheet");
     });
