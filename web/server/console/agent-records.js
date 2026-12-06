@@ -92,7 +92,7 @@ function agentEntry(runtime, agent, kind) {
         maxTurns: agent.max_turns ?? null,
         temperature: agent.temperature ?? null,
         model: agent.model ?? null,
-        effective_model: resolved.model,
+        effective_model: resolved.model_ref || resolved.model,
         model_source: resolved.model_source,
         override: overrideOf(runtime, agent.name),
         instructions: kind === "internal"
