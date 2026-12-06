@@ -157,12 +157,14 @@ module.exports = async function ProjectsRoutes(shared, request) {
             shared.conversations.busy(id) ||
             Boolean(state.discussion && state.discussion.status === "running");
 
-        /* UI-1.4: the Projects list shows state without one request per card */
-        const branchOf = record => {
+        /* UI-1.4: the Projects list shows state without one request per card.
+           Review #15: the per-project reads are asynchronous and run in
+           parallel, never readFileSync/statSync in the request path. */
+        const branchOf = async record => {
 
             try {
 
-                const head = fs.readFileSync(path.join(record.rootPath, ".git", "HEAD"), "utf8");
+                const head = await fs.promises.readFile(path.join(record.rootPath, ".git", "HEAD"), "utf8");
 
                 const match = head.match(/^ref: refs\/heads\/(.+)$/m);
 
@@ -176,7 +178,7 @@ module.exports = async function ProjectsRoutes(shared, request) {
 
         /* UI-1.4: the card's "updated" stamp is the last observed run
            activity, falling back to the project directory's mtime */
-        const updatedAtOf = record => {
+        const updatedAtOf = async record => {
 
             const observed =
                 runtime.observability.projectSnapshot(record.id)
@@ -187,30 +189,48 @@ module.exports = async function ProjectsRoutes(shared, request) {
             }
 
             try {
-                return fs.statSync(record.rootPath).mtime.toISOString();
+                return (await fs.promises.stat(record.rootPath)).mtime.toISOString();
             } catch {
                 return null;
             }
         };
 
-        const pendingApprovals = id =>
-            shared.approvalStore.pendingValues()
-                .filter(item => item.project_id === id).length;
+        /* pending approvals per project, counted in one pass */
+        const pendingApprovalCounts = () => {
+
+            const counts = new Map();
+
+            for (const item of shared.approvalStore.pendingValues()) {
+                counts.set(item.project_id, (counts.get(item.project_id) || 0) + 1);
+            }
+
+            return counts;
+        };
 
         if (pathname === "/api/projects" && req.method === "GET") {
 
             const listed =
                 consoleAuth.visibleProjects(claims, registry.list());
 
-            sendJson(res, 200, {
-                projects: listed.map(record => ({
-                    ...record,
-                    busy: busy(record.id),
-                    pendingApprovals: pendingApprovals(record.id),
-                    branch: branchOf(record),
-                    updatedAt: updatedAtOf(record)
-                }))
-            });
+            const approvals = pendingApprovalCounts();
+
+            const projects = await Promise.all(
+                listed.map(async record => {
+
+                    const [branch, updatedAt] =
+                        await Promise.all([branchOf(record), updatedAtOf(record)]);
+
+                    return {
+                        ...record,
+                        busy: busy(record.id),
+                        pendingApprovals: approvals.get(record.id) || 0,
+                        branch,
+                        updatedAt
+                    };
+                })
+            );
+
+            sendJson(res, 200, { projects });
             return true;
         }
 

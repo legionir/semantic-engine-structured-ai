@@ -397,6 +397,47 @@ async function main() {
     });
 
 
+    await test("GET /api/projects reads branches asynchronously and counts approvals per project (review #15)", async () => {
+
+        /* a branch read from .git/HEAD of the second project */
+        fs.mkdirSync(path.join(OTHER_ROOT, ".git"), { recursive: true });
+        fs.writeFileSync(path.join(OTHER_ROOT, ".git", "HEAD"), "ref: refs/heads/feature/review-15\n");
+
+        const pending = server.approvalStore.pending;
+        const added = [
+            ["review15-a1", { id: "review15-a1", project_id: "prj-a" }],
+            ["review15-a2", { id: "review15-a2", project_id: "prj-a" }],
+            ["review15-b1", { id: "review15-b1", project_id: "prj-b" }]
+        ];
+        const before = new Map(
+            ["prj-a", "prj-b"].map(id => [id, [...pending.values()].filter(item => item.project_id === id).length])
+        );
+
+        for (const [id, value] of added) pending.set(id, value);
+
+        try {
+
+            const listed = await request(baseUrl, "GET", "/api/projects", { token: master });
+            assert.equal(listed.status, 200);
+
+            const byId = new Map(listed.body.projects.map(item => [item.id, item]));
+            assert.equal(byId.get("prj-b").branch, "feature/review-15");
+            assert.equal(byId.get("prj-a").pendingApprovals, before.get("prj-a") + 2);
+            assert.equal(byId.get("prj-b").pendingApprovals, before.get("prj-b") + 1);
+
+        } finally {
+
+            for (const [id] of added) pending.delete(id);
+            fs.rmSync(path.join(OTHER_ROOT, ".git"), { recursive: true, force: true });
+        }
+
+        /* the list route itself makes no synchronous file calls */
+        const route = fs.readFileSync(path.join(REPO_ROOT, "web", "server", "routes", "projects.js"), "utf8");
+        const listing = route.slice(route.indexOf("const branchOf"), route.indexOf('pathname === "/api/projects" && req.method === "POST"'));
+        assert.doesNotMatch(listing, /readFileSync|statSync|existsSync/);
+    });
+
+
     await test("a scoped token only lists its allowed projects", async () => {
 
         const listed = await request(baseUrl, "GET", "/api/projects", { token: SCOPED_A });
