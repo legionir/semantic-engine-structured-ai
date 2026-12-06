@@ -11,7 +11,6 @@
 |--------------------------------------------------------------------------
 */
 
-const ctx = require("./context");
 const { parseArguments } = require("./ActionNormalizer");
 const { validateActionGraph, requestedDelegationProjectId } = require("./ActionGraph");
 const ctx = require("./context");
