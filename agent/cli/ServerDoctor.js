@@ -36,12 +36,10 @@ const PACKAGE = require("../../package.json");
 const DoctorEnvironment = require("./DoctorEnvironment");
 const { resourceChecks, sandboxCheck, separationCheck, effectiveWorkspace } = DoctorEnvironment;
 
-
 function check(name, status, detail, hint) {
 
     return { name, status, detail, ...(hint ? { hint } : {}) };
 }
-
 
 /* the one folder everything lives in (agent/projects/Layout.js) */
 function layoutCheck() {
@@ -54,7 +52,6 @@ function layoutCheck() {
     }
 }
 
-
 /* which .env the command line loaded (agent/config/EnvFile.js) */
 function envFileCheck() {
 
@@ -66,7 +63,6 @@ function envFileCheck() {
     return check(".env", "ok", `${result.keys.length} variable(s) from ${result.file}${kept}`);
 }
 
-
 function nodeCheck(engines) {
 
     const wanted = Number(String(engines || ">=20").replace(/[^0-9.]/g, "").split(".")[0]) || 20;
@@ -76,7 +72,6 @@ function nodeCheck(engines) {
         ? check("node", "ok", `Node.js ${process.version}`)
         : check("node", "fail", `Node.js ${process.version}; ${engines} is required`, `install Node.js ${wanted} or newer (for example from https://nodejs.org or with nvm)`);
 }
-
 
 function gitCheck(runner) {
 
@@ -95,7 +90,6 @@ function gitCheck(runner) {
     return check("git", "ok", String(result.stdout || "").trim());
 }
 
-
 function prerequisiteChecks() {
 
     try {
@@ -113,7 +107,6 @@ function prerequisiteChecks() {
         return [check("mcp prerequisites", "warn", `could not be checked: ${error.message}`)];
     }
 }
-
 
 function portCheck(host, port, explicit = true) {
 
@@ -138,7 +131,6 @@ function portCheck(host, port, explicit = true) {
     });
 }
 
-
 function writable(label, folder, hint) {
 
     try {
@@ -157,7 +149,6 @@ function writable(label, folder, hint) {
         return check(label, "fail", `${folder} cannot be written (${error.code || error.message})`, hint);
     }
 }
-
 
 function secretFileCheck(dataHome) {
 
@@ -189,7 +180,6 @@ function secretFileCheck(dataHome) {
         : check("secret store", "warn", `readable by other users: ${loose.join(", ")}`, `chmod 600 ${[keyFile, path.join(dataHome, "secrets.enc")].join(" ")}`);
 }
 
-
 function consoleTokenCheck(settings, host) {
 
     const token = String(settings.get("AGENT_CONSOLE_TOKEN") || "");
@@ -213,7 +203,6 @@ function consoleTokenCheck(settings, host) {
     );
 }
 
-
 function isLoopbackUrl(value) {
     try {
         const host = new URL(value).hostname.replace(/^\[|\]$/g, "");
@@ -222,7 +211,6 @@ function isLoopbackUrl(value) {
         return false;
     }
 }
-
 
 /*
 | Item 8: the doctor checks what the runtime actually uses — the
@@ -234,14 +222,12 @@ function isLoopbackUrl(value) {
 */
 const ROLES = ["MAIN", "L1", "L2", "L3", "SUMMARY"];
 
-
 function specificModel(value) {
 
     const text = String(value || "").trim();
 
     return text && text !== "auto-switch" ? text : "";
 }
-
 
 /* the model a role runs on: its layer, else (L1–L3, SUMMARY) MAIN's */
 function effectiveModel(settings, role) {
@@ -254,7 +240,6 @@ function effectiveModel(settings, role) {
 
     return main ? { chosen: main, source: "inherited:MAIN" } : { chosen: "", source: "" };
 }
-
 
 /* one line: every role's model, its source and the provider it resolves to */
 function roleModelChecks(settings) {
@@ -296,7 +281,6 @@ function roleModelChecks(settings) {
     return check("models", "ok", lines.join(", "));
 }
 
-
 /* AGENT_MODEL (and any other retired variable) in .env or the environment */
 function ignoredSettingsCheck() {
 
@@ -311,7 +295,6 @@ function ignoredSettingsCheck() {
         found.map(item => `${item.key}: ${item.reason}`).join("; ")
     );
 }
-
 
 /*
 | Plan I3: "Ready" only when the endpoint answered. Probed only when a
@@ -408,7 +391,6 @@ async function endpointCheck(settings, { fetchImpl = globalThis.fetch, timeoutMs
     return check("model endpoint", "ok", `${base} answered${model ? `; model ${model} is available` : ""}`);
 }
 
-
 async function diagnose(options = {}) {
 
     const settings = Settings;
@@ -457,7 +439,6 @@ async function diagnose(options = {}) {
     };
 }
 
-
 function formatReport(report) {
 
     const mark = { ok: "ok  ", warn: "warn", fail: "FAIL" };
@@ -488,7 +469,6 @@ function formatReport(report) {
 
     return `${lines.join("\n")}\n`;
 }
-
 
 module.exports = {
     endpointCheck,
