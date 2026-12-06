@@ -108,6 +108,38 @@ test("DirectChat: 160 chats created at once are each valid JSON", async () => {
 });
 
 
+test("DirectChat: a pin set while the model answers survives send() (review #11)", async () => {
+
+    const chat = await DirectChat.create({ dataHome: path.join(DATA_HOME, "pin-race") });
+    const dataHome = path.join(DATA_HOME, "pin-race");
+    let answer;
+    let asked;
+    const modelAsked = new Promise(resolve => { asked = resolve; });
+
+    const sending = DirectChat.send(chat.id, { content: "hello" }, {
+        dataHome,
+        settings: { get: () => undefined },
+        callAI: () => {
+            asked();
+            return new Promise(resolve => { answer = resolve; });
+        }
+    });
+
+    /* the pin lands while send() holds its stale copy and waits */
+    await modelAsked;
+    const pinned = await DirectChat.setPinned(chat.id, true, { dataHome });
+    assert.equal(pinned.pinned, true);
+
+    answer({ choices: [{ message: { content: "hi there" } }] });
+    const sent = await sending;
+
+    assert.equal(sent.pinned, true, "send() returned the pin");
+    const stored = await DirectChat.get(chat.id, { dataHome });
+    assert.equal(stored.pinned, true, "the stored chat kept the pin");
+    assert.deepEqual(stored.messages.map(message => message.role), ["user", "assistant"]);
+});
+
+
 test("no store builds its own pid-only temp name", () => {
 
     const offenders = [];
