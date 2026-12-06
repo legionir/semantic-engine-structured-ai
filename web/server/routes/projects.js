@@ -17,6 +17,7 @@
 const core = require("../../../agent");
 const consoleAuth = core.ConsoleAuth;
 const fs = require("fs");
+const path = require("path");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const ProjectRecordsRoutes = require("./project-records");
@@ -156,12 +157,40 @@ module.exports = async function ProjectsRoutes(shared, request) {
             shared.conversations.busy(id) ||
             Boolean(state.discussion && state.discussion.status === "running");
 
+        /* UI-1.4: the Projects list shows state without one request per card */
+        const branchOf = record => {
+
+            try {
+
+                const head = fs.readFileSync(path.join(record.rootPath, ".git", "HEAD"), "utf8");
+
+                const match = head.match(/^ref: refs\/heads\/(.+)$/m);
+
+                return match ? match[1].trim() : null;
+
+            } catch {
+
+                return null;
+            }
+        };
+
+        const pendingApprovals = id =>
+            shared.approvalStore.pendingValues()
+                .filter(item => item.project_id === id).length;
+
         if (pathname === "/api/projects" && req.method === "GET") {
 
             const listed =
                 consoleAuth.visibleProjects(claims, registry.list());
 
-            sendJson(res, 200, { projects: listed });
+            sendJson(res, 200, {
+                projects: listed.map(record => ({
+                    ...record,
+                    busy: busy(record.id),
+                    pendingApprovals: pendingApprovals(record.id),
+                    branch: branchOf(record)
+                }))
+            });
             return true;
         }
 
