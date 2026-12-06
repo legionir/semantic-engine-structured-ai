@@ -106,8 +106,24 @@ function recordOf(event) {
 
         const outcome = text(event.outcome, 40);
 
-        if (!outcome || outcome === "answered") {
+        if (!outcome) {
             return null;
+        }
+
+        /* review #20: an answer from a provider that reports no usage (and
+           whose tokens could not be estimated) is still a request sent:
+           kept as a zero-token, estimated row so "requests" stays true */
+        if (outcome === "answered") {
+
+            return {
+                ...base,
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cached_tokens: 0,
+                estimated: true,
+                no_usage: true,
+                sections: null
+            };
         }
 
         return {

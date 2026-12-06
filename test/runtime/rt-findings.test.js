@@ -417,9 +417,19 @@ async function main() {
         assert.equal(record.prompt_tokens, 0);
     });
 
-    await test("an answered request without usage is dropped, not faked", () => {
+    await test("an answered request without usage is counted as an estimated zero-token row (review #20)", () => {
 
-        assert.equal(Usage.recordOf({ type: "request:end", outcome: "answered" }), null);
+        const record = Usage.recordOf({ type: "request:end", outcome: "answered", provider: "local", duration_ms: 12 });
+
+        assert.equal(record.failed, undefined);
+        assert.equal(record.estimated, true);
+        assert.equal(record.no_usage, true);
+        assert.equal(record.prompt_tokens, 0);
+        assert.equal(record.completion_tokens, 0);
+        assert.equal(record.provider, "local");
+
+        /* an event with no outcome at all is not a request record */
+        assert.equal(Usage.recordOf({ type: "request:end" }), null);
     });
 
     await test("read filters by run id", async () => {
