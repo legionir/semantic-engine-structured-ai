@@ -207,8 +207,8 @@ function junit(results, seconds) {
 
 
 /*
-| The last "N/M ... passed" line a test file printed, or null. A file that
-| exits 0 must have printed one with N === M > 0 (see the header).
+| A complete legacy summary or Node.js test-runner TAP summary, or null.
+| An exit-0 file must report every test as passed (see the header).
 */
 function summaryOf(text) {
 
@@ -221,6 +221,27 @@ function summaryOf(text) {
         if (match) {
             return { passed: Number(match[1]), total: Number(match[2]), line: lines[index].trim() };
         }
+    }
+
+    const metric = name => {
+        const expression = new RegExp("^\\\\s*(?:#|ℹ)\\\\s*" + name + "\\\\s+(\\\\d+)\\\\s*$", "i");
+        for (let index = lines.length - 1; index >= 0; index -= 1) {
+            const match = expression.exec(lines[index]);
+            if (match) return Number(match[1]);
+        }
+        return null;
+    };
+
+    const total = metric("tests");
+    const passed = metric("pass");
+    const failed = metric("fail");
+
+    if (total !== null && passed !== null && failed !== null) {
+        return {
+            passed,
+            total,
+            line: passed + "/" + total + " passed (TAP; " + failed + " failed)"
+        };
     }
 
     return null;
