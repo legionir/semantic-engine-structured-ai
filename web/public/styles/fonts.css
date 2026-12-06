@@ -1,0 +1,22 @@
+/*
+| Fonts (UI-0.1, B10)
+|
+| Everything loads from vendor/fonts; the strict CSP forbids any external
+| origin. The UI face is Plus Jakarta Sans: when the operator drops its
+| woff2 files into vendor/fonts, the @font-face below picks them up; until
+| then the system UI stack renders and no request is made at all, so there
+| is neither an external call nor a flash of invisible text.
+*/
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("../vendor/fonts/plus-jakarta-sans.woff2") format("woff2");
+}
+
+:root {
+  --font-ui: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-code: "Terminal JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
