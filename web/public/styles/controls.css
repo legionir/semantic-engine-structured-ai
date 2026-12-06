@@ -41,15 +41,21 @@ button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); b
 .segmented {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-columns: minmax(max-content, 1fr);
   gap: 2px;
   padding: 3px;
   border-radius: var(--r-md);
   border: 1px solid var(--line-soft);
   background: var(--bg);
   min-width: 0;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
+.segmented::-webkit-scrollbar { display: none; }
 .segmented .segment {
+  scroll-snap-align: center;
   min-height: 34px;
   padding: 4px 8px;
   border: 0;

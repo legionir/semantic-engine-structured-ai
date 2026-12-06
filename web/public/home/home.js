@@ -16,6 +16,7 @@
 
 import { render } from "../vendor/preact.module.js";
 import { installConsoleAuthTransport } from "../app/auth-transport.js";
+import { installSegmentScroll } from "../ui/segment.js";
 import { createSheet } from "../ui/sheet.js";
 import { icon, iconVNode } from "../ui/icon.js";
 import { ago } from "./dashboard.js";
@@ -355,6 +356,7 @@ function wireMenu() {
 
 
 installConsoleAuthTransport();
+installSegmentScroll();
 wireTabs();
 wireMenu();
 showTab(tabFromUrl());
