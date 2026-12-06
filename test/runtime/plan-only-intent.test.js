@@ -29,7 +29,20 @@ test("English plan-only requests are detected", () => {
     assert.equal(detectPlanOnly("plan only, please").detected, true);
     assert.equal(detectPlanOnly("just the plan for now").detected, true);
     assert.equal(detectPlanOnly("no code yet, show me the approach").detected, true);
-    assert.equal(detectPlanOnly("wait for my approval before anything is written").detected, true);
+    assert.equal(detectPlanOnly("Write the plan and wait for my approval before anything is written").detected, true);
+    assert.equal(detectPlanOnly("Draft a migration plan; do not write code until I approve it").detected, true);
+    assert.equal(detectPlanOnly("Don't write any code yet, I want to discuss the approach").detected, true);
+});
+
+
+test("ordinary constraints on a coding task are not plan-only (review #5)", () => {
+
+    assert.equal(detectPlanOnly("Fix the bug. Do not touch the config files.").detected, false);
+    assert.equal(detectPlanOnly("Refactor the parser and wait for my review before pushing.").detected, false);
+    assert.equal(detectPlanOnly("Add the endpoint, don't touch the generated code.").detected, false);
+    assert.equal(detectPlanOnly("Explain the failure without writing any code.").detected, false);
+    /* "plan" in another sentence does not lend the restriction its meaning */
+    assert.equal(detectPlanOnly("Follow the plan in the docs. Do not touch the generated code.").detected, false);
 });
 
 

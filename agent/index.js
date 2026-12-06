@@ -74,6 +74,7 @@ const MODULES = {
     SafeGit: "./tools/git/SafeGit",
     SkillCatalog: "./tools/skills/SkillCatalog",
     SkillLibrary: "./tools/skills/SkillLibrary",
+    PlanRepository: "./tools/planning/PlanRepository",
     tools: "./tools"
 };
 

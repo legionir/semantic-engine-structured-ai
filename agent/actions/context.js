@@ -18,7 +18,9 @@ const state = {
     toolsOf: () => [],
     settings: storage,
     events: { emit() {} },
-    logLine() {}
+    logLine() {},
+    /* review #18: null until the runtime binds its agent registry */
+    isRegisteredAgent: null
 };
 
 
@@ -44,6 +46,10 @@ function bind(deps) {
         state.logLine = deps.logLine;
     }
 
+    if (typeof deps.isRegisteredAgent === "function") {
+        state.isRegisteredAgent = deps.isRegisteredAgent;
+    }
+
 }
 
 
@@ -60,5 +66,20 @@ module.exports = {
     },
     get logLine() {
         return state.logLine;
+    },
+    /*
+    | true when `name` is an agent profile the runtime knows (the project's
+    | agents included), false when it is not or the registry is unbound or
+    | unreadable: a repair never assumes a registry it cannot see.
+    */
+    isRegisteredAgent(name) {
+        if (typeof state.isRegisteredAgent !== "function" || typeof name !== "string") {
+            return false;
+        }
+        try {
+            return state.isRegisteredAgent(name.trim()) === true;
+        } catch {
+            return false;
+        }
     }
 };

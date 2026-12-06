@@ -104,6 +104,24 @@ async function main() {
         assert.equal(cap[0].max_tokens, 10000);
     });
 
+    /* review #10: the wind-down ends the run once, as a budget stop, and the
+       answer carries the budget sentence, not the internal error text */
+    await test("the wind-down emits one run:end, ok:false with outcome budget", async () => {
+        s.set("RUN_MAX_TOKENS", 10000);
+        withUsage = true;
+        events.length = 0;
+        const action = await runtime.runAgent({ task: "list forever again" });
+        assert.equal(action.wind_down, true);
+        const ends = events.filter(event => event.type === "run:end" || event.type === "run:error");
+        assert.equal(ends.length, 1, `terminal events: ${ends.map(event => event.type).join(", ")}`);
+        assert.equal(ends[0].type, "run:end");
+        assert.equal(ends[0].ok, false);
+        assert.equal(ends[0].outcome, "budget");
+        assert.equal(ends[0].stop_reason, "token_cap");
+        assert.doesNotMatch(action.response.content, /Run cancelled \(|model request —/);
+        assert.match(action.response.content, /The token budget of 10000/);
+    });
+
     await test("without usage, an unpriced local model: estimated tokens still stop the run", async () => {
         withUsage = false;
         s.set("RUN_MAX_TOKENS", 9000);

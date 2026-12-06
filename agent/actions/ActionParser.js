@@ -39,12 +39,34 @@ function stripCodeFence(text) {
 
 function parseToolArguments(raw) {
 
-    const text =
+    const fenced =
         stripCodeFence(String(raw)).trim();
 
-    try {
+    /*
+    | RT-4/R8, review #17: a loop-writer bloats the arguments with the same
+    | JSON key many times. Duplicates alone never make JSON.parse fail (it
+    | silently keeps the LAST copy), so the duplicate-key pass runs before
+    | the first parse, not after it failed: the model's first value wins
+    | every time, parsed or salvaged, and the result says it was repaired.
+    */
+    const deduplicated =
+        removeDuplicateKeys(fenced);
 
-        const parsed = JSON.parse(text);
+    /* the deduplicated text first; the original if the pass broke it */
+    const candidates =
+        deduplicated !== null
+            ? [{ text: deduplicated, repaired: true }, { text: fenced, repaired: false }]
+            : [{ text: fenced, repaired: false }];
+
+    for (const candidate of candidates) {
+
+        let parsed;
+
+        try {
+            parsed = JSON.parse(candidate.text);
+        } catch {
+            continue;
+        }
 
         /*
         | Arguments are always an object. An array or a bare value parses
@@ -60,45 +82,15 @@ function parseToolArguments(raw) {
 
             return {
                 arguments: parsed,
-                repaired: false
+                repaired: candidate.repaired
             };
         }
 
         return { failed: "the arguments are not a JSON object" };
-
-    } catch {
-
-        /* RT-4/R8: a loop-writer may have bloated the arguments with the
-           same JSON key many times; strip the duplicates and parse again
-           before the salvage pass runs. */
-        const deduplicated =
-            removeDuplicateKeys(text);
-
-        if (deduplicated !== null) {
-
-            try {
-
-                const repaired = JSON.parse(deduplicated);
-
-                if (
-                    repaired &&
-                    typeof repaired === "object" &&
-                    !Array.isArray(repaired)
-                ) {
-
-                    return {
-                        arguments: repaired,
-                        repaired: true
-                    };
-                }
-
-            } catch {
-                /* fall through to the salvage pass */
-            }
-        }
-
-        /* fall through to the salvage pass */
     }
+
+    /* the salvage pass reads the first balanced object of the original */
+    const text = fenced;
 
     const start = text.indexOf("{");
 
@@ -157,8 +149,12 @@ function parseToolArguments(raw) {
             continue;
         }
 
-        const candidate =
+        const balanced =
             text.slice(start, index + 1);
+
+        /* the same first-value-wins rule as the parse above */
+        const candidate =
+            removeDuplicateKeys(balanced) ?? balanced;
 
         try {
 

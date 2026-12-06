@@ -38,7 +38,9 @@ const MAPPERS = {
     "run:end": event => ({
         level: event.ok === false ? "warn" : "info",
         source: "run",
-        message: event.ok === false ? "Run finished without success" : "Run finished",
+        message: event.outcome === "budget"
+            ? `Run stopped by its budget (${event.stop_reason || "deadline"})`
+            : event.ok === false ? "Run finished without success" : "Run finished",
         details: context(event, { claim_mismatch: event.claim_mismatch })
     }),
 

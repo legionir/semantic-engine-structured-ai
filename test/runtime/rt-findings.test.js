@@ -81,6 +81,65 @@ async function main() {
         assert.match(action.response.content, /write the report/);
     });
 
+    await test("the wind-down answer keeps the budget sentence, never internal error text (review #10)", () => {
+
+        const host = { settings: { get: () => 0 } };
+        const budget = Object.assign(
+            new Error("Run cancelled (token_cap): model request \u2014 the token budget of 500 (RUN_MAX_TOKENS) was reached: 600 tokens\n\nAutomated routine:\nhook lint failed at /srv/secret/path"),
+            { code: "BUDGET_EXCEEDED", cancelledReason: "token_cap" }
+        );
+        const content = WindDown.windDownAction(budget, host).response.content;
+
+        assert.match(content, /The token budget of 500 \(RUN_MAX_TOKENS\) was reached: 600 tokens\./);
+        assert.doesNotMatch(content, /Run cancelled|Automated routine|\/srv\/secret/);
+
+        const aborted = Object.assign(new Error("socket hang up at 10.0.0.7:8080"), { cancelledReason: "deadline" });
+        const plain = WindDown.windDownAction(aborted, host).response.content;
+
+        assert.doesNotMatch(plain, /socket hang up|10\.0\.0\.7/);
+        assert.match(plain, /time budget ran out/);
+    });
+
+    console.log("\nterminal output (review #19)");
+
+    const TerminalOutput = require("../../agent/cli/TerminalOutput");
+
+    const fakeIo = () => {
+        const io = { out: "", err: "", code: null, flushed: false };
+        io.stdout = { write: (text, done) => { io.out += text; setImmediate(() => { io.flushed = true; done(); }); } };
+        io.stderr = { write: text => { io.err += text; } };
+        io.exit = code => { io.code = code; io.exitedAfterFlush = io.flushed; };
+        return io;
+    };
+
+    await test("a wind-down prints its answer once and a one-line reason on stderr", async () => {
+
+        const io = fakeIo();
+        const action = { response: { content: "The run stopped because its cost cap was reached. Long answer." }, stop_reason: "cost_cap", wind_down: true };
+
+        TerminalOutput.finish(action, { SUCCESS: 0, FAILED: 1, BUDGET: 4 }, {}, io);
+        await new Promise(resolve => setImmediate(resolve));
+
+        assert.equal(io.out.split("Long answer.").length - 1, 1);
+        assert.doesNotMatch(io.err, /Long answer/);
+        assert.equal(io.err.trim().split("\n").length, 1);
+        assert.match(io.err, /agent: .*cost cap was reached \(cost_cap\)/);
+        assert.equal(io.code, 4);
+    });
+
+    await test("the process exits only after stdout flushed", async () => {
+
+        const io = fakeIo();
+        const previous = process.exitCode;
+
+        TerminalOutput.writeThenExit("x".repeat(200000), 0, io);
+        assert.equal(io.code, null, "no exit before the write callback");
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(io.code, 0);
+        assert.equal(io.exitedAfterFlush, true);
+        process.exitCode = previous;
+    });
+
     console.log("\nplan progress sync (RT-18)");
 
     const Sync = require("../../agent/runtime/PlanProgressSync");
@@ -137,6 +196,155 @@ async function main() {
         assert.deepEqual(paths, ["a.js"]);
     });
 
+    await test("fs_edit and apply_patch count as writes; fs_append does not exist (review #6)", () => {
+
+        assert.deepEqual([...Sync.WRITE_TOOLS].sort(), ["apply_patch", "fs_edit", "fs_write"]);
+
+        const paths = Sync.writtenPaths(
+            [
+                { id: "c1", name: "fs_edit", arguments: { path: "src/a.js" } },
+                { id: "c2", name: "apply_patch", arguments: { patch: "*** Begin Patch" } },
+                { id: "c3", name: "fs_append", arguments: { path: "x.log" } }
+            ],
+            [
+                { id: "c1", name: "fs_edit", success: true, result: { path: "src/a.js" } },
+                { id: "c2", name: "apply_patch", success: true, result: { files: [{ path: "src/b.js", operation: "modify" }, { path: "src/c.js", operation: "add" }] } },
+                { id: "c3", name: "fs_append", success: true, result: { path: "x.log" } }
+            ]
+        );
+
+        assert.deepEqual(paths, ["src/a.js", "src/b.js", "src/c.js"]);
+    });
+
+    await test("the direct-write warning has one path: RunState's notice, no second event (review #6)", () => {
+
+        const emitted = [];
+        const h = {
+            events: { emit: (type, payload) => emitted.push(type) },
+            logLine() {},
+            currentPlanSummary: () => ({ exists: true, pending: 3, in_progress: 1 })
+        };
+
+        Sync.observeToolResults({
+            h,
+            scope: null,
+            toolCalls: [{ id: "c1", name: "fs_write", arguments: { path: "unrelated-file.txt" } }],
+            results: [{ id: "c1", name: "fs_write", success: true, result: { path: "unrelated-file.txt" } }],
+            progress: {}
+        });
+
+        assert.equal(emitted.includes("run:main_direct_write"), false);
+        assert.equal(require("../../agent/events/EventTypes").isKnownEventType("run:main_direct_write"), false);
+    });
+
+    await test("a file name only matches a step that names that file, not a substring (review #7)", () => {
+
+        const plan = planOf([
+            { id: "s1", title: "Write myindex.js helpers", status: "pending" },
+            { id: "s2", title: "Write the report", status: "pending" }
+        ]);
+
+        assert.equal(Sync.matchedStep(plan, ["src/index.js"]), null);
+        assert.deepEqual(Sync.namedFiles({ title: "Update index.js and src/app.js." }), ["index.js", "src/app.js"]);
+    });
+
+    await test("one file of a multi-file step moves it to in_progress, all of them to done (review #7)", () => {
+
+        const step = { id: "s1", title: "Update index.js, app.js and routes.js", status: "pending" };
+
+        assert.equal(Sync.nextStatus(step, new Set(["src/index.js"])), "in_progress");
+        assert.equal(Sync.nextStatus(step, new Set(["src/index.js", "src/app.js"])), "in_progress");
+        assert.equal(Sync.nextStatus(step, new Set(["src/index.js", "src/app.js", "web/routes.js"])), "done");
+    });
+
+    await test("the sync saves the plan only on a real transition and tracks the run's writes (review #7)", () => {
+
+        const PlanRepository = require("../../agent/tools/planning/PlanRepository");
+
+        PlanRepository.savePlan({
+            ...require("../../agent/tools/planning/PlanModel").emptyPlan(),
+            phases: [{ id: "p1", name: "p", steps: [
+                { id: "s1", title: "Update index.js and app.js", status: "pending" },
+                { id: "s2", title: "Write the docs", status: "pending" }
+            ] }]
+        });
+
+        const emitted = [];
+        const h = { events: { emit: (type, payload) => emitted.push({ type, ...payload }) }, logLine: (scope, line) => { if (/failed|skipped/.test(line)) throw new Error(line); } };
+        const progress = {};
+        const write = file => ({
+            h, scope: null, progress,
+            toolCalls: [{ id: file, name: "fs_write", arguments: { path: file } }],
+            results: [{ id: file, name: "fs_write", success: true, result: { path: file } }]
+        });
+
+        const statusOf = () => PlanRepository.loadPlan().phases[0].steps[0].status;
+
+        Sync.observeToolResults(write("src/index.js"));
+        assert.equal(statusOf(), "in_progress");
+
+        /* the same file again: no transition, no save, no event */
+        const before = emitted.length;
+        Sync.observeToolResults(write("src/index.js"));
+        assert.equal(emitted.length, before);
+
+        Sync.observeToolResults(write("src/app.js"));
+        assert.equal(statusOf(), "done");
+        assert.deepEqual(emitted.map(event => event.status), ["in_progress", "done"]);
+        assert.deepEqual([...progress.writtenFiles].sort(), ["src/app.js", "src/index.js"]);
+    });
+
+    console.log("\nconversation list plan progress (review #16)");
+
+    await test("the list reads a plan once and again only after the file changed; failures are logged", () => {
+
+        const { planProgress, clearPlanProgressCache } = require("../../web/server/console/plan-progress");
+        const PlanRepository = require("../../agent/tools/planning/PlanRepository");
+        const PlanModel = require("../../agent/tools/planning/PlanModel");
+        const { logs } = require("../../agent/runtime/LogStore");
+
+        clearPlanProgressCache();
+
+        let views = 0;
+        const runtime = {
+            runWithProject: (context, fn) => fn(),
+            resolveRunProjectContext: () => ({}),
+            currentPlanView: () => {
+                views++;
+                const plan = PlanRepository.loadPlan();
+                const steps = PlanModel.allSteps(plan);
+                return { exists: true, steps: steps.length, done: steps.filter(step => step.status === "done").length, in_progress: 0, complete: false };
+            }
+        };
+
+        PlanRepository.savePlan({
+            ...PlanModel.emptyPlan(),
+            phases: [{ id: "p1", name: "p", steps: [{ id: "s1", title: "One", status: "done" }, { id: "s2", title: "Two", status: "pending" }] }]
+        });
+
+        assert.deepEqual(planProgress(runtime, "prj-x"), { done: 1, total: 2, in_progress: 0, complete: false });
+        assert.deepEqual(planProgress(runtime, "prj-x"), { done: 1, total: 2, in_progress: 0, complete: false });
+        assert.equal(views, 1, "an unchanged plan file is not read again");
+
+        const plan = PlanRepository.loadPlan();
+        plan.phases[0].steps[1].status = "done";
+        PlanRepository.savePlan(plan);
+
+        assert.equal(planProgress(runtime, "prj-x").done, 2);
+        assert.equal(views, 2, "a changed plan file is read again");
+
+        const failing = { ...runtime, resolveRunProjectContext: () => { throw new Error("no such project prj-gone"); } };
+        const recorded = [];
+        const original = logs.debug;
+        logs.debug = (source, message) => { recorded.push(message); };
+        try {
+            assert.equal(planProgress(failing, "prj-gone"), null);
+        } finally {
+            logs.debug = original;
+        }
+        assert.ok(recorded.some(message => /no such project prj-gone/.test(message)), "the failure is logged at debug level");
+    });
+
     console.log("\njson repair and the repetition guard (RT-4)");
 
     const { removeDuplicateKeys } = require("../../agent/actions/JsonRepair");
@@ -155,6 +363,23 @@ async function main() {
 
         /* null: nothing had to be repaired */
         assert.equal(removeDuplicateKeys(text), null);
+    });
+
+    await test("tool arguments with duplicate keys keep the first value even when they parse (review #17)", () => {
+
+        const { parseToolArguments } = require("../../agent/actions/ActionParser");
+
+        /* parses cleanly, where JSON.parse alone would keep "b.js" */
+        const parsed = parseToolArguments('{"path":"a.js","content":"x","path":"b.js"}');
+        assert.deepEqual(parsed.arguments, { path: "a.js", content: "x" });
+        assert.equal(parsed.repaired, true);
+
+        /* the salvage pass applies the same rule */
+        const salvaged = parseToolArguments('note {"path":"a.js","path":"b.js"} trailing');
+        assert.deepEqual(salvaged.arguments, { path: "a.js" });
+
+        /* clean arguments are untouched and not reported as repaired */
+        assert.deepEqual(parseToolArguments('{"path":"a.js"}'), { arguments: { path: "a.js" }, repaired: false });
     });
 
     const RepetitionGuardModule = require("../../agent/providers/RepetitionGuard");
@@ -260,9 +485,19 @@ async function main() {
         assert.equal(record.prompt_tokens, 0);
     });
 
-    await test("an answered request without usage is dropped, not faked", () => {
+    await test("an answered request without usage is counted as an estimated zero-token row (review #20)", () => {
 
-        assert.equal(Usage.recordOf({ type: "request:end", outcome: "answered" }), null);
+        const record = Usage.recordOf({ type: "request:end", outcome: "answered", provider: "local", duration_ms: 12 });
+
+        assert.equal(record.failed, undefined);
+        assert.equal(record.estimated, true);
+        assert.equal(record.no_usage, true);
+        assert.equal(record.prompt_tokens, 0);
+        assert.equal(record.completion_tokens, 0);
+        assert.equal(record.provider, "local");
+
+        /* an event with no outcome at all is not a request record */
+        assert.equal(Usage.recordOf({ type: "request:end" }), null);
     });
 
     await test("read filters by run id", async () => {

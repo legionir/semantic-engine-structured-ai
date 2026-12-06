@@ -36,6 +36,32 @@ const SYSTEM_PROMPT = [
 
 const pending = new Set();
 
+/*
+| Review #11: every read-modify-write of one chat file runs under that
+| chat's lock, so a pin set while send() waits for the model is never
+| overwritten by send()'s older copy. send() holds the lock only around
+| its two writes, not while the model answers.
+*/
+const locks = new Map();
+
+async function withChatLock(id, fn) {
+
+    const previous = locks.get(id) || Promise.resolve();
+    let release;
+    const current = new Promise(resolve => { release = resolve; });
+    const tail = previous.then(() => current);
+
+    locks.set(id, tail);
+
+    try {
+        await previous;
+        return await fn();
+    } finally {
+        release();
+        if (locks.get(id) === tail) locks.delete(id);
+    }
+}
+
 
 function chatsDir(dataHome) {
 
@@ -196,12 +222,43 @@ async function get(id, options = {}) {
    chat's own file, and prune() never drops a pinned chat */
 async function setPinned(id, pinned, options = {}) {
 
-    const chat = await read(id, options.dataHome);
+    return withChatLock(id, async () => {
 
-    chat.pinned = pinned === true;
-    await write(chat, options.dataHome);
+        const chat = await read(id, options.dataHome);
 
-    return view(chat);
+        chat.pinned = pinned === true;
+        await write(chat, options.dataHome);
+
+        return view(chat);
+    });
+}
+
+
+/*
+| Writes send()'s copy of the chat under the lock, keeping what other
+| writers changed in the meantime: the pin today, any field send() does not
+| own. send() owns messages, title and updated_at.
+*/
+async function writeOwnFields(chat, dataHome) {
+
+    return withChatLock(chat.id, async () => {
+
+        let latest = null;
+
+        try {
+            latest = await read(chat.id, dataHome);
+        } catch (error) {
+            if (error.status !== 404) throw error;
+        }
+
+        const merged = latest
+            ? { ...latest, messages: chat.messages, title: chat.title, updated_at: chat.updated_at }
+            : chat;
+
+        await write(merged, dataHome);
+
+        return merged;
+    });
 }
 
 
@@ -322,7 +379,7 @@ async function send(id, input, deps) {
 
     const maxBytes = Number(settings?.get?.("CHAT_MAX_ATTACHMENT_BYTES")) || 5000000;
     const attachments = files.map(file => attachment(file, maxBytes));
-    const chat = await read(id, dataHome);
+    let chat = await read(id, dataHome);
     const now = new Date().toISOString();
 
     chat.messages.push({
@@ -343,7 +400,7 @@ async function send(id, input, deps) {
 
     try {
 
-        await write(chat, dataHome);
+        chat = await writeOwnFields(chat, dataHome);
 
         const imagesAllowed = settings?.get?.("MODEL_IMAGE_INPUT") !== "off";
         const history = chat.messages.filter(message => message.role !== "error").slice(-LIMITS.history);
@@ -388,7 +445,7 @@ async function send(id, input, deps) {
         chat.messages.push({ id: `m-${crypto.randomBytes(4).toString("hex")}`, ...reply, at: new Date().toISOString() });
         chat.updated_at = new Date().toISOString();
 
-        await write(chat, dataHome);
+        chat = await writeOwnFields(chat, dataHome);
 
     } finally {
         pending.delete(id);

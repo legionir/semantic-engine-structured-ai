@@ -77,7 +77,6 @@ const EVENT_TYPES = Object.freeze([
     "run:loop",
     "run:malformed",
     "run:nudge",
-    "run:main_direct_write",
     "run:plan_only_detected",
     "run:queued",
     "run:snapshot",

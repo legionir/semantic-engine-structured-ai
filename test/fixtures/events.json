@@ -88,7 +88,6 @@
     "run:goal",
     "run:interim_final",
     "run:loop",
-    "run:main_direct_write",
     "run:malformed",
     "run:nudge",
     "run:plan_only_detected",
