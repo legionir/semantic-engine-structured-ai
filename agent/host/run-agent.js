@@ -24,6 +24,7 @@ const { logs } = require("../runtime/LogStore");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 const { detectPlanOnly } = require("../runtime/PlanOnlyIntent");
 const WindDown = require("../runtime/WindDown");
+const TerminalOutput = require("../cli/TerminalOutput");
 
 
 module.exports = function createRunAgent(host) {
@@ -175,21 +176,28 @@ module.exports = function createRunAgent(host) {
 
                         const action = WindDown.windDownAction(error, host);
 
-                        if (context.run_open) {
-                            context.run_open = false;
-                        }
-
                         events.emit("run:winddown", {
                             run_id: context.id,
-                            reason: error.cancelledReason || "deadline",
+                            reason: action.stop_reason,
                             answer_chars: action.response.content.length
                         });
 
-                        events.emit("run:end", {
-                            action,
-                            ok: true,
-                            wind_down: true
-                        });
+                        /* review #10: one terminal event per run, and a budget
+                           stop is not a success: callers and parent runs read
+                           ok:false with the stop reason and outcome "budget" */
+                        if (context.run_open) {
+
+                            context.run_open = false;
+
+                            events.emit("run:end", {
+                                run_id: context.id,
+                                action,
+                                ok: false,
+                                outcome: "budget",
+                                stop_reason: action.stop_reason,
+                                wind_down: true
+                            });
+                        }
 
                         return action;
 
@@ -323,17 +331,14 @@ module.exports = function createRunAgent(host) {
             | through this entry point is never silent.
             */
 
-            if (action?.response?.content && !action?.error) {
+            /* review #19: the answer once on stdout, a one-line reason on
+               stderr, and the exit only after stdout flushed */
+            TerminalOutput.announceWindDown(action);
 
-                process.stdout.write(`\n${action.response.content}\n`);
-            }
-
-            if (action?.wind_down && !action?.error) {
-
-                process.stderr.write(`\nagent: ${action.response.content}\n`);
-            }
-
-            process.exit(
+            TerminalOutput.writeThenExit(
+                action?.response?.content && !action?.error
+                    ? `\n${action.response.content}\n`
+                    : "",
                 action?.error
                     ? 1
                     : action?.wind_down

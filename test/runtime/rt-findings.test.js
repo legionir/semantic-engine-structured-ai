@@ -81,6 +81,65 @@ async function main() {
         assert.match(action.response.content, /write the report/);
     });
 
+    await test("the wind-down answer keeps the budget sentence, never internal error text (review #10)", () => {
+
+        const host = { settings: { get: () => 0 } };
+        const budget = Object.assign(
+            new Error("Run cancelled (token_cap): model request \u2014 the token budget of 500 (RUN_MAX_TOKENS) was reached: 600 tokens\n\nAutomated routine:\nhook lint failed at /srv/secret/path"),
+            { code: "BUDGET_EXCEEDED", cancelledReason: "token_cap" }
+        );
+        const content = WindDown.windDownAction(budget, host).response.content;
+
+        assert.match(content, /The token budget of 500 \(RUN_MAX_TOKENS\) was reached: 600 tokens\./);
+        assert.doesNotMatch(content, /Run cancelled|Automated routine|\/srv\/secret/);
+
+        const aborted = Object.assign(new Error("socket hang up at 10.0.0.7:8080"), { cancelledReason: "deadline" });
+        const plain = WindDown.windDownAction(aborted, host).response.content;
+
+        assert.doesNotMatch(plain, /socket hang up|10\.0\.0\.7/);
+        assert.match(plain, /time budget ran out/);
+    });
+
+    console.log("\nterminal output (review #19)");
+
+    const TerminalOutput = require("../../agent/cli/TerminalOutput");
+
+    const fakeIo = () => {
+        const io = { out: "", err: "", code: null, flushed: false };
+        io.stdout = { write: (text, done) => { io.out += text; setImmediate(() => { io.flushed = true; done(); }); } };
+        io.stderr = { write: text => { io.err += text; } };
+        io.exit = code => { io.code = code; io.exitedAfterFlush = io.flushed; };
+        return io;
+    };
+
+    await test("a wind-down prints its answer once and a one-line reason on stderr", async () => {
+
+        const io = fakeIo();
+        const action = { response: { content: "The run stopped because its cost cap was reached. Long answer." }, stop_reason: "cost_cap", wind_down: true };
+
+        TerminalOutput.finish(action, { SUCCESS: 0, FAILED: 1, BUDGET: 4 }, {}, io);
+        await new Promise(resolve => setImmediate(resolve));
+
+        assert.equal(io.out.split("Long answer.").length - 1, 1);
+        assert.doesNotMatch(io.err, /Long answer/);
+        assert.equal(io.err.trim().split("\n").length, 1);
+        assert.match(io.err, /agent: .*cost cap was reached \(cost_cap\)/);
+        assert.equal(io.code, 4);
+    });
+
+    await test("the process exits only after stdout flushed", async () => {
+
+        const io = fakeIo();
+        const previous = process.exitCode;
+
+        TerminalOutput.writeThenExit("x".repeat(200000), 0, io);
+        assert.equal(io.code, null, "no exit before the write callback");
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(io.code, 0);
+        assert.equal(io.exitedAfterFlush, true);
+        process.exitCode = previous;
+    });
+
     console.log("\nplan progress sync (RT-18)");
 
     const Sync = require("../../agent/runtime/PlanProgressSync");

@@ -3,44 +3,75 @@
 /*
 | Terminal output and exit code of a one-shot run.
 |
-| The answer goes to stdout, a wind-down action announces its reason on
-| stderr too (RT-15), and a budget stop exits with the budget code so
+| The answer goes to stdout once. A wind-down action (RT-15) adds one line
+| on stderr naming the budget that stopped it, never the answer a second
+| time (review #19), and a budget stop exits with the budget code so
 | automation can tell a limit apart from a failure.
+|
+| The process exits only after stdout has flushed: process.exit() right
+| after a write can cut off a long answer on a pipe, so the exit runs in
+| the write's callback with process.exitCode already set.
 */
 
 const Headless = require("./HeadlessOutput");
+const WindDown = require("../runtime/WindDown");
 
 
-function finish(action, EXIT, { json = false } = {}) {
+function defaultIo() {
 
-    if (json) {
+    return {
+        stdout: process.stdout,
+        stderr: process.stderr,
+        exit: code => process.exit(code)
+    };
+}
 
-        process.stdout.write(
-            `${JSON.stringify(action, null, 2)}\n`
-        );
 
-    } else if (action.response) {
+/* writes `text` to stdout (when any), then exits with `code` once it flushed */
+function writeThenExit(text, code, io = defaultIo()) {
 
-        process.stdout.write(
-            `\n${action.response.content}\n`
-        );
+    process.exitCode = code;
+
+    if (typeof text !== "string" || text === "") {
+        io.exit(code);
+        return;
     }
 
-    /* RT-15: a wind-down final action is a budget stop, and its answer
-       names the reason, so the reason is announced on stderr too. */
-    if (!action.error && action.wind_down) {
+    io.stdout.write(text, () => io.exit(code));
+}
 
-        process.stderr.write(`\nagent: ${action.response.content}\n`);
+
+/* the one stderr line of a wind-down action, or nothing */
+function announceWindDown(action, io = defaultIo()) {
+
+    if (action && !action.error && action.wind_down) {
+        io.stderr.write(`\n${WindDown.stderrNotice(action)}\n`);
     }
+}
 
-    process.exit(
+
+function finish(action, EXIT, { json = false } = {}, io = defaultIo()) {
+
+    const text = json
+        ? `${JSON.stringify(action, null, 2)}\n`
+        : action.response
+            ? `\n${action.response.content}\n`
+            : "";
+
+    announceWindDown(action, io);
+
+    writeThenExit(
+        text,
         action.error || action.wind_down
             ? (Headless.budgetStop(action) ? EXIT.BUDGET : EXIT.FAILED)
-            : EXIT.SUCCESS
+            : EXIT.SUCCESS,
+        io
     );
 }
 
 
 module.exports = {
-    finish
+    announceWindDown,
+    finish,
+    writeThenExit
 };
