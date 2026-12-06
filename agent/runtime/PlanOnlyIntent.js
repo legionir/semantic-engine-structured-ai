@@ -14,18 +14,22 @@
 |--------------------------------------------------------------------------
 */
 
+/*
+| Markers that name the plan themselves: one is enough. A bare restriction
+| ("do not touch the config files", "wait for my review before pushing")
+| is an ordinary constraint on a coding task, not a plan-only request, so
+| those live in PLAN_SENTENCE_MARKERS below and only count when "plan"
+| appears in the same sentence.
+*/
 const PLAN_ONLY_MARKERS = [
     /* English */
-    /\bonly\s+(write|create|produce|draft|prepare)\b[^.!?]*\bplan\b/i,
+    /\bonly\s+(write|create|produce|draft|prepare)\b[^.!?\n]*\bplan\b/i,
     /\bplan\s+only\b/i,
     /\bplan[- ]only\s+mode\b/i,
-    /\bdon'?t\s+(write|start|touch)\b[^.!?]*\b(code|files?)\b/i,
-    /\bdo\s+not\s+(write|start|touch)\b[^.!?]*\b(code|files?)\b/i,
     /\bno\s+code\s+yet\b/i,
-    /\bwithout\s+writing\s+(any\s+)?code\b/i,
+    /\b(don'?t|do\s+not)\s+(write|start)\b[^.!?\n]*\bcode\s+yet\b/i,
     /\bjust\s+the\s+plan\b/i,
-    /\bplan\s+first\b[^.!?]*\b(approv|confirm|review)/i,
-    /\bwait\s+for\s+(my\s+)?(approval|confirmation|review)\b/i,
+    /\bplan\s+first\b[^.!?\n]*\b(approv|confirm|review)/i,
     /* Persian */
     /\u0641\u0642\u0637\s*\u067e\u0644\u0646/,
     /\u0641\u0642\u0637\s*\u0645\u0631\u062d\u0644\u0647\u200c\u0628\u0646\u062f\u06cc/,
@@ -35,6 +39,18 @@ const PLAN_ONLY_MARKERS = [
     /\u062a\u0627\s*\u062a\u0623\u06cc\u06cc\u062f\s*\u0645\u0646\s*\u0686\u06cc\u0632\u06cc\s*\u0646\u0646\u0648\u06cc\u0633/,
     /\u0646\u0648\u0634\u062a\u0646\u0650\s*\u06a9\u062f\s*\u0634\u0631\u0648\u0639\s*\u0646\u06a9\u0646/
 ];
+
+/* restrictions that mean "plan only" only in a sentence that says "plan" */
+const PLAN_SENTENCE_MARKERS = [
+    /\b(don'?t|do\s+not)\s+(write|start|touch)\b[^.!?\n]*\bcode\b/i,
+    /\bwithout\s+writing\s+(any\s+)?code\b/i,
+    /\bwait\s+for\s+(my\s+)?(approval|confirmation|review)\b/i
+];
+
+const PLAN_WORD = /\bplan\b/i;
+
+/* sentence boundaries, Persian question mark included */
+const SENTENCE_SPLIT = /[.!?\u061f\n]+/;
 
 const NEGATION_MARKERS = [
     /\bdon'?t\s+(just\s+)?plan\b/i,
@@ -62,6 +78,17 @@ function detectPlanOnly(text) {
     for (const marker of PLAN_ONLY_MARKERS) {
         if (marker.test(text)) {
             return { detected: true, marker: marker.source };
+        }
+    }
+
+    for (const sentence of text.split(SENTENCE_SPLIT)) {
+
+        if (!PLAN_WORD.test(sentence)) continue;
+
+        for (const marker of PLAN_SENTENCE_MARKERS) {
+            if (marker.test(sentence)) {
+                return { detected: true, marker: marker.source };
+            }
         }
     }
 

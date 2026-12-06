@@ -11,6 +11,8 @@
 */
 
 const { host } = require("./engineContext");
+/* the same write-tool list and path reading the plan progress sync uses */
+const WriteTools = require("./WriteTools");
 
 
 function isUnfinishedFinal(action, progress) {
@@ -342,41 +344,9 @@ function emptyFinalNudgeLimit(h, ctx) {
 | runtime says so once per run, as a runtime_notice.
 */
 
-const DIRECT_WRITE_TOOLS = new Set(["fs_write", "fs_edit"]);
-
-
-function writtenPath(result, argsById) {
-
-    /* real graph results are {id, name, success, result: {path}} */
-    const inner = result.result && typeof result.result === "object" ? result.result.path : undefined;
-    const args = argsById.get(result.id);
-    const fromArgs = args && typeof args === "object" ? args.path : undefined;
-
-    return [inner, fromArgs, result.path]
-        .find(value => typeof value === "string" && value.length > 0) || null;
-}
-
-
 function directProjectWrites(results, toolCalls) {
 
-    const argsById = new Map();
-
-    for (const call of toolCalls || []) {
-        if (!call || call.id === undefined) continue;
-        let args = call.arguments !== undefined ? call.arguments : call.function && call.function.arguments;
-        if (typeof args === "string") {
-            try { args = JSON.parse(args); } catch { args = null; }
-        }
-        argsById.set(call.id, args);
-    }
-
-    return (results || [])
-        .filter(result =>
-            result &&
-            result.success &&
-            DIRECT_WRITE_TOOLS.has(result.name))
-        .map(result => writtenPath(result, argsById))
-        .filter(Boolean);
+    return WriteTools.writtenPaths(toolCalls || [], results || []);
 }
 
 

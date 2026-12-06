@@ -137,6 +137,104 @@ async function main() {
         assert.deepEqual(paths, ["a.js"]);
     });
 
+    await test("fs_edit and apply_patch count as writes; fs_append does not exist (review #6)", () => {
+
+        assert.deepEqual([...Sync.WRITE_TOOLS].sort(), ["apply_patch", "fs_edit", "fs_write"]);
+
+        const paths = Sync.writtenPaths(
+            [
+                { id: "c1", name: "fs_edit", arguments: { path: "src/a.js" } },
+                { id: "c2", name: "apply_patch", arguments: { patch: "*** Begin Patch" } },
+                { id: "c3", name: "fs_append", arguments: { path: "x.log" } }
+            ],
+            [
+                { id: "c1", name: "fs_edit", success: true, result: { path: "src/a.js" } },
+                { id: "c2", name: "apply_patch", success: true, result: { files: [{ path: "src/b.js", operation: "modify" }, { path: "src/c.js", operation: "add" }] } },
+                { id: "c3", name: "fs_append", success: true, result: { path: "x.log" } }
+            ]
+        );
+
+        assert.deepEqual(paths, ["src/a.js", "src/b.js", "src/c.js"]);
+    });
+
+    await test("the direct-write warning has one path: RunState's notice, no second event (review #6)", () => {
+
+        const emitted = [];
+        const h = {
+            events: { emit: (type, payload) => emitted.push(type) },
+            logLine() {},
+            currentPlanSummary: () => ({ exists: true, pending: 3, in_progress: 1 })
+        };
+
+        Sync.observeToolResults({
+            h,
+            scope: null,
+            toolCalls: [{ id: "c1", name: "fs_write", arguments: { path: "unrelated-file.txt" } }],
+            results: [{ id: "c1", name: "fs_write", success: true, result: { path: "unrelated-file.txt" } }],
+            progress: {}
+        });
+
+        assert.equal(emitted.includes("run:main_direct_write"), false);
+        assert.equal(require("../../agent/events/EventTypes").isKnownEventType("run:main_direct_write"), false);
+    });
+
+    await test("a file name only matches a step that names that file, not a substring (review #7)", () => {
+
+        const plan = planOf([
+            { id: "s1", title: "Write myindex.js helpers", status: "pending" },
+            { id: "s2", title: "Write the report", status: "pending" }
+        ]);
+
+        assert.equal(Sync.matchedStep(plan, ["src/index.js"]), null);
+        assert.deepEqual(Sync.namedFiles({ title: "Update index.js and src/app.js." }), ["index.js", "src/app.js"]);
+    });
+
+    await test("one file of a multi-file step moves it to in_progress, all of them to done (review #7)", () => {
+
+        const step = { id: "s1", title: "Update index.js, app.js and routes.js", status: "pending" };
+
+        assert.equal(Sync.nextStatus(step, new Set(["src/index.js"])), "in_progress");
+        assert.equal(Sync.nextStatus(step, new Set(["src/index.js", "src/app.js"])), "in_progress");
+        assert.equal(Sync.nextStatus(step, new Set(["src/index.js", "src/app.js", "web/routes.js"])), "done");
+    });
+
+    await test("the sync saves the plan only on a real transition and tracks the run's writes (review #7)", () => {
+
+        const PlanRepository = require("../../agent/tools/planning/PlanRepository");
+
+        PlanRepository.savePlan({
+            ...require("../../agent/tools/planning/PlanModel").emptyPlan(),
+            phases: [{ id: "p1", name: "p", steps: [
+                { id: "s1", title: "Update index.js and app.js", status: "pending" },
+                { id: "s2", title: "Write the docs", status: "pending" }
+            ] }]
+        });
+
+        const emitted = [];
+        const h = { events: { emit: (type, payload) => emitted.push({ type, ...payload }) }, logLine: (scope, line) => { if (/failed|skipped/.test(line)) throw new Error(line); } };
+        const progress = {};
+        const write = file => ({
+            h, scope: null, progress,
+            toolCalls: [{ id: file, name: "fs_write", arguments: { path: file } }],
+            results: [{ id: file, name: "fs_write", success: true, result: { path: file } }]
+        });
+
+        const statusOf = () => PlanRepository.loadPlan().phases[0].steps[0].status;
+
+        Sync.observeToolResults(write("src/index.js"));
+        assert.equal(statusOf(), "in_progress");
+
+        /* the same file again: no transition, no save, no event */
+        const before = emitted.length;
+        Sync.observeToolResults(write("src/index.js"));
+        assert.equal(emitted.length, before);
+
+        Sync.observeToolResults(write("src/app.js"));
+        assert.equal(statusOf(), "done");
+        assert.deepEqual(emitted.map(event => event.status), ["in_progress", "done"]);
+        assert.deepEqual([...progress.writtenFiles].sort(), ["src/app.js", "src/index.js"]);
+    });
+
     console.log("\njson repair and the repetition guard (RT-4)");
 
     const { removeDuplicateKeys } = require("../../agent/actions/JsonRepair");
