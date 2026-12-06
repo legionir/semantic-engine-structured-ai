@@ -37,14 +37,14 @@
     margin-left: auto;
     min-width: 0;
     padding: 4px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--s-line);
     border-radius: var(--r-pill);
-    background: var(--panel);
+    background: var(--s-surface);
     box-shadow: var(--shadow-1);
   }
   .bar-primary .chip { border: 1px solid transparent; background: transparent; white-space: nowrap; }
-  .bar-primary .chip:hover { border-color: var(--accent); background: var(--accent-soft); }
-  .bar-primary .chip.alert { border-color: rgba(240, 184, 76, .6); color: var(--warn); }
+  .bar-primary .chip:hover { border-color: var(--s-accent); background: var(--s-accent-soft); }
+  .bar-primary .chip.alert { border-color: rgba(240, 184, 76, .6); color: var(--s-warn); }
 
   /* narrow desktop windows: the main views keep their icons, the names stay as tooltips */
   @media (max-width: 899px) {
@@ -62,7 +62,7 @@
     min-height: 34px;
     padding: 4px 12px;
     border-radius: var(--r-pill);
-    background: var(--panel);
+    background: var(--s-surface);
     font-size: 12px;
     font-weight: 600;
   }
@@ -74,8 +74,8 @@
     mask: var(--i) no-repeat center / contain;
     --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Ccircle cx='5' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Ccircle cx='19' cy='12' r='2'/%3E%3C/svg%3E");
   }
-  .bar .mobile-menu-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-  .more-badge { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
+  .bar .mobile-menu-toggle[aria-expanded="true"] { border-color: var(--s-accent); color: var(--s-accent); background: var(--s-accent-soft); }
+  .more-badge { width: 7px; height: 7px; border-radius: 50%; background: var(--s-bad); }
   .more-badge[hidden] { display: none; }
 
   .bar > .meta {
@@ -92,9 +92,9 @@
     align-items: stretch;
     gap: 8px;
     padding: 12px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--s-line);
     border-radius: var(--r-md);
-    background: var(--panel);
+    background: var(--s-surface);
     box-shadow: var(--shadow-2);
   }
   .bar.menu-open > .meta { display: flex; }
@@ -117,7 +117,7 @@
     width: auto; height: auto;
     margin: 4px 0 0;
     padding: 8px 2px 0;
-    border-top: 1px solid var(--line-soft);
+    border-top: 1px solid var(--s-line-soft);
     background: none;
   }
   .bar-nav-sep::before { content: attr(data-label); }
@@ -128,9 +128,9 @@
     max-width: none;
     min-height: 36px;
     padding: 6px 10px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--s-line);
     border-radius: var(--r-sm);
-    background: var(--panel-2);
+    background: var(--s-surface-2);
   }
 
   /* already in the header row */
@@ -153,15 +153,15 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
+  border: 1px solid var(--s-line);
   border-radius: var(--r-lg);
-  background: var(--panel-2);
+  background: var(--s-surface-2);
   transition: border-color .18s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease);
 }
 .composer-box:focus-within {
-  border-color: var(--accent);
+  border-color: var(--s-accent);
   box-shadow: 0 0 0 3px rgba(109, 155, 255, .18);
-  background: var(--panel-3);
+  background: var(--s-surface-3);
 }
 .composer-box textarea,
 .composer-box textarea:focus {
@@ -179,7 +179,7 @@
    widened the icon-to-label gap and pushed the pencil off centre */
 .composer-box .composer-tools :is(.chip.button, #taskChangesButton, #reviewButton, #correctButton)::before { margin: 0; }
 .composer-box .composer-tools .chip.button,
-.composer-box .composer-tools .composer-mode { background: var(--panel); }
+.composer-box .composer-tools .composer-mode { background: var(--s-surface); }
 
 /* Commands, Options, Attach and Run: square icons beside the box, centred both ways, Run last */
 .composer-send { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; }
@@ -242,7 +242,7 @@
   font-variant-numeric: tabular-nums;
 }
 .composer-send .run-timer:empty { display: none; }
-.composer-send .run-wrap:has(#runButton.is-stop) .run-timer { color: var(--bad); }
+.composer-send .run-wrap:has(#runButton.is-stop) .run-timer { color: var(--s-bad); }
 .composer-send .run-wrap:has(.run-timer:not(:empty)) #runButton::before { opacity: .3; }
 
 @media (min-width: 640px) {
@@ -257,7 +257,7 @@
 .options-sheet-body { display: flex; flex-direction: column; gap: 20px; }
 .options-sheet .run-options { flex-direction: column; align-items: stretch; gap: 12px; }
 .options-sheet .effort-control { justify-content: space-between; gap: 12px; width: 100%; }
-.options-sheet .effort-control > span:first-child { color: var(--text); font-size: 13px; font-weight: 600; }
+.options-sheet .effort-control > span:first-child { color: var(--s-text); font-size: 13px; font-weight: 600; }
 .options-sheet .effort-control .segmented-host { flex: 0 1 300px; }
 .options-sheet .effort-control input { max-width: 140px; }
 

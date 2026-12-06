@@ -14,6 +14,7 @@
 |   POST   /api/chats                         start one
 |   GET    /api/chats/models                  model groups for the chat's picker
 |   GET    /api/chats/:id                     one chat
+|   PUT    /api/chats/:id/pin                 {pinned} — the sheet's PINNED group
 |   DELETE /api/chats/:id                     delete it
 |   POST   /api/chats/:id/messages            {content, attachments, model} → answer
 |
@@ -32,7 +33,7 @@ const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 
 const WIDGET_PATH = /^\/api\/dashboard\/widgets\/([^/]+)(\/data)?$/;
-const CHAT_PATH = /^\/api\/chats\/([^/]+)(\/messages)?$/;
+const CHAT_PATH = /^\/api\/chats\/([^/]+)(\/pin|\/messages)?$/;
 
 
 async function jsonBody(req, maxBytes) {
@@ -191,7 +192,16 @@ async function chatRoutes(ctx, request) {
 
     const id = decodeURIComponent(match[1]);
 
-    if (match[2] && req.method === "POST") {
+    if (match[2] === "/pin" && req.method === "PUT") {
+
+        const body = await jsonBody(req, 4 * 1024);
+        const chat = await DirectChat.setPinned(id, body.pinned === true);
+
+        sendJson(res, 200, { chat });
+        return true;
+    }
+
+    if (match[2] === "/messages" && req.method === "POST") {
 
         const settings = ctx.runtime.settings;
         const limit = Number(settings.get("CHAT_MAX_ATTACHMENT_BYTES")) || 5000000;

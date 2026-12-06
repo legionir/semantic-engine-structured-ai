@@ -15,7 +15,8 @@
 | and where it comes from (item 36). Mutations reload and repaint.
 */
 
-import { notifyError } from "./console-core.js";
+import { el, notifyError } from "./console-core.js";
+import { createSheet } from "../ui/sheet.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { Markdown } from "./markdown.js";
@@ -423,23 +424,34 @@ export async function openAgentsModal() {
     }
 
     const body = node("div", "agents-body");
+    const subtitleEl = node("p", "agents-sheet-subtitle");
+    subtitleEl.textContent = subtitleText();
+    const content = node("div", "agents-sheet-content");
+    content.append(subtitleEl, body);
     Object.assign(ui, { body, view: "list", tab: "internal", group: null, name: null, projectId: null, edit: null, projects: [], flash: null });
-    const handle = Modal.open({
+
+    const sheet = createSheet({
         title: "Agents",
-        subtitle: subtitleText(),
-        size: "large",
+        content,
+        trigger: el("agentsButton"),
+        label: "Agents",
         className: "agents-modal",
-        body,
         onClose: () => {
-            if (ui.modal === handle) {
+            if (ui.modal && ui.modal.sheet === sheet) {
                 ui.modal = null;
                 ui.body = null;
             }
         }
     });
-    ui.modal = handle;
+
+    sheet.open();
+    ui.modal = {
+        sheet,
+        isOpen: () => sheet.isOpen,
+        setSubtitle: value => { subtitleEl.textContent = value; }
+    };
     paint();
-    return handle;
+    return ui.modal;
 }
 
 export const agentsActions = { ui, validateProject, subtitleText, entryOf };

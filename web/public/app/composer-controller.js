@@ -339,7 +339,7 @@ export async function submitCorrection() {
 }
 
 
-export async function submitTask(task, reasoningEffort, runFlags = selectedRunFlags()) {
+export async function submitTask(task, reasoningEffort, runFlags = selectedRunFlags(), originProjectId = undefined) {
 
     if (state.submitting || state.uploading) {
         return false;
@@ -347,9 +347,10 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
 
     setSubmittingState(true);
     /* everything below belongs to the project the message was sent from,
-       even when the operator switches to another one before the answer */
-    const origin = state.currentProjectId || null;
-    const attachments = state.attachments;
+       even when the operator switches to another one before the answer;
+       a Retry pins the project the failed run was started from (UI-2.4) */
+    const origin = originProjectId !== undefined ? originProjectId : (state.currentProjectId || null);
+    const attachments = originProjectId !== undefined ? [] : state.attachments;
     const here = () => (state.currentProjectId || null) === origin;
     const restore = takeComposerText();
 
@@ -359,7 +360,7 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
             : "";
         const effectiveFlags = goal ? { ...runFlags, goal } : runFlags;
 
-        const targets = selectedTaskProjectIds();
+        const targets = originProjectId !== undefined ? [] : selectedTaskProjectIds();
         const projectIds = targets.length > 0 ? targets : [null];
         const files = new Map();
 
@@ -374,7 +375,7 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
             return true;
         }
 
-        const projectId = targets[0] || null;
+        const projectId = originProjectId !== undefined ? originProjectId : (targets[0] || null);
 
         if (attachments.length > 0) {
             task = taskWithAttachments(task, files.get(projectId || "__default__"));
@@ -390,6 +391,14 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
                 : "/api/tasks";
 
         let response;
+
+        /* UI-2.4: what this run was started with, for the Retry action */
+        state.lastRunPayload = {
+            task,
+            reasoningEffort: reasoningEffort || null,
+            runFlags: effectiveFlags || null,
+            projectId
+        };
 
         try {
             response = await apiFetch(url, {
@@ -441,4 +450,23 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
     } finally {
         setSubmittingState(false);
     }
+}
+
+
+/* UI-2.4: the outcome card's Retry sends the same payload again, to the
+   project the failed run was started from */
+export async function retryLastRun() {
+
+    const last = state.lastRunPayload;
+
+    if (!last || state.submitting || state.uploading) {
+        return false;
+    }
+
+    return submitTask(
+        last.task,
+        last.reasoningEffort || undefined,
+        last.runFlags || selectedRunFlags(),
+        last.projectId
+    );
 }

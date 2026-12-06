@@ -89,12 +89,23 @@ function view(chat) {
         title: chat.title,
         created_at: chat.created_at,
         updated_at: chat.updated_at,
+        pinned: chat.pinned === true,
         pending: pending.has(chat.id),
         messages: chat.messages.map(message => ({
             ...message,
             attachments: (message.attachments || []).map(({ name, type, size, kind }) => ({ name, type, size, kind }))
         }))
     };
+}
+
+
+/* the conversation sheet's one-line preview: the last real message */
+function previewOf(chat) {
+
+    const last = [...(chat.messages || [])].reverse().find(message => message.role !== "error");
+    const text = String(last?.content || "").replace(/\s+/g, " ").trim();
+
+    return text.length > 80 ? `${text.slice(0, 79)}\u2026` : text;
 }
 
 
@@ -118,14 +129,22 @@ async function list(options = {}) {
 
         try {
             const chat = JSON.parse(await fs.promises.readFile(path.join(dir, name), "utf8"));
-            chats.push({ id: chat.id, title: chat.title, updated_at: chat.updated_at, messages: chat.messages.length });
+            chats.push({
+                id: chat.id,
+                title: chat.title,
+                updated_at: chat.updated_at,
+                pinned: chat.pinned === true,
+                preview: previewOf(chat),
+                messages: chat.messages.length
+            });
         } catch (error) {
             /* a damaged file is skipped, not fatal */
             require("../runtime/LogStore").logs.warn("dashboard", `a damaged direct chat file was skipped: ${error && error.message}`); /* plan D9 */
         }
     }
 
-    return chats.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+    return chats.sort((a, b) =>
+        a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : String(b.updated_at).localeCompare(String(a.updated_at)));
 }
 
 
@@ -158,7 +177,7 @@ async function prune(dataHome, keep) {
     const dropped = [];
 
     for (const chat of chats.slice(max).reverse()) {
-        if (chat.id === keep || pending.has(chat.id)) continue;
+        if (chat.id === keep || chat.pinned === true || pending.has(chat.id)) continue;
         await fs.promises.rm(fileFor(chat.id, dataHome), { force: true });
         dropped.push(chat.id);
     }
@@ -170,6 +189,19 @@ async function prune(dataHome, keep) {
 async function get(id, options = {}) {
 
     return view(await read(id, options.dataHome));
+}
+
+
+/* the conversation sheet's PINNED group: kept across sessions in the
+   chat's own file, and prune() never drops a pinned chat */
+async function setPinned(id, pinned, options = {}) {
+
+    const chat = await read(id, options.dataHome);
+
+    chat.pinned = pinned === true;
+    await write(chat, options.dataHome);
+
+    return view(chat);
 }
 
 
@@ -372,6 +404,7 @@ module.exports = {
     list,
     create,
     get,
+    setPinned,
     remove,
     send,
     unwrapEnvelope

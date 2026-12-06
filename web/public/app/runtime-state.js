@@ -144,7 +144,19 @@ export function reduce(state, event) {
             state.currentRunId = event.run_id || null;
             agentNode(state, "main_agent", 0, { task: event.task });
             setRunStatus(state, "running");
+            state.lastRunError = null;
             regions.add("tree").add("run").add("approvals");
+            break;
+
+        /* UI-2.2/2.4: the terminal error outlives the run, on the card */
+        case "run:error":
+            state.lastRunError = {
+                message: typeof event.message === "string" ? event.message : "",
+                cancelled: Boolean(event.cancelled),
+                code: event.code || null,
+                at: event.at || Date.now()
+            };
+            regions.add("run");
             break;
 
         case "approval:request":

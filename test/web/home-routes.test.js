@@ -377,6 +377,86 @@ async function main() {
         }
     });
 
+    await test("the chat list carries a preview and a pinned flag; the pin endpoint toggles it", async () => {
+
+        const requests = [];
+        const original = runtime.callAI;
+        runtime.callAI = async () => ({ model: "test-model", choices: [{ message: { content: "The race is in the listener setup." } }] });
+
+        try {
+            const created = await call("POST", "/api/chats");
+            const id = created.body.chat.id;
+
+            await call("POST", `/api/chats/${id}/messages`, { content: "why is the login test flaky?" });
+
+            const listed = await call("GET", "/api/chats");
+            const item = listed.body.chats.find(chat => chat.id === id);
+            assert.ok(item, "the chat is listed");
+            assert.strictEqual(item.pinned, false);
+            assert.strictEqual(item.preview, "The race is in the listener setup.");
+
+            const pinned = await call("PUT", `/api/chats/${id}/pin`, { pinned: true });
+            assert.strictEqual(pinned.status, 200, JSON.stringify(pinned.body));
+            assert.strictEqual(pinned.body.chat.pinned, true);
+
+            const again = await call("GET", "/api/chats");
+            const pinnedItem = again.body.chats.find(chat => chat.id === id);
+            assert.strictEqual(pinnedItem.pinned, true);
+            assert.strictEqual(again.body.chats[0].id, id, "pinned chats come first");
+
+            const unknown = await call("PUT", "/api/chats/chat-nope/pin", { pinned: true });
+            assert.strictEqual(unknown.status, 404);
+
+            const unpinned = await call("PUT", `/api/chats/${id}/pin`, { pinned: false });
+            assert.strictEqual(unpinned.body.chat.pinned, false);
+
+            await call("DELETE", `/api/chats/${id}`);
+        } finally {
+            runtime.callAI = original;
+        }
+    });
+
+    await test("/api/conversations reports the plan's progress for the Continue card", async () => {
+
+        const Planning = require(path.join(REPO, "agent", "tools", "planning"));
+        const planFile = Planning._planPath;
+        const plan = {
+            objective: "Refactor auth middleware",
+            phases: [{
+                id: "p1",
+                title: "All of it",
+                status: "in_progress",
+                steps: [
+                    { id: "s1", title: "one", status: "done" },
+                    { id: "s2", title: "two", status: "done" },
+                    { id: "s3", title: "three", status: "done" },
+                    { id: "s4", title: "four", status: "done" },
+                    { id: "s5", title: "five", status: "in_progress" },
+                    { id: "s6", title: "six", status: "pending" },
+                    { id: "s7", title: "seven", status: "pending" },
+                    { id: "s8", title: "eight", status: "pending" }
+                ]
+            }]
+        };
+
+        fs.mkdirSync(path.dirname(planFile), { recursive: true });
+        fs.writeFileSync(planFile, JSON.stringify(plan));
+
+        try {
+            const listed = await call("GET", "/api/conversations");
+            assert.strictEqual(listed.status, 200);
+
+            const foreground = listed.body.conversations.find(item => item.project_id === null);
+            assert.ok(foreground, "the foreground conversation is listed");
+            assert.ok(foreground.plan, "the plan progress is reported");
+            assert.strictEqual(foreground.plan.done, 4);
+            assert.strictEqual(foreground.plan.total, 8);
+            assert.strictEqual(foreground.plan.complete, false);
+        } finally {
+            fs.rmSync(planFile, { force: true });
+        }
+    });
+
     await test("a model that answers the plain chat with the agent envelope shows the answer, not the JSON", () => {
 
         const DirectChat = require(path.join(REPO, "agent", "dashboard", "DirectChat"));

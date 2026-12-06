@@ -1,0 +1,104 @@
+/*
+| UI-2.2/2.3/2.4: the end-of-run card. Colors come only from tokens, and
+| the two end states never share a tone (U7): stopped is warn, failed is bad.
+*/
+
+.run-outcome-host:empty {
+    display: none;
+}
+
+.run-outcome {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 10px 0 12px;
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--s-line);
+    background: var(--s-surface-2);
+}
+
+.run-outcome.tone-warn {
+    border-color: color-mix(in srgb, var(--s-warn) 45%, transparent);
+    background: color-mix(in srgb, var(--s-warn) 9%, var(--s-surface-2));
+}
+
+.run-outcome.tone-bad {
+    border-color: color-mix(in srgb, var(--s-bad) 45%, transparent);
+    background: color-mix(in srgb, var(--s-bad) 9%, var(--s-surface-2));
+}
+
+.run-outcome-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+}
+
+.run-outcome-icon {
+    font-size: 16px;
+    line-height: 1;
+}
+
+.run-outcome.tone-warn .run-outcome-label { color: var(--s-warn); }
+.run-outcome.tone-bad .run-outcome-label { color: var(--s-bad); }
+
+.run-outcome-label {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+}
+
+.run-outcome-text,
+.run-outcome-sandbox {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--s-text);
+    overflow-wrap: anywhere;
+}
+
+.run-outcome-sandbox {
+    color: var(--s-text-muted);
+    font-size: 12.5px;
+}
+
+.run-outcome-detail {
+    margin-left: auto;
+    min-width: 0;
+}
+
+.run-outcome-detail summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    color: var(--s-text-muted);
+    padding: 4px 8px;
+    border-radius: var(--r-pill);
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+}
+
+.run-outcome-error {
+    margin: 8px 0 0;
+    padding: 10px;
+    max-height: 180px;
+    overflow: auto;
+    font-size: 12px;
+    line-height: 1.4;
+    border-radius: var(--r-sm);
+    background: var(--s-surface);
+    border: 1px solid var(--s-line);
+    color: var(--s-text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.run-outcome-action {
+    align-self: flex-start;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 18px;
+    font-weight: 650;
+}

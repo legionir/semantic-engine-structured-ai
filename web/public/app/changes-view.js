@@ -41,7 +41,11 @@ export function createChangesState() {
         open: new Set(),
         busy: new Set(),
         conflicts: new Map(),
-        notice: null
+        notice: null,
+        /* UI-2.6: null until the first answer, false when the folder has
+           no repository (the empty state then offers to create one) */
+        gitReady: null,
+        gitCreating: false
     };
 }
 
@@ -274,10 +278,34 @@ function FileCard({ file, view, sections, actions }) {
 }
 
 
+/* B3: an empty Changes view in a folder without git says so and offers
+   the real action; the old button was dead because no repository existed */
+function NoRepository({ view, actions }) {
+
+    return html`<section class="changes-empty-git" role="status">
+        <h3>Changes needs a git repository</h3>
+        <p class="muted">
+            Every task in a git project gets a before and after snapshot
+            (RUN_SNAPSHOTS), so its files can be reviewed and accepted or
+            put back. The folder ${view.root ? html`<code>${view.root}</code>` : "of this project"} is not a
+            git repository yet, so there is nothing to show.
+        </p>
+        <button
+            type="button"
+            class="ghost changes-git-init"
+            disabled=${view.gitCreating}
+            onClick=${() => actions.initGit()}
+        >${view.gitCreating ? "Creating…" : "Create repository"}</button>
+        ${view.error ? html`<p class="interrupted-error" role="alert">${view.error}</p>` : null}
+    </section>`;
+}
+
+
 export function ChangesBody({ view, actions }) {
 
     if (view.loading && view.runs.length === 0) return html`<${SkeletonRows} count=${4} label="Loading task changes…" />`;
-    if (view.error && view.runs.length === 0) return html`<p class="interrupted-error">${view.error}</p>`;
+    if (view.error && view.runs.length === 0 && view.gitReady !== false) return html`<p class="interrupted-error">${view.error}</p>`;
+    if (view.runs.length === 0 && view.gitReady === false) return html`<${NoRepository} view=${view} actions=${actions} />`;
     if (view.runs.length === 0) {
         const where = view.root ? ` in ${view.root}` : "";
         const off = view.enabled === false ? " RUN_SNAPSHOTS is off, so tasks are not being recorded." : "";

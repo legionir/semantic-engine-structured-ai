@@ -19,7 +19,7 @@ const FOCUSABLE = [
     "[tabindex]:not([tabindex='-1'])"
 ].join(",");
 
-export function createSheet({ title, content, trigger, onClose, label } = {}) {
+export function createSheet({ title, content, trigger, onClose, label, className } = {}) {
 
     let panel = null;
     let backdrop = null;
@@ -87,10 +87,14 @@ export function createSheet({ title, content, trigger, onClose, label } = {}) {
 
         backdrop = document.createElement("div");
         backdrop.className = "s-sheet-backdrop";
-        backdrop.addEventListener("click", close);
+        /* only a press that starts on the backdrop itself closes: a click
+           inside the sheet bubbles up through the panel and must not */
+        backdrop.addEventListener("click", event => {
+            if (event.target === backdrop) close();
+        });
 
         panel = document.createElement("div");
-        panel.className = "s-sheet";
+        panel.className = className ? `s-sheet ${className}` : "s-sheet";
         panel.setAttribute("role", "dialog");
         panel.setAttribute("aria-modal", "true");
         if (label) panel.setAttribute("aria-label", label);

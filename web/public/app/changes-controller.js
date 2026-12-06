@@ -95,6 +95,9 @@ const actions = {
         view.root = result.ok ? result.payload.root || null : null;
         view.enabled = result.ok ? result.payload.enabled !== false : null;
         view.error = result.ok ? null : result.error;
+        /* UI-2.6: a folder without a repository gets the create action,
+           not a dead list */
+        view.gitReady = result.ok ? true : result.payload?.code === "NOT_A_REPOSITORY" ? false : null;
         redraw();
 
         const target = view.runs.find(run => run.run_id === preferred)?.run_id || view.runs[0]?.run_id || null;
@@ -176,6 +179,31 @@ const actions = {
 
     accept(paths) {
         return actions.decide(paths, "accepted");
+    },
+
+    /* UI-2.6: the empty view's "create repository"; afterwards the list
+       loads by itself */
+    async initGit() {
+
+        const view = changes();
+
+        view.gitCreating = true;
+        view.error = null;
+        redraw();
+
+        const result = await apiRequest("/api/snapshots/git-init", { json: projectBody() });
+
+        view.gitCreating = false;
+
+        if (!result.ok) {
+            view.error = result.error;
+            redraw();
+            return false;
+        }
+
+        await actions.refresh();
+
+        return true;
     },
 
     undecide(paths) {

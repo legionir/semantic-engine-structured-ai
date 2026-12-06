@@ -16,10 +16,13 @@
 
 import { render } from "../vendor/preact.module.js";
 import { installConsoleAuthTransport } from "../app/auth-transport.js";
+import { installSegmentScroll } from "../ui/segment.js";
 import { createSheet } from "../ui/sheet.js";
-import { icon } from "../ui/icon.js";
+import { icon, iconVNode } from "../ui/icon.js";
+import { ago } from "./dashboard.js";
 import { api, html } from "./api.js";
 import { mountWidgets } from "./widgets.js";
+import { mountDashboard } from "./dashboard.js";
 import { mountChat } from "./chat.js";
 
 const TABS = ["home", "chat", "projects"];
@@ -37,9 +40,38 @@ const projectsState = {
 
 const PROJECT_FILTERS = [
     { key: "all", label: "All" },
-    { key: "busy", label: "Busy" },
-    { key: "attention", label: "Needs approval" }
+    { key: "busy", label: "Running" },
+    { key: "attention", label: "Waiting" },
+    { key: "recent", label: "Recent" }
 ];
+
+/* the mockup's coloured letter avatars, picked by name so a project
+   keeps its colour across visits */
+const AVATAR_TONES = ["violet", "orange", "teal", "slate"];
+
+function avatarTone(name) {
+
+    let hash = 0;
+
+    for (const char of String(name || "?")) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+
+    return AVATAR_TONES[hash % AVATAR_TONES.length];
+}
+
+
+function countFor(filterKey) {
+
+    if (filterKey === "all") return projectsState.projects.length;
+    if (filterKey === "busy") return projectsState.projects.filter(project => project.busy === true).length;
+    if (filterKey === "attention") return projectsState.projects.filter(project => (project.pendingApprovals || 0) > 0).length;
+
+    /* "Recent": touched in the last day, whatever the active filter is */
+    return projectsState.projects.filter(project => {
+        const updated = Date.parse(project.updatedAt || "");
+
+        return !Number.isNaN(updated) && Date.now() - updated < 86400000;
+    }).length;
+}
 
 
 /* ------------------------------------------------------------ projects */
@@ -49,23 +81,25 @@ function matchesFilter(project) {
     if (projectsState.filterKey === "busy") return project.busy === true;
     if (projectsState.filterKey === "attention") return (project.pendingApprovals || 0) > 0;
 
+    if (projectsState.filterKey === "recent") {
+        const updated = Date.parse(project.updatedAt || "");
+
+        return !Number.isNaN(updated) && Date.now() - updated < 86400000;
+    }
+
     return true;
 }
 
 
-function ProjectBadges({ project }) {
+function ProjectStateBadge({ project }) {
 
-    const branch = project.branch;
     const pending = project.pendingApprovals || 0;
 
-    if (!project.busy && pending === 0 && !branch) return null;
+    if (project.busy) return html`<span class="home-state-badge running">Running</span>`;
+    if (pending > 0) return html`<span class="home-state-badge attention">Needs approval</span>`;
+    if (project.enabled === false) return html`<span class="home-state-badge">Disabled</span>`;
 
-    return html`
-        <span class="home-project-badges">
-            ${project.busy && html`<span class="s-chip s-chip--warn">Busy</span>`}
-            ${pending > 0 && html`<span class="s-chip s-chip--accent">${pending} approval${pending === 1 ? "" : "s"}</span>`}
-            ${branch && html`<span class="s-chip" title="Current branch">${branch}</span>`}
-        </span>`;
+    return html`<span class="home-state-badge idle">Idle</span>`;
 }
 
 
@@ -80,14 +114,11 @@ function ProjectList() {
     const anyQuery = query || projectsState.filterKey !== "all";
 
     return html`
-        <section class="home-card home-projects" aria-labelledby="homeProjectsTitle">
-            <div class="home-card-head">
-                <h2 id="homeProjectsTitle" class="home-card-title">Projects</h2>
-            </div>
-            ${projectsState.projects.length > 3 && html`
-                <input type="search" class="home-filter" placeholder="Filter projects" aria-label="Filter projects"
-                    value=${projectsState.filter}
-                    onInput=${event => { projectsState.filter = event.currentTarget.value; drawProjects(); }} />`}
+        <section class="home-projects" aria-labelledby="homeProjectsTitle">
+            <h2 id="homeProjectsTitle" class="visually-hidden">Projects</h2>
+            <input type="search" class="home-search" placeholder="Search projects" aria-label="Search projects"
+                value=${projectsState.filter}
+                onInput=${event => { projectsState.filter = event.currentTarget.value; drawProjects(); }} />
             ${projectsState.projects.length > 0 && html`
                 <div class="home-filter-chips" role="group" aria-label="Filter projects by state">
                     ${PROJECT_FILTERS.map(filter => html`
@@ -95,22 +126,36 @@ function ProjectList() {
                             class=${`s-chip${projectsState.filterKey === filter.key ? " s-chip--accent" : ""}`}
                             aria-pressed=${projectsState.filterKey === filter.key ? "true" : "false"}
                             onClick=${() => { projectsState.filterKey = filter.key; drawProjects(); }}>
-                            ${filter.label}</button>`)}
+                            ${filter.label} <span class="home-chip-count">${countFor(filter.key)}</span>
+                        </button>`)}
                 </div>`}
-            <ul class="home-project-list">
+            <ul class="home-project-rows">
                 <li>
-                    <a class="home-project main" href="/console">
-                        <span class="home-project-name">structured-ai console</span>
-                        <span class="home-project-path">Runs, plan, files, terminal and settings</span>
+                    <a class="home-project-row console" href="/console">
+                        <span class="home-project-avatar slate" aria-hidden="true">C</span>
+                        <span class="home-project-main">
+                            <span class="home-project-name">structured-ai console</span>
+                            <span class="home-project-sub">runs, files, terminal, settings</span>
+                        </span>
                     </a>
                 </li>
                 ${shown.map(project => html`
                     <li key=${project.id}>
-                        <a class=${`home-project${project.enabled === false ? " disabled" : ""}`}
+                        <a class=${`home-project-row${project.enabled === false ? " disabled" : ""}`}
                             href=${`/console?project=${encodeURIComponent(project.id)}`} title=${project.rootPath}>
-                            <span class="home-project-name">${project.name}</span>
-                            <${ProjectBadges} project=${project} />
-                            <span class="home-project-path">${project.enabled === false ? "disabled · " : ""}${project.rootPath}</span>
+                            <span class=${`home-project-avatar ${avatarTone(project.name)}`} aria-hidden="true">
+                                ${String(project.name || "?").charAt(0).toUpperCase()}
+                            </span>
+                            <span class="home-project-main">
+                                <span class="home-project-name-line">
+                                    <span class="home-project-name">${project.name}</span>
+                                    <${ProjectStateBadge} project=${project} />
+                                </span>
+                                <span class="home-project-sub">
+                                    ${project.branch || "main"}
+                                    ${project.updatedAt && html` · ${ago(project.updatedAt)}`}
+                                </span>
+                            </span>
                         </a>
                     </li>`)}
             </ul>
@@ -120,8 +165,9 @@ function ProjectList() {
             ${anyQuery && shown.length === 0 && html`<p class="home-muted">No project matches.</p>`}
             ${projectsState.error && html`<p class="widget-error">${projectsState.error}</p>`}
         </section>
-        <a class="s-fab" href="/console" aria-label="New project" title="New project">
-            ${icon("plus", { label: "" })}
+        <a class="s-fab s-fab--labelled" href="/console" aria-label="New project" title="New project">
+            ${iconVNode("plus")}
+            <span>New project</span>
         </a>`;
 }
 
@@ -138,7 +184,9 @@ async function mountProjects() {
 
     try {
         const { projects } = await api("/api/projects");
-        projectsState.projects = [...projects].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+        projectsState.projects = [...projects]
+            .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+                || String(a.name).localeCompare(String(b.name)));
     } catch (error) {
         projectsState.error = error.message;
     }
@@ -199,7 +247,10 @@ function showTab(tab, { push = false, focus = false } = {}) {
 
     if (!mounted.has(tab)) {
         mounted.add(tab);
-        if (tab === "home") mountWidgets(document.getElementById("homeWidgets"));
+        if (tab === "home") {
+            mountDashboard(document.getElementById("homeDashboard"));
+            mountWidgets(document.getElementById("homeWidgets"));
+        }
         if (tab === "chat") mountChat(document.getElementById("homeChat"));
         if (tab === "projects") mountProjects();
     }
@@ -305,6 +356,7 @@ function wireMenu() {
 
 
 installConsoleAuthTransport();
+installSegmentScroll();
 wireTabs();
 wireMenu();
 showTab(tabFromUrl());

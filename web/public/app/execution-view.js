@@ -165,9 +165,17 @@ export function Archive({ archive, onOpenCall, openIds = null, onToggle = null }
 
 
 /* the Execution modal: the archive and the current tree, drawn afresh */
-export function ExecutionPanel({ run, archive, openIds, onToggle, onOpenCall }) {
+export function ExecutionPanel({ run, archive, openIds, onToggle, onOpenCall, progress = null }) {
 
     return html`<div class="execution-scroll">
+        ${progress && progress.visible ? html`<div class="execution-progress">
+            <progress
+                class="execution-progress-bar"
+                max="100"
+                value=${progress.indeterminate ? undefined : progress.percent}
+                title=${progress.title}
+            ></progress>
+        </div>` : null}
         <div class="execution-archive">
             <${Archive} archive=${archive} openIds=${openIds} onToggle=${onToggle} onOpenCall=${onOpenCall} />
         </div>

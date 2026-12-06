@@ -159,7 +159,8 @@ const GROUPS = [
             "test/runtime/diagnostics.test.js",
             "test/runtime/plan-only-intent.test.js",
             "test/runtime/rt-findings.test.js",
-            "test/runtime/sandbox-health.test.js"
+            "test/runtime/sandbox-health.test.js",
+            "test/runtime/snapshot-git-init.test.js"
         ]
     },
     {
@@ -237,6 +238,10 @@ const GROUPS = [
         name: "ui",
         description: "console UI (DOM harness)",
         files: [
+            "test/ui/backoff.test.js",
+            "test/ui/formatters.test.js",
+            "test/ui/segment-scroll.test.js",
+            "test/ui/tokens.test.js",
             "test/ui/ui.test.js",
             "test/ui/reactive.test.js",
             "test/ui/modules.test.js",

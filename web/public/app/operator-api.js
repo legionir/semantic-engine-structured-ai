@@ -52,18 +52,7 @@ export function query(params) {
 }
 
 
-export function formatBytes(bytes) {
-
-    if (bytes === null || bytes === undefined || !Number.isFinite(Number(bytes))) return "";
-
-    const value = Number(bytes);
-
-    if (value < 1024) return `${value} B`;
-    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-    if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
-
-    return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`;
-}
+export { formatBytes } from "../ui/format.js";
 
 
 export function formatStamp(at) {

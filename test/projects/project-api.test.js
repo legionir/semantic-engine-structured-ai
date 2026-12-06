@@ -361,7 +361,18 @@ async function main() {
                 item.updated_at === undefined || typeof item.updated_at === "string",
                 "updated_at is an ISO stamp when the registry has one"
             );
+            assert.ok(
+                item.updatedAt === null ||
+                (typeof item.updatedAt === "string" && !Number.isNaN(Date.parse(item.updatedAt))),
+                "updatedAt is an ISO stamp or null"
+            );
         }
+
+        /* the fixture projects are real directories, so each card has a stamp */
+        assert.ok(
+            listed.body.projects.every(item => item.updatedAt !== null),
+            "updatedAt falls back to the project directory's mtime"
+        );
     });
 
     await test("GET /api/projects reports the git branch of a project", async () => {

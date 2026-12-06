@@ -1,0 +1,144 @@
+/*
+|--------------------------------------------------------------------------
+| Home page: the dashboard layer (mockup: dark-home / light-home)
+|--------------------------------------------------------------------------
+|
+| Greeting, status chips, the four quick actions and the Continue card,
+| drawn above the widgets on the Home tab. Reads the --s-* tokens only.
+|--------------------------------------------------------------------------
+*/
+
+.home-dashboard {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.home-greeting p { margin: 0; }
+.home-greeting-hello {
+  color: var(--s-text-muted);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+}
+.home-greeting-ask {
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-bold);
+  letter-spacing: -.01em;
+  line-height: var(--lh-tight);
+}
+
+/* ---- status chips ---- */
+
+.home-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.home-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 28px;
+  padding: 2px var(--sp-3);
+  border: 1px solid var(--s-line-soft);
+  border-radius: var(--r-pill);
+  background: var(--s-surface);
+  color: var(--s-text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+
+.home-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--s-ok);
+}
+.home-dot.bad { background: var(--s-bad); }
+
+/* ---- quick actions ---- */
+
+.home-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.home-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-md);
+  background: var(--s-surface);
+  color: var(--s-text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+.home-action:active { transform: scale(.97); }
+.home-action .s-icon { width: 18px; height: 18px; color: var(--s-text-muted); }
+
+.home-action.primary {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--s-accent), var(--s-accent-2));
+  color: var(--s-accent-ink);
+}
+.home-action.primary .s-icon { color: var(--s-accent-ink); }
+
+/* ---- Continue card ---- */
+
+.home-eyebrow {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--s-text-muted);
+}
+
+.home-continue-card {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  border: 1px solid var(--s-line-soft);
+  border-radius: var(--r-lg);
+  background: var(--s-surface);
+  color: var(--s-text);
+  text-decoration: none;
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+.home-continue-card:active { transform: scale(.99); }
+
+.home-continue-title {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-continue-meta {
+  color: var(--s-text-muted);
+  font-size: var(--fs-xs);
+}
+
+.home-progress {
+  display: block;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--s-surface-3);
+  overflow: hidden;
+}
+
+.home-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--s-accent), var(--s-accent-2));
+  transition: width var(--motion-slow) var(--motion-ease);
+}

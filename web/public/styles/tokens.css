@@ -2,9 +2,8 @@
 | Design tokens (UI-0.2, B1)
 |
 | One vocabulary for colour, spacing, type, radius, shadow and motion, in
-| light and dark. New components read only these; the old variable names
-| are aliased below so nothing on the page breaks while the existing
-| stylesheets move over (their own theme files still win until UI-6.1).
+| light and dark. Every stylesheet reads only these; the historical
+| variable names are gone (B1 closed in UI-6.1).
 */
 
 :root {
@@ -98,29 +97,4 @@
   --e-1: 0 1px 2px rgba(15, 23, 42, .08);
   --e-2: 0 4px 12px rgba(15, 23, 42, .1);
   --e-3: 0 12px 32px rgba(15, 23, 42, .16);
-}
-
-/*
-| Aliases: the historical variable names keep resolving, so components not
-| yet migrated still paint. Theme files may redefine these; their values
-| win until the migration removes them (UI-6.1).
-*/
-:root {
-  --bg: var(--s-bg);
-  --panel: var(--s-surface);
-  --panel-2: var(--s-surface-2);
-  --panel-3: var(--s-surface-3);
-  --line: var(--s-line);
-  --line-soft: var(--s-line-soft);
-  --text: var(--s-text);
-  --muted: var(--s-text-muted);
-  --faint: var(--s-text-faint);
-  --accent: var(--s-accent);
-  --accent-2: var(--s-accent-2);
-  --accent-ink: var(--s-accent-ink);
-  --accent-soft: var(--s-accent-soft);
-  --ok: var(--s-ok);
-  --warn: var(--s-warn);
-  --bad: var(--s-bad);
-  --backdrop: var(--s-backdrop);
 }

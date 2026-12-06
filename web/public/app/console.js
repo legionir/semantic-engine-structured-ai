@@ -56,6 +56,7 @@ import { openSkillsModal, skillSlashCommand } from "./skills-controller.js";
 import { openAgentsModal } from "./agents-controller.js";
 import { initMobileTabs } from "./mobile-tabs.js";
 import { initOptionsSheet } from "./options-sheet.js";
+import { installSegmentScroll } from "../ui/segment.js";
 
 
 function clearComposerInput() {
@@ -465,6 +466,8 @@ initQuality();
 refreshSystemWarnings();
 
 installPanelErrorReporting();
+
+installSegmentScroll();
 
 initCommandPalette();
 
