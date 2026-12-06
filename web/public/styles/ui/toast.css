@@ -1,0 +1,51 @@
+/*
+| Toast with an Undo-style action (UI-0.4) — token-only.
+*/
+
+.s-toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: min(92vw, 480px);
+}
+
+.s-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 48px;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);
+  background: var(--s-surface-3);
+  color: var(--s-text);
+  border: 1px solid var(--s-line-soft);
+  border-radius: var(--r-md);
+  box-shadow: var(--e-2);
+}
+
+.s-toast-text {
+  flex: 1;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+}
+
+.s-toast-action {
+  flex: none;
+  min-height: var(--tap-min);
+  padding: 0 var(--sp-2);
+  border: 0;
+  background: none;
+  color: var(--s-accent);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.s-toast-action:active {
+  background: var(--s-accent-soft);
+}

@@ -1,0 +1,198 @@
+/*
+|--------------------------------------------------------------------------
+| Home page: phase-1 mobile layer (UI-1.1 – UI-1.4)
+|--------------------------------------------------------------------------
+|
+| Everything the tabbed shell, edit mode, project badges, FAB and the
+| floating composer add on top of home.css. Reads only tokens: the --s-*
+| set from tokens.css, the old aliases home.css already uses, and --kb,
+| the keyboard inset set by hugViewport() in chat-composer.js.
+|--------------------------------------------------------------------------
+*/
+
+
+/* ---- avatar + menu sheet (UI-1.1) ---- */
+
+.home-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.home-avatar::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4.1 0-7 2.3-7 5.2V21h14v-1.8c0-2.9-2.9-5.2-7-5.2z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4.1 0-7 2.3-7 5.2V21h14v-1.8c0-2.9-2.9-5.2-7-5.2z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.home-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-menu .s-row {
+  border-bottom: 0;
+  border-radius: var(--r-md);
+}
+
+.home-menu .s-row:active {
+  background: var(--s-accent-soft);
+}
+
+
+/* ---- widget edit mode (UI-1.2, B12) ---- */
+
+.home-edit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.home-edit-hint {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.widget-remove {
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--bad);
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--bad);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.widget-remove:active {
+  background: rgba(229, 72, 77, .14);
+}
+
+
+/* ---- projects: filter chips, badges, FAB (UI-1.4) ---- */
+
+.home-filter-chips {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+}
+
+.home-project-badges {
+  display: inline-flex;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+  margin: 2px 0;
+}
+
+.s-fab {
+  position: fixed;
+  right: calc(var(--sp-4) + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--r-pill);
+  background: var(--s-accent);
+  color: var(--s-accent-ink);
+  box-shadow: var(--e-2);
+}
+
+.s-fab:active {
+  transform: scale(.96);
+}
+
+.s-fab .s-icon {
+  width: 24px;
+  height: 24px;
+}
+
+
+/* ---- chat: conversation button, suggestions, retry, keyboard hug (UI-1.3) ---- */
+
+.chat-picker-button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.chat-picker-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.chat-picker-caret {
+  flex: none;
+  color: var(--muted);
+}
+
+.chat-suggestions {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-2);
+}
+
+.chat-suggestions .s-chip {
+  min-height: 44px;
+  border: 0;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.chat-retry {
+  margin-left: var(--sp-2);
+  min-height: 44px;
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+/* the composer rides above the keyboard; --kb is 0 when there is none */
+.chat-main > .chat-composer {
+  transform: translateY(calc(-1 * var(--kb, 0px)));
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--sp-2));
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+
+.chat-main {
+  padding-bottom: var(--sp-2);
+}

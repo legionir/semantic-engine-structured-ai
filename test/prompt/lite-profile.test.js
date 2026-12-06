@@ -133,7 +133,7 @@ async function main() {
             native("fs_edit", { path: "greet.js", old_text: "Hello", new_text: "Hi" }),
             native("terminal_exec", { command: `node -e "console.log(require('./bye.js')('Ada'))"` }),
             native("git_status", {}),
-            native("git_diff", {}),
+            native("git_diff", { cwd: WORKSPACE }),
             native("plan_update", { updates: [{ id: "P1.1", status: "done", evidence: "bye.js written, greet.js edited" }, { id: "P1.2", status: "done", evidence: "node printed Bye Ada" }] }),
             { role: "assistant", content: "Added bye.js and changed the greeting; node printed Bye Ada." }
         ];

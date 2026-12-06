@@ -57,6 +57,63 @@ function parseArguments(value, toolName) {
 }
 
 
+/*
+| Required tool arguments are checked BEFORE the policy/approval step so a
+| call that cannot run never burns a human approval (R1) and never dies
+| inside the tool with a misleading message (R2). The returned list is
+| empty when the call is executable.
+*/
+
+function missingRequiredArguments(name, args) {
+
+    const declared =
+        ctx.toolsOf().find(
+            tool => tool.function.name === name
+        );
+
+    const required =
+        declared?.function?.parameters?.required;
+
+    if (!Array.isArray(required) || required.length === 0) {
+
+        return [];
+    }
+
+    const provided =
+        args && typeof args === "object" && !Array.isArray(args)
+            ? args
+            : {};
+
+    return required.filter(
+        field =>
+            !Object.prototype.hasOwnProperty.call(provided, field) ||
+            provided[field] === undefined ||
+            provided[field] === null ||
+            (typeof provided[field] === "string" && provided[field].trim() === "")
+    );
+}
+
+
+/*
+| R1/R2: the gate lives with the normalizer so every caller shares one
+| message. It throws, so a call that cannot run never reaches policy,
+| approval or the tool itself, and the wording feeds the correction loop,
+| which turns it into repair guidance for the model.
+*/
+
+function assertRequiredArguments(name, args) {
+
+    const missing = missingRequiredArguments(name, args);
+
+    if (missing.length > 0) {
+
+        throw new Error(
+            `Missing required argument(s) for "${name}": ${missing.join(", ")}. Resend this exact call with every required argument filled; the tool cannot run without them.`
+        );
+    }
+}
+
+
 function keepDeclaredArguments(name, args) {
 
     const declared =
@@ -93,5 +150,7 @@ function keepDeclaredArguments(name, args) {
 
 module.exports = {
     parseArguments,
+    missingRequiredArguments,
+    assertRequiredArguments,
     keepDeclaredArguments
 };

@@ -73,9 +73,9 @@ module.exports = [
         "key": "MODEL_IDLE_TIMEOUT_MS",
         "group": "endpoint",
         "type": "number",
-        "default": 60000,
+        "default": 120000,
         "min": 1000,
-        "description": "The longest silence allowed once a streamed answer has started, in milliseconds."
+        "description": "The longest silence allowed once a streamed answer has started, in milliseconds. Slow endpoints may pause longer than a minute between parts; raise this before assuming the model is gone."
     },
     {
         "key": "EVENTSTORE_RETENTION_DAYS",

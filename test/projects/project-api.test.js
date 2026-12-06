@@ -347,6 +347,42 @@ async function main() {
         assert.equal(listed.status, 200);
         const ids = listed.body.projects.map(item => item.id).sort();
         assert.deepEqual(ids, ["prj-a", "prj-b"]);
+
+        /* UI-1.4: every card carries its live state without extra calls */
+        for (const item of listed.body.projects) {
+
+            assert.equal(typeof item.busy, "boolean", "busy is a boolean");
+            assert.equal(typeof item.pendingApprovals, "number", "pendingApprovals is a count");
+            assert.ok(
+                item.branch === null || typeof item.branch === "string",
+                "branch is a branch name or null"
+            );
+            assert.ok(
+                item.updated_at === undefined || typeof item.updated_at === "string",
+                "updated_at is an ISO stamp when the registry has one"
+            );
+        }
+    });
+
+    await test("GET /api/projects reports the git branch of a project", async () => {
+
+        const listed = await request(baseUrl, "GET", "/api/projects", { token: master });
+        assert.equal(listed.status, 200);
+
+        const item = listed.body.projects.find(project => project.id === "prj-a");
+        assert.ok(item, "prj-a is listed");
+
+        /* the workspace fixture may or may not be a repository yet */
+        if (fs.existsSync(path.join(WORKSPACE, ".git", "HEAD"))) {
+
+            const head = fs.readFileSync(path.join(WORKSPACE, ".git", "HEAD"), "utf8");
+            const match = head.match(/^ref: refs\/heads\/(.+)$/m);
+            assert.equal(item.branch, match ? match[1].trim() : null);
+
+        } else {
+
+            assert.equal(item.branch, null, "no repository means no branch");
+        }
     });
 
 

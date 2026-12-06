@@ -109,10 +109,10 @@ async function main() {
         assert.match(home, /data-entry="\/home\/home\.js"/);
         assert.match(home, /id="homeChat"/);
 
-        /* three tabs, Chat · Home · Projects; Home is the one open on load */
+        /* three tabs, Home · Chat · Projects; Home is the one open on load */
         const tabs = [...home.matchAll(/<button[^>]*role="tab"[^>]*>/g)].map(match => match[0]);
-        assert.deepStrictEqual(tabs.map(tag => /data-tab="(\w+)"/.exec(tag)[1]), ["chat", "home", "projects"]);
-        assert.deepStrictEqual(tabs.map(tag => /aria-selected="(\w+)"/.exec(tag)[1]), ["false", "true", "false"]);
+        assert.deepStrictEqual(tabs.map(tag => /data-tab="(\w+)"/.exec(tag)[1]), ["home", "chat", "projects"]);
+        assert.deepStrictEqual(tabs.map(tag => /aria-selected="(\w+)"/.exec(tag)[1]), ["true", "false", "false"]);
         assert.match(home, /id="homePanelHome"(?![^>]*hidden)[^>]*>/);
         assert.match(home, /id="homePanelChat"[^>]*hidden/);
         assert.match(home, /id="homePanelProjects"[^>]*hidden/);

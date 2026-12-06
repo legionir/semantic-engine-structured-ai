@@ -183,6 +183,10 @@ async function executeToolGraph(
                         });
                     }
 
+                    /* R1/R2: checked before policy and approval, so a call that
+                       cannot run never consumes a human approval. */
+                    require("../actions").assertRequiredArguments(call.name, resolvedArguments);
+
                     /*
                     | Policy is evaluated on the resolved arguments, so a
                     | value injected by a dependency cannot slip past a

@@ -66,10 +66,10 @@ module.exports = [
         "key": "MAX_RESPONSE_TOKENS",
         "group": "budget",
         "type": "number",
-        "default": 0,
+        "default": 32768,
         "min": 0,
         "max": 200000,
-        "description": "Ceiling sent as max_tokens on every agent request. 0 leaves it out, which lets the endpoint decide. Raise it when the agent writes large files and the answer is cut off."
+        "description": "Ceiling sent as max_tokens on every agent request. The default leaves generous room for full tool-call answers; 0 omits the field so the endpoint decides. Raise it when the agent writes large files and the answer is cut off."
     },
     {
         "key": "MAX_CONTEXT_CHARS",

@@ -4,44 +4,99 @@
 |--------------------------------------------------------------------------
 |
 | What opens first, as three pages: Home (the widgets, the default), Chat
-| (a direct chat with the model) and Projects (the console first, then
-| each project, which opens the console on it). The page is in the URL
-| (/?tab=chat, /?tab=projects), so it survives a reload and Back works.
-| Chat and Projects load the first time they are opened. The console
-| itself lives at /console; auth-gate.js loads this module once the
-| browser is signed in.
+| (a direct chat with the model) and Projects. The tabs read Home · Chat
+| · Projects (UI-1.1); theme and the console live in the avatar's sheet,
+| and each tab keeps its scroll position across switches (U11). The page
+| is in the URL (/?tab=chat, /?tab=projects), so it survives a reload and
+| Back works. Chat and Projects load the first time they are opened. The
+| console itself lives at /console; auth-gate.js loads this module once
+| the browser is signed in.
+|--------------------------------------------------------------------------
 */
 
 import { render } from "../vendor/preact.module.js";
 import { installConsoleAuthTransport } from "../app/auth-transport.js";
+import { createSheet } from "../ui/sheet.js";
+import { icon } from "../ui/icon.js";
 import { api, html } from "./api.js";
 import { mountWidgets } from "./widgets.js";
 import { mountChat } from "./chat.js";
 
-const TABS = ["chat", "home", "projects"];
-const TITLES = { chat: "Chat", home: "Home", projects: "Projects" };
+const TABS = ["home", "chat", "projects"];
+const TITLES = { home: "Home", chat: "Chat", projects: "Projects" };
 const mounted = new Set();
+const scrollMemory = new Map();
 
-const projectsState = { projects: [], error: "", filter: "", loaded: false };
+const projectsState = {
+    projects: [],
+    error: "",
+    filter: "",
+    filterKey: "all",
+    loaded: false
+};
+
+const PROJECT_FILTERS = [
+    { key: "all", label: "All" },
+    { key: "busy", label: "Busy" },
+    { key: "attention", label: "Needs approval" }
+];
 
 
 /* ------------------------------------------------------------ projects */
 
+function matchesFilter(project) {
+
+    if (projectsState.filterKey === "busy") return project.busy === true;
+    if (projectsState.filterKey === "attention") return (project.pendingApprovals || 0) > 0;
+
+    return true;
+}
+
+
+function ProjectBadges({ project }) {
+
+    const branch = project.branch;
+    const pending = project.pendingApprovals || 0;
+
+    if (!project.busy && pending === 0 && !branch) return null;
+
+    return html`
+        <span class="home-project-badges">
+            ${project.busy && html`<span class="s-chip s-chip--warn">Busy</span>`}
+            ${pending > 0 && html`<span class="s-chip s-chip--accent">${pending} approval${pending === 1 ? "" : "s"}</span>`}
+            ${branch && html`<span class="s-chip" title="Current branch">${branch}</span>`}
+        </span>`;
+}
+
+
 function ProjectList() {
 
     const query = projectsState.filter.trim().toLowerCase();
-    const shown = projectsState.projects.filter(project =>
-        !query || `${project.name} ${project.rootPath}`.toLowerCase().includes(query));
+    const shown = projectsState.projects
+        .filter(project => !query || `${project.name} ${project.rootPath} ${project.branch || ""}`
+            .toLowerCase()
+            .includes(query))
+        .filter(matchesFilter);
+    const anyQuery = query || projectsState.filterKey !== "all";
 
     return html`
         <section class="home-card home-projects" aria-labelledby="homeProjectsTitle">
             <div class="home-card-head">
                 <h2 id="homeProjectsTitle" class="home-card-title">Projects</h2>
-                ${projectsState.projects.length > 6 && html`
-                    <input type="search" class="home-filter" placeholder="Filter projects" aria-label="Filter projects"
-                        value=${projectsState.filter}
-                        onInput=${event => { projectsState.filter = event.currentTarget.value; drawProjects(); }} />`}
             </div>
+            ${projectsState.projects.length > 3 && html`
+                <input type="search" class="home-filter" placeholder="Filter projects" aria-label="Filter projects"
+                    value=${projectsState.filter}
+                    onInput=${event => { projectsState.filter = event.currentTarget.value; drawProjects(); }} />`}
+            ${projectsState.projects.length > 0 && html`
+                <div class="home-filter-chips" role="group" aria-label="Filter projects by state">
+                    ${PROJECT_FILTERS.map(filter => html`
+                        <button type="button" key=${filter.key}
+                            class=${`s-chip${projectsState.filterKey === filter.key ? " s-chip--accent" : ""}`}
+                            aria-pressed=${projectsState.filterKey === filter.key ? "true" : "false"}
+                            onClick=${() => { projectsState.filterKey = filter.key; drawProjects(); }}>
+                            ${filter.label}</button>`)}
+                </div>`}
             <ul class="home-project-list">
                 <li>
                     <a class="home-project main" href="/console">
@@ -54,6 +109,7 @@ function ProjectList() {
                         <a class=${`home-project${project.enabled === false ? " disabled" : ""}`}
                             href=${`/console?project=${encodeURIComponent(project.id)}`} title=${project.rootPath}>
                             <span class="home-project-name">${project.name}</span>
+                            <${ProjectBadges} project=${project} />
                             <span class="home-project-path">${project.enabled === false ? "disabled · " : ""}${project.rootPath}</span>
                         </a>
                     </li>`)}
@@ -61,9 +117,12 @@ function ProjectList() {
             ${!projectsState.loaded && html`<p class="home-muted">Loading projects…</p>`}
             ${projectsState.loaded && projectsState.projects.length === 0 && !projectsState.error && html`
                 <p class="home-muted">No projects yet. Add one from the console (Projects → New project).</p>`}
-            ${query && shown.length === 0 && html`<p class="home-muted">No project matches “${projectsState.filter}”.</p>`}
+            ${anyQuery && shown.length === 0 && html`<p class="home-muted">No project matches.</p>`}
             ${projectsState.error && html`<p class="widget-error">${projectsState.error}</p>`}
-        </section>`;
+        </section>
+        <a class="s-fab" href="/console" aria-label="New project" title="New project">
+            ${icon("plus", { label: "" })}
+        </a>`;
 }
 
 
@@ -104,6 +163,13 @@ function tabFromUrl() {
 
 function showTab(tab, { push = false, focus = false } = {}) {
 
+    const previous = document.body.dataset.tab;
+
+    if (previous && previous !== tab) {
+        const before = document.getElementById(`homePanel${TITLES[previous]}`);
+        if (before) scrollMemory.set(previous, before.scrollTop);
+    }
+
     for (const name of TABS) {
         const button = document.querySelector(`.home-tab[data-tab="${name}"]`);
         const panel = document.getElementById(`homePanel${TITLES[name]}`);
@@ -114,9 +180,13 @@ function showTab(tab, { push = false, focus = false } = {}) {
         if (active && focus) button?.focus();
     }
 
+    /* U11: every tab comes back exactly where it was left */
+    const panel = document.getElementById(`homePanel${TITLES[tab]}`);
+    if (panel) panel.scrollTop = scrollMemory.get(tab) || 0;
+
     document.body.dataset.tab = tab;
     /* plan U7: the home page's chat is the direct chat, not the console's */
-    document.title = tab === "home" ? "structured-ai" : `${tab === "chat" ? "Direct chat" : TITLES[tab]} · structured-ai`;
+    document.title = tab === "home" ? "structured-ai" : `${TITLES[tab]} · structured-ai`;
 
     if (push) {
         try {
@@ -163,26 +233,78 @@ function wireTabs() {
 }
 
 
-function mountTheme(button) {
+/* ------------------------------------------------------------ avatar sheet */
+
+function openMenu(trigger) {
 
     const theme = globalThis.StructuredAiTheme;
+    const menu = document.createElement("div");
+    menu.className = "home-menu";
 
-    if (!button || !theme) return;
+    if (theme) {
 
-    const label = () => {
-        const choice = theme.get();
-        button.textContent = `Theme · ${choice.charAt(0).toUpperCase()}${choice.slice(1)}`;
-    };
+        const themeRow = document.createElement("button");
+        themeRow.type = "button";
+        themeRow.className = "s-row";
 
-    button.addEventListener("click", () => {
-        theme.cycle();
-        label();
+        const themeLeading = document.createElement("span");
+        themeLeading.className = "s-row-leading";
+        themeLeading.append(icon("sliders"));
+        themeRow.append(themeLeading);
+
+        const themeMain = document.createElement("span");
+        themeMain.className = "s-row-main";
+        const themeLabel = document.createElement("span");
+        themeLabel.className = "s-row-title";
+        themeLabel.textContent = `Theme · ${theme.get()}`;
+        themeMain.append(themeLabel);
+        themeRow.append(themeMain);
+
+        themeRow.addEventListener("click", () => {
+            theme.cycle();
+            themeLabel.textContent = `Theme · ${theme.get()}`;
+        });
+
+        menu.append(themeRow);
+    }
+
+    const consoleRow = document.createElement("a");
+    consoleRow.className = "s-row";
+    consoleRow.href = "/console";
+
+    const consoleLeading = document.createElement("span");
+    consoleLeading.className = "s-row-leading";
+    consoleLeading.append(icon("terminal"));
+    consoleRow.append(consoleLeading);
+
+    const consoleMain = document.createElement("span");
+    consoleMain.className = "s-row-main";
+    const consoleTitle = document.createElement("span");
+    consoleTitle.className = "s-row-title";
+    consoleTitle.textContent = "Open console";
+    consoleMain.append(consoleTitle);
+    consoleRow.append(consoleMain);
+
+    const consoleTrailing = document.createElement("span");
+    consoleTrailing.className = "s-row-trailing";
+    consoleTrailing.append(icon("chevron"));
+    consoleRow.append(consoleTrailing);
+
+    menu.append(consoleRow);
+
+    createSheet({ title: "Menu", content: menu, trigger, label: "Menu" }).open();
+}
+
+
+function wireMenu() {
+
+    document.getElementById("homeAvatar")?.addEventListener("click", event => {
+        openMenu(event.currentTarget);
     });
-    label();
 }
 
 
 installConsoleAuthTransport();
-mountTheme(document.getElementById("homeThemeButton"));
 wireTabs();
+wireMenu();
 showTab(tabFromUrl());
