@@ -4,6 +4,7 @@ const os = require("os");
 const http = require("http");
 const path = require("path");
 const { spawn } = require("child_process");
+const { testModels } = require("../helpers/test-models");
 
 /*
 | The interactive session is driven the way a user drives it: lines on
@@ -171,6 +172,8 @@ function runSession(lines, {
 
                     env: {
                         ...process.env,
+
+                        ...testModels(),
 
                         NO_COLOR: "1",
 

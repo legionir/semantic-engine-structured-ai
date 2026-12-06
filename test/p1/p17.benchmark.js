@@ -58,14 +58,14 @@ async function main() {
 
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     process.env.AGENT_BASE_URL = `http://127.0.0.1:${server.address().port}/v1`;
-    process.env.AGENT_MODEL = "p1-lag-benchmark";
+    process.env.ENDPOINT_MAIN_MODEL = "p1-lag-benchmark";
 
     const runtime = require("../../agent/agent");
     const histogram = monitorEventLoopDelay({ resolution: 10 });
 
     try {
         runtime.settings.set("AGENT_BASE_URL", process.env.AGENT_BASE_URL);
-        runtime.settings.set("AGENT_MODEL", process.env.AGENT_MODEL);
+        runtime.settings.set("ENDPOINT_MAIN_MODEL", process.env.ENDPOINT_MAIN_MODEL);
         runtime.settings.set("MAX_CONCURRENT_PROJECT_RUNS", 10);
         runtime.settings.set("MAX_RUNS_PER_PROJECT", 1);
         runtime.settings.set("MAX_WORKERS_PER_USER", 16);

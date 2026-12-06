@@ -25,6 +25,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { removeTempDirs } = require("../helpers/cleanup");
+const { useTestModels } = require("../helpers/test-models");
 
 const temp = prefix => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 
@@ -38,7 +39,7 @@ process.env.WORKSPACE_ROOT = WORKSPACE;
 process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.AGENT_VERBOSE = "0";
 process.env.AGENT_PRINT_FINAL = "0";
-process.env.AGENT_MODEL = "test-model";
+useTestModels("test-model");
 process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({
     [SCOPED]: { allowedProjects: ["prj-a"], permissions: ["project:read", "project:write"] }
 });
@@ -146,7 +147,7 @@ async function main() {
         const main = body.internal.find(agent => agent.name === "main_agent");
         assert.deepStrictEqual(
             [main.kind, main.layer, main.persona, main.delegation.enabled, main.model_source],
-            ["internal", "MAIN", "orchestrator", true, "default"]
+            ["internal", "MAIN", "orchestrator", true, "layer"]
         );
         assert.ok(main.instructions.length > 100, "the orchestrator prompt is shown");
         assert.strictEqual(main.effective_model, "test-model", "the executed model is displayed");
@@ -155,7 +156,7 @@ async function main() {
         assert.strictEqual(analysis.layer, "L1");
         assert.strictEqual(analysis.model, "auto-switch");
         assert.strictEqual(analysis.effective_model, "test-model");
-        assert.strictEqual(analysis.model_source, "default");
+        assert.strictEqual(analysis.model_source, "layer");
         assert.strictEqual(analysis.override, null);
 
         const reviewer = body.project.find(agent => agent.name === "reviewer");
@@ -173,7 +174,7 @@ async function main() {
         for (const persona of body.personas) {
             assert.ok(["L1", "L2"].includes(persona.layer), `${persona.id} layer ${persona.layer}`);
             assert.strictEqual(persona.effective_model, "test-model");
-            assert.strictEqual(persona.model_source, "default");
+            assert.strictEqual(persona.model_source, "layer");
         }
         assert.ok(!body.personas.some(persona => persona.id === "observer"), "the observer is not selectable");
     });
@@ -255,7 +256,7 @@ async function main() {
         assert.strictEqual(reset.status, 200);
         assert.strictEqual(reset.body.agent.override, null);
         assert.strictEqual(reset.body.agent.effective_model, "test-model");
-        assert.strictEqual(reset.body.agent.model_source, "default");
+        assert.strictEqual(reset.body.agent.model_source, "layer");
 
         const scopedReset = await api("DELETE", "/api/agents/code_analysis", undefined, SCOPED);
         assert.strictEqual(scopedReset.status, 403);

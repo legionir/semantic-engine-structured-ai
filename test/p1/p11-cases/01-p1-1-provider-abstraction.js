@@ -244,7 +244,7 @@ module.exports = async function p11ProviderAbstractionCases(ctx) {
                 resetProviderSettings();
 
                 settings.set("AGENT_PROVIDER", fixture.spec.provider);
-                settings.set("AGENT_MODEL", fixture.spec.model);
+                settings.set("ENDPOINT_MAIN_MODEL", fixture.spec.model);
                 settings.set("AGENT_API_KEY", fixture.spec.apiKey);
 
                 if (fixture.spec.baseUrl) {
@@ -299,7 +299,6 @@ module.exports = async function p11ProviderAbstractionCases(ctx) {
             settings.set("AGENT_PROVIDER", "openai-compatible");
             settings.set("AGENT_API_KEY", "operator-key");
             settings.set("AGENT_BASE_URL", "http://127.0.0.1:4414/p/smart_routing/v1");
-            settings.set("AGENT_MODEL", "auto-switch");
 
             settings.set("PROVIDER_ROLES", JSON.stringify({
                 planner: "anthropic:claude-opus-4-1",
@@ -334,7 +333,10 @@ module.exports = async function p11ProviderAbstractionCases(ctx) {
             assert.equal(JSON.parse(t.calls[2].body).model, "small-local-model");
             assert.equal(headerOf(t.calls[2], "authorization"), "Bearer operator-key");
 
-            assert.equal(JSON.parse(t.calls[3].body).model, "auto-switch");
+            /* no default model any more: a role nothing configures gets no
+               model from settings (the executor's no-model guard refuses
+               such a run before it reaches the router) */
+            assert.equal(JSON.parse(t.calls[3].body).model || "", "");
 
             const description = JSON.stringify(router.describe());
 

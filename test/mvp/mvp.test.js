@@ -25,6 +25,7 @@ const os = require("os");
 const http = require("http");
 const path = require("path");
 const { execFileSync } = require("child_process");
+const { useTestModels } = require("../helpers/test-models");
 
 const PARENT_A = fs.mkdtempSync(path.join(os.tmpdir(), "mvp-parent-a-"));
 const PARENT_B = fs.mkdtempSync(path.join(os.tmpdir(), "mvp-parent-b-"));
@@ -381,7 +382,7 @@ async function main() {
     const stub = await startModelStub(() => ({ content: "done" }));
 
     process.env.AGENT_BASE_URL = `http://127.0.0.1:${stub.port}/v1`;
-    process.env.AGENT_MODEL = "stub-model";
+    useTestModels("stub-model");
 
     const runtime = require(path.join(REPO, "agent", "agent.js"));
     const tools = require(path.join(REPO, "agent", "tools"));
@@ -394,7 +395,7 @@ async function main() {
     const { createServer } = require(path.join(REPO, "web", "server.js"));
 
     runtime.settings.set("AGENT_BASE_URL", `http://127.0.0.1:${stub.port}/v1`);
-    runtime.settings.set("AGENT_MODEL", "stub-model");
+    runtime.settings.set("ENDPOINT_MAIN_MODEL", "stub-model");
     runtime.settings.set("AGENT_APPROVAL", "auto");
     runtime.settings.set("MAX_EMPTY_FINAL_NUDGES", 0);
     runtime.settings.set("MAX_CONCURRENT_PROJECT_RUNS", 2);

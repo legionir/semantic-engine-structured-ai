@@ -29,7 +29,7 @@ const DATA_HOME = temp("rewind-files-data-");
 
 Object.assign(process.env, {
     WORKSPACE_ROOT: WORKSPACE, STRUCTURED_AI_DATA_HOME: DATA_HOME, AGENT_VERBOSE: "0", AGENT_PRINT_FINAL: "0",
-    MAX_EMPTY_FINAL_NUDGES: "0", AGENT_MODEL: "test-model", AGENT_APPROVAL: "auto", PROCESS_SANDBOX_MODE: "test",
+    MAX_EMPTY_FINAL_NUDGES: "0", ENDPOINT_MAIN_MODEL: "test-model", AGENT_APPROVAL: "auto", PROCESS_SANDBOX_MODE: "test",
     RUN_SNAPSHOTS: "true", MAX_PLAN_CONTINUATIONS: "0",
     AGENT_CONSOLE_TOKENS: JSON.stringify({ "operator-token-rewind-files": { allowedProjects: ["*"], permissions: ["project:read", "project:write"] } })
 });

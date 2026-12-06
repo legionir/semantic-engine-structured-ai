@@ -4,6 +4,7 @@ const os = require("os");
 const http = require("http");
 const path = require("path");
 const { spawn } = require("child_process");
+const { testModels } = require("../helpers/test-models");
 
 /*
 | The CLI is exercised the way a user runs it: as a process, with real
@@ -156,6 +157,8 @@ function runCli(args, {
 
                     env: {
                         ...process.env,
+
+                        ...testModels(),
 
                         /* A CLI run that does not pass --workspace must not
                            write its .agent runtime state (journal, event
@@ -959,7 +962,7 @@ async function main() {
 
         const run = await runCli(
             ["--workspace", workspace, "--quiet", "--max-cost", "0.02", "read forever"],
-            { port: stub.port, env: { AGENT_MODEL: "gpt-4o" } }
+            { port: stub.port, env: { ENDPOINT_MAIN_MODEL: "gpt-4o" } }
         );
         await stub.close();
 

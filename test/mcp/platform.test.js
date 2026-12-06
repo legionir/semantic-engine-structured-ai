@@ -34,7 +34,7 @@ process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.STRUCTURED_AI_TRUST_FILE = path.join(TRUST_HOME, "trusted-workspaces.json");
 process.env.AGENT_VERBOSE = "0";
 process.env.AGENT_PRINT_FINAL = "0";
-process.env.AGENT_MODEL = "test-model";
+process.env.ENDPOINT_MAIN_MODEL = "test-model";
 process.env.AGENT_APPROVAL = "auto";
 
 const REPO = path.resolve(__dirname, "..", "..");

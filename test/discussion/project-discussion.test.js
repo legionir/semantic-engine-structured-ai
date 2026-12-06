@@ -16,6 +16,7 @@ const fs = require("fs");
 const http = require("http");
 const os = require("os");
 const path = require("path");
+const { useTestModels } = require("../helpers/test-models");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const WORKSPACE = fs.mkdtempSync(path.join(os.tmpdir(), "phase28-discussion-ws-"));
@@ -23,6 +24,7 @@ const PROJECT_A_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "phase28-discussion
 const PROJECT_B_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "phase28-discussion-b-"));
 const DATA_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "phase28-discussion-data-"));
 
+useTestModels();
 process.env.WORKSPACE_ROOT = WORKSPACE;
 process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.AGENT_APPROVAL = "auto";

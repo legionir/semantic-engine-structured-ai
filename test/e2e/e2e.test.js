@@ -4,6 +4,7 @@ const http = require("http");
 const path = require("path");
 const { spawn } = require("child_process");
 const crypto = require("crypto");
+const { testModels } = require("../helpers/test-models");
 
 /*
 | These tests drive the real agent loop against a stub OpenAI-compatible
@@ -208,6 +209,8 @@ function runAgent(port, env = {}, setupWorkspace = null) {
 
                     env: {
                         ...process.env,
+
+                        ...testModels(),
 
                         WORKSPACE_ROOT: workspace,
 

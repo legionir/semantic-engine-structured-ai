@@ -39,7 +39,7 @@ process.env.WORKSPACE_ROOT = WORKSPACE;
 process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.PROJECTS_ROOT = PROJECTS;
 process.env.AGENT_VERBOSE = "0";
-process.env.AGENT_MODEL = "test-model";
+process.env.ENDPOINT_MAIN_MODEL = "test-model";
 process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({
     "scoped-token-0123456789": { allowedProjects: ["prj-other"], permissions: ["project:read", "project:write"] }
 });

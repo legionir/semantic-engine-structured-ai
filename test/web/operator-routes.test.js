@@ -21,11 +21,13 @@ const http = require("http");
 const os = require("os");
 const path = require("path");
 const { removeTempDirs } = require("../helpers/cleanup");
+const { useTestModels } = require("../helpers/test-models");
 
 const WORKSPACE = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "operator-routes-")));
 const TRUST_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "operator-routes-trust-"));
 const SCOPED = "scoped-token-operator-routes";
 
+useTestModels();
 process.env.WORKSPACE_ROOT = WORKSPACE;
 process.env.STRUCTURED_AI_TRUST_FILE = path.join(TRUST_HOME, "trusted-workspaces.json");
 process.env.AGENT_APPROVAL = "auto";

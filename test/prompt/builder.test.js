@@ -574,7 +574,7 @@ async function main() {
         await new Promise(resolve => stub.listen(0, "127.0.0.1", resolve));
 
         runtime.settings.set("AGENT_BASE_URL", `http://127.0.0.1:${stub.address().port}/v1`);
-        runtime.settings.set("AGENT_MODEL", "stub-model");
+        runtime.settings.set("ENDPOINT_MAIN_MODEL", "stub-model");
 
         try {
 
@@ -589,7 +589,7 @@ async function main() {
         } finally {
 
             runtime.settings.reset("AGENT_BASE_URL");
-            runtime.settings.reset("AGENT_MODEL");
+            runtime.settings.reset("ENDPOINT_MAIN_MODEL");
             await new Promise(resolve => stub.close(resolve));
         }
 
