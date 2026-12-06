@@ -4,14 +4,13 @@
    agent.js. Runtime-specific behavior is injected at construction. */
 
 const { httpTransport } = require("./HttpTransport");
-const { ProviderRouter } = require("./ProviderRouter");
-const { asProviderError } = require("./ProviderError");
 const compatibility = require("./RequestCompatibility");
-const { routedConfig, hasMultiProviderConfig } = require("./RoleProfileOverrides");
+const { hasMultiProviderConfig } = require("./RoleProfileOverrides");
 const { logs: defaultLogs, clip } = require("../runtime/LogStore");
 const { streamSession, readChatCompletion } = require("./ChatStream");
 const ResponseUsage = require("./ResponseUsage");
 const { limiter: defaultLimiter } = require("./RateLimiter");
+const { createRoutedRequest } = require("./RoutedRequest");
 
 /* Where a request went, without credentials or query parameters. */
 function describeEndpoint(url) {
@@ -40,6 +39,13 @@ function createAgentRequestExecutor(deps) {
         if (mode === "always") return true;
         return !degradedSchemas.has(key);
     }
+
+    const routedRequest = createRoutedRequest(deps, {
+        transport,
+        logs,
+        deferAfter429,
+        schemaRejected: mentionsSchemaRejection
+    });
 
     /* RT-21: the client's own RPM gate, one sliding window per endpoint */
     function rpmFor(role) {
@@ -93,106 +99,6 @@ function createAgentRequestExecutor(deps) {
 
             return performAgentRequest(options, profile, key);
         }
-    }
-
-    async function performRoutedRequest({
-        request,
-        profile,
-        role,
-        agent,
-        waitingSince,
-        requestSignal,
-        finishWaiting,
-        failureContext,
-        live: shared = null
-    }) {
-        const config = routedConfig(deps.settings, profile);
-        const primaryProvider = config.primary.provider;
-
-        const router = new ProviderRouter({ config, transport });
-        const roleKey = role || "MAIN";
-        let data;
-
-        const live = shared || streamSession(deps, { agent, role: roleKey }, requestSignal);
-
-        try {
-            data = await router.complete(
-                {
-                    model: request.model,
-                    messages: request.messages,
-                    tools: request.tools,
-                    toolChoice: request.tool_choice,
-                    parallelToolCalls: request.parallel_tool_calls,
-                    responseFormat: request.response_format,
-                    maxTokens: request.max_tokens || request.max_completion_tokens,
-                    temperature: request.temperature,
-                    stream: live.streaming
-                },
-                {
-                    role: roleKey,
-                    signal: live.signal,
-                    onDelta: live.providerDelta,
-                    /* the watchdog + run deadline own the clock: no second,
-                       raw timeout inside the provider may cut a healthy
-                       stream that is still delivering chunks */
-                    timeoutMs: Infinity
-                }
-            );
-            live.deltas.flush();
-        } catch (caught) {
-            const err = asProviderError(caught, primaryProvider);
-            if (live.watchdog.reason || err.code === "aborted" || err.name === "AbortError") {
-                const aborted = new Error(`Model request aborted: ${live.abortReason() || err.message}`);
-                aborted.retryable = !deps.isRunCancelled();
-                aborted.repetition = live.watchdog.kind === "repetition";
-                finishWaiting("aborted");
-                logs.record(
-                    deps.isRunCancelled() ? "info" : "warn",
-                    "ai",
-                    `AI request aborted (${profile.model}): ${live.abortReason()}`,
-                    failureContext({ provider: err.provider || primaryProvider, retryable: aborted.retryable })
-                );
-                throw aborted;
-            }
-
-            if (err.status === 429) {
-                deferAfter429(profile, err.retryAfterMs);
-            }
-
-            finishWaiting(err.status ? `http ${err.status}` : "failed");
-            const failure = new Error(
-                err.status
-                    ? `API Error ${err.status}: ${String(err.message || "").slice(0, 300)}`
-                    : String(err.message || "Model request failed")
-            );
-            if (err.status) failure.status = err.status;
-            failure.retryable = err.retryable === true || (err.status ? deps.isRetryableStatus(err.status) : true);
-            if (Number.isFinite(err.retryAfterMs)) {
-                failure.retryAfter = String(err.retryAfterMs / 1000);
-            }
-            failure.schema_rejected = Boolean(request.response_format) && mentionsSchemaRejection(err.message);
-            logs.error(
-                "ai",
-                `AI request failed${err.status ? `: HTTP ${err.status}` : ""} (${err.provider || primaryProvider}, ${profile.model})`,
-                failureContext({
-                    provider: err.provider || primaryProvider,
-                    status: err.status,
-                    code: err.code,
-                    retryable: failure.retryable,
-                    retry_after: failure.retryAfter || undefined,
-                    schema_rejected: failure.schema_rejected || undefined,
-                    response: clip(err.message || "", 4000)
-                })
-            );
-            throw failure;
-        } finally {
-            live.watchdog.stop();
-            requestSignal.release();
-        }
-
-        /* P3-05: what the response cost, against the run's cap; request:end carries its tokens */
-        finishWaiting("answered", ResponseUsage.record(deps, data, { profile, agent, role: roleKey, request }));
-        return data;
     }
 
     async function performAgentRequest({
@@ -250,7 +156,7 @@ function createAgentRequestExecutor(deps) {
         if (hasMultiProviderConfig(deps.settings)) {
             const requestSignal = deps.createRequestSignal(timeoutMs);
             live = streamSession(deps, { agent, role: role || "MAIN" }, requestSignal);
-            return performRoutedRequest({
+            return routedRequest.performRoutedRequest({
                 request,
                 profile,
                 role,
