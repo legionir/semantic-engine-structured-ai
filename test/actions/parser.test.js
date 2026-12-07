@@ -127,6 +127,78 @@ async function main() {
     });
 
 
+    await test("required tool arguments and their declared types are rejected before approval", async () => {
+
+        const { createToolGraphRunner } =
+            require(path.join(REPO, "agent", "runtime", "ToolGraphRunner"));
+
+        let approvalRequests = 0;
+        const hostContext = {
+            settings: {
+                get: key => key === "MAX_PARALLEL_TOOLS" ? 4 : settings.get(key)
+            },
+            assertRunActive() {},
+            keepDeclaredArguments: actions.keepDeclaredArguments,
+            POLICY_ENGINE: {
+                async enforce() {
+                    approvalRequests++;
+                }
+            },
+            async enforceCrossProjectWrite() {
+                approvalRequests++;
+            },
+            events: { emit() {} },
+            logLine() {}
+        };
+
+        const runner = createToolGraphRunner({
+            host: () => hostContext,
+            assertToolAllowed() {},
+            normalizeToolCalls: calls => calls,
+            describeGraph: calls => ({
+                shape: "single",
+                waves: [[calls[0].id]]
+            }),
+            executeDependencyGraph: async ({ items, executor }) => {
+                const results = [];
+                for (const item of items) {
+                    results.push(await executor(item, results));
+                }
+                return results;
+            },
+            resolveArgumentReferences: args => args,
+            appendToolConversation() {}
+        });
+
+        const call = args => ({
+            id: "invalid-write",
+            name: "fs_write",
+            arguments: args,
+            depends_on: []
+        });
+
+        await assert.rejects(
+            runner(
+                [call({ path: "missing-content.txt" })],
+                new Set(["fs_write"]),
+                "main_agent"
+            ),
+            /content is required/
+        );
+
+        await assert.rejects(
+            runner(
+                [call({ path: "wrong-type.txt", content: 42 })],
+                new Set(["fs_write"]),
+                "main_agent"
+            ),
+            /"content" must be string, received integer/
+        );
+
+        assert.equal(approvalRequests, 0, "invalid calls must never reach policy or approval");
+    });
+
+
     await test("valid tool_call, delegate and final actions parse and validate through the kit", async () => {
 
         for (const item of fixture.cases) {
