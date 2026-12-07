@@ -228,7 +228,7 @@
           },
           "deduplicate": {
             "type": "boolean",
-            "description": "With mode append, skip this chunk if the exact content is already at the end of the file. Use when retrying a chunk after uncertain completion."
+            "description": "With mode append, detect an already-written suffix of this chunk at the end of the file and append only the remaining bytes. Use when retrying a chunk after uncertain or partial completion."
           }
         },
         "required": [
