@@ -67,7 +67,9 @@ module.exports = function createRunLifecycle(host) {
         | mode: nothing downstream may branch on it yet — consumers arrive
         | with the project-aware tool runtime in Phase 4.
         */
-        project: null
+        project: null,
+        plan_budget_ms: 0,
+        budget_warning_sent: false
     };
 
 
@@ -100,6 +102,8 @@ module.exports = function createRunLifecycle(host) {
     function startRun() {
 
         currentRun().started_at = Date.now();
+        currentRun().plan_budget_ms = 0;
+        currentRun().budget_warning_sent = false;
 
         /*
         | Archived records outlive the process, so they carry the run they
@@ -192,10 +196,28 @@ module.exports = function createRunLifecycle(host) {
             return null;
         }
 
-        return (
-            currentRun().started_at +
-            settings.get("MAX_RUN_MS")
+        const configured = Number(settings.get("MAX_RUN_MS")) || 0;
+        const perStep = Number(settings.get("MAX_RUN_MS_PER_STEP")) || 0;
+        const cap = Number(settings.get("MAX_RUN_MS_CAP")) || 3600000;
+        let openSteps = 0;
+
+        try {
+            const summary = typeof host.currentPlanSummary === "function"
+                ? host.currentPlanSummary()
+                : null;
+            openSteps = Math.max(0, Number(summary?.pending) || 0) +
+                Math.max(0, Number(summary?.in_progress) || 0);
+        } catch {
+            openSteps = 0;
+        }
+
+        const planBudget = Math.min(cap, openSteps * perStep);
+        currentRun().plan_budget_ms = Math.max(
+            Number(currentRun().plan_budget_ms) || 0,
+            planBudget
         );
+
+        return currentRun().started_at + Math.max(configured, currentRun().plan_budget_ms);
     }
 
 
@@ -214,7 +236,7 @@ module.exports = function createRunLifecycle(host) {
 
             events.emit("run:deadline", {
                 agent: "main_agent",
-                max_run_ms: settings.get("MAX_RUN_MS"),
+                max_run_ms: runDeadlineAt() - currentRun().started_at,
                 elapsed_ms: runElapsedMs()
             });
         }

@@ -165,10 +165,14 @@ export function Archive({ archive, onOpenCall, openIds = null, onToggle = null }
 
 
 /* the Execution modal: the archive and the current tree, drawn afresh */
-export function ExecutionPanel({ run, archive, openIds, onToggle, onOpenCall, progress = null }) {
+export function ExecutionPanel({ run, archive, openIds, onToggle, onOpenCall, onIncreaseBudget, progress = null }) {
 
     return html`<div class="execution-scroll">
         ${progress && progress.visible ? html`<div class="execution-progress">
+            ${progress.budget_warning ? html`<div class="execution-budget-warning">
+                <span>Run budget is 80% used · ${Math.ceil(progress.remaining_ms / 1000)}s remaining</span>
+                <button type="button" class="ghost" disabled=${progress.extending} onClick=${onIncreaseBudget}>${progress.extending ? "Extending…" : "Increase by 3 min"}</button>
+            </div>` : null}
             ${progress.rate_limited ? html`<span class="muted">Queued by provider rate limit</span>` : null}
             <progress
                 class="execution-progress-bar"

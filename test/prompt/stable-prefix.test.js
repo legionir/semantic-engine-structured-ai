@@ -82,7 +82,7 @@ async function main() {
         }
 
         const remaining = requests.map(request => JSON.parse(request.messages.at(-1).content).run_remaining_ms);
-        assert.ok(remaining[5] < remaining[0], "the live budget still moves");
+        assert.ok(remaining[5] < remaining[1], "the live budget continues to decrease after plan sizing");
         const plans = requests.map(request => JSON.parse(request.messages.at(-1).content).plan);
         assert.ok(!plans[0].exists && plans[1].exists, "the plan reaches the model through run_status");
         console.log("  ok   messages[0..k] of request n+1 equal request n byte for byte; run_status moves");

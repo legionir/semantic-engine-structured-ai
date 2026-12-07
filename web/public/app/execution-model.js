@@ -234,6 +234,11 @@ export function resetRun(state, clearArchive = false) {
 export function runProgress(state) {
 
     const running = state?.status === "running";
+    const budgetFields = {
+        budget_warning: Boolean(state?.budgetWarning && running),
+        remaining_ms: Number(state?.budgetWarning?.remaining_ms) || 0,
+        extending: Boolean(state?.budgetExtending)
+    };
     const rateLimited = Boolean(state?.waiting?.rate_limited);
     const plan = state?.plan;
     const hasPlanSteps = Boolean(plan && plan.exists && Number(plan.steps) > 0);
@@ -265,6 +270,7 @@ export function runProgress(state) {
             visible: true,
             percent: pct,
             indeterminate: running && pct === 0 && totalCalls === 0 && !hasPlanSteps,
+            ...budgetFields,
             title: `Task queue progress: ${pct}% (${completed}/${total} projects)`,
             rate_limited: rateLimited
         };
@@ -281,6 +287,7 @@ export function runProgress(state) {
             visible: true,
             percent: pct,
             indeterminate: running && pct === 0,
+            ...budgetFields,
             title: `Task queue progress: ${pct}% (${planDone}/${planSteps} steps)`,
             rate_limited: rateLimited
         };
@@ -301,6 +308,7 @@ export function runProgress(state) {
             visible: true,
             percent: pct,
             indeterminate: running && pct === 0 && callRatio === null,
+            ...budgetFields,
             title: `Task queue progress: ${pct}% (${queueItems.length} queued)`,
             rate_limited: rateLimited
         };
@@ -313,6 +321,7 @@ export function runProgress(state) {
                 visible: true,
                 percent: pct,
                 indeterminate: pct === 0 && doneCalls === 0,
+            ...budgetFields,
                 title: `Task progress: ${pct}% (${doneCalls}/${totalCalls} calls)`,
             rate_limited: rateLimited
             };
@@ -322,6 +331,7 @@ export function runProgress(state) {
             visible: true,
             percent: 0,
             indeterminate: true,
+            ...budgetFields,
             title: "Task in progress",
             rate_limited: rateLimited
         };
@@ -331,6 +341,7 @@ export function runProgress(state) {
         visible: false,
         percent: 0,
         indeterminate: false,
+            ...budgetFields,
         title: ""
     };
 }
