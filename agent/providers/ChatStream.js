@@ -30,7 +30,7 @@ const { RepetitionGuard } = require("./RepetitionGuard");
 /* Aborts its signal when the first chunk or the next one is late. */
 class StreamWatchdog {
 
-    constructor({ firstTokenMs, idleMs }) {
+    constructor({ firstTokenMs, idleMs, deferStart = false }) {
 
         this.firstTokenMs = firstTokenMs;
         this.idleMs = idleMs;
@@ -38,8 +38,20 @@ class StreamWatchdog {
         this.signal = this.controller.signal;
         this.reason = null;
         this.started = false;
+        this.armed = false;
         this.timer = null;
-        this.arm(firstTokenMs, () => `the model sent nothing for ${firstTokenMs} ms (MODEL_FIRST_TOKEN_TIMEOUT_MS)`);
+
+        if (!deferStart) {
+            this.start();
+        }
+    }
+
+
+    start() {
+
+        if (this.armed || this.reason) return;
+        this.armed = true;
+        this.arm(this.firstTokenMs, () => `the model sent nothing for ${this.firstTokenMs} ms (MODEL_FIRST_TOKEN_TIMEOUT_MS)`);
     }
 
     arm(ms, describe) {
@@ -62,6 +74,7 @@ class StreamWatchdog {
     touch() {
 
         this.started = true;
+        this.armed = true;
         this.arm(this.idleMs, () => `the model stopped sending for ${this.idleMs} ms in the middle of its answer (MODEL_IDLE_TIMEOUT_MS)`);
     }
 
@@ -253,12 +266,13 @@ function throttledDeltas(emit, intervalMs = 150) {
 | the combined abort signal, the throttled model:delta emitter and the
 | sentence that explains an abort. deps: { settings, events }.
 */
-function streamSession(deps, { agent, role }, requestSignal) {
+function streamSession(deps, { agent, role }, requestSignal, { deferWatchdog = false } = {}) {
 
     const streaming = deps.settings.get("MODEL_STREAM") === true;
     const watchdog = new StreamWatchdog({
         firstTokenMs: deps.settings.get("MODEL_FIRST_TOKEN_TIMEOUT_MS"),
-        idleMs: deps.settings.get("MODEL_IDLE_TIMEOUT_MS")
+        idleMs: deps.settings.get("MODEL_IDLE_TIMEOUT_MS"),
+        deferStart: deferWatchdog
     });
     const deltas = throttledDeltas(delta => deps.events.emit("model:delta", { agent, role, ...delta }));
 
@@ -288,6 +302,7 @@ function streamSession(deps, { agent, role }, requestSignal) {
     return {
         streaming,
         watchdog,
+        start: () => watchdog.start(),
         deltas,
         signal: anySignal([requestSignal.signal, watchdog.signal]),
 

@@ -11,22 +11,15 @@ const { streamSession, readChatCompletion } = require("./ChatStream");
 const ResponseUsage = require("./ResponseUsage");
 const { limiter: defaultLimiter } = require("./RateLimiter");
 const { createRoutedRequest } = require("./RoutedRequest");
-
-/* Where a request went, without credentials or query parameters. */
-function describeEndpoint(url) {
-    try {
-        const parsed = new URL(String(url));
-        return { endpoint: `${parsed.origin}${parsed.pathname}`, host: parsed.host };
-    } catch {
-        return { endpoint: "(invalid endpoint URL)", host: "unknown host" };
-    }
-}
+const ResponseRetry = require("./ResponseRetry");
+const { describeEndpoint, createRateLimitPolicy } = require("./RateLimitPolicy");
 
 function createAgentRequestExecutor(deps) {
 
     const transport = deps.transport || httpTransport;
     const logs = deps.logs || defaultLogs;
     const limiter = deps.limiter || defaultLimiter;
+    const rateLimitPolicy = createRateLimitPolicy(deps, limiter);
     const degradedSchemas = new Set();
 
     function schemaKeyFor(profile, role) {
@@ -43,29 +36,9 @@ function createAgentRequestExecutor(deps) {
     const routedRequest = createRoutedRequest(deps, {
         transport,
         logs,
-        deferAfter429,
+        rateLimitPolicy,
         schemaRejected: mentionsSchemaRejection
     });
-
-    /* RT-21: the client's own RPM gate, one sliding window per endpoint */
-    function rpmFor(role) {
-        const roleRpm = deps.settings.get(`ENDPOINT_${(role || "MAIN").toUpperCase()}_RPM`);
-        return Number(roleRpm) > 0 ? Number(roleRpm) : Number(deps.settings.get("PROVIDER_RPM")) || 0;
-    }
-
-    async function respectRateLimit(profile, role) {
-        const rpm = rpmFor(role);
-        if (rpm > 0) {
-            await limiter.acquire(describeEndpoint(profile.endpoint).endpoint, rpm);
-        }
-    }
-
-    function deferAfter429(profile, retryAfterMs) {
-        limiter.defer(
-            describeEndpoint(profile.endpoint).endpoint,
-            Number.isFinite(retryAfterMs) && retryAfterMs > 0 ? retryAfterMs : 15000
-        );
-    }
 
     function mentionsSchemaRejection(text) {
         return /json_?schema|response_format|jsonschemavalidation|schema validation|invalid response for the expected schema/i
@@ -135,13 +108,19 @@ function createAgentRequestExecutor(deps) {
 
         deps.assertRunActive("model request");
 
-        /* RT-21: wait for a free slot before the request is announced */
-        await respectRateLimit(profile, role);
-
-        const waitingSince = Date.now();
         const agent = role === "SUMMARY" ? "summariser" : agentDefinition?.name || "main_agent";
 
-        deps.events.emit("request:start", { agent, role: role || "MAIN", model: profile.model });
+        const waitingSince = Date.now();
+
+        let requestStarted = false;
+        const announceRequestStart = () => {
+            if (requestStarted) return;
+            requestStarted = true;
+            deps.events.emit("request:start", { agent, role: role || "MAIN", model: profile.model });
+        };
+        const announceRateSlot = () => deps.events.emit("request:rate_clear", {
+            agent, role: role || "MAIN", model: profile.model
+        });
 
         let live;
 
@@ -169,7 +148,7 @@ function createAgentRequestExecutor(deps) {
 
         if (hasMultiProviderConfig(deps.settings)) {
             const requestSignal = deps.createRequestSignal(timeoutMs);
-            live = streamSession(deps, { agent, role: role || "MAIN" }, requestSignal);
+            live = streamSession(deps, { agent, role: role || "MAIN" }, requestSignal, { deferWatchdog: true });
             return routedRequest.performRoutedRequest({
                 request,
                 profile,
@@ -179,18 +158,45 @@ function createAgentRequestExecutor(deps) {
                 requestSignal,
                 finishWaiting,
                 failureContext,
-                live
+                live,
+                onRequestStart: announceRequestStart,
+                onRequestSlot: announceRateSlot
             });
         }
 
         const compatTarget = { name: "openai-compatible", baseUrl: profile.endpoint };
-
         let truncationRetried = false;
 
         for (let attempt = 0; ; attempt++) {
 
             const sent = compatibility.applyLearnedWire(compatTarget, request);
             const requestSignal = deps.createRequestSignal(timeoutMs);
+
+            try {
+                await rateLimitPolicy.respect(profile, role, agent, requestSignal.signal);
+                announceRateSlot();
+            } catch (caught) {
+                const signalAborted = requestSignal.signal.aborted;
+                requestSignal.release();
+
+                if (caught.code !== "aborted" && !signalAborted) {
+                    throw caught;
+                }
+
+                const reason = caught.message || "rate-limit wait cancelled";
+                const aborted = new Error(`Model request aborted: ${reason}`);
+                aborted.retryable = !deps.isRunCancelled();
+                finishWaiting("aborted");
+                logs.record(
+                    deps.isRunCancelled() ? "info" : "warn",
+                    "ai",
+                    `AI request aborted while waiting for a rate-limit slot (${profile.model}): ${reason}`,
+                    failureContext({ retryable: aborted.retryable })
+                );
+                throw aborted;
+            }
+
+            announceRequestStart();
             live = streamSession(deps, { agent, role: role || "MAIN" }, requestSignal);
 
             let response;
@@ -262,9 +268,10 @@ function createAgentRequestExecutor(deps) {
 
                 if (failure.status === 429) {
                     const retrySeconds = Number(failure.retryAfter);
-                    deferAfter429(
+                    rateLimitPolicy.defer(
                         profile,
-                        Number.isFinite(retrySeconds) && retrySeconds > 0 ? retrySeconds * 1000 : NaN
+                        Number.isFinite(retrySeconds) && retrySeconds > 0 ? retrySeconds * 1000 : NaN,
+                        role
                     );
                 }
 
@@ -294,51 +301,20 @@ function createAgentRequestExecutor(deps) {
                 throw failure;
             }
 
-            const finishReason = data?.choices?.[0]?.finish_reason;
-            const currentTokenLimit = Number(
-                request.max_tokens ??
-                request.max_completion_tokens ??
-                deps.settings.get("MAX_RESPONSE_TOKENS")
-            );
-
-            if (
-                ["length", "max_tokens"].includes(finishReason) &&
-                !truncationRetried &&
-                Number.isFinite(currentTokenLimit) &&
-                currentTokenLimit > 0 &&
-                currentTokenLimit < 200000
-            ) {
-                const nextTokenLimit = Math.min(
-                    200000,
-                    Math.max(currentTokenLimit + 1024, currentTokenLimit * 2)
-                );
-
-                if (nextTokenLimit > currentTokenLimit) {
-                    const tokenLimitField =
-                        Object.prototype.hasOwnProperty.call(request, "max_completion_tokens")
-                            ? "max_completion_tokens"
-                            : "max_tokens";
-
-                    request = {
-                        ...request,
-                        [tokenLimitField]: nextTokenLimit
-                    };
-                    truncationRetried = true;
-
-                    logs.record(
-                        "warn",
-                        "ai",
-                        `Model response was truncated at ${currentTokenLimit} tokens; retrying once with ${nextTokenLimit}`,
-                        failureContext({
-                            finish_reason: finishReason,
-                            previous_max_tokens: currentTokenLimit,
-                            retry_max_tokens: nextTokenLimit,
-                            response: clip(text, 1000)
-                        })
-                    );
-
-                    continue;
-                }
+            const retryRequest = ResponseRetry.retryTruncatedRequest({
+                request,
+                data,
+                alreadyRetried: truncationRetried,
+                settings: deps.settings,
+                logs,
+                failureContext,
+                text,
+                clip
+            });
+            if (retryRequest) {
+                request = retryRequest;
+                truncationRetried = true;
+                continue;
             }
 
             if (!parsed) {

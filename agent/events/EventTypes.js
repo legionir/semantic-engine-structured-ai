@@ -59,6 +59,8 @@ const EVENT_TYPES = Object.freeze([
     "registry:loaded",
     "report:mismatch",
     "request:end",
+    "request:rate_wait",
+    "request:rate_clear",
     "request:start",
     "response:empty",
     "response:repaired",

@@ -272,6 +272,7 @@ export function waitingText(waiting, now = Date.now()) {
 
     /* the counter runs from the first streamed text; a waiting request
        that has said nothing yet has no seconds to show */
+    if (waiting.rate_limited) return "Waiting for a provider request slot";
     if (!waiting.countSince) return "";
     return `${(Math.max(0, now - waiting.countSince) / 1000).toFixed(1)} s`;
 }
@@ -293,7 +294,9 @@ function PendingBubble({ waiting }) {
        height do not change across waiting, writing and finished: only
        the slot contents change as the stream arrives */
     const who = waiting.model || waiting.agent;
-    const title = writing ? `${who} · writing` : ["Thinking", waiting.since ? clock(waiting.since) : null, who].filter(Boolean).join(" · ");
+    const title = waiting.rate_limited
+        ? `${who} · queued by provider rate limit`
+        : writing ? `${who} · writing` : ["Thinking", waiting.since ? clock(waiting.since) : null, who].filter(Boolean).join(" · ");
     const streaming = Boolean(waiting.countSince || live || target);
 
     return html`<div class="bubble assistant pending" key="pending">

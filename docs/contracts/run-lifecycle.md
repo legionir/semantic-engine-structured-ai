@@ -26,6 +26,8 @@ A terminal state (`completed`, `failed`, `cancelled`) is final: nothing overwrit
   runtime, and the web server emits its own.
 * Metrics (`Observability`): `run:start` increments the active gauge; `run:end` / `run:error` decrement it and count failures.
 
+* When a provider endpoint is rate-limited, `request:rate_wait` is emitted before `request:start`; it carries the agent, role, model and estimated wait in milliseconds so the UI can show the queued state.
+
 ## Cancellation
 
 * `cancelRunById(id)` works for queued and active runs.

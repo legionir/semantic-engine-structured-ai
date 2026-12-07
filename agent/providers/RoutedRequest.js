@@ -14,7 +14,7 @@ const { clip } = require("../runtime/LogStore");
 
 function createRoutedRequest(deps, helpers) {
 
-    const { transport, logs, deferAfter429, schemaRejected } = helpers;
+    const { transport, logs, rateLimitPolicy, schemaRejected } = helpers;
 
     async function performRoutedRequest({
         request,
@@ -25,7 +25,9 @@ function createRoutedRequest(deps, helpers) {
         requestSignal,
         finishWaiting,
         failureContext,
-        live: shared = null
+        live: shared = null,
+        onRequestStart = () => {},
+        onRequestSlot = () => {}
     }) {
         const config = routedConfig(deps.settings, profile);
         const primaryProvider = config.primary.provider;
@@ -52,6 +54,22 @@ function createRoutedRequest(deps, helpers) {
                 {
                     role: roleKey,
                     signal: live.signal,
+                    beforeAttempt: async spec => {
+                        await rateLimitPolicy.respect(
+                            { ...profile, endpoint: spec.baseUrl },
+                            roleKey,
+                            agent,
+                            live.signal
+                        );
+                        onRequestSlot();
+                        live.start();
+                        onRequestStart();
+                    },
+                    onRateLimit: (spec, retryAfterMs) => rateLimitPolicy.defer(
+                        { ...profile, endpoint: spec.baseUrl },
+                        retryAfterMs,
+                        roleKey
+                    ),
                     onDelta: live.providerDelta,
                     /* the watchdog + run deadline own the clock: no second,
                        raw timeout inside the provider may cut a healthy
@@ -74,10 +92,6 @@ function createRoutedRequest(deps, helpers) {
                     failureContext({ provider: err.provider || primaryProvider, retryable: aborted.retryable })
                 );
                 throw aborted;
-            }
-
-            if (err.status === 429) {
-                deferAfter429(profile, err.retryAfterMs);
             }
 
             finishWaiting(err.status ? `http ${err.status}` : "failed");

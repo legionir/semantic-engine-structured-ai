@@ -234,6 +234,7 @@ export function resetRun(state, clearArchive = false) {
 export function runProgress(state) {
 
     const running = state?.status === "running";
+    const rateLimited = Boolean(state?.waiting?.rate_limited);
     const plan = state?.plan;
     const hasPlanSteps = Boolean(plan && plan.exists && Number(plan.steps) > 0);
     const planSteps = hasPlanSteps ? Number(plan.steps) : 0;
@@ -264,7 +265,8 @@ export function runProgress(state) {
             visible: true,
             percent: pct,
             indeterminate: running && pct === 0 && totalCalls === 0 && !hasPlanSteps,
-            title: `Task queue progress: ${pct}% (${completed}/${total} projects)`
+            title: `Task queue progress: ${pct}% (${completed}/${total} projects)`,
+            rate_limited: rateLimited
         };
     }
 
@@ -279,7 +281,8 @@ export function runProgress(state) {
             visible: true,
             percent: pct,
             indeterminate: running && pct === 0,
-            title: `Task queue progress: ${pct}% (${planDone}/${planSteps} steps)`
+            title: `Task queue progress: ${pct}% (${planDone}/${planSteps} steps)`,
+            rate_limited: rateLimited
         };
     }
 
@@ -298,7 +301,8 @@ export function runProgress(state) {
             visible: true,
             percent: pct,
             indeterminate: running && pct === 0 && callRatio === null,
-            title: `Task queue progress: ${pct}% (${queueItems.length} queued)`
+            title: `Task queue progress: ${pct}% (${queueItems.length} queued)`,
+            rate_limited: rateLimited
         };
     }
 
@@ -309,7 +313,8 @@ export function runProgress(state) {
                 visible: true,
                 percent: pct,
                 indeterminate: pct === 0 && doneCalls === 0,
-                title: `Task progress: ${pct}% (${doneCalls}/${totalCalls} calls)`
+                title: `Task progress: ${pct}% (${doneCalls}/${totalCalls} calls)`,
+            rate_limited: rateLimited
             };
         }
 
@@ -317,7 +322,8 @@ export function runProgress(state) {
             visible: true,
             percent: 0,
             indeterminate: true,
-            title: "Task in progress"
+            title: "Task in progress",
+            rate_limited: rateLimited
         };
     }
 

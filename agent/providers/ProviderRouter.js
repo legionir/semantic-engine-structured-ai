@@ -244,6 +244,14 @@ class ProviderRouter {
 
                 try {
 
+                    if (typeof options.beforeAttempt === "function") {
+                        await options.beforeAttempt(spec, {
+                            provider: provider.name,
+                            role: options.role,
+                            attempt
+                        });
+                    }
+
                     const response =
                         await provider.complete(
                             { ...prepared, stream: prepared.stream === true || Boolean(onDelta) },
@@ -265,6 +273,10 @@ class ProviderRouter {
                 } catch (caught) {
 
                     const error = asProviderError(caught, provider.name);
+
+                    if (error.status === 429 && typeof options.onRateLimit === "function") {
+                        options.onRateLimit(spec, error.retryAfterMs, options.role);
+                    }
 
                     attempts.push({
                         provider: provider.name,
