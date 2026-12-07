@@ -56,6 +56,9 @@ function main() {
 
         const definition = { name: "general_agent", tools: ["*"] };
         assert.deepStrictEqual(LiteProfile.applyToAgentProfile(definition, "L1").tools, [...LITE_TOOLS]);
+
+        const scalarWildcard = { name: "scalar_wildcard_agent", tools: "*" };
+        assert.deepStrictEqual(LiteProfile.applyToAgentProfile(scalarWildcard, "L1").tools, [...LITE_TOOLS]);
     }));
 
     results.push(run("non-L1 profiles are unchanged", () => {
