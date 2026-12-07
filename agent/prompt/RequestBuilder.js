@@ -18,6 +18,24 @@
 const settings = require("../config");
 const { selectToolLoad } = require("./ToolLoad");
 const { wireMessage } = require("./RuntimeRole");
+const compatibility = require("../providers/RequestCompatibility");
+
+const FINAL_ANSWER_TOOL = Object.freeze({
+    type: "function",
+    function: {
+        name: "final_answer",
+        description: "Finish the task and return the final response to the user.",
+        parameters: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+                type: { type: "string", enum: ["text", "code", "json", "markdown"] },
+                content: { type: "string", minLength: 1 }
+            },
+            required: ["type", "content"]
+        }
+    }
+});
 
 
 class RequestBuilder {
@@ -87,6 +105,19 @@ class RequestBuilder {
                 history: messages
             });
 
+        const protocolMode =
+            settings.get("TOOL_PROTOCOL") || "auto";
+
+        const compatibilityTarget = {
+            name: profile.provider || "openai-compatible",
+            baseUrl: profile.endpoint
+        };
+
+        const protocol =
+            protocolMode === "auto"
+                ? compatibility.toolProtocol(compatibilityTarget, { model: profile.model }) || "native"
+                : protocolMode;
+
         const request = {
             model:
                 profile.model,
@@ -100,19 +131,30 @@ class RequestBuilder {
                 profile.temperature,
 
             tools:
-                load.declarations,
+                protocol === "native"
+                    ? [...load.declarations, FINAL_ANSWER_TOOL]
+                    : load.declarations,
 
             parallel_tool_calls:
-                true
+                protocol === "native" ? false : true
         };
+
+        Object.defineProperties(request, {
+            tool_protocol: { value: protocol, enumerable: false },
+            tool_protocol_mode: { value: protocolMode, enumerable: false }
+        });
 
         /* RT-3/R26: an endpoint that mixes up the native tools channel and
            the JSON action envelope can be pinned to one channel. The
            envelope stays the taught contract, and the parser still accepts
            a native tool call if the model emits one anyway. */
-        if (settings.get("TOOL_PROTOCOL") === "envelope") {
+        if (protocol === "envelope") {
             delete request.tools;
             delete request.parallel_tool_calls;
+        }
+
+        if (protocol === "native") {
+            delete request.response_format;
         }
 
         if (load.deferred.length > 0) {
@@ -132,7 +174,7 @@ class RequestBuilder {
         | way.
         */
 
-        if (withSchema) {
+        if (withSchema && protocol !== "native") {
 
             request.response_format =
                 this.RESPONSE_FORMAT_OF();
