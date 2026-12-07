@@ -695,7 +695,7 @@ async function main() {
         }
 
         assert.ok(status, "the turn ended");
-        assert.equal(status.status, "done");
+        assert.equal(status.status, "planned");
         assert.equal(status.plan_mode, true, "the panel is told to offer approve / revise");
         assert.equal(fs.existsSync(path.join(WORKSPACE, "planned.txt")), false);
     });
