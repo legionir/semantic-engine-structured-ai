@@ -152,11 +152,15 @@ function scrollState(container) {
 
     if (state) return state;
 
+    const top = Number(container.scrollTop) || 0;
+    const height = Number(container.scrollHeight) || 0;
+    const client = Number(container.clientHeight) || 0;
+
     state = {
-        atBottom: true,
-        top: container.scrollTop,
-        height: container.scrollHeight,
-        client: container.clientHeight
+        atBottom: height - top - client <= 48,
+        top,
+        height,
+        client
     };
 
     container.addEventListener("scroll", () => {
