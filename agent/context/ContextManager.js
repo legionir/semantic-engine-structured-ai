@@ -47,6 +47,19 @@ function contextWindowTokensForScope(scope) {
 }
 
 
+/* the compaction target in units of the trigger threshold (1 = threshold) */
+function compactTargetRatio(compactAt, compactTarget) {
+
+    const target = Number(compactTarget);
+
+    if (!(target > 0) || !(compactAt > 0) || target >= compactAt) {
+        return 1;
+    }
+
+    return target / compactAt;
+}
+
+
 async function maintainContext(messages, scope, tools = [], agentDefinition) {
 
     const runtime = host();
@@ -114,9 +127,19 @@ async function maintainContext(messages, scope, tools = [], agentDefinition) {
     const charsBefore = conversationSize(messages);
     const tokensBefore = estimateCurrentRequestTokens(messages);
 
+    /*
+    | Hysteresis: crossing CONTEXT_COMPACT_AT compacts down to
+    | CONTEXT_COMPACT_TARGET (as a share of the same budget), not to just
+    | under the threshold, so the next turn's growth does not cross it
+    | again and re-run the fold every turn.
+    */
+
+    const target =
+        compactTargetRatio(compactAt, settings.get("CONTEXT_COMPACT_TARGET"));
+
     const report =
         compactConversation(messages, {
-            maxSize: 1,
+            maxSize: target,
             measure,
             unit: "normalized-budget-ratio",
 
@@ -131,6 +154,7 @@ async function maintainContext(messages, scope, tools = [], agentDefinition) {
     report.context_window_role = contextRole;
     report.context_window_tokens = contextWindowTokens || null;
     report.token_budget = tokenThreshold || null;
+    report.target_ratio = target;
 
     if (report.compacted) {
 
@@ -164,5 +188,6 @@ async function maintainContext(messages, scope, tools = [], agentDefinition) {
 
 
 module.exports = {
-    maintainContext
+    maintainContext,
+    compactTargetRatio
 };

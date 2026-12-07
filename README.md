@@ -560,6 +560,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `CONTEXT_LIGHT_CHARS` | number | `2000` | Characters kept from a lightly compressed result. |
 | `CONTEXT_MEDIUM_CHARS` | number | `500` | Characters kept from a moderately compressed result. |
 | `CONTEXT_COMPACT_AT` | number | `0.7` | Share of the context budget that triggers compaction at the start of an iteration. |
+| `CONTEXT_COMPACT_TARGET` | number | `0.6` | Share of the context budget that compaction brings the conversation down to once CONTEXT_COMPACT_AT is crossed. Keep it below CONTEXT_COMPACT_AT so the next turn does not cross the threshold again (hysteresis); at or above it, compaction stops just under the threshold. |
 | `AUTO_CONTINUE` | boolean | `false` | In the console, start the next cycle automatically while the plan still has open steps. |
 | `CONTEXT_SUMMARY` | boolean | `true` | Ask the model to summarise the oldest exchanges instead of reducing them to one line. |
 | `CONTEXT_SUMMARY_MAX_TOKENS` | number | `700` | Upper bound on the digest the summariser may write. |
@@ -577,6 +578,8 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MEMORY_SUMMARY_PARALLELISM` | number | `4` | Memory chunks summarised concurrently within the per-fold call cap. |
 | `MEMORY_MAX_ITEMS` | number | `12` | Entries kept per memory list before the oldest are dropped. |
 | `MEMORY_MAX_CHARS` | number | `4000` | Size at which memory is folded back into itself. |
+| `MEMORY_SUMMARY_MAX_TOKENS` | number | `2000` | Upper bound on a memory-fold reply (the JSON delta or the condensed memory). Separate from CONTEXT_SUMMARY_MAX_TOKENS, which caps prose digests; size it to MEMORY_MAX_CHARS (about 4 characters per token). |
+| `MEMORY_FOLD_BACKOFF_TURNS` | number | `3` | After a memory fold that absorbed nothing, skip folding for this many over-budget turns (or until the material to fold changes) and compress mechanically instead. 0 retries on every turn. |
 | `ARCHIVE_ENABLED` | boolean | `true` | Keep every folded exchange as a retrievable record on disk instead of only in working memory. |
 | `ARCHIVE_BODY_CHARS` | number | `4000` | Largest body stored for one archived event. |
 | `ARCHIVE_SUMMARY_CHARS` | number | `240` | Preview kept in the index, so a search can rank without opening a segment. |

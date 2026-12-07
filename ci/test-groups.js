@@ -185,7 +185,8 @@ const GROUPS = [
         files: [
             "test/context/context.test.js",
             "test/context/archive.test.js",
-            "test/context/memory-facts.test.js"
+            "test/context/memory-facts.test.js",
+            "test/context/memory-fold.test.js"
         ]
     },
     {

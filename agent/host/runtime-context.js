@@ -172,7 +172,14 @@ module.exports = function createRuntimeContextKit(host) {
     | mechanical compression.
     */
 
-    async function summariseTranscript(transcript, instruction) {
+    /*
+    | options.maxTokens overrides the prose cap (memory folds pass
+    | MEMORY_SUMMARY_MAX_TOKENS: their JSON is larger than a digest);
+    | options.detailed returns { text, finish_reason } so a caller can
+    | tell a reply cut off by the cap from one that is simply wrong.
+    */
+
+    async function summariseTranscript(transcript, instruction, options = {}) {
 
         const response =
             await sendAgentRequest({
@@ -215,7 +222,9 @@ module.exports = function createRuntimeContextKit(host) {
                     temperature: 0,
 
                     max_tokens:
-                        settings.get("CONTEXT_SUMMARY_MAX_TOKENS")
+                        Number(options.maxTokens) > 0
+                            ? Number(options.maxTokens)
+                            : settings.get("CONTEXT_SUMMARY_MAX_TOKENS")
                 },
 
                 tools: undefined,
@@ -228,12 +237,16 @@ module.exports = function createRuntimeContextKit(host) {
                     settings.get("CONTEXT_SUMMARY_MS")
             });
 
-        const message =
-            response?.choices?.[0]?.message;
+        const choice =
+            response?.choices?.[0];
 
-        return typeof message?.content === "string"
-            ? message.content
+        const text = typeof choice?.message?.content === "string"
+            ? choice.message.content
             : null;
+
+        return options.detailed === true
+            ? { text, finish_reason: choice?.finish_reason || null }
+            : text;
     }
 
 
