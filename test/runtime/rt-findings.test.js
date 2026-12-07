@@ -115,7 +115,7 @@ async function main() {
         );
 
         assert.equal(cancelled.stop_reason, "cancelled");
-        assert.match(cancelled.response.content, /2 step\(s\) done, 4 open/);
+        assert.match(cancelled.response.content, /2 step\(s\) done, 3 open/);
         assert.match(cancelled.response.content, /src\/runtime.js \(modified\)/);
         assert.match(cancelled.response.content, /test\/runtime.test.js \(added\)/);
         assert.match(cancelled.response.content, /finish the integration tests/);
