@@ -51,7 +51,6 @@ function requestedCategories(history) {
 
     const userText = history
         .filter(message => message && message.role === "user" && message.runtime !== true)
-        .slice(-4)
         .map(message => typeof message.content === "string" ? message.content : JSON.stringify(message.content ?? ""))
         .join("\n")
         .toLowerCase();
