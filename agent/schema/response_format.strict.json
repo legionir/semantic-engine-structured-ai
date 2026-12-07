@@ -156,6 +156,34 @@
                       }
                     ],
                     "description": "Optional registered project id for this sub-agent. Null inherits the active project. A nested delegation with a different projectId starts a new scoped sub-agent; the current sub-agent's project cannot change mid-loop."
+                  },
+                  "plan_step_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Optional stable id of the assigned open plan step this delegation owns. Use null when the delegation is not plan-owned."
+                  },
+                  "acceptance_criteria": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Optional concrete checks the sub-agent must satisfy before reporting a plan step complete. Use null when the delegation is not plan-owned."
                   }
                 },
                 "required": [
@@ -166,7 +194,9 @@
                   "tools",
                   "task",
                   "depends_on",
-                  "projectId"
+                  "projectId",
+                  "plan_step_id",
+                  "acceptance_criteria"
                 ]
               },
               "minItems": 1

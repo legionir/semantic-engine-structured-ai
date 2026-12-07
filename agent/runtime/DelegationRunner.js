@@ -10,13 +10,11 @@
 |--------------------------------------------------------------------------
 */
 
-const { host } = require("./engineContext");
-const AgentScope = require("./AgentScope");
+const { host } = require("./engineContext"), AgentScope = require("./AgentScope"), DelegationPlanGuard = require("./DelegationPlanGuard");
 
 function findingsFromReport(report) {
 
     const h = host();
-
 
     if (!report || typeof report !== "object") {
         return [];
@@ -48,7 +46,6 @@ function findingsFromReport(report) {
 
 }
 
-
 function validateDelegationPolicy(
     agentDefinition,
     depthBudget,
@@ -56,7 +53,6 @@ function validateDelegationPolicy(
 ) {
 
     const h = host();
-
 
     const policy =
         agentDefinition.delegation || {
@@ -96,6 +92,14 @@ function validateDelegationPolicy(
         );
     }
 
+    const planView = typeof h.currentPlanView === "function"
+        ? h.currentPlanView()
+        : typeof h.currentPlanSummary === "function"
+            ? h.currentPlanSummary()
+            : { exists: false, assigned_open_steps: [] };
+
+    DelegationPlanGuard.validate(delegations, planView, h.modelResponseError);
+
     if (
         delegations.length >
         policy.max_children
@@ -114,14 +118,12 @@ function validateDelegationPolicy(
     }
 }
 
-
 function resolveDepthBudget(
     agentDefinition,
     inheritedBudget
 ) {
 
     const h = host();
-
 
     const policy =
         agentDefinition.delegation || {
@@ -142,11 +144,9 @@ function resolveDepthBudget(
     );
 }
 
-
 async function runSubAgent(options) {
 
     const h = host();
-
 
     try {
 
@@ -178,7 +178,6 @@ async function runSubAgent(options) {
     }
 }
 
-
 async function executeDelegations(
     delegations,
     depth,
@@ -188,7 +187,6 @@ async function executeDelegations(
 ) {
 
     const h = host();
-
 
     const policy =
         parentAgent?.delegation || {
@@ -279,7 +277,7 @@ async function executeDelegations(
         shape: graph.shape,
         waves: graph.waves,
         max_parallel: maxParallel,
-        delegations: tasks.map(task => ({ id: task.id, agent: task.agent, depends_on: task.depends_on, projectId: h.requestedDelegationProjectId(task.delegation).value }))
+        delegations: tasks.map(task => ({ id: task.id, agent: task.agent, plan_step_id: task.delegation.plan_step_id || null, acceptance_criteria: task.delegation.acceptance_criteria || [], depends_on: task.depends_on, projectId: h.requestedDelegationProjectId(task.delegation).value }))
     });
 
     /* every delegation reports exactly one end, also one that never ran
@@ -376,8 +374,7 @@ async function executeDelegations(
                         runSubAgent({
                             agentProfile,
 
-                            task:
-                                task.task,
+                            task: DelegationPlanGuard.childTask(task.task, task.delegation.plan_step_id, task.delegation.acceptance_criteria),
 
                             depth,
 
@@ -536,7 +533,6 @@ async function executeDelegations(
                 )
         );
 }
-
 
 module.exports = {
     findingsFromReport,
