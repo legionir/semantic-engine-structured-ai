@@ -88,8 +88,6 @@ export function openExecutionModal() {
 }
 
 
-const BUDGET_STEP_MS = 3 * 60 * 1000;
-
 /*
 | RT-10: "Increase by 3 min". A live MAX_RUN_MS change moves the running
 | deadline (run-limits), so the new limit is the budget the warning
@@ -110,7 +108,7 @@ export async function increaseRunBudget() {
         const response = await apiFetch("/api/settings", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ key: "MAX_RUN_MS", value: Math.round(warning.max_run_ms + BUDGET_STEP_MS) })
+            body: JSON.stringify({ key: "MAX_RUN_MS", value: Math.round(warning.max_run_ms + 3 * 60 * 1000) })
         });
         if (!response.ok) {
             const payload = await response.json().catch(() => ({}));
