@@ -119,7 +119,7 @@ module.exports = async function StaticInvariants({ test }) {
         assert.doesNotMatch(partial, /overflow: auto/, "it must never scroll");
         /* one-line glyph marks stay centered */
         assert.match(rule(css("styles/workbench-approval.css"), ".step-mark"), /line-height: 1/);
-        assert.match(rule(css("styles/workbench.css"), ".step-mark"), /text-align: center/);
+        assert.match(rule(css("styles/workbench-approval.css"), ".step-mark"), /text-align: center/);
         /* the active phase reads as the open card, not the first one by accident */
         assert.match(rule(css("styles/panels.css"), ".plan-phase[open]"), /border-color/);
         assert.match(rule(css("styles/panels.css"), ".plan-phase[open] > summary::after"), /rotate\(90deg\)/);
