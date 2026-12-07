@@ -12,6 +12,8 @@ const { createRoutedRequest } = require("./RoutedRequest");
 const ResponseRetry = require("./ResponseRetry");
 const { describeEndpoint, createRateLimitPolicy } = require("./RateLimitPolicy");
 const { endpointRefusal } = require("./ProviderResolution");
+const createResponseSchemaPolicy = require("./ResponseSchemaPolicy");
+
 
 function createAgentRequestExecutor(deps) {
 
@@ -19,31 +21,7 @@ function createAgentRequestExecutor(deps) {
     const logs = deps.logs || defaultLogs;
     const limiter = deps.limiter || defaultLimiter;
     const rateLimitPolicy = createRateLimitPolicy(deps, limiter);
-    const degradedSchemas = new Set();
-
-    function schemaKeyFor(profile, role) {
-        return `${role || "MAIN"}|${profile.endpoint}|${profile.model}`;
-    }
-
-    function responseFormatAllowed(key) {
-        const mode = deps.settings.get("RESPONSE_FORMAT_MODE");
-        if (mode === "never") return false;
-        if (mode === "always") return true;
-        return !degradedSchemas.has(key);
-    }
-
-    const routedRequest = createRoutedRequest(deps, {
-        transport,
-        logs,
-        rateLimitPolicy,
-        schemaRejected: mentionsSchemaRejection
-    });
-
-    function mentionsSchemaRejection(text) {
-        return /json_?schema|response_format|jsonschemavalidation|schema validation|invalid response for the expected schema/i
-            .test(String(text || ""));
-    }
-
+    const { schemaKeyFor, responseFormatAllowed, mentionsSchemaRejection, degradedSchemas } = createResponseSchemaPolicy(deps.settings);
     async function sendAgentRequest(options) {
         const { agentDefinition, responseFormat, role } = options;
         const profile = deps.endpointFor(role, agentDefinition);
