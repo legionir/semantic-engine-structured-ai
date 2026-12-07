@@ -449,20 +449,12 @@ function readModelAction(data) {
         }
     }
 
-    const delegationNormalization =
+    const normalizedDelegation =
         normalizeRegisteredAgentDelegations(parsed.structured);
 
-    if (delegationNormalization.repaired.length > 0) {
-        parsed.structured = delegationNormalization.action;
-        parsed.message.content = JSON.stringify(parsed.structured);
-
-        for (const repair of delegationNormalization.repaired) {
-            ctx.events.emit("response:repaired", repair);
-            ctx.logLine(
-                null,
-                `Normalized registered-agent delegation to "${repair.agent}": ${repair.ignored.join(", ")}. The registered profile already defines persona, skills and tools.`
-            );
-        }
+    if (normalizedDelegation !== parsed.structured) {
+        parsed.structured = normalizedDelegation;
+        parsed.message.content = JSON.stringify(normalizedDelegation);
     }
 
     try {

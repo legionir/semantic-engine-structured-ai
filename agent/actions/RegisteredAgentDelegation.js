@@ -8,7 +8,7 @@ const REGISTERED_FIELDS = ["persona", "skills", "tools"];
 function normalizeRegisteredAgentDelegations(action) {
 
     if (action?.action !== "delegate" || !Array.isArray(action.delegations)) {
-        return { action, repaired: [] };
+        return action;
     }
 
     const repaired = [];
@@ -56,10 +56,19 @@ function normalizeRegisteredAgentDelegations(action) {
         return normalized;
     });
 
-    return {
-        action: changed ? { ...action, delegations } : action,
-        repaired
-    };
+    if (!changed) {
+        return action;
+    }
+
+    for (const repair of repaired) {
+        ctx.events.emit("response:repaired", repair);
+        ctx.logLine(
+            null,
+            `Normalized registered-agent delegation to "${repair.agent}": ${repair.ignored.join(", ")}. The registered profile already defines persona, skills and tools.`
+        );
+    }
+
+    return { ...action, delegations };
 }
 
 
