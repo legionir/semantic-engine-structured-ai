@@ -25,7 +25,7 @@ assert.match(notice.detail, /content is required/);
 assert.match(notice.detail, /32 KB/);
 assert.match(notice.detail, /mode "append"/);
 assert.match(notice.detail, /deduplicate=true/);
-assert.match(notice.detail, /append only the missing suffix/);
+assert.match(notice.detail, /partial append/);
 
 const editNotice = JSON.parse(
     RunState.loopNoticeMessage("fs_edit: old_text not found", 2).content
