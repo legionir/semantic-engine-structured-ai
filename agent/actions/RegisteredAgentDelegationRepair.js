@@ -43,4 +43,28 @@ function normalize(delegation) {
     return droppedFields;
 }
 
-module.exports = { normalize };
+function normalizeAction(parsed) {
+
+    const action = parsed?.structured;
+
+    if (action?.action !== "delegate" || !Array.isArray(action.delegations)) {
+        return false;
+    }
+
+    const before = JSON.stringify(action);
+
+    for (const delegation of action.delegations) {
+        normalize(delegation);
+    }
+
+    const after = JSON.stringify(action);
+
+    if (after !== before && parsed.message) {
+        parsed.message.content = after;
+    }
+
+    return after !== before;
+}
+
+
+module.exports = { normalize, normalizeAction };
