@@ -50,6 +50,52 @@ module.exports = async function filesystemCases(ctx) {
         assert.match(read.content, /line4/);
     });
 
+    await test("fs_write resumes a 500-line file in chunks without duplicating a retried chunk", async () => {
+
+        const lines = Array.from({ length: 500 }, (_, index) => `line-${index + 1}`);
+        const expected = lines.join("\n") + "\n";
+        const first = lines.slice(0, 250).join("\n") + "\n";
+        const second = lines.slice(250).join("\n") + "\n";
+        const file = "chunked/500-lines.txt";
+
+        await run("fs_write", { path: file, content: first });
+        const appended = await run("fs_write", {
+            path: file,
+            content: second,
+            mode: "append",
+            deduplicate: true
+        });
+        const duplicate = await run("fs_write", {
+            path: file,
+            content: second,
+            mode: "append",
+            deduplicate: true
+        });
+
+        assert.equal(appended.bytes_written, Buffer.byteLength(second));
+        assert.equal(duplicate.deduplicated, true);
+        assert.equal(duplicate.bytes_written, 0);
+        assert.equal(fs.readFileSync(path.join(WORKSPACE, file), "utf8"), expected);
+        assert.equal(expected.trimEnd().split("\n").length, 500);
+    });
+
+    await test("fs_write can resume a partially written append chunk without duplicating its prefix", async () => {
+
+        const file = "chunked/resumed.txt";
+        const content = "first line\nsecond line\nthird line\n";
+        const split = Math.floor(content.length / 2);
+
+        await run("fs_write", { path: file, content: content.slice(0, split) });
+        await run("fs_write", {
+            path: file,
+            content: content.slice(split),
+            mode: "append",
+            deduplicate: true
+        });
+
+        assert.equal(fs.readFileSync(path.join(WORKSPACE, file), "utf8"), content);
+    });
+
     await test("fs_read supports line windows and tail", async () => {
 
         const window =

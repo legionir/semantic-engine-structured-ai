@@ -48,6 +48,35 @@ async function fsWrite(args, context) {
     const existed =
         fs.existsSync(target);
 
+    if (mode === "append" && args.deduplicate === true && existed) {
+
+        const current =
+            await fs.promises.readFile(target);
+
+        const chunk =
+            Buffer.from(args.content, "utf8");
+
+        if (
+            chunk.length > 0 &&
+            current.length >= chunk.length &&
+            current.subarray(current.length - chunk.length).equals(chunk)
+        ) {
+
+            const stats =
+                await fs.promises.stat(target);
+
+            return {
+                path: ctx.relative(target),
+                mode,
+                created: false,
+                checkpoint_id: null,
+                bytes_written: 0,
+                size_bytes: stats.size,
+                deduplicated: true
+            };
+        }
+    }
+
     /*
     | Overwriting a file the agent did not write is the operation most
     | likely to destroy work quietly: a model regenerating package.json

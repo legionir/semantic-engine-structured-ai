@@ -1,0 +1,35 @@
+"use strict";
+
+const assert = require("assert");
+const RunState = require("../../agent/runtime/RunState");
+const { usageGuide } = require("../../agent/runtime/ToolUsageGuide");
+
+
+const failure = [{
+    name: "fs_write",
+    success: false,
+    error: { message: "content is required" }
+}];
+
+const progress = {};
+
+assert.equal(RunState.trackRepeatedFailure(progress, failure), 1);
+assert.equal(RunState.trackRepeatedFailure(progress, failure), 2);
+
+const notice = JSON.parse(
+    RunState.loopNoticeMessage(progress.lastFailure, progress.repeats).content
+);
+
+assert.equal(notice.notice, "repeated_failure");
+assert.match(notice.detail, /content is required/);
+assert.match(notice.detail, /32 KB/);
+assert.match(notice.detail, /mode "append"/);
+assert.match(notice.detail, /deduplicate=true/);
+assert.match(notice.detail, /append only the missing suffix/);
+
+const guide = usageGuide("fs_write");
+
+assert.match(guide, /32 KB/);
+assert.match(guide, /deduplicate=true/);
+
+console.log("  ok   repeated fs_write failures include actionable chunk guidance");
