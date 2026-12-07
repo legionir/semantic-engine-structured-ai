@@ -125,6 +125,7 @@ const GROUPS = [
             "test/prompt/builder.test.js",
             "test/prompt/stable-prefix.test.js",
             "test/prompt/lite-profile.test.js",
+            "test/prompt/lite-profile-security.test.js",
             "test/prompt/agent-context.test.js"
         ]
     },
