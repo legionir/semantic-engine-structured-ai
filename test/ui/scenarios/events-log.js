@@ -342,4 +342,28 @@ module.exports = async function EventsLog({ test, Modal, backdrops, card, consol
         handle.close("test");
     });
 
+
+    await test("a budget warning shows in Execution and +3 min raises MAX_RUN_MS (RT-10)", async () => {
+
+        console_.send({ type: "run:start", run_id: "r-budget", task: "long" });
+        console_.send({ type: "run:status", status: "running" });
+        console_.send({ type: "run:budget_warning", run_id: "r-budget", max_run_ms: 600000, remaining_ms: 110000 });
+        console_.reply("POST /api/settings", { ok: true });
+
+        document.getElementById("executionButton").dispatch("click");
+
+        const button = [...document.querySelectorAll(".execution-budget-warning button")][0];
+        assert.ok(button, "the warning offers more time");
+        const before = console_.posted.length;
+        button.dispatch("click");
+        await new Promise(resolve => setTimeout(resolve, 10));
+
+        const sent = console_.posted.slice(before).find(item => item.url === "/api/settings");
+        assert.deepEqual(sent && sent.body, { key: "MAX_RUN_MS", value: 780000 });
+        assert.equal(document.querySelectorAll(".execution-budget-warning").length, 0, "the warning clears once extended");
+
+        Modal.closeTop("test");
+        console_.send({ type: "run:status", status: "idle" });
+    });
+
 };

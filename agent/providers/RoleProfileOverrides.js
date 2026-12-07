@@ -129,7 +129,7 @@ function applyRoleProfileOverrides(settings, spec, profile, primaryProvider) {
    layer's spec is built so it wins over PROVIDER_ROLES — a plain layer
    model used to be dropped whenever the role config named another
    provider, silently sending the layer's request somewhere else. */
-function layerRoles(settings, baseConfig, entries, requestRole = null) {
+function layerRoles(settings, baseConfig, entries, requestRole = null, explicitPick = false) {
 
     const out = {};
 
@@ -144,7 +144,10 @@ function layerRoles(settings, baseConfig, entries, requestRole = null) {
         } catch (error) {
             /* a broken ref fails its own role's requests (the executor
                refuses them first), never another role's */
-            if (!requestRole || role === requestRole) throw error;
+            if ((!requestRole || role === requestRole) && !explicitPick) {
+                error.message = `ENDPOINT_${role}_MODEL: ${error.message}`;
+                throw error;
+            }
             warnBrokenLayer(role, error);
             continue;
         }
@@ -221,7 +224,12 @@ function routedConfig(settings, profile) {
     }
 
     /* layers win over PROVIDER_ROLES (item 20), with a warning */
-    for (const [role, spec] of Object.entries(layerRoles(settings, baseConfig, entries, profile && (profile.role || "MAIN")))) {
+    for (const [role, spec] of Object.entries(layerRoles(
+        settings, baseConfig, entries, profile && (profile.role || "MAIN"),
+        /* the chat or console named its own model: a broken saved layer
+           value for this role is overridden anyway, so it only warns */
+        Boolean(profile && profile.model && ["console", "agent"].includes(profile.model_source))
+    ))) {
         if (roles[role]) warnLayerOverride(role);
         roles[role] = apply(spec);
     }

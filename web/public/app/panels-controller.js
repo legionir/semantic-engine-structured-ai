@@ -28,6 +28,8 @@ import { openReview } from "./quality-controller.js";
 import { deleteMessage, editMessage, isRewindable } from "./message-actions.js";
 import { syncDirection } from "./direction.js";
 import { OutcomeView } from "./run-outcome.js";
+import { apiFetch } from "./auth-transport.js";
+import { showToast } from "../ui/toast.js";
 
 
 /* U2 / UI-5.2: the Execution header sums the run up: agents and calls,
@@ -72,6 +74,7 @@ export function openExecutionModal() {
                 openIds: state.openArchiveIds,
                 onToggle: toggleArchivedRun,
                 onOpenCall: openCallDetail,
+                onIncreaseBudget: increaseRunBudget,
                 progress: runProgress(state)
             }),
             ["tree"]
@@ -82,6 +85,51 @@ export function openExecutionModal() {
     state.executionModal = handle;
 
     return handle;
+}
+
+
+const BUDGET_STEP_MS = 3 * 60 * 1000;
+
+/*
+| RT-10: "Increase by 3 min". A live MAX_RUN_MS change moves the running
+| deadline (run-limits), so the new limit is the budget the warning
+| reported plus three minutes.
+*/
+export async function increaseRunBudget() {
+
+    const warning = state.budgetWarning;
+
+    if (!warning || state.budgetExtending) return;
+
+    state.budgetExtending = true;
+    touch("tree", "run");
+
+    let failure = null;
+
+    try {
+        const response = await apiFetch("/api/settings", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ key: "MAX_RUN_MS", value: Math.round(warning.max_run_ms + BUDGET_STEP_MS) })
+        });
+        if (!response.ok) {
+            const payload = await response.json().catch(() => ({}));
+            failure = payload.error || `request failed (${response.status})`;
+        }
+    } catch (error) {
+        failure = error.message || "network error";
+    }
+
+    state.budgetExtending = false;
+
+    if (failure) {
+        showToast({ message: `Could not extend the run budget: ${failure}`, actionLabel: "Retry", onAction: increaseRunBudget, duration: 8000 });
+    } else {
+        state.budgetWarning = null;
+        showToast({ message: "Run budget extended by 3 minutes." });
+    }
+
+    touch("tree", "run");
 }
 
 
