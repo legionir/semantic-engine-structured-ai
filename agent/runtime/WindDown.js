@@ -133,7 +133,7 @@ function remainingStepsLine(plan) {
     const titles = plan.open_steps.slice(0, 10);
     const remaining = plan.open_steps.length - titles.length;
 
-    return `Remaining steps: ${titles.join("; ")}${remaining > 0 ? `; and ${remaining} more`}.`;
+    return `Remaining steps: ${titles.join("; ")}${remaining > 0 ? `; and ${remaining} more` : ""}.`;
 }
 
 
