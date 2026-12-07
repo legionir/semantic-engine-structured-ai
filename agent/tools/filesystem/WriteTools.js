@@ -11,6 +11,50 @@ const BestEffort = require("../../runtime/BestEffort");
 const AtomicFile = require("../../persistence/AtomicFile");
 
 
+function suffixPrefixOverlap(current, chunk) {
+
+    if (current.length === 0 || chunk.length === 0) {
+        return 0;
+    }
+
+    const prefix = new Uint32Array(chunk.length);
+
+    for (let index = 1, matched = 0; index < chunk.length; index++) {
+
+        while (matched > 0 && chunk[index] !== chunk[matched]) {
+            matched = prefix[matched - 1];
+        }
+
+        if (chunk[index] === chunk[matched]) {
+            matched++;
+        }
+
+        prefix[index] = matched;
+    }
+
+    const tail =
+        current.subarray(Math.max(0, current.length - chunk.length));
+
+    let matched = 0;
+
+    for (const byte of tail) {
+
+        while (
+            matched > 0 &&
+            (matched === chunk.length || byte !== chunk[matched])
+        ) {
+            matched = prefix[matched - 1];
+        }
+
+        if (byte === chunk[matched]) {
+            matched++;
+        }
+    }
+
+    return matched;
+}
+
+
 /*
 |--------------------------------------------------------------------------
 | fs_write
@@ -48,6 +92,55 @@ async function fsWrite(args, context) {
     const existed =
         fs.existsSync(target);
 
+    let contentToAppend = args.content;
+    let deduplicatedBytes = 0;
+
+    if (mode === "append" && args.deduplicate === true && Number.isInteger(args.deduplicate_overlap) && args.deduplicate_overlap > 0 && existed) {
+
+        const chunk =
+            Buffer.from(args.content, "utf8");
+
+        const handle = await fs.promises.open(target, "r");
+
+        try {
+            const stats = await handle.stat();
+            const tailLength = Math.min(stats.size, chunk.length);
+            const tail = Buffer.alloc(tailLength);
+
+            if (tailLength > 0) {
+                await handle.read(tail, 0, tailLength, stats.size - tailLength);
+            }
+
+            deduplicatedBytes = suffixPrefixOverlap(tail, chunk);
+        if (deduplicatedBytes !== args.deduplicate_overlap) {
+            throw new Error(`Expected ${args.deduplicate_overlap} overlapping bytes at EOF, but found ${deduplicatedBytes}. Read the current file tail and retry with the exact overlap.`);
+        }
+        } finally {
+            await handle.close();
+        }
+
+        if (deduplicatedBytes > 0) {
+            contentToAppend = chunk.subarray(deduplicatedBytes);
+        }
+
+        if (contentToAppend.length === 0) {
+
+            const stats =
+                await fs.promises.stat(target);
+
+            return {
+                path: ctx.relative(target),
+                mode,
+                created: false,
+                checkpoint_id: null,
+                bytes_written: 0,
+                size_bytes: stats.size,
+                deduplicated: true,
+                deduplicated_bytes: deduplicatedBytes
+            };
+        }
+    }
+
     /*
     | Overwriting a file the agent did not write is the operation most
     | likely to destroy work quietly: a model regenerating package.json
@@ -82,8 +175,7 @@ async function fsWrite(args, context) {
 
         await fs.promises.appendFile(
             target,
-            args.content,
-            "utf8"
+            contentToAppend
         );
 
     } else {
@@ -111,13 +203,16 @@ async function fsWrite(args, context) {
             checkpoint.checkpoint_id,
 
         bytes_written:
-            Buffer.byteLength(
-                args.content,
-                "utf8"
-            ),
+            mode === "append"
+                ? Buffer.byteLength(contentToAppend)
+                : Buffer.byteLength(args.content, "utf8"),
 
         size_bytes:
-            stats.size
+            stats.size,
+
+        ...(deduplicatedBytes > 0
+            ? { deduplicated: true, deduplicated_bytes: deduplicatedBytes }
+            : {})
     };
 
     if (previous !== null) {

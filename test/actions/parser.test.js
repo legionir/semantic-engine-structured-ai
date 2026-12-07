@@ -183,7 +183,7 @@ async function main() {
                 new Set(["fs_write"]),
                 "main_agent"
             ),
-            /content is required: Content to write/
+            /content is required/
         );
 
         await assert.rejects(
