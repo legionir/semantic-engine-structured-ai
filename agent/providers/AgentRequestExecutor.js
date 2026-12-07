@@ -123,7 +123,7 @@ function createAgentRequestExecutor(deps) {
         role,
         reasoning_effort
     }, profile, schemaKey) {
-        const request = deps.buildAgentRequest({
+        let request = deps.buildAgentRequest({
             messages,
             agentDefinition,
             tools,
@@ -184,6 +184,8 @@ function createAgentRequestExecutor(deps) {
         }
 
         const compatTarget = { name: "openai-compatible", baseUrl: profile.endpoint };
+
+        let truncationRetried = false;
 
         for (let attempt = 0; ; attempt++) {
 
@@ -290,6 +292,53 @@ function createAgentRequestExecutor(deps) {
                     })
                 );
                 throw failure;
+            }
+
+            const finishReason = data?.choices?.[0]?.finish_reason;
+            const currentTokenLimit = Number(
+                request.max_tokens ??
+                request.max_completion_tokens ??
+                deps.settings.get("MAX_RESPONSE_TOKENS")
+            );
+
+            if (
+                ["length", "max_tokens"].includes(finishReason) &&
+                !truncationRetried &&
+                Number.isFinite(currentTokenLimit) &&
+                currentTokenLimit > 0 &&
+                currentTokenLimit < 200000
+            ) {
+                const nextTokenLimit = Math.min(
+                    200000,
+                    Math.max(currentTokenLimit + 1024, currentTokenLimit * 2)
+                );
+
+                if (nextTokenLimit > currentTokenLimit) {
+                    const tokenLimitField =
+                        Object.prototype.hasOwnProperty.call(request, "max_completion_tokens")
+                            ? "max_completion_tokens"
+                            : "max_tokens";
+
+                    request = {
+                        ...request,
+                        [tokenLimitField]: nextTokenLimit
+                    };
+                    truncationRetried = true;
+
+                    logs.record(
+                        "warn",
+                        "ai",
+                        `Model response was truncated at ${currentTokenLimit} tokens; retrying once with ${nextTokenLimit}`,
+                        failureContext({
+                            finish_reason: finishReason,
+                            previous_max_tokens: currentTokenLimit,
+                            retry_max_tokens: nextTokenLimit,
+                            response: clip(text, 1000)
+                        })
+                    );
+
+                    continue;
+                }
             }
 
             if (!parsed) {

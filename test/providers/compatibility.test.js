@@ -269,6 +269,89 @@ async function main() {
         assert.equal(transport.sent.length, 3, "a context-length refusal is not repeated");
     });
 
+    await test("the direct path retries a truncated answer once with a larger output limit", async () => {
+        const partial = {
+            choices: [{ index: 0, message: { role: "assistant", content: "partial" }, finish_reason: "length" }],
+            usage: { prompt_tokens: 10, completion_tokens: 500, total_tokens: 510 }
+        };
+        const complete = {
+            choices: [{ index: 0, message: { role: "assistant", content: "complete" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 }
+        };
+        const transport = fakeTransport([{ body: partial }, { body: complete }]);
+        const executor = directExecutor(transport, {
+            model: "o-model",
+            messages: HISTORY,
+            max_tokens: 500
+        });
+
+        const answer = await executor.sendAgentRequest({
+            messages: HISTORY,
+            responseFormat: null,
+            timeoutMs: 1000
+        });
+
+        assert.equal(answer.choices[0].message.content, "complete");
+        assert.deepEqual(transport.sent.map(item => item.body.max_tokens), [500, 1524]);
+    });
+
+    await test("the retry preserves max_completion_tokens for compatible providers", async () => {
+        const partial = {
+            choices: [{ index: 0, message: { role: "assistant", content: "partial" }, finish_reason: "length" }],
+            usage: { prompt_tokens: 10, completion_tokens: 500, total_tokens: 510 }
+        };
+        const complete = {
+            choices: [{ index: 0, message: { role: "assistant", content: "complete" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 }
+        };
+        const transport = fakeTransport([{ body: partial }, { body: complete }]);
+        const executor = directExecutor(transport, {
+            model: "o-model",
+            messages: HISTORY,
+            max_completion_tokens: 500
+        });
+
+        const answer = await executor.sendAgentRequest({
+            messages: HISTORY,
+            responseFormat: null,
+            timeoutMs: 1000
+        });
+
+        assert.equal(answer.choices[0].message.content, "complete");
+        assert.deepEqual(
+            transport.sent.map(item => ({
+                max_tokens: item.body.max_tokens,
+                max_completion_tokens: item.body.max_completion_tokens
+            })),
+            [
+                { max_tokens: undefined, max_completion_tokens: 500 },
+                { max_tokens: undefined, max_completion_tokens: 1524 }
+            ]
+        );
+    });
+
+    await test("a second truncated answer is returned without a third request", async () => {
+        const partial = {
+            choices: [{ index: 0, message: { role: "assistant", content: "partial" }, finish_reason: "length" }],
+            usage: { prompt_tokens: 10, completion_tokens: 500, total_tokens: 510 }
+        };
+        const transport = fakeTransport([{ body: partial }, { body: partial }]);
+        const executor = directExecutor(transport, {
+            model: "o-model",
+            messages: HISTORY,
+            max_tokens: 500
+        });
+
+        const answer = await executor.sendAgentRequest({
+            messages: HISTORY,
+            responseFormat: null,
+            timeoutMs: 1000
+        });
+
+        assert.equal(answer.choices[0].finish_reason, "length");
+        assert.equal(transport.sent.length, 2);
+    });
+
     console.log(`\n${passed}/${total} passed`);
     if (passed !== total) process.exit(1);
 }

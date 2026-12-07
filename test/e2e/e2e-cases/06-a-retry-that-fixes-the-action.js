@@ -229,6 +229,21 @@ module.exports = async function aRetryThatFixesTheActionCases(ctx) {
 
                 if (index === 4) {
 
+                    return {
+                        finish_reason: "length",
+                        usage: { completion_tokens: 4096 },
+                        message: {
+                            role: "assistant",
+                            content:
+                                '{"action":"tool_call","tool_calls":[{' +
+                                '"id":"write_big","name":"fs_write",' +
+                                '"arguments":{"path":"BIG.test.ts","content":"import'
+                        }
+                    };
+                }
+
+                if (index === 5) {
+
                     notice =
                         JSON.parse(
                             /* the last message is run_status (plan P2) */
@@ -265,12 +280,14 @@ module.exports = async function aRetryThatFixesTheActionCases(ctx) {
         await stub.close();
 
         assert.equal(run.code, 0, run.stdout + run.stderr);
-        assert.equal(stub.state.requests.length, 5);
+        assert.equal(stub.state.requests.length, 6);
+        assert.ok(stub.state.requests[2].max_tokens > 0);
+        assert.ok(stub.state.requests[3].max_tokens > stub.state.requests[2].max_tokens);
         assert.equal(notice.error.code, "TRUNCATED_RESPONSE");
         assert.equal(notice.correction_attempt.attempt, 1);
-        assert.match(notice.error.message, /2048 completion tokens/);
+        assert.match(notice.error.message, /4096 completion tokens/);
         assert.equal(notice.response_diagnostics.finish_reason, "length");
-        assert.equal(notice.response_diagnostics.completion_tokens, 2048);
+        assert.equal(notice.response_diagnostics.completion_tokens, 4096);
         assert.equal(notice.detected_action, "tool_call");
         assert.match(notice.repair.issue_specific, /much smaller complete action/);
         assert.match(notice.repair.issue_specific, /temporary path/);
