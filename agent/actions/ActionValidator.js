@@ -291,6 +291,8 @@ function validateAction(
                 );
             }
 
+            RegisteredAgentDelegationRepair.normalize(delegation);
+
             const delegationFields = [
                 "id",
                 "agent",
@@ -351,8 +353,6 @@ function validateAction(
             const hasAgent =
                 typeof delegation.agent === "string" &&
                 delegation.agent.trim() !== "";
-
-            RegisteredAgentDelegationRepair.normalize(delegation);
 
             const hasPersona =
                 typeof delegation.persona === "string" &&
