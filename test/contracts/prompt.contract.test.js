@@ -24,6 +24,7 @@ const WORKSPACE =
 process.env.WORKSPACE_ROOT = WORKSPACE;
 process.env.MAX_RUN_MS = "2000";
 process.env.MAX_REQUEST_MS = "1000";
+process.env.TOOL_PROTOCOL = "both";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const runtime = require(path.join(ROOT, "agent", "agent.js"));
