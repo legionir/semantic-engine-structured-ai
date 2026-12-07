@@ -151,23 +151,40 @@ export const stickToBottom = {
     before(container) {
         const gap = container.scrollHeight - container.scrollTop - container.clientHeight;
         const previous = scrollStates.get(container);
-        const moved = previous && Math.abs(container.scrollTop - previous.top) > 5;
+        const dimensionsChanged = previous
+            && (previous.height !== container.scrollHeight || previous.client !== container.clientHeight);
+        const moved = previous && !dimensionsChanged && Math.abs(container.scrollTop - previous.top) > 5;
         const atBottom = gap <= 48 || Boolean(previous?.atBottom && !moved);
 
-        scrollStates.set(container, { top: container.scrollTop, atBottom });
+        scrollStates.set(container, {
+            top: container.scrollTop,
+            height: container.scrollHeight,
+            client: container.clientHeight,
+            atBottom
+        });
 
         return atBottom;
     },
 
     after(container, atBottom) {
         if (!atBottom) {
-            scrollStates.set(container, { top: container.scrollTop, atBottom: false });
+            scrollStates.set(container, {
+                top: container.scrollTop,
+                height: container.scrollHeight,
+                client: container.clientHeight,
+                atBottom: false
+            });
             return;
         }
 
         const moveToBottom = () => {
             container.scrollTop = container.scrollHeight;
-            scrollStates.set(container, { top: container.scrollTop, atBottom: true });
+            scrollStates.set(container, {
+                top: container.scrollTop,
+                height: container.scrollHeight,
+                client: container.clientHeight,
+                atBottom: true
+            });
         };
 
         moveToBottom();
