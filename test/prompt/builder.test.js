@@ -42,6 +42,7 @@ process.env.WORKSPACE_ROOT = WORKSPACE;
 process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
 process.env.MAX_RUN_MS = "15000";
 process.env.MAX_REQUEST_MS = "10000";
+process.env.TOOL_PROTOCOL = "both";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const runtime = require(path.join(ROOT, "agent", "agent.js"));
