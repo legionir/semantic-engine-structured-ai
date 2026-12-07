@@ -48,6 +48,51 @@ async function fsWrite(args, context) {
     const existed =
         fs.existsSync(target);
 
+    let contentToAppend = args.content;
+    let deduplicatedBytes = 0;
+
+    if (mode === "append" && args.deduplicate === true && existed) {
+
+        const current =
+            await fs.promises.readFile(target);
+
+        const chunk =
+            Buffer.from(args.content, "utf8");
+
+        const maxOverlap =
+            Math.min(current.length, chunk.length);
+
+        for (let overlap = maxOverlap; overlap > 0; overlap--) {
+
+            if (
+                current.subarray(current.length - overlap).equals(
+                    chunk.subarray(0, overlap)
+                )
+            ) {
+                deduplicatedBytes = overlap;
+                contentToAppend = chunk.subarray(overlap);
+                break;
+            }
+        }
+
+        if (contentToAppend.length === 0) {
+
+            const stats =
+                await fs.promises.stat(target);
+
+            return {
+                path: ctx.relative(target),
+                mode,
+                created: false,
+                checkpoint_id: null,
+                bytes_written: 0,
+                size_bytes: stats.size,
+                deduplicated: true,
+                deduplicated_bytes: deduplicatedBytes
+            };
+        }
+    }
+
     /*
     | Overwriting a file the agent did not write is the operation most
     | likely to destroy work quietly: a model regenerating package.json
@@ -82,8 +127,7 @@ async function fsWrite(args, context) {
 
         await fs.promises.appendFile(
             target,
-            args.content,
-            "utf8"
+            contentToAppend
         );
 
     } else {
@@ -111,13 +155,16 @@ async function fsWrite(args, context) {
             checkpoint.checkpoint_id,
 
         bytes_written:
-            Buffer.byteLength(
-                args.content,
-                "utf8"
-            ),
+            mode === "append"
+                ? Buffer.byteLength(contentToAppend)
+                : Buffer.byteLength(args.content, "utf8"),
 
         size_bytes:
-            stats.size
+            stats.size,
+
+        ...(deduplicatedBytes > 0
+            ? { deduplicated: true, deduplicated_bytes: deduplicatedBytes }
+            : {})
     };
 
     if (previous !== null) {
