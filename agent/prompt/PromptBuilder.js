@@ -103,7 +103,7 @@ class PromptBuilder {
     request(args) {
 
         /* plan P1: lite sends native tool declarations and no schema */
-        const lite = args.responseFormat !== null && require("./LiteProfile").isLite();
+        const lite = args.responseFormat !== null && require("./LiteProfile").isLite(args.role);
         const request = this.requests.build(lite ? { ...args, withSchema: false } : args);
 
         /* plan P2: the changing counters go last, after the history, so

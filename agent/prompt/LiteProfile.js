@@ -41,9 +41,32 @@ const LITE_TOOLS = Object.freeze([
 ]);
 
 
-function isLite() {
+function isLite(role) {
 
-    return settings.get("AGENT_PROFILE") === "lite";
+    return settings.get("AGENT_PROFILE") === "lite" ||
+        (role === "L1" && settings.get("ENDPOINT_L1_PROFILE") === "lite");
+}
+
+
+/* A depth-1 specialist can use the compact tool profile independently
+   of the main orchestrator's profile. */
+function applyToAgentProfile(definition, role) {
+
+    if (role !== "L1" || !isLite(role) || !definition) {
+        return definition;
+    }
+
+    return {
+        ...definition,
+        tools: [...LITE_TOOLS],
+        skills: [],
+        delegation: {
+            ...(definition.delegation || {}),
+            enabled: false,
+            max_depth: 0,
+            max_children: 0
+        }
+    };
 }
 
 
@@ -63,4 +86,4 @@ function applyToMainProfile(definition) {
 }
 
 
-module.exports = { LITE_TOOLS, isLite, applyToMainProfile };
+module.exports = { LITE_TOOLS, isLite, applyToAgentProfile, applyToMainProfile };

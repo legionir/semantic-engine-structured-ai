@@ -81,6 +81,25 @@ function selectToolLoad(declarations, { mode = "full", history = [] } = {}) {
         }
     }
 
+    const requested = new Set();
+    const userText = history
+        .filter(message => message && message.role === "user" && message.runtime !== true)
+        .slice(-4)
+        .map(message => typeof message.content === "string" ? message.content : JSON.stringify(message.content ?? ""))
+        .join("\n")
+        .toLowerCase();
+
+    const taskPatterns = {
+        dashboard: /\b(dashboard|widget|chart|panel|visuali[sz]ation)\b/,
+        discussion: /\b(discuss|discussion|brainstorm|roundtable|debate)\b/,
+        mcp_admin: /\b(mcp|model context protocol|connector|tool server)\b/,
+        scheduling: /\b(schedule|scheduling|reminder|recurring|automation|cron|calendar)\b/
+    };
+
+    for (const [category, pattern] of Object.entries(taskPatterns)) {
+        if (pattern.test(userText)) requested.add(category);
+    }
+
     const kept = [];
     const deferred = [];
 
@@ -88,7 +107,7 @@ function selectToolLoad(declarations, { mode = "full", history = [] } = {}) {
 
         const name = declaration?.function?.name || null;
 
-        if (name && !used.has(name) && isDeferred(name)) {
+        if (name && !used.has(name) && isDeferred(name) && !requested.has(categoryOf(name))) {
             deferred.push(name);
             continue;
         }

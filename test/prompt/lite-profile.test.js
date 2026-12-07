@@ -35,6 +35,8 @@ git(["add", "."]);
 git(["commit", "-q", "-m", "init"]);
 
 const REPO = path.resolve(__dirname, "..", "..");
+const LiteProfile = require(path.join(REPO, "agent", "prompt", "LiteProfile"));
+const ToolLoad = require(path.join(REPO, "agent", "prompt", "ToolLoad"));
 const LITE_TOOLS = ["fs_read", "fs_list", "fs_write", "fs_edit", "apply_patch", "terminal_exec", "git_status", "git_diff", "plan_get", "plan_set", "plan_update", "skill_get"];
 
 const results = [];
@@ -85,6 +87,66 @@ async function main() {
     runtime.settings.set("AGENT_BASE_URL", `http://127.0.0.1:${server.address().port}/v1`);
     runtime.settings.set("ENDPOINT_MAIN_MODEL", "stub-model");
 
+    await test("L1 defaults to the lite profile while deeper layers remain full", async () => {
+        const original = runtime.settings.get("ENDPOINT_L1_PROFILE");
+        const definition = {
+            name: "test_specialist",
+            tools: ["*"],
+            skills: ["testing"],
+            delegation: { enabled: true, max_depth: 2, max_children: 3 }
+        };
+
+        assert.equal(LiteProfile.isLite("L1"), true);
+        assert.equal(LiteProfile.isLite("L2"), false);
+
+        const profile = LiteProfile.applyToAgentProfile(definition, "L1");
+        assert.deepStrictEqual(profile.tools, LITE_TOOLS);
+        assert.deepStrictEqual(profile.skills, []);
+        assert.equal(profile.delegation.enabled, false);
+        assert.equal(profile.delegation.max_depth, 0);
+        assert.equal(profile.delegation.max_children, 0);
+
+        runtime.settings.set("ENDPOINT_L1_PROFILE", "full");
+        assert.equal(LiteProfile.isLite("L1"), false);
+        assert.strictEqual(LiteProfile.applyToAgentProfile(definition, "L1"), definition);
+        runtime.settings.set("ENDPOINT_L1_PROFILE", original);
+    });
+
+    await test("lean tool declarations include only the task-relevant deferred category", async () => {
+        const declarations = [
+            ...Object.keys(ToolLoad.CATEGORY_OF).map(name => ({ type: "function", function: { name } })),
+            { type: "function", function: { name: "fs_read" } }
+        ];
+
+        const dashboard = ToolLoad.selectToolLoad(declarations, {
+            mode: "lean",
+            history: [{ role: "user", content: "Create a dashboard widget for sales." }]
+        });
+        const dashboardNames = dashboard.declarations.map(item => item.function.name);
+        assert.ok(dashboardNames.includes("dashboard_widget_save"));
+        assert.ok(!dashboardNames.includes("mcp_build"));
+        assert.ok(dashboard.deferred.includes("mcp_build"));
+
+        const mcp = ToolLoad.selectToolLoad(declarations, {
+            mode: "lean",
+            history: [{ role: "user", content: "Add an MCP tool server connector." }]
+        });
+        const mcpNames = mcp.declarations.map(item => item.function.name);
+        assert.ok(mcpNames.includes("mcp_build"));
+        assert.ok(!mcpNames.includes("schedule_create"));
+
+        const previouslyUsed = ToolLoad.selectToolLoad(declarations, {
+            mode: "lean",
+            history: [
+                { role: "user", content: "Read a file." },
+                { role: "assistant", tool_calls: [{ function: { name: "schedule_create" } }] }
+            ]
+        });
+        assert.ok(previouslyUsed.declarations.some(item => item.function.name === "schedule_create"));
+    });
+
+    runtime.settings.set("TOOL_DECLARATIONS", "full");
+
     await test("the full profile is unchanged: every tool, the schema and the lists", async () => {
         requests.length = 0;
         script = [{ role: "assistant", content: JSON.stringify({ action: "final", response: "hi" }) }];
@@ -97,6 +159,7 @@ async function main() {
         assert.ok(first.messages[1].content.startsWith("EXECUTION RULES"));
     });
 
+    runtime.settings.reset("TOOL_DECLARATIONS");
     runtime.settings.set("AGENT_PROFILE", "lite");
 
     await test("lite: the first request is at most 16 KB with the twelve tools and no lists or schema", async () => {
