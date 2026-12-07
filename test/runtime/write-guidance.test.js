@@ -33,4 +33,4 @@ assert.match(guide, /32 KB/);
 assert.match(guide, /deduplicate=true/);
 
 console.log("  ok   repeated fs_write failures include actionable chunk guidance");
-console.log("\\n1/1 passed");
+console.log("\n1/1 passed");
