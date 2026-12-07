@@ -439,7 +439,14 @@ async function send(id, input, deps) {
 
         } catch (error) {
 
-            reply = { role: "error", content: `The model request failed: ${String(error.message || error).slice(0, 500)}`, model };
+            /* a choice saved before the picker named its provider (or one
+               whose provider was removed) reads its first segment as a
+               provider id: say how to fix it, not only what broke */
+            const unknownProvider = error && (error.code === "unknown_provider" || /unknown provider/i.test(String(error.message || "")));
+            const hint = unknownProvider && chosen
+                ? ` The saved model "${chosen.slice(0, 120)}" does not name a configured provider: choose the model again from the picker.`
+                : "";
+            reply = { role: "error", content: `The model request failed: ${String(error.message || error).slice(0, 500)}${hint}`, model };
         }
 
         chat.messages.push({ id: `m-${crypto.randomBytes(4).toString("hex")}`, ...reply, at: new Date().toISOString() });

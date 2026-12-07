@@ -294,6 +294,18 @@ async function main() {
 
         const seen = await api("GET", "/api/agents/code_analysis");
         assert.strictEqual(seen.body.agent.effective_model, "p2/m5", "the settings write is live");
+        assert.strictEqual(seen.body.agent.model_error, null, "a resolving override has no warning");
+
+        /* an override saved as a bare ref whose first segment is not a
+           provider id is surfaced with a fix, not only at run time */
+        const stale = await api("POST", "/api/settings", {
+            key: "AGENT_OVERRIDES",
+            value: '{"code_analysis":{"model":"openrouter_p/stealth/tinsel-alpha"}}'
+        });
+        assert.strictEqual(stale.status, 200);
+        const flagged = await api("GET", "/api/agents/code_analysis");
+        assert.match(flagged.body.agent.model_error, /unknown provider id "openrouter_p"/);
+        assert.match(flagged.body.agent.model_error, /Choose the model again/);
 
         const cleared = await api("POST", "/api/settings", { key: "AGENT_OVERRIDES", reset: true });
         assert.strictEqual(cleared.status, 200);

@@ -1,0 +1,146 @@
+"use strict";
+
+/*
+|--------------------------------------------------------------------------
+| Home chat: a model choice saved before the picker named its provider
+|--------------------------------------------------------------------------
+|
+| Before PR #61 the picker had a "default" group with an empty prefix, so
+| "openrouter_p/stealth/tinsel-alpha" (a model of the "unified" provider)
+| was saved bare. Its first segment then reads as a provider id and the
+| send fails. Loading the groups migrates such a value when exactly one
+| provider lists it; otherwise it stays, marked so it never reads like a
+| listed option. Its own process, so chat.js starts from the stored value.
+| Every wait is test/helpers/wait-for.js.
+|--------------------------------------------------------------------------
+*/
+
+const path = require("path");
+const assert = require("assert");
+const { pathToFileURL } = require("url");
+const harness = require("./harness");
+const { waitFor } = require("../helpers/wait-for");
+
+const browser = harness.createWindow();
+harness.installGlobals(browser);
+
+const PUBLIC = harness.PUBLIC_DIR;
+const load = file => import(pathToFileURL(path.join(PUBLIC, file)).href);
+
+const MODEL_KEY = "structured-ai.home.chat.model";
+const STALE = "openrouter_p/stealth/tinsel-alpha";
+
+const GROUPS = [
+    { name: "unified", prefix: "unified", models: [STALE, "shared-model"] },
+    { name: "openai", prefix: "openai", models: ["gpt-4o", "shared-model"] }
+];
+
+const results = [];
+
+async function test(name, fn) {
+    try {
+        await fn();
+        results.push({ name, ok: true });
+        console.log(`  ok   ${name}`);
+    } catch (error) {
+        results.push({ name, ok: false, error });
+        console.log(`  FAIL ${name}`);
+        console.log(`       ${error.message}`);
+        if (process.env.UI_TRACE) console.log(error.stack);
+    }
+}
+
+
+async function main() {
+
+    console.log("home chat model choice");
+
+    const { store, storage } = harness.createStorage();
+    store[MODEL_KEY] = STALE;
+    global.localStorage = storage;
+    global.StructuredAiTheme = { get: () => "system", cycle: () => {} };
+    global.innerHeight = 900;
+    Object.defineProperty(global, "visualViewport", { configurable: true, value: undefined });
+
+    const { fetch, posted } = harness.createFetch(url =>
+        url === "/api/chats"
+            ? { chats: [] }
+            : url === "/api/chats/models"
+                ? { groups: GROUPS }
+                : { values: [] });
+    global.fetch = fetch;
+
+    const { checkModelChoice, strayLabel } = await load("home/chat-models.js");
+
+    await test("a stale bare choice is rewritten to its one provider and saved", async () => {
+
+        const chat = await load("home/chat.js");
+        const host = document.createElement("div");
+        document.body.append(host);
+
+        await chat.mountChat(host);
+        await waitFor(() => store[MODEL_KEY] === `unified/${STALE}`, { label: "the migrated choice in localStorage" });
+
+        const select = host.querySelector(".chat-model");
+        await waitFor(() => select && select.value === `unified/${STALE}`, { label: "the picker showing the migrated choice" });
+        assert.strictEqual(host.querySelectorAll(".chat-model-stray").length, 0, "no stray option once migrated");
+
+        const option = [...select.querySelectorAll("optgroup option")].find(item => item.value === `unified/${STALE}`);
+        assert.ok(option, "the unified group lists it");
+        assert.strictEqual(option.getAttribute("title"), `unified/${STALE}`, "the full value is in the title");
+        assert.ok(posted.some(request => request.url === "/api/chats/models"));
+        chat.unmountChat();
+    });
+
+    await test("an ambiguous bare choice is kept but marked, never labelled like a listed option", async () => {
+
+        const check = checkModelChoice("shared-model", GROUPS);
+        assert.strictEqual(check.status, "stray");
+        assert.strictEqual(check.reason, "ambiguous");
+        assert.deepStrictEqual(check.candidates, ["unified/shared-model", "openai/shared-model"]);
+
+        const { render } = await load("vendor/preact.module.js");
+        const { html } = await load("home/api.js");
+        const { Composer } = await load("home/chat-composer.js");
+        const host = document.createElement("div");
+        const noop = () => {};
+
+        render(html`<${Composer} sending=${false} error="" files=${[]} model="shared-model" modelGroups=${GROUPS}
+            suggestions=${[]} onSend=${noop} onRetry=${null} onRemoveFile=${noop}
+            onModelChange=${noop} onAddFiles=${noop} onKeyDown=${noop} onPaste=${noop} />`, host);
+
+        const stray = host.querySelector(".chat-model-stray");
+        assert.ok(stray, "the saved value stays selectable");
+        assert.strictEqual(stray.value, "shared-model");
+        assert.match(stray.textContent, /^⚠ shared-model \(in several providers/);
+        const listed = [...host.querySelectorAll("optgroup option")].map(option => option.textContent);
+        assert.ok(!listed.includes(stray.textContent), "the label differs from every listed option");
+        render(null, host);
+    });
+
+    await test("the other cases: listed, unknown, a provider's unlisted model, a failed group", async () => {
+
+        assert.deepStrictEqual(checkModelChoice("openai/gpt-4o", GROUPS), { value: "openai/gpt-4o", status: "ok" });
+        assert.deepStrictEqual(checkModelChoice("", GROUPS), { value: "", status: "ok" });
+
+        const unknown = checkModelChoice("nowhere/model-z", GROUPS);
+        assert.strictEqual(unknown.status, "stray");
+        assert.strictEqual(strayLabel(unknown), "⚠ nowhere/model-z (not in any provider)");
+
+        const unlisted = checkModelChoice("openai/gpt-retired", GROUPS);
+        assert.strictEqual(unlisted.reason, "unlisted", "a known provider prefix is a valid ref and is not rewritten");
+        assert.match(strayLabel(unlisted), /not listed by openai/);
+
+        /* a provider whose list failed might own it too: no rewrite */
+        const partial = checkModelChoice(STALE, [...GROUPS.slice(0, 1), { name: "down", prefix: "down", models: [] }]);
+        assert.strictEqual(partial.status, "stray");
+        assert.strictEqual(partial.value, STALE);
+    });
+
+    const failed = results.filter(item => !item.ok);
+    console.log(`\n${results.length - failed.length}/${results.length} passed`);
+    process.exit(failed.length === 0 ? 0 : 1);
+}
+
+
+main();

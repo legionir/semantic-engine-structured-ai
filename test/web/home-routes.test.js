@@ -311,6 +311,17 @@ async function main() {
             assert.strictEqual(failed.status, 200);
             assert.strictEqual(failed.body.chat.messages.at(-1).role, "error");
             assert.match(failed.body.chat.messages.at(-1).content, /quota exceeded/);
+            assert.doesNotMatch(failed.body.chat.messages.at(-1).content, /choose the model again/);
+
+            /* a stale bare choice (saved before the picker named its
+               provider) is refused with a hint on how to fix it */
+            runtime.callAI = async () => {
+                throw Object.assign(new Error('unknown provider id "openrouter_p" in "openrouter_p/stealth/tinsel-alpha"'), { code: "unknown_provider" });
+            };
+            const stale = await call("POST", `/api/chats/${id}/messages`, { content: "once more", model: "openrouter_p/stealth/tinsel-alpha" });
+            assert.strictEqual(stale.body.chat.messages.at(-1).role, "error");
+            assert.match(stale.body.chat.messages.at(-1).content, /unknown provider id "openrouter_p"/);
+            assert.match(stale.body.chat.messages.at(-1).content, /choose the model again from the picker/);
 
             assert.strictEqual((await call("DELETE", `/api/chats/${id}`)).status, 200);
             assert.strictEqual((await call("GET", `/api/chats/${id}`)).status, 404);
