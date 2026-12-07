@@ -105,6 +105,15 @@ function main() {
         assert.ok(!result.deferred.includes("schedule_create"));
     }));
 
+    results.push(run("nightly cadence requests expose scheduling tools", () => {
+        const result = ToolLoad.selectToolLoad(declarations, {
+            mode: "lean",
+            history: [{ role: "user", content: "Run the cleanup job nightly." }]
+        });
+        assert.ok(result.declarations.some(item => item.function.name === "schedule_create"));
+        assert.ok(!result.deferred.includes("schedule_create"));
+    }));
+
     results.push(run("ordinary file requests still defer scheduling tools", () => {
         const result = ToolLoad.selectToolLoad(declarations, {
             mode: "lean",
