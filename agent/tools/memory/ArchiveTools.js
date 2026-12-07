@@ -21,7 +21,7 @@ const ToolContext = require("../ToolContext");
 */
 
 const LOOP = Object.freeze({
-    archiveSearchLimit: 8
+    archiveSearchLimit: 5
 });
 
 const ARCHIVE_SEARCH_LIMIT = LOOP.archiveSearchLimit;
@@ -53,7 +53,7 @@ function archive_search(args = {}, context) {
 
     const searches = countSearch(ctx.runId);
 
-    if (searches === ARCHIVE_SEARCH_LIMIT + 1) {
+    if (searches === ARCHIVE_SEARCH_LIMIT) {
 
         events.emit("context:archive_loop", {
             agent: ctx.agent || "main_agent",
@@ -61,6 +61,19 @@ function archive_search(args = {}, context) {
             searches,
             limit: ARCHIVE_SEARCH_LIMIT
         });
+    }
+
+    if (searches > ARCHIVE_SEARCH_LIMIT) {
+        return {
+            query: args.query || "",
+            searched: 0,
+            matches: 0,
+            returned: 0,
+            results: [],
+            search_count: searches,
+            limit_reached: true,
+            note: `The per-run archive_search limit (${ARCHIVE_SEARCH_LIMIT}) has been reached. Do not search again. Use the files and decisions already in working memory, or continue with the task.`
+        };
     }
 
     const found =
@@ -106,10 +119,10 @@ function archive_search(args = {}, context) {
                 score: record.score
             })),
 
-        note: searches > ARCHIVE_SEARCH_LIMIT
-            ? `archive_search has been called ${searches} times this run (limit ${
-                ARCHIVE_SEARCH_LIMIT
-            }). Stop searching: the earlier results already cover what the archive holds. Work with them, or continue the task; repeated searching will not add new information.`
+        search_count: searches,
+        limit_reached: false,
+        note: searches >= ARCHIVE_SEARCH_LIMIT
+            ? `This was the final allowed archive_search (${ARCHIVE_SEARCH_LIMIT} per run). Stop searching and continue with the task.`
             : "Call archive_get with the ids you actually need to read a full record."
     };
 }

@@ -179,7 +179,8 @@ const GROUPS = [
         description: "context and archive",
         files: [
             "test/context/context.test.js",
-            "test/context/archive.test.js"
+            "test/context/archive.test.js",
+            "test/context/memory-facts.test.js"
         ]
     },
     {
