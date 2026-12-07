@@ -105,12 +105,83 @@ function budgetDetail(error) {
 }
 
 
+function changedFilesLine(files, available = true) {
+
+    if (!available) {
+        return "Changed files: unavailable because run snapshots are disabled or could not be read.";
+    }
+
+    if (!Array.isArray(files) || files.length === 0) {
+        return "Changed files: none.";
+    }
+
+    const labels = files.slice(0, 20).map(file => {
+        const status = file.status === "A"
+            ? "added"
+            : file.status === "D"
+                ? "deleted"
+                : "modified";
+        return `${file.path} (${status})`;
+    });
+
+    const remaining = files.length - labels.length;
+
+    return `Changed files (${files.length}): ${labels.join(", ")}${remaining > 0 ? `, and ${remaining} more` : ""}.`;
+}
+
+
+function safeLastError(error) {
+
+    const raw = typeof error?.message === "string"
+        ? error.message.split(/\r?\n/, 1)[0]
+        : error?.code || error?.name || "Unknown runtime error";
+
+    return raw
+        .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [redacted]")
+        .replace(/\b(?:api[_-]?key|token|password)\s*[:=]\s*[^,\s]+/gi, "$1=[redacted]")
+        .slice(0, 240);
+}
+
+
+function failureAction(error, host, { changedFiles = null, snapshotsAvailable = false, cancelled = false } = {}) {
+
+    const currentRun = host.currentRun ? host.currentRun() : {};
+    const plan = planLines(host.currentPlanSummary ? host.currentPlanSummary() : null);
+    const reason = cancelled ? "cancelled" : "failed";
+
+    const parts = [
+        cancelled ? "The run was cancelled before it could finish." : "The run failed before it could finish.",
+        plan
+            ? `Plan progress: ${plan.done} step(s) done, ${plan.open} open${plan.next_step ? `; next: ${plan.next_step}` : ""}.`
+            : "No active plan was available for a progress summary.",
+        changedFilesLine(changedFiles, snapshotsAvailable),
+        `Last error: ${safeLastError(error)}.`,
+        "Completed changes remain in the workspace. Review them before continuing with a new run."
+    ];
+
+    return {
+        version: "1.0",
+        action: "final",
+        response: {
+            type: "text",
+            content: parts.join(" ")
+        },
+        stop_reason: reason,
+        wind_down: true,
+        changed_files: Array.isArray(changedFiles) ? changedFiles.length : null,
+        plan: plan || null,
+        last_error: safeLastError(error),
+        run_id: currentRun.id || null
+    };
+}
+
+
 /*
 | The final action a budget-stopped run delivers instead of dying quietly.
 | The stop_reason keeps the CLI's budget exit code and the UI's explanation
 | working exactly as for a thrown budget error.
 */
-function windDownAction(error, host) {
+function windDownAction(error, host, { changedFiles = null, snapshotsAvailable = false } = {}) {
 
     const reason = error.cancelledReason || "deadline";
 
@@ -132,6 +203,7 @@ function windDownAction(error, host) {
         plan
             ? `Plan progress: ${plan.done} step(s) done, ${plan.open} open${plan.next_step ? `; next: ${plan.next_step}` : ""}.`
             : null,
+        snapshotsAvailable ? changedFilesLine(changedFiles, true) : null,
         detail,
         "Work completed before the stop is in the workspace; nothing after the stop was executed. Continue with a new run to finish the remaining work."
     ].filter(Boolean);
@@ -150,4 +222,4 @@ function windDownAction(error, host) {
 }
 
 
-module.exports = { BUDGET_REASONS, budgetDetail, isBudgetError, reasonPhrase, stderrNotice, windDownAction };
+module.exports = { BUDGET_REASONS, budgetDetail, changedFilesLine, failureAction, isBudgetError, reasonPhrase, safeLastError, stderrNotice, windDownAction };

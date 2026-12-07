@@ -81,6 +81,52 @@ async function main() {
         assert.match(action.response.content, /write the report/);
     });
 
+    await test("cancelled and failed runs receive a structural summary with changed files and open plan steps", () => {
+
+        const host = {
+            currentRun: () => ({ id: "run-rt12" }),
+            currentPlanSummary: () => ({
+                exists: true,
+                done: 2,
+                pending: 3,
+                in_progress: 1,
+                next_step: { title: "finish the integration tests" }
+            })
+        };
+
+        const cancelled = WindDown.failureAction(
+            Object.assign(new Error("request aborted by user"), { code: "RUN_CANCELLED" }),
+            host,
+            {
+                cancelled: true,
+                snapshotsAvailable: true,
+                changedFiles: [
+                    { status: "M", path: "src/runtime.js" },
+                    { status: "A", path: "test/runtime.test.js" }
+                ]
+            }
+        );
+
+        assert.equal(cancelled.stop_reason, "cancelled");
+        assert.match(cancelled.response.content, /2 step\(s\) done, 4 open/);
+        assert.match(cancelled.response.content, /src\/runtime.js \(modified\)/);
+        assert.match(cancelled.response.content, /test\/runtime.test.js \(added\)/);
+        assert.match(cancelled.response.content, /finish the integration tests/);
+        assert.match(cancelled.response.content, /Last error: request aborted by user/);
+
+        const failed = WindDown.failureAction(
+            Object.assign(new Error("provider returned HTTP 503"), { code: "PROVIDER_UNAVAILABLE" }),
+            host,
+            { snapshotsAvailable: false, cancelled: false }
+        );
+
+        assert.equal(failed.stop_reason, "failed");
+        assert.match(failed.response.content, /Changed files: unavailable/);
+        assert.match(failed.response.content, /Last error: provider returned HTTP 503/);
+
+    });
+
+
     await test("the wind-down answer keeps the budget sentence, never internal error text (review #10)", () => {
 
         const host = { settings: { get: () => 0 } };
