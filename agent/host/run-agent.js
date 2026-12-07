@@ -108,6 +108,7 @@ module.exports = function createRunAgent(host) {
 
             const snapshotOptions =
                 { events, log: logs, projectId };
+            let afterSnapshotCaptured = false;
 
             /* plan D2: one process at a time on a project's data */
             const releaseLock = RunLock.acquire(
@@ -166,20 +167,43 @@ module.exports = function createRunAgent(host) {
                 | metrics. A run that already emitted run:end is not ended twice.
                 */
 
-                /* RT-15/R10: a run stopped by its budget still owes the user a
-                   real answer: the wind-down summary goes out as the run's
-                   final action instead of an empty failure. If the summary
-                   itself fails, the budget error still ends the run. */
+                let changedFiles = null;
+                let snapshotsAvailable = false;
+
+                if (context.started_at) {
+                    try {
+                        const afterSnapshot = await RunSnapshots.captureQuietly(
+                            snapshotRoot,
+                            context.runId,
+                            "after",
+                            snapshotOptions
+                        );
+
+                        if (afterSnapshot) {
+                            afterSnapshotCaptured = true;
+                            const diff = await RunSnapshots.diff(snapshotRoot, context.runId, { maxChars: 0 });
+                            changedFiles = diff.files;
+                            snapshotsAvailable = true;
+                        }
+                    } catch (snapshotError) {
+                        logs.warn("runtime", `could not build the run's final file summary: ${snapshotError.message}`, { run_id: context.runId });
+                    }
+                }
+
+                /* RT-15/R10 and RT-12: every stopped run gets a structural
+                   summary, even when the stop was not a budget error. */
                 if (WindDown.isBudgetError(error)) {
 
                     try {
 
-                        const action = WindDown.windDownAction(error, host);
+                        const action = WindDown.windDownAction(error, host, { changedFiles, snapshotsAvailable });
 
                         events.emit("run:winddown", {
                             run_id: context.id,
                             reason: action.stop_reason,
-                            answer_chars: action.response.content.length
+                            answer_chars: action.response.content.length,
+                            summary: action.response.content,
+                            changed_files: action.changed_files ?? null
                         });
 
                         /* review #10: one terminal event per run, and a budget
@@ -209,6 +233,32 @@ module.exports = function createRunAgent(host) {
                     }
                 }
 
+                const cancelled =
+                    Boolean(
+                        context.cancelled_reason ||
+                        error.cancelledReason ||
+                        error.code === "RUN_CANCELLED" ||
+                        isRunCancelled()
+                    );
+
+                const failureSummary = WindDown.failureAction(error, host, {
+                    changedFiles,
+                    snapshotsAvailable,
+                    cancelled
+                });
+
+                events.emit("run:winddown", {
+                    run_id: context.id,
+                    reason: failureSummary.stop_reason,
+                    answer_chars: failureSummary.response.content.length,
+                    summary: failureSummary.response.content,
+                    changed_files: failureSummary.changed_files,
+                    plan: failureSummary.plan,
+                    last_error: failureSummary.last_error
+                });
+
+                error.message = `${error.message}\n\n${failureSummary.response.content}`;
+
                 if (context.run_open) {
 
                     context.run_open = false;
@@ -216,7 +266,8 @@ module.exports = function createRunAgent(host) {
                     events.emit("run:error", {
                         run_id: context.id,
                         message: error.message,
-                        cancelled: isRunCancelled(),
+                        summary: failureSummary.response.content,
+                        cancelled,
                         code: error.name || "RUNTIME_ERROR"
                     });
                 }
@@ -229,7 +280,9 @@ module.exports = function createRunAgent(host) {
                 throw error;
 
             } finally {
-                await RunSnapshots.captureQuietly(snapshotRoot, context.runId, "after", snapshotOptions);
+                if (!afterSnapshotCaptured) {
+                    await RunSnapshots.captureQuietly(snapshotRoot, context.runId, "after", snapshotOptions);
+                }
                 releaseLock();
             }
 

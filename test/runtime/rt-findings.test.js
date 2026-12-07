@@ -70,16 +70,72 @@ async function main() {
 
         const action = WindDown.windDownAction(
             { cancelledReason: "cost_cap" },
-            fakeHost
+            fakeHost,
+            { snapshotsAvailable: true, changedFiles: [{ status: "M", path: "src/runtime.js" }, { status: "A", path: "test/runtime.test.js" }] }
         );
 
         assert.equal(action.action, "final");
         assert.equal(action.stop_reason, "cost_cap");
         assert.equal(action.wind_down, true);
+        assert.equal(action.changed_files, 2);
         assert.match(action.response.content, /cost cap was reached/);
         assert.match(action.response.content, /3 step\(s\) done/);
         assert.match(action.response.content, /write the report/);
     });
+
+    await test("cancelled and failed runs receive a structural summary with changed files and open plan steps", () => {
+
+        const host = {
+            currentRun: () => ({ id: "run-rt12" }),
+            currentPlanView: () => ({
+                exists: true,
+                done: 2,
+                pending: 2,
+                in_progress: 1,
+                next_step: { title: "finish the integration tests" },
+                phases: [{
+                    steps: [
+                        { title: "finish the integration tests", status: "in_progress" },
+                        { title: "write deployment notes", status: "pending" },
+                        { title: "run smoke tests", status: "pending" }
+                    ]
+                }]
+            })
+        };
+
+        const cancelled = WindDown.failureAction(
+            Object.assign(new Error("request aborted by user"), { code: "RUN_CANCELLED" }),
+            host,
+            {
+                cancelled: true,
+                snapshotsAvailable: true,
+                changedFiles: [
+                    { status: "M", path: "src/runtime.js" },
+                    { status: "A", path: "test/runtime.test.js" }
+                ]
+            }
+        );
+
+        assert.equal(cancelled.stop_reason, "cancelled");
+        assert.match(cancelled.response.content, /2 step\(s\) done, 3 open/);
+        assert.match(cancelled.response.content, /src\/runtime.js \(modified\)/);
+        assert.match(cancelled.response.content, /test\/runtime.test.js \(added\)/);
+        assert.match(cancelled.response.content, /finish the integration tests/);
+        assert.match(cancelled.response.content, /Remaining steps: finish the integration tests; write deployment notes; run smoke tests/);
+        assert.match(cancelled.response.content, /Last error: request aborted by user/);
+
+        const failed = WindDown.failureAction(
+            Object.assign(new Error("provider returned HTTP 503"), { code: "PROVIDER_UNAVAILABLE" }),
+            host,
+            { snapshotsAvailable: false, cancelled: false }
+        );
+
+        assert.equal(failed.stop_reason, "failed");
+        assert.match(failed.response.content, /Changed files: unavailable/);
+        assert.match(failed.response.content, /Last error: provider returned HTTP 503/);
+
+    });
+
 
     await test("the wind-down answer keeps the budget sentence, never internal error text (review #10)", () => {
 
