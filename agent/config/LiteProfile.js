@@ -33,7 +33,7 @@ function applyToAgentProfile(definition, role) {
     }
 
     const grants = Array.isArray(definition.tools) ? definition.tools : [];
-    const wildcard = grants.includes("*");
+    const wildcard = definition.tools === "*" || grants.includes("*");
 
     return {
         ...definition,
