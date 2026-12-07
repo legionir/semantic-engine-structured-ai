@@ -144,32 +144,39 @@ export function bind(regions, apply) {
 | at the bottom: someone scrolled up to read is not yanked back down.
 */
 
+const scrollStates = new WeakMap();
+
 export const stickToBottom = {
 
     before(container) {
         const gap = container.scrollHeight - container.scrollTop - container.clientHeight;
-        const atBottom = !(gap > 48);
-        console.log("[chat-scroll] before", JSON.stringify({ id: container.id, top: container.scrollTop, height: container.scrollHeight, client: container.clientHeight, gap, atBottom }));
+        const previous = scrollStates.get(container);
+        const moved = previous && Math.abs(container.scrollTop - previous.top) > 5;
+        const atBottom = gap <= 48 || Boolean(previous?.atBottom && !moved);
+
+        scrollStates.set(container, { top: container.scrollTop, atBottom });
+
         return atBottom;
     },
 
     after(container, atBottom) {
-        if (!atBottom) return;
+        if (!atBottom) {
+            scrollStates.set(container, { top: container.scrollTop, atBottom: false });
+            return;
+        }
 
         const moveToBottom = () => {
             container.scrollTop = container.scrollHeight;
+            scrollStates.set(container, { top: container.scrollTop, atBottom: true });
         };
 
-        console.log("[chat-scroll] after-before", JSON.stringify({ id: container.id, top: container.scrollTop, height: container.scrollHeight, client: container.clientHeight }));
         moveToBottom();
-        console.log("[chat-scroll] after-immediate", JSON.stringify({ id: container.id, top: container.scrollTop, height: container.scrollHeight, client: container.clientHeight }));
 
         let appliedTop = container.scrollTop;
         const reapplyAfterLayout = remaining => {
             globalThis.requestAnimationFrame?.(() => {
                 if (container.scrollTop !== appliedTop) return;
                 moveToBottom();
-                console.log("[chat-scroll] after-frame", remaining, JSON.stringify({ id: container.id, top: container.scrollTop, height: container.scrollHeight, client: container.clientHeight }));
                 appliedTop = container.scrollTop;
                 if (remaining > 1) reapplyAfterLayout(remaining - 1);
             });
