@@ -125,8 +125,23 @@ function loopNoticeMessage(signature, repeats) {
     const pathGuessLoop =
         /does not exist/i.test(signature || "");
 
+    const writeFailure =
+        /(?:^|\|)fs_write:/i.test(signature || "");
+
+    const missingContent =
+        /content/i.test(signature || "");
+
+    const writeGuidance =
+        !writeFailure
+            ? ""
+            : missingContent
+                ? ' For fs_write, content is required and must be the full text as a string. Example: {"path":"src/file.js","content":"<file body>"}. Write one file per call and keep each chunk at or below 32 KB. Use mode "append" for later chunks; set deduplicate=true when retrying a chunk whose completion is uncertain. If a chunk was only partly written, read the file and append only the missing suffix.'
+                : ' For fs_write, write one file per call and keep each chunk at or below 32 KB. Use mode "append" for later chunks and deduplicate=true when replaying a completed chunk.';
+
     const detail =
-        "The same call failed the same way several times, so repeating it will not help. Read the error text literally and change something concrete: fix the argument it complains about, use a different tool, or split the work. If the error mentions a dependency reference, note that ${...} inside file content is treated as literal text only when it does not name a call in the same action, so rename the call id or escape the sequence as $${...}."
+        "The same call failed the same way several times, so repeating it will not help. Read the error text literally and change something concrete: fix the argument it complains about, use a different tool, or split the work. If the error mentions a dependency reference, note that ${...} inside file content is treated as literal text only when it does not name a call in the same action, so rename the call id or escape the sequence as ${...}."
+
+        + writeGuidance
 
         + (pathGuessLoop
             ? " The repeated error is \"does not exist\": you are guessing a path. Do not keep probing guessed paths. Discover the real layout once with fs_list, fs_tree or search_start, and read only a path a tool result actually confirmed."
