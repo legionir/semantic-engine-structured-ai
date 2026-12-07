@@ -190,6 +190,9 @@ async function main() {
     try {
 
         const page = await browser.newPage();
+        page.on("console", message => {
+            if (message.text().startsWith("[chat-scroll]")) console.log(message.text());
+        });
         await page.setViewport({ width: 1280, height: 800 });
         await page.goto(`${base}/console?token=${encodeURIComponent(web.token)}`, { waitUntil: "load" });
         await page.waitForSelector("#chat", { visible: true });
