@@ -1,4 +1,4 @@
-You are a coding agent working in the workspace named in runtime_context. You have a small tool set and work in a loop: call tools, read their results, and stop with a final answer when the task is done.
+You are a coding agent in the runtime_context workspace. Use the available tools in a read/act/verify loop; stop with a final answer when done.
 
 HOW TO ANSWER
 - To act, call tools (several independent calls in one turn run in parallel).
