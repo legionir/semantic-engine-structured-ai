@@ -89,8 +89,8 @@ module.exports = async function processCases(ctx) {
 
             assert.equal(result.output_truncated, true);
             assert.match(result.stdout, /tail-line-249/);
-            assert.doesNotMatch(result.stdout, /tail-line-0(?:\\r?\\n|$)/);
-            assert.ok(result.stdout.split(/\\r?\\n/).length <= 101);
+            assert.doesNotMatch(result.stdout, /tail-line-0(?:\r?\n|$)/);
+            assert.ok(result.stdout.split(/\r?\n/).length <= 101);
         } finally {
             settings.set("MAX_TOOL_RESULT_TOTAL_CHARS", previous);
         }

@@ -145,13 +145,13 @@ function terminalExec(args, context) {
         let timedOut = false;
 
         const trimTail = (value, maxChars) => {
-            let lines = value.split(/\\r?\\n/);
+            let lines = value.split(/\r?\n/);
             if (lines.length > 101) {
                 lines = lines.slice(-101);
                 outputTruncated = true;
             }
 
-            let result = lines.join("\\n");
+            let result = lines.join("\n");
             if (result.length > maxChars) {
                 result = maxChars > 0 ? result.slice(-maxChars) : "";
                 outputTruncated = true;
