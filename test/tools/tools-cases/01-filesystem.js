@@ -201,6 +201,14 @@ module.exports = async function filesystemCases(ctx) {
         assert.equal(entry.size_bytes, 4);
     });
 
+    await test("fs_list on a missing path answers exists:false with no entries (RT-22)", async () => {
+
+        const result = await run("fs_list", { path: "not-yet/created" });
+
+        assert.deepEqual(result, { exists: false, path: "not-yet/created", entries: [] });
+        assert.equal(fs.existsSync(path.join(WORKSPACE, "not-yet")), false, "listing never creates the folder");
+    });
+
     await test("fs_tree respects max_depth", async () => {
 
         await run("fs_mkdir", { path: "a/b/c/d" });
