@@ -24,6 +24,7 @@ const { validateAction } = require("./ActionValidator");
 const shapes = require("./ActionShapes");
 const { emptyAnswerError } = require("./EmptyAnswer");
 const { removeDuplicateKeys } = require("./JsonRepair");
+const RegisteredAgentDelegationRepair = require("./RegisteredAgentDelegationRepair");
 
 
 function stripCodeFence(text) {
@@ -447,6 +448,8 @@ function readModelAction(data) {
             );
         }
     }
+
+    RegisteredAgentDelegationRepair.normalizeAction(parsed);
 
     try {
 
