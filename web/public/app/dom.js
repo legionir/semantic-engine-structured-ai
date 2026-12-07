@@ -153,7 +153,7 @@ function scrollState(container) {
     if (state) return state;
 
     state = {
-        atBottom: container.scrollHeight - container.scrollTop - container.clientHeight <= 48,
+        atBottom: true,
         top: container.scrollTop,
         height: container.scrollHeight,
         client: container.clientHeight
