@@ -202,7 +202,7 @@
     "type": "function",
     "function": {
       "name": "fs_write",
-      "description": "Create, overwrite, or append to a text file.",
+      "description": "Create, overwrite, or append to a text file. Write one file per call and keep each content chunk at or below 32 KB. For large files, write the first chunk with overwrite and later chunks with mode append. Set deduplicate=true when retrying a chunk whose completion is uncertain.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -212,7 +212,7 @@
           },
           "content": {
             "type": "string",
-            "description": "Content to write."
+            "description": "Full text for this write chunk; keep it at or below 32 KB."
           },
           "mode": {
             "type": "string",
@@ -225,6 +225,10 @@
           "create_parents": {
             "type": "boolean",
             "description": "Create missing parent directories. Defaults to true."
+          },
+          "deduplicate": {
+            "type": "boolean",
+            "description": "With mode append, skip this chunk if the exact content is already at the end of the file. Use when retrying a chunk after uncertain completion."
           }
         },
         "required": [
