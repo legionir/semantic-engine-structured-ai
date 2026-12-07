@@ -75,7 +75,9 @@ export function openExecutionModal() {
                 onIncreaseBudget: increaseRunBudget,
                 progress: runProgress(state)
             }),
-            ["tree"]
+            /* the progress bar reads the plan and the run status too, so a
+               plan-only event must redraw it (M5-2) */
+            ["tree", "plan", "run"]
         ),
         bind(["tree", "plan"], () => handle.setSubtitle(executionSubtitle(state)))
     ];

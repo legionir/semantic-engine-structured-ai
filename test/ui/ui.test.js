@@ -86,11 +86,15 @@ async function main() {
 
     await runScenario("./scenarios/execution-card", { test, Modal, backdrops, card, console_ });
 
+    await runScenario("./scenarios/execution-subtitle", { test, card, console_ });
+
     await runScenario("./scenarios/conversation", { test, card, console_ });
 
     await runScenario("./scenarios/settings-and-modals", { test, Modal, backdrops, card, console_ });
 
     await runScenario("./scenarios/providers-layers", { test, Modal, backdrops, card, console_ });
+
+    await runScenario("./scenarios/key-bar-tabs", { test, backdrops, console_ });
 
     await runScenario("./scenarios/events-log", { test, Modal, backdrops, card, console_ });
 
@@ -119,6 +123,8 @@ async function main() {
     console.log("\nagent quality: plan approval, cost, changes, review");
 
     await runScenario("./scenarios/agent-quality", { test, backdrops, console_ });
+
+    await runScenario("./scenarios/usage-this-run", { test, backdrops, console_ });
 
     console.log("\nskills: the Skills panel and /skill");
 
