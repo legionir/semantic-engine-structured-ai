@@ -213,6 +213,7 @@ async function executeToolGraph(
                         `Tool ${call.id} -> ${call.name}`,
                         resolvedArguments
                     );
+                    require("./LogStore").logs.record("debug", "tool", `Tool ${call.id} -> ${call.name}`, { agent: scope || "main_agent", arguments: resolvedArguments }); /* RT-21: redacted by the store */
 
                     host().events.emit("tool:start", {
                         agent:

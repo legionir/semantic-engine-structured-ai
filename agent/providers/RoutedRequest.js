@@ -133,6 +133,13 @@ function createRoutedRequest(deps, helpers) {
 
         /* P3-05: what the response cost, against the run's cap; request:end carries its tokens */
         finishWaiting("answered", ResponseUsage.record(deps, data, { profile, agent, role: roleKey, request }));
+        /* RT-21: the routed leg leaves the same debug record as the direct one */
+        logs.record(
+            "debug",
+            "ai",
+            `AI request answered (${profile.model}) in ${Date.now() - waitingSince} ms`,
+            failureContext({ streamed_chars: live.deltas.chars || undefined })
+        );
         return data;
     }
 
