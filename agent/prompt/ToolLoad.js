@@ -59,7 +59,7 @@ function requestedCategories(history) {
         dashboard: /\b(dashboard|widget|chart|panel|visuali[sz]ation)\b/,
         discussion: /\b(discuss|discussion|brainstorm|roundtable|debate)\b/,
         mcp_admin: /\b(mcp|model context protocol|connector|tool server)\b/,
-        scheduling: /\b(schedule|scheduling|reminder|remind\s+me|set\s+(a\s+)?reminder|recurring|automation|cron|calendar|daily|weekly|monthly|hourly|nightly|overnight|every\s+night|each\s+night|weekdays?|weekends?|every\s+(day|morning|evening|weekday|weekdays|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|each\s+(day|morning|evening|weekday|weekdays|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on\s+(weekdays|weekends))\b/
+        scheduling: /\b(schedule|scheduling|reminder|remind\s+me|set\s+(a\s+)?reminder|recurring|automation|cron|calendar|daily|weekly|monthly|hourly|nightly|overnight|every\s+night|each\s+night|every\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(minutes?|hours?|days?|weeks?|months?)|each\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(minutes?|hours?|days?|weeks?|months?)|weekdays?|weekends?|every\s+(day|morning|evening|weekday|weekdays|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|each\s+(day|morning|evening|weekday|weekdays|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on\s+(weekdays|weekends))\b/
     };
 
     const requested = new Set();
