@@ -109,6 +109,7 @@ function createAgentRequestExecutor(deps) {
         deps.assertRunActive("model request");
 
         const agent = role === "SUMMARY" ? "summariser" : agentDefinition?.name || "main_agent";
+        const providerKey = profile.provider || describeEndpoint(profile.endpoint).host;
 
         const waitingSince = Date.now();
 
@@ -124,14 +125,18 @@ function createAgentRequestExecutor(deps) {
 
         let live;
 
-        const finishWaiting = (outcome, usage = null) => deps.events.emit("request:end", {
-            agent,
-            role: role || "MAIN",
-            outcome,
-            duration_ms: Date.now() - waitingSince,
-            ttfb_ms: live?.ttfbMs?.() ?? null,
-            ...ResponseUsage.endFields(usage, profile.model)
-        });
+        const finishWaiting = (outcome, usage = null) => {
+            const ttfb = live?.ttfbMs?.() ?? null;
+            return deps.events.emit("request:end", {
+                agent,
+                role: role || "MAIN",
+                outcome,
+                provider: providerKey,
+                duration_ms: Date.now() - waitingSince,
+                ttfb_ms: ttfb,
+                ...ResponseUsage.endFields(usage, profile.model)
+            });
+        };
 
         /* what every failure record says about the request */
         const target = describeEndpoint(profile.endpoint);
@@ -148,7 +153,7 @@ function createAgentRequestExecutor(deps) {
 
         if (hasMultiProviderConfig(deps.settings)) {
             const requestSignal = deps.createRequestSignal(timeoutMs);
-            live = streamSession(deps, { agent, role: role || "MAIN" }, requestSignal, { deferWatchdog: true });
+            live = streamSession(deps, { agent, role: role || "MAIN", provider: providerKey, model: profile.model }, requestSignal, { deferWatchdog: true });
             return routedRequest.performRoutedRequest({
                 request,
                 profile,
@@ -197,7 +202,7 @@ function createAgentRequestExecutor(deps) {
             }
 
             announceRequestStart();
-            live = streamSession(deps, { agent, role: role || "MAIN" }, requestSignal);
+            live = streamSession(deps, { agent, role: role || "MAIN", provider: providerKey, model: profile.model }, requestSignal);
 
             let response;
             let text;

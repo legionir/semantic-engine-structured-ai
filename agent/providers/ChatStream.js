@@ -25,15 +25,24 @@
 
 const { readSse } = require("./StreamReaders");
 const { RepetitionGuard } = require("./RepetitionGuard");
+const UsageRepository = require("../persistence/UsageRepository");
+
+
+function adaptiveIdleTimeout(provider, model, configuredMs) {
+
+    const stats = UsageRepository.ttfbStats(provider, model);
+    if (stats.samples === 0) return Number(configuredMs) || 0;
+    return Math.min(600000, Math.max(Number(configuredMs) || 0, stats.median_ms * 2, stats.max_ms * 2));
+}
 
 
 /* Aborts its signal when the first chunk or the next one is late. */
 class StreamWatchdog {
 
-    constructor({ firstTokenMs, idleMs, deferStart = false }) {
+    constructor({ firstTokenMs, idleMs, provider = null, model = null, deferStart = false }) {
 
         this.firstTokenMs = firstTokenMs;
-        this.idleMs = idleMs;
+        this.idleMs = adaptiveIdleTimeout(provider, model, idleMs);
         this.controller = new AbortController();
         this.signal = this.controller.signal;
         this.reason = null;
@@ -266,12 +275,14 @@ function throttledDeltas(emit, intervalMs = 150) {
 | the combined abort signal, the throttled model:delta emitter and the
 | sentence that explains an abort. deps: { settings, events }.
 */
-function streamSession(deps, { agent, role }, requestSignal, { deferWatchdog = false } = {}) {
+function streamSession(deps, { agent, role, provider = null, model = null }, requestSignal, { deferWatchdog = false } = {}) {
 
     const streaming = deps.settings.get("MODEL_STREAM") === true;
     const watchdog = new StreamWatchdog({
         firstTokenMs: deps.settings.get("MODEL_FIRST_TOKEN_TIMEOUT_MS"),
         idleMs: deps.settings.get("MODEL_IDLE_TIMEOUT_MS"),
+        provider,
+        model,
         deferStart: deferWatchdog
     });
     const deltas = throttledDeltas(delta => deps.events.emit("model:delta", { agent, role, ...delta }));
@@ -333,4 +344,4 @@ function streamSession(deps, { agent, role }, requestSignal, { deferWatchdog = f
 }
 
 
-module.exports = { StreamWatchdog, anySignal, readChatCompletion, throttledDeltas, streamSession };
+module.exports = { StreamWatchdog, adaptiveIdleTimeout, anySignal, readChatCompletion, throttledDeltas, streamSession };

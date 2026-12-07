@@ -89,7 +89,7 @@ function GroupTable({ rows, name, heading }) {
 
     return html`<div class="table-scroll">
         <table class="usage-table">
-            <thead><tr><th>${heading}</th><th class="num">requests</th><th class="num">input</th><th class="num">output</th><th class="num">cached</th></tr></thead>
+            <thead><tr><th>${heading}</th><th class="num">requests</th><th class="num">input</th><th class="num">output</th><th class="num">cached</th><th class="num">TTFB median</th></tr></thead>
             <tbody>
                 ${rows.map(row => html`<tr key=${row[name]}>
                     <td class="name" title=${row[name]}>${row[name]}${row.estimated > 0 ? html` <span class="muted" title="the endpoint sent no usage for these; their tokens are estimated">· ~${row.estimated}</span>` : null}</td>
@@ -97,6 +97,7 @@ function GroupTable({ rows, name, heading }) {
                     <td class="num" title=${row.prompt_tokens.toLocaleString("en-US")}>${formatTokens(row.prompt_tokens)}</td>
                     <td class="num" title=${row.completion_tokens.toLocaleString("en-US")}>${formatTokens(row.completion_tokens)}</td>
                     <td class="num">${row.cached_tokens ? formatTokens(row.cached_tokens) : "–"}</td>
+                    <td class="num">${row.ttfb_median_ms ? `${(row.ttfb_median_ms / 1000).toFixed(1)} s` : "–"}</td>
                 </tr>`)}
             </tbody>
         </table>
@@ -160,7 +161,7 @@ export function UsageBody({ view, actions }) {
 
     const totals = data.totals;
     const ttfbDetail = totals.ttfb_avg_ms !== null && totals.ttfb_avg_ms !== undefined
-        ? `first byte ${totals.ttfb_avg_ms} ms avg${totals.ttfb_max_ms ? ` · max ${totals.ttfb_max_ms} ms` : ""}`
+        ? `first byte ${totals.ttfb_avg_ms} ms avg${totals.ttfb_median_ms ? ` · median ${totals.ttfb_median_ms} ms` : ""}${totals.ttfb_max_ms ? ` · max ${totals.ttfb_max_ms} ms` : ""}`
         : null;
     const views = {
         model: () => html`<${GroupTable} rows=${data.by_model} name="model" heading="model" />`,
