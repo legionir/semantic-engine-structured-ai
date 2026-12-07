@@ -50,6 +50,7 @@ const state = {
 
 let container = null;
 let disposeViewport = null;
+let disposeScroll = null;
 
 
 function draw() {
@@ -60,7 +61,7 @@ function draw() {
 
 /* the log follows its newest message only while the reader is at the bottom */
 const follow = createFollower({
-    list: () => container?.querySelector(".chat-messages") || null,
+    list: () => container || null,
     redraw: () => draw()
 });
 const view = follow.view;
@@ -418,7 +419,7 @@ function Chat() {
                 onClick=${openMenu}></button>
         </header>
 
-        <${MessageLog} key=${chat ? chat.id : "none"} messages=${messages} sending=${state.sending} onScroll=${follow.onScroll} empty=${html`
+        <${MessageLog} key=${chat ? chat.id : "none"} messages=${messages} sending=${state.sending} empty=${html`
             <div class="chat-empty">
                 <p><strong>Ask anything.</strong></p>
                 <p>A direct chat with the model: no tools, no project and no access to the server's files. Attach images or text files to talk about them.</p>
@@ -453,7 +454,9 @@ function Chat() {
 export function unmountChat() {
 
     if (disposeViewport) disposeViewport();
+    if (disposeScroll) disposeScroll();
     disposeViewport = null;
+    disposeScroll = null;
     if (container) render(null, container);
     container = null;
 }
@@ -463,6 +466,8 @@ export async function mountChat(element) {
 
     if (disposeViewport) disposeViewport();
     container = element;
+    element.addEventListener("scroll", follow.onScroll, { passive: true });
+    disposeScroll = () => element.removeEventListener("scroll", follow.onScroll);
     /* the keyboard opening shrinks the list: keep its end in view */
     disposeViewport = hugViewport(element, () => { if (view.atBottom) scrollToEnd(); });
     draw();
