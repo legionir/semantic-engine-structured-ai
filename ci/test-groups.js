@@ -146,7 +146,8 @@ const GROUPS = [
         files: [
             "test/actions/parser.test.js",
             "test/actions/shapes.test.js",
-            "test/actions/required-arguments.test.js"
+            "test/actions/required-arguments.test.js",
+            "test/actions/empty-answer.test.js"
         ]
     },
     {
