@@ -72,11 +72,20 @@ async function ruleOnly(reason) {
 
     const { pathToFileURL } = require("url");
     const { stickToBottom } = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "web", "public", "app", "dom.js")).href);
-    const chat = top => ({ scrollHeight: 2000, clientHeight: 500, scrollTop: top });
+    const chat = top => ({
+        scrollHeight: 2000,
+        clientHeight: 500,
+        scrollTop: top,
+        addEventListener() {}
+    });
 
     assert.equal(stickToBottom.before(chat(1500)), true, "at the bottom");
     assert.equal(stickToBottom.before(chat(1460)), true, "within 48px of it");
     assert.equal(stickToBottom.before(chat(0)), false, "scrolled up to read");
+    const reading = chat(1000);
+    assert.equal(stickToBottom.before(reading), false, "an initially scrolled-up reader stays put");
+    stickToBottom.after(reading, false);
+    assert.equal(reading.scrollTop, 1000, "an initial reading position is preserved");
 
     const followed = chat(1500);
     followed.scrollHeight = 2600;
