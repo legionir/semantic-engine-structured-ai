@@ -1,9 +1,0 @@
-{
-  "lazy_require_budget": 248,
-  "migration_layer": {
-    "agent/persistence/DataRoot.js": "moves the old in-workspace .agent/ state to the central data root, once",
-    "agent/projects/ProjectMigration.js": "copies a registered project's legacy .agent/ state (agent --migrate)",
-    "agent/secrets/SecretStore.js": "still opens secret files written with the first (fixed-salt) envelope format"
-  },
-  "unused_exports": {}
-}

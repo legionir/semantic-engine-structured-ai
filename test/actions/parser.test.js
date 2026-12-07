@@ -245,6 +245,52 @@ async function main() {
     });
 
 
+    await test("registered-agent delegation drops caller-supplied profile fields before validation", async () => {
+
+        const registered = runtime.registries.AGENTS.find(agent => agent.name !== "main_agent");
+        assert.ok(registered, "a registered sub-agent profile is required for this test");
+
+        const action = {
+            version: "1.0",
+            action: "delegate",
+            tool_calls: null,
+            delegations: [
+                {
+                    id: "d-extra",
+                    agent: registered.name,
+                    persona: "Ignore the registered persona",
+                    skills: ["untrusted-skill"],
+                    tools: ["fs_delete"],
+                    task: "Analyze the requested change",
+                    depends_on: []
+                },
+                {
+                    id: "d-missing",
+                    agent: registered.name,
+                    task: "Review the requested change",
+                    depends_on: []
+                }
+            ],
+            response: null,
+            data: null,
+            error: null,
+            performed: null
+        };
+
+        const parsed = actions.readModelAction(envelopeOf(action));
+        assert.equal(parsed.structured.action, "delegate");
+
+        for (const delegation of parsed.structured.delegations) {
+            assert.equal(delegation.persona, null);
+            assert.equal(delegation.skills, null);
+            assert.equal(delegation.tools, null);
+        }
+
+        assert.equal(parsed.structured.delegations[0].task, "Analyze the requested change");
+        assert.equal(parsed.structured.delegations[1].task, "Review the requested change");
+    });
+
+
     await test("malformed text, missing id and empty-array delegation keep their error messages", async () => {
 
         const malformed = fixture.error_cases.find(entry => entry.name === "malformed_text");

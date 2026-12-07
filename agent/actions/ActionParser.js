@@ -24,6 +24,7 @@ const { validateAction } = require("./ActionValidator");
 const shapes = require("./ActionShapes");
 const { emptyAnswerError } = require("./EmptyAnswer");
 const { removeDuplicateKeys } = require("./JsonRepair");
+const { normalizeRegisteredAgentDelegations } = require("./RegisteredAgentDelegation");
 
 
 function stripCodeFence(text) {
@@ -444,6 +445,22 @@ function readModelAction(data) {
             ctx.logLine(
                 null,
                 `Repaired the action envelope: ${repairs.join("; ")}.`
+            );
+        }
+    }
+
+    const delegationNormalization =
+        normalizeRegisteredAgentDelegations(parsed.structured);
+
+    if (delegationNormalization.repaired.length > 0) {
+        parsed.structured = delegationNormalization.action;
+        parsed.message.content = JSON.stringify(parsed.structured);
+
+        for (const repair of delegationNormalization.repaired) {
+            ctx.events.emit("response:repaired", repair);
+            ctx.logLine(
+                null,
+                `Normalized registered-agent delegation to "${repair.agent}": ${repair.ignored.join(", ")}. The registered profile already defines persona, skills and tools.`
             );
         }
     }
