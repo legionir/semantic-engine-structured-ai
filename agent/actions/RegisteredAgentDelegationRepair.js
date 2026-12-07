@@ -9,13 +9,16 @@ function normalize(delegation) {
     }
 
     const droppedFields = ["persona", "skills", "tools"].filter(
-        field => Object.prototype.hasOwnProperty.call(delegation, field) &&
-            delegation[field] !== null
+        field => {
+            const value = delegation[field];
+            return value !== null && value !== undefined &&
+                !(Array.isArray(value) && value.length === 0);
+        }
     );
 
-    delegation.persona = null;
-    delegation.skills = null;
-    delegation.tools = null;
+    for (const field of droppedFields) {
+        delegation[field] = null;
+    }
 
     if (droppedFields.length > 0) {
 

@@ -11,6 +11,7 @@
 |--------------------------------------------------------------------------
 */
 
+const ctx = require("./context");
 const { parseArguments } = require("./ActionNormalizer");
 const { validateActionGraph, requestedDelegationProjectId } = require("./ActionGraph");
 const RegisteredAgentDelegationRepair = require("./RegisteredAgentDelegationRepair");
@@ -351,6 +352,8 @@ function validateAction(
                 typeof delegation.agent === "string" &&
                 delegation.agent.trim() !== "";
 
+            RegisteredAgentDelegationRepair.normalize(delegation);
+
             const hasPersona =
                 typeof delegation.persona === "string" &&
                 delegation.persona.trim() !== "";
@@ -369,26 +372,14 @@ function validateAction(
                 );
             }
 
-            RegisteredAgentDelegationRepair.normalize(delegation);
-
             if (
                 hasAgent &&
                 (
                     delegation.skills !== null ||
-                    delegation.tools !== null
+                    delegation.tools !== null ||
+                    delegation.persona !== null
                 )
             ) {
-
-                throw new Error(
-                    "A registered-agent delegation must set persona, skills and tools to null. For a registered agent send only {\"agent\": \"<name>\", \"task\": \"...\"}; the registry already defines its skills and tools."
-                );
-            }
-
-            if (
-                hasAgent &&
-                delegation.persona !== null
-            ) {
-
                 throw new Error(
                     "A registered-agent delegation must set persona, skills and tools to null. For a registered agent send only {\"agent\": \"<name>\", \"task\": \"...\"}; the registry already defines its skills and tools."
                 );
