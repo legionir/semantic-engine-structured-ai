@@ -13,6 +13,7 @@ const ResponseRetry = require("./ResponseRetry");
 const { describeEndpoint, createRateLimitPolicy } = require("./RateLimitPolicy");
 const { endpointRefusal } = require("./ProviderResolution");
 const createResponseSchemaPolicy = require("./ResponseSchemaPolicy");
+const normalizeRequestText = require("./RequestTextNormalization");
 
 
 function createAgentRequestExecutor(deps) {
@@ -92,6 +93,7 @@ function createAgentRequestExecutor(deps) {
             withSchema: responseFormatAllowed(schemaKey)
         });
 
+        request = normalizeRequestText(request);
         deps.assertRunActive("model request");
 
         const agent = role === "SUMMARY" ? "summariser" : agentDefinition?.name || "main_agent";
