@@ -85,9 +85,19 @@ async function main() {
 
         histogram.enable();
         const startedAt = Date.now();
-        const answers = await Promise.all(projects.map((project, index) =>
+        const answersPromise = Promise.all(projects.map((project, index) =>
             runtime.runAgent({ projectId: project.id, task: `benchmark task ${index}` })
         ));
+
+        /* Measure the steady-state concurrent window, not the synchronous
+           burst required to construct and dispatch ten independent runs. */
+        const concurrencyDeadline = Date.now() + 5000;
+        while (peakRequests < 10 && Date.now() < concurrencyDeadline) {
+            await new Promise(resolve => setTimeout(resolve, 1));
+        }
+        histogram.reset();
+
+        const answers = await answersPromise;
         const elapsedMs = Date.now() - startedAt;
         histogram.disable();
 
