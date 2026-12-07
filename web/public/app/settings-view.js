@@ -189,7 +189,8 @@ function pickerList(setting) {
     return {
         models: modelOptions(setting, catalog).filter(Boolean),
         loading: loading && !catalog,
-        error: catalog?.error || null
+        error: catalog?.error || catalog?.catalog?.errors?.[modelRole(setting.key)] || null,
+        fetchedAt: catalog?.catalog?.fetched_at?.[modelRole(setting.key)] || null
     };
 }
 
@@ -201,9 +202,11 @@ function pickerList(setting) {
 | list that nobody reloads. `onClear` empties the setting from the
 | picker's footer.
 */
-function ModelControl({ setting, label, choose, onClear, onModels }) {
+export function ModelControl({ setting, label, choose, onClear, onModels, placeholder = null }) {
 
     const value = String(setting.value ?? "");
+    /* an empty layer shows what it runs on instead (e.g. inherited from Main) */
+    const shown = value || placeholder || "Choose a model";
 
     return html`<button
         type="button"
@@ -222,10 +225,17 @@ function ModelControl({ setting, label, choose, onClear, onModels }) {
             groups: () => layerPickerGroups(setting, latestCatalog.catalog?.catalog || null),
             regions: ["settings"],
             onChoose: name => { if (name !== value) choose(name); },
-            onClear: value && onClear ? () => onClear(setting) : null
+            /* empty = inherit: a cleared L1–L3 / Summary runs on Main's model */
+            onClear: value && onClear ? () => onClear(setting) : null,
+            clearLabel: isLayerModelSetting(setting) && modelRole(setting.key) !== "MAIN"
+                ? "Clear — inherit Main's model"
+                : "Clear model",
+            /* fetch the lists again now: the server cache and the
+               per-provider lists are skipped */
+            onRefresh: onModels ? () => onModels({ refresh: true }) : null
         }))}
     >
-        <span class=${`model-picker-value${value ? "" : " is-empty"}`}>${value || "Choose a model"}</span>
+        <span class=${`model-picker-value${value ? "" : " is-empty"}`}>${shown}</span>
     </button>`;
 }
 
@@ -324,6 +334,7 @@ export function Row({ setting, status, catalog, catalogLoading, term = "", label
 
     const resettable = setting.source === "override" && !setting.fixed;
     const title = label || settingTitle(setting.key);
+    const unknownPrefix = isModelSetting(setting) ? unknownProviderRef(setting) : null;
 
     return html`<div
         class=${classes}
@@ -336,9 +347,15 @@ export function Row({ setting, status, catalog, catalogLoading, term = "", label
                 <span class="label" title=${setting.key}>${title}</span>
                 <span
                     class=${`src ${setting.source}${resettable ? " resettable" : ""}`}
-                    title=${setting.source === "override" ? "changed here, click to restore" : setting.source}
+                    title=${setting.source === "override"
+                        ? "changed here; click to drop the change — a value from the environment (.env) or the default comes back. To empty it, use Clear."
+                        : setting.source}
                     onClick=${resettable ? () => onReset(setting) : undefined}
                 >${setting.source}</span>
+                ${unknownPrefix ? html`<span
+                    class="badge warn unknown-provider-badge"
+                    title=${`No provider named “${unknownPrefix}” in PROVIDERS: this model cannot route`}
+                >${`unknown provider: ${unknownPrefix}`}</span>` : null}
             </div>
             <code class="setting-key">${setting.key}</code>
             <div class="hint">${hintText(setting, status, catalog, catalogLoading)}</div>

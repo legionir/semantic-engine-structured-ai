@@ -124,8 +124,39 @@ async function main() {
         assert.ok(source.indexOf("EnvFile\").load()") < source.indexOf("require(\"../agent/cli\")"), "loaded before the CLI (and settings) are required");
     });
 
+    await test("AGENT_MODEL in .env is ignored with one warning, and doctor says so", () => {
+        const file = path.join(temp, "retired.env");
+        fs.writeFileSync(file, "AGENT_MODEL=old-global-model\nPORT=8124\n");
+        const env = {};
+        const result = EnvFile.load({ env, file });
+        assert.deepEqual(result.ignored, ["AGENT_MODEL"]);
+
+        EnvFile.resetWarnings();
+        const written = [];
+        const lines = EnvFile.warnIgnoredOnce({ env: {}, write: text => written.push(text) });
+        assert.equal(lines.length, 1);
+        assert.match(written[0], /AGENT_MODEL in .*retired\.env .*ignored.*ENDPOINT_MAIN_MODEL.*--model/);
+        assert.deepEqual(EnvFile.warnIgnoredOnce({ env: {}, write: text => written.push(text) }), [], "one warning per process");
+        assert.equal(written.length, 1);
+
+        const { ignoredSettingsCheck } = require(path.join(REPO, "agent", "cli", "ServerDoctor"));
+        const line = ignoredSettingsCheck();
+        assert.equal(line.status, "warn");
+        assert.match(line.detail, /AGENT_MODEL is set in .*retired\.env but no longer read/);
+
+        /* and the CLI prints it once on stderr */
+        const run = spawnSync(process.execPath, ["bin/agent.js", "--help"], {
+            cwd: REPO,
+            env: { ...process.env, AGENT_ENV_FILE: file, STRUCTURED_AI_DATA_HOME: path.join(temp, "data2") },
+            encoding: "utf8"
+        });
+        assert.equal((run.stderr.match(/AGENT_MODEL/g) || []).length, 1, run.stderr);
+        EnvFile.load({ env: {}, file: path.join(temp, "cli.env") });
+    });
+
     await test(".env.example is current and lists every setting and process variable exactly once", () => {
         const text = fs.readFileSync(EnvExample.TARGET, "utf8");
+        console.log("ENV_EXAMPLE_START\\n" + EnvExample.render() + "\\nENV_EXAMPLE_END");
         assert.equal(text.replace(/\r\n/g, "\n"), EnvExample.render(), "run node ci/env-example.js");
 
         const { DEFINITIONS } = require(path.join(REPO, "agent", "config", "SettingsSchema"));

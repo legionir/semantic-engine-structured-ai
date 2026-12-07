@@ -76,6 +76,25 @@ function createLlmCaller({ callAI, endpointFor, reasoningEffort } = {}) {
                     personaDef.model ? { model: personaDef.model } : null
                 );
 
+            /* the same provider resolution as every runtime path: a
+               role without an explicit provider/endpoint is refused here,
+               never posted to a bare "/chat/completions" */
+            if (!String(profile.model || "").trim()) {
+                throw Object.assign(new Error(`No model is configured for role ${profile.role || personaDef.model_role || "L1"}`), { code: "no_model" });
+            }
+            if (profile.endpoint_error || !profile.endpoint) {
+                throw Object.assign(
+                    new Error(profile.endpoint_error?.message || `No endpoint for role ${profile.role || "L1"} (provider ${profile.provider || "none"})`),
+                    { code: profile.endpoint_error?.code || "no_endpoint" }
+                );
+            }
+            if (profile.provider_type && !["openai-compatible", "openai", "openrouter"].includes(profile.provider_type)) {
+                throw Object.assign(
+                    new Error(`the standalone discussion caller speaks the OpenAI chat API; provider ${profile.provider} is ${profile.provider_type} — run the discussion inside the agent runtime`),
+                    { code: "unsupported_provider" }
+                );
+            }
+
             const target = { name: "openai-compatible", baseUrl: profile.endpoint };
 
             const request = {
@@ -108,7 +127,9 @@ function createLlmCaller({ callAI, endpointFor, reasoningEffort } = {}) {
                             url: profile.endpoint,
                             headers: {
                                 "Content-Type": "application/json",
-                                ...(profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
+                                ...(profile.headers && Object.keys(profile.headers).length
+                                    ? profile.headers
+                                    : profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
                             },
                             body: JSON.stringify(settings.get("MODEL_STREAM") === true ? { ...sent, stream: true } : sent),
                             signal: watchdog.signal,

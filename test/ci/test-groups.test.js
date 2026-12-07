@@ -15,6 +15,7 @@ const { spawn, spawnSync } = require("child_process");
 const REPO = path.resolve(__dirname, "..", "..");
 const groups = require(path.join(REPO, "ci", "test-groups.js"));
 const tracked = require(path.join(REPO, "ci", "tracked-files.js"));
+const runner = require(path.join(REPO, "ci", "run-tests.js"));
 const pkg = JSON.parse(fs.readFileSync(path.join(REPO, "package.json"), "utf8"));
 
 const results = [];
@@ -75,6 +76,29 @@ function run(file) {
         assert.deepEqual(actual, generated, "package.json test scripts drifted from ci/test-groups.js");
         assert.ok(groups.byName("p0").integration && groups.byName("sandbox").integration);
         assert.throws(() => groups.byName("nope"), /unknown test group/);
+    });
+
+    await test("the runner accepts complete Node TAP summaries across supported reporter formats", () => {
+        const classic = ["TAP version 13", "1..3", "# tests 3", "# pass 3", "# fail 0"].join("\n");
+        const pretty = ["ℹ tests 2", "ℹ pass 2", "ℹ fail 0"].join("\n");
+        const failed = ["# tests 2", "# pass 1", "# fail 1"].join("\n");
+
+        assert.deepEqual(runner.summaryOf(classic), {
+            passed: 3,
+            total: 3,
+            line: "3/3 passed (TAP; 0 failed)"
+        });
+        assert.deepEqual(runner.summaryOf(pretty), {
+            passed: 2,
+            total: 2,
+            line: "2/2 passed (TAP; 0 failed)"
+        });
+        assert.deepEqual(runner.summaryOf(failed), {
+            passed: 1,
+            total: 2,
+            line: "1/2 passed (TAP; 1 failed)"
+        });
+        assert.strictEqual(runner.summaryOf("# tests 2\n# pass 2"), null);
     });
 
     await test("the tracked-file check names a file a run changed", () => {

@@ -6,7 +6,9 @@
 | A model setting (Main model, a layer's model…) opens this sheet instead
 | of a long <select>: a search box on top and the models under it, filtered
 | as each letter is typed. A tap chooses the model and saves it for that
-| setting; a Clear action empties it. On a phone every dialog is a bottom
+| setting; a Clear action empties it (a layer then inherits Main), and
+| Refresh fetches the list from the provider again, showing when the
+| list on screen was fetched. On a phone every dialog is a bottom
 | sheet (styles/execution.css), from 640px up it is a small dialog.
 |
 |   - every word typed must appear in the name, in any order, any case
@@ -51,7 +53,7 @@ function groupMatches(group, query) {
 
 function PickerBody({ picker }) {
 
-    const { models = [], loading = false, error = null } = picker.list() || {};
+    const { models = [], loading = false, error = null, fetchedAt = null } = picker.list() || {};
     const typed = picker.query.trim();
     const rawGroups = picker.groups ? picker.groups() : null;
     const grouped = Array.isArray(rawGroups) && rawGroups.length > 0;
@@ -102,7 +104,16 @@ function PickerBody({ picker }) {
                 if (firstOffer) picker.choose(firstOffer);
             }}
         />
-        <p class=${`model-picker-note${error ? " is-error" : ""}`} role="status" aria-live="polite">${note}</p>
+        <div class="model-picker-status">
+            <p class=${`model-picker-note${error ? " is-error" : ""}`} role="status" aria-live="polite">${note}${fetchedAt && !error ? html`<span class="model-picker-fetched">${` · fetched ${fetchedLabel(fetchedAt)}`}</span>` : null}</p>
+            ${picker.onRefresh ? html`<button
+                type="button"
+                class="ghost model-picker-refresh"
+                title="Fetch the model list from the provider again"
+                disabled=${Boolean(loading)}
+                onClick=${() => picker.refresh()}
+            >${loading ? "Refreshing…" : "Refresh"}</button>` : null}
+        </div>
         <ul class="model-picker-list" role="listbox" aria-label="Models">
             ${grouped
                 ? visibleGroups.map(group => html`<li key=${group.name} role="presentation" class="model-picker-group">
@@ -139,12 +150,25 @@ function PickerBody({ picker }) {
             type="button"
             class="model-picker-clear"
             onClick=${() => picker.clear()}
-        >Clear model</button>` : null}
+        >${picker.clearLabel || "Clear model"}</button>` : null}
     </div>`;
 }
 
 
-/* the value a group's model saves as: `id/model`, or the plain model for "default" */
+/* "12:03:07" for a fetch today, the date and time otherwise */
+export function fetchedLabel(iso) {
+
+    const at = new Date(iso);
+
+    if (Number.isNaN(at.getTime())) return "";
+
+    const today = new Date().toDateString() === at.toDateString();
+
+    return today ? at.toLocaleTimeString() : at.toLocaleString();
+}
+
+
+/* the value a group's model saves as: `id/model` (a group without a prefix keeps the plain name) */
 function withPrefix(group, name) {
 
     return group.prefix ? `${group.prefix}/${name}` : name;
@@ -160,8 +184,11 @@ function withPrefix(group, name) {
 | regions  store regions whose change redraws the list
 | onChoose (name) => void   (the group's `id/model` value when grouped)
 | onClear  () => void       shown as a footer action; empties the setting
+| clearLabel  the footer action's text ("Clear — inherit Main" for a layer)
+| onRefresh () => void      fetches the list again now (skips the caches);
+|                           list().fetchedAt says when the shown list was fetched
 */
-export function openModelPicker({ title, current = "", list, groups = null, regions = [], onChoose, onClear = null }) {
+export function openModelPicker({ title, current = "", list, groups = null, regions = [], onChoose, onClear = null, clearLabel = null, onRefresh = null }) {
 
     const container = document.createElement("div");
     container.className = "model-picker-content";
@@ -188,6 +215,12 @@ export function openModelPicker({ title, current = "", list, groups = null, regi
         list,
         groups: typeof groups === "function" ? groups : null,
         onClear,
+        clearLabel,
+        onRefresh,
+        refresh() {
+            onRefresh();
+            draw();
+        },
         search(value) {
             picker.query = value;
             draw();

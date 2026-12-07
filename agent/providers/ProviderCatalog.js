@@ -19,9 +19,14 @@
 |
 | A layer's model may be a "Provider/Model" reference: split on the FIRST
 | slash, so "p3/qwen/qwen-2.5" is provider "p3" + model "qwen/qwen-2.5".
-| Without a prefix the provider is "default" (the primary endpoint).
-| With PROVIDERS configured an unknown prefix is a clear error; without
-| any PROVIDERS a slash stays part of the model name (back-compat).
+| There is no virtual "default" provider: an explicit provider is the
+| only source of truth. A bare model (no slash) names no provider
+| (providerId null) and can only run on an endpoint the operator set
+| explicitly (AGENT_BASE_URL / ENDPOINT_<ROLE>_BASE_URL); "default/x" is
+| an error, and so is a prefix PROVIDERS does not know. Only when
+| PROVIDERS is empty AND the caller says an explicit primary endpoint is
+| set does a slashed name stay whole as that endpoint's model
+| (OpenRouter-style ids such as "qwen/qwen-2.5").
 | The legacy "provider:model" short form is ProviderConfig.parseShort.
 |--------------------------------------------------------------------------|
 */
@@ -134,11 +139,13 @@ function findEntry(entries, id) {
 
 /*
 | "p3/qwen/qwen-2.5" -> { providerId: "p3", model: "qwen/qwen-2.5" };
-| a model without a prefix resolves to provider "default" (the primary).
-| With PROVIDERS configured an unknown prefix is a clear error; without
-| any entries a slash stays part of the model name.
+| "gpt-4o" -> { providerId: null, model: "gpt-4o" } (no provider named).
+| "default/x" and an unknown prefix throw a clear error (code
+| unknown_provider). options.primaryEndpoint: an explicit primary
+| endpoint exists, so with an EMPTY catalog a slashed name is kept whole
+| as that endpoint's model instead of being refused.
 */
-function resolveRef(value, entries) {
+function resolveRef(value, entries, { primaryEndpoint = false } = {}) {
 
     const text = String(value || "").trim();
 
@@ -146,21 +153,30 @@ function resolveRef(value, entries) {
 
     const slash = text.indexOf("/");
 
-    if (slash <= 0) return { providerId: "default", model: text };
+    if (slash <= 0) return { providerId: null, model: text };
 
     const prefix = text.slice(0, slash);
     const model = text.slice(slash + 1);
+    const list = entries || [];
+    const known = list.map(entry => entry.id).join(", ");
 
-    if (prefix === "default") return { providerId: "default", model };
-
-    if (findEntry(entries, prefix)) return { providerId: prefix, model };
-
-    if ((entries || []).length > 0) {
-        const known = entries.map(entry => entry.id).join(", ");
-        throw configError(`unknown provider id "${prefix}" in "${text}"; PROVIDERS has: ${known}`);
+    if (prefix === "default") {
+        throw Object.assign(configError(
+            `"${text}": there is no "default" provider; name a PROVIDERS entry ` +
+            `(${known ? `PROVIDERS has: ${known}` : "PROVIDERS is empty"}) or use a bare model on AGENT_BASE_URL`
+        ), { code: "unknown_provider", providerId: prefix });
     }
 
-    return { providerId: "default", model: text };
+    if (findEntry(list, prefix)) return { providerId: prefix, model };
+
+    if (list.length === 0 && primaryEndpoint) {
+        return { providerId: null, model: text };
+    }
+
+    throw Object.assign(configError(
+        `unknown provider id "${prefix}" in "${text}"; ` +
+        (known ? `PROVIDERS has: ${known}` : "PROVIDERS is empty — add the provider in the LLM settings")
+    ), { code: "unknown_provider", providerId: prefix });
 }
 
 

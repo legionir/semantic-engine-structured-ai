@@ -15,23 +15,32 @@ import { SettingsBody } from "./settings-body.js";
 import { failureText, notifyError } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
+import { forgetProviderModels } from "./providers-view.js";
 
 
 /* one aggregate request per catalog; a failure is kept for 10 s so a
-   redraw does not repeat the same upstream fan-out */
-function loadModelCatalog() {
+   redraw does not repeat the same upstream fan-out. `refresh` (the
+   picker's Refresh) skips both this cache and the server's, and drops
+   the per-provider lists so they are fetched again too. */
+function loadModelCatalog({ refresh = false } = {}) {
 
-    if (state.modelCatalog && state.modelCatalog.expiresAt > Date.now()) {
+    if (!refresh && state.modelCatalog && state.modelCatalog.expiresAt > Date.now()) {
         return state.modelCatalog.promise;
     }
 
+    if (refresh) forgetProviderModels();
+
+    /* a success is reused for 5 min, like the server's own cache */
     const entry = { expiresAt: Infinity, promise: null };
     state.modelCatalogLoading = true;
     touch("settings");
 
-    entry.promise = apiFetch("/api/models")
+    entry.promise = apiFetch(`/api/models${refresh ? "?refresh=1" : ""}`)
         .then(async response => {
             const payload = await response.json().catch(() => ({}));
+            if (Array.isArray(payload.roles)) {
+                state.modelRoles = payload.roles;
+            }
             if (!response.ok) {
                 throw new Error(payload.error || `Model endpoint returned HTTP ${response.status}.`);
             }
@@ -41,6 +50,7 @@ function loadModelCatalog() {
             return payload;
         })
         .then(catalog => {
+            entry.expiresAt = Date.now() + 5 * 60_000;
             if (state.modelCatalog === entry) {
                 state.modelCatalogLoading = false;
                 state.modelCatalogResult = { catalog };
@@ -62,6 +72,23 @@ function loadModelCatalog() {
     state.modelCatalog = entry;
 
     return entry.promise;
+}
+
+
+/* what each role runs on now (model, source, provider) — no upstream call */
+async function loadEffectiveModels() {
+
+    try {
+        const response = await apiFetch("/api/models/effective");
+        if (!response.ok) return;
+        const payload = await response.json().catch(() => ({}));
+        if (Array.isArray(payload.roles)) {
+            state.modelRoles = payload.roles;
+            touch("settings");
+        }
+    } catch {
+        /* the list keeps what it has */
+    }
 }
 
 
@@ -111,7 +138,10 @@ async function saveSetting(setting, control) {
     }
 
     if (setting.secret) control.value = "";
-    if (modelCatalogConfigChanged(setting.key)) forgetModelCatalog();
+    if (modelCatalogConfigChanged(setting.key)) {
+        forgetModelCatalog();
+        void loadEffectiveModels();
+    }
 
     markSetting(setting.key, "saved");
     setTimeout(() => {
@@ -172,7 +202,10 @@ async function resetSetting(setting) {
         return;
     }
 
-    if (modelCatalogConfigChanged(setting.key)) forgetModelCatalog();
+    if (modelCatalogConfigChanged(setting.key)) {
+        forgetModelCatalog();
+        void loadEffectiveModels();
+    }
 
     markSetting(setting.key, null);
     loadSettings();
@@ -219,6 +252,7 @@ function mountSettings(handle, kind) {
             ui,
             status: state.settingsStatus,
             catalog: state.modelCatalogResult,
+            roles: state.modelRoles,
             loading: state.settingsLoading,
             catalogLoading: state.modelCatalogLoading,
             policy: llm ? null : {
@@ -231,7 +265,7 @@ function mountSettings(handle, kind) {
             onSave: saveSetting,
             onReset: resetSetting,
             onClear: clearSetting,
-            onModels: () => loadModelCatalog().catch(() => {})
+            onModels: options => loadModelCatalog(options).catch(() => {})
         }),
         ["settings", "header"],
         {},
@@ -368,4 +402,4 @@ export function changeApprovalMode(value) {
 
 
 /* the Options sheet draws a few of the same rows */
-export { loadModelCatalog, resetSetting, saveSetting };
+export { loadModelCatalog, loadEffectiveModels, clearSetting, resetSetting, saveSetting };

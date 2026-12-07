@@ -101,15 +101,11 @@ const bindKits = require("./host/bindings");
 |--------------------------------------------------------------------------
 */
 
-/* no built-in default endpoint: without configuration the executor refuses
-   to send, and the LLM settings panel (or the environment) decides where
-   requests go */
-const DEFAULT_BASE_URL = "";
-
-
+/* no built-in default endpoint: where a request goes is resolved from
+   an explicit provider (PROVIDERS entry or a configured base URL) in
+   ProviderResolution, and without one the executor refuses to send */
 const endpointProfiles = createEndpointProfiles({
     settings,
-    defaultBaseUrl: DEFAULT_BASE_URL,
     getRunEffort: () => runManager.current()?.reasoningEffort || null,
     schemaAllowed: (endpoint, role) =>
         responseFormatAllowed(schemaKeyFor(endpoint, role))

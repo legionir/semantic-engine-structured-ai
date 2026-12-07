@@ -92,7 +92,7 @@ function agentEntry(runtime, agent, kind) {
         maxTurns: agent.max_turns ?? null,
         temperature: agent.temperature ?? null,
         model: agent.model ?? null,
-        effective_model: resolved.model,
+        effective_model: resolved.model_ref || resolved.model,
         model_source: resolved.model_source,
         override: overrideOf(runtime, agent.name),
         instructions: kind === "internal"
@@ -250,7 +250,8 @@ function validate(runtime, name, body) {
             try {
                 core.ProviderCatalog.resolveRef(
                     body.model,
-                    core.ProviderCatalog.parse(runtime.settings.get("PROVIDERS"))
+                    core.ProviderCatalog.parse(runtime.settings.get("PROVIDERS")),
+                    { primaryEndpoint: core.ProviderResolution.hasPrimaryEndpoint(runtime.settings) }
                 );
             } catch (error) {
                 errors.model = error.message;

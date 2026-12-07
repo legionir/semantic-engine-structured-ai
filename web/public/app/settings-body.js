@@ -148,34 +148,48 @@ const ROLE_LABELS = Object.freeze({ MAIN: "Main", L1: "L1", L2: "L2", L3: "L3", 
 const SOURCE_LABELS = Object.freeze({
     console: "this session",
     agent: "agent definition",
-    layer: "layer"
+    layer: "layer",
+    "inherited:MAIN": "inherited from Main"
 });
 
 /*
-| There is no default model: what a role runs on is the session pick,
-| else the agent's own model, else its layer — and an empty one refuses
-| to run. This block shows that resolution (from /api/models' `roles`,
-| the runtime's endpoint overview) instead of a phantom default row.
+| There is no default model: what a role runs on is the session pick
+| (Main only), else the agent's own model, else its layer, else — for
+| L1–L3 and Summary — Main's layer model ("inherited:MAIN"); an empty
+| Main refuses to run. This block shows that resolution (the runtime's
+| endpoint overview: /api/models' `roles` or /api/models/effective),
+| with the provider each role resolves to and the error when it cannot.
+| The Options sheet draws the same list in place of a "Main model" row.
 */
-function EffectiveModels({ roles, term }) {
+export function EffectiveModels({ roles, term = "", compact = false }) {
 
     const list = Array.isArray(roles) ? roles : [];
     const show = term === "" || "models in effect effective model".includes(term);
 
+    const items = html`<ul class="effective-model-list">
+        ${list.map(entry => html`<li
+            key=${entry.role}
+            class=${`effective-model${entry.model ? "" : " is-unset"}${entry.error ? " is-error" : ""}`}
+            data-role=${entry.role}
+            title=${entry.error ? entry.error.message : ""}
+        >
+            <span class="effective-role">${ROLE_LABELS[entry.role] || entry.role}</span>
+            <span class="effective-model-name">${entry.model || "not set"}</span>
+            <span class="effective-provider">${entry.provider || ""}</span>
+            <span class="effective-source" data-source=${entry.model_source || ""}>${SOURCE_LABELS[entry.model_source] || entry.model_source || ""}</span>
+            ${entry.error ? html`<span class="badge warn effective-error">${entry.error.code || "error"}</span>` : null}
+        </li>`)}
+    </ul>`;
+
+    if (compact) {
+        return html`<div class="effective-models compact" hidden=${list.length === 0}>${items}</div>`;
+    }
+
     return html`<div class="group effective-models" hidden=${!show || list.length === 0}>
         <h3>models in effect</h3>
         <div class="group-card">
-            <p class="section-note">What each role runs on right now: a session pick wins, then the agent's own model, then the layer. Empty means the role refuses to run until a model is set.</p>
-            <ul class="effective-model-list">
-                ${list.map(entry => html`<li
-                    key=${entry.role}
-                    class=${`effective-model${entry.model ? "" : " is-unset"}`}
-                >
-                    <span class="effective-role">${ROLE_LABELS[entry.role] || entry.role}</span>
-                    <span class="effective-model-name">${entry.model || "not set"}</span>
-                    <span class="effective-source">${SOURCE_LABELS[entry.model_source] || entry.model_source || ""}</span>
-                </li>`)}
-            </ul>
+            <p class="section-note">What each role runs on right now: a session pick (Main only) wins, then the agent's own model, then the layer; an empty L1–L3 or Summary inherits Main's model. An empty Main refuses to run.</p>
+            ${items}
         </div>
     </div>`;
 }
@@ -224,7 +238,7 @@ function PolicyRow({ policy, term }) {
 | never receives endpoint groups (isLlmSetting splits the list), so only
 | its own groups and the policy row are drawn there.
 */
-export function SettingsBody({ list, ui, status, catalog, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels }) {
+export function SettingsBody({ list, ui, status, catalog, roles = null, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels }) {
 
     const term = ui.filter;
 
@@ -275,7 +289,7 @@ export function SettingsBody({ list, ui, status, catalog, loading = false, catal
                 onClear=${onClear}
                 onModels=${onModels}
             />
-            <${EffectiveModels} roles=${catalog?.catalog?.roles} term=${term} />
+            <${EffectiveModels} roles=${catalog?.catalog?.roles || roles} term=${term} />
             <${ConfigSection}
                 title="global config"
                 note="Applies to every layer; a value a layer sets of its own overrides it for that layer."

@@ -18,6 +18,7 @@ const { fromSettings, inherit } = require("./ProviderConfig");
 const { providerNames } = require("./ProviderRegistry");
 const ProviderCatalog = require("./ProviderCatalog");
 const { ROLES } = require("./EndpointProfiles");
+const { hasPrimaryEndpoint } = require("./ProviderResolution");
 const { logs } = require("../runtime/LogStore");
 
 const warnedLayers = new Set();
@@ -60,6 +61,20 @@ function hasMultiProviderConfig(settings) {
     }
 
     return false;
+}
+
+
+const warnedBroken = new Set();
+
+
+function warnBrokenLayer(role, error) {
+
+    const key = `${role}|${error.message}`;
+
+    if (warnedBroken.has(key)) return;
+
+    warnedBroken.add(key);
+    logs.warn("ai", `ENDPOINT_${role}_MODEL cannot be routed: ${error.message}`);
 }
 
 
@@ -114,20 +129,32 @@ function applyRoleProfileOverrides(settings, spec, profile, primaryProvider) {
    layer's spec is built so it wins over PROVIDER_ROLES — a plain layer
    model used to be dropped whenever the role config named another
    provider, silently sending the layer's request somewhere else. */
-function layerRoles(settings, baseConfig, entries) {
+function layerRoles(settings, baseConfig, entries, requestRole = null) {
 
     const out = {};
 
     for (const role of ROLES) {
 
-        const ref = ProviderCatalog.resolveRef(settings.get(`ENDPOINT_${role}_MODEL`), entries);
+        let ref;
+
+        try {
+            ref = ProviderCatalog.resolveRef(settings.get(`ENDPOINT_${role}_MODEL`), entries, {
+                primaryEndpoint: hasPrimaryEndpoint(settings, role)
+            });
+        } catch (error) {
+            /* a broken ref fails its own role's requests (the executor
+               refuses them first), never another role's */
+            if (!requestRole || role === requestRole) throw error;
+            warnBrokenLayer(role, error);
+            continue;
+        }
 
         if (!ref) continue;
 
         const temperature = Number(settings.get(`ENDPOINT_${role}_TEMPERATURE`));
         let raw;
 
-        if (ref.providerId === "default") {
+        if (!ref.providerId) {
             raw = { model: ref.model };
         } else {
             const entry = ProviderCatalog.findEntry(entries, ref.providerId);
@@ -163,20 +190,16 @@ function roleFallbacks(settings, role, entries, main) {
                 const prefix = text.slice(0, slash);
                 const model = text.slice(slash + 1);
 
-                if (prefix === "default") {
-                    return inherit({ model }, main, "fallback");
-                }
-
                 const entry = ProviderCatalog.findEntry(entries, prefix);
 
                 if (entry) {
                     return inherit(ProviderCatalog.rawSpecFor(entry, model, settings), main, "fallback");
                 }
 
-                if (entries.length > 0) {
-                    /* resolveRef wording: the id is unknown */
-                    ProviderCatalog.resolveRef(text, entries);
-                }
+                /* resolveRef wording: "default/" and an unknown id are
+                   errors; only an empty catalog with an explicit primary
+                   endpoint keeps a slashed name whole */
+                ProviderCatalog.resolveRef(text, entries, { primaryEndpoint: hasPrimaryEndpoint(settings, role) });
             }
         }
 
@@ -198,7 +221,7 @@ function routedConfig(settings, profile) {
     }
 
     /* layers win over PROVIDER_ROLES (item 20), with a warning */
-    for (const [role, spec] of Object.entries(layerRoles(settings, baseConfig, entries))) {
+    for (const [role, spec] of Object.entries(layerRoles(settings, baseConfig, entries, profile && (profile.role || "MAIN")))) {
         if (roles[role]) warnLayerOverride(role);
         roles[role] = apply(spec);
     }
@@ -212,9 +235,13 @@ function routedConfig(settings, profile) {
        chain still attaches on top; a layer-sourced profile is skipped —
        layerRoles already built that spec. */
     const role = profile && (profile.role || "MAIN");
+    /* "inherited:MAIN" (an empty layer running on MAIN's model) builds
+       its role from MAIN's provider ref the same way — unless
+       PROVIDER_ROLES configured that role explicitly: explicit beats
+       inherited */
     const hasWinner = profile && profile.model && profile.model_source !== "layer" &&
         (profile.provider_id || profile.model_source === "console" || profile.model_source === "agent") &&
-        !(profile.model_source === "default" && roles[role]);
+        !(profile.model_source === "inherited:MAIN" && roles[role]);
     if (hasWinner) {
         const roleTemp = Number(settings.get(`ENDPOINT_${role}_TEMPERATURE`));
         const chosenTemp = roleTemp >= 0
