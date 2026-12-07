@@ -69,7 +69,8 @@ module.exports = async function filesystemCases(ctx) {
             path: file,
             content: second,
             mode: "append",
-            deduplicate: true
+            deduplicate: true,
+            deduplicate_overlap: Buffer.byteLength(second)
         });
 
         assert.equal(appended.bytes_written, Buffer.byteLength(second));
@@ -91,7 +92,8 @@ module.exports = async function filesystemCases(ctx) {
             path: file,
             content,
             mode: "append",
-            deduplicate: true
+            deduplicate: true,
+            deduplicate_overlap: Buffer.byteLength(content.slice(0, split))
         });
 
         assert.equal(resumed.deduplicated, true);
@@ -102,12 +104,21 @@ module.exports = async function filesystemCases(ctx) {
             path: file,
             content,
             mode: "append",
-            deduplicate: true
+            deduplicate: true,
+            deduplicate_overlap: Buffer.byteLength(content)
         });
 
         assert.equal(duplicate.deduplicated, true);
         assert.equal(duplicate.bytes_written, 0);
         assert.equal(fs.readFileSync(path.join(WORKSPACE, file), "utf8"), content);
+    });
+
+
+    await test("fs_write does not infer a retry overlap from coincidental matching text", async () => {
+        const file = "chunked/false-overlap.txt";
+        await run("fs_write", { path: file, content: "abc" });
+        await run("fs_write", { path: file, content: "abcx", mode: "append", deduplicate: true });
+        assert.equal(fs.readFileSync(path.join(WORKSPACE, file), "utf8"), "abcabcx");
     });
 
     await test("fs_read supports line windows and tail", async () => {
