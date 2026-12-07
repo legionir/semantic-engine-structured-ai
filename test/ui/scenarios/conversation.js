@@ -549,6 +549,7 @@ module.exports = async function Conversation({ test, card, console_ }) {
 
         reasoning.open = true;
         chat.scrollTop = 37;
+        chat.dispatch("scroll");
 
         /* plan T5: wait for the waiting timer to tick (it rewrites the
            elapsed time), not for a fixed time */
