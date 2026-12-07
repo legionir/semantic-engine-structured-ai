@@ -152,7 +152,18 @@ export const stickToBottom = {
     },
 
     after(container, atBottom) {
-        if (atBottom) container.scrollTop = container.scrollHeight;
+        if (!atBottom) return;
+
+        const moveToBottom = () => {
+            container.scrollTop = container.scrollHeight;
+        };
+
+        moveToBottom();
+
+        const appliedTop = container.scrollTop;
+        globalThis.requestAnimationFrame?.(() => {
+            if (container.scrollTop === appliedTop) moveToBottom();
+        });
     }
 };
 
