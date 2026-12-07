@@ -251,7 +251,8 @@ function windDownAction(error, host, { changedFiles = null, snapshotsAvailable =
         },
         stop_reason: reason,
         ...(detail ? { stop_detail: detail } : {}),
-        wind_down: true
+        wind_down: true,
+        changed_files: Array.isArray(changedFiles) ? changedFiles.length : null
     };
 }
 
