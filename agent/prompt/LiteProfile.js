@@ -1,26 +1,18 @@
 "use strict";
 
 /*
-|--------------------------------------------------------------------------
+|---------------------------------------------------------------------------
 | Lite profile (plan P1)
-|--------------------------------------------------------------------------
+|---------------------------------------------------------------------------
 |
 | AGENT_PROFILE=lite is for small and local models, where an 80 KB first
 | request is most of the context window and most of the latency. The main
-| agent gets:
-|
-|   - twelve tools: read, list, write, edit, patch, run a command (which is
-|     also how it searches), git status/diff, the plan and skill_get;
-|   - one short system prompt (system_prompt_lite.txt) instead of the
-|     orchestrator prompt and the execution rules;
-|   - no skill index (skill_get's description names the skills), no
-|     personas and no agents: delegation is off;
-|   - no response_format schema: the tools travel as native tool
-|     declarations, and the reader accepts native calls, the action JSON
-|     and a plain-text final answer (plan P3).
+| agent gets a compact set of core tools. L1 specialists can use the same
+| compact set, but only tools already granted by that specialist's own
+| definition remain available.
 |
 | The full profile (the default) is unchanged.
-|--------------------------------------------------------------------------
+|---------------------------------------------------------------------------
 */
 
 const settings = require("../config");
@@ -48,17 +40,19 @@ function isLite(role) {
 }
 
 
-/* A depth-1 specialist can use the compact tool profile independently
-   of the main orchestrator's profile. */
+/* Apply the compact profile without expanding the agent's capabilities. */
 function applyToAgentProfile(definition, role) {
 
     if (role !== "L1" || !isLite(role) || !definition) {
         return definition;
     }
 
+    const grants = Array.isArray(definition.tools) ? definition.tools : [];
+    const wildcard = grants.includes("*");
+
     return {
         ...definition,
-        tools: [...LITE_TOOLS],
+        tools: LITE_TOOLS.filter(name => wildcard || grants.includes(name)),
         skills: [],
         delegation: {
             ...(definition.delegation || {}),
