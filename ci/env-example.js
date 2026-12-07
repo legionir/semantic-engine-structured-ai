@@ -184,7 +184,15 @@ function main(argv = process.argv.slice(2)) {
             process.stdout.write(".env.example is up to date\n");
             return 0;
         }
-        process.stderr.write(".env.example is out of date: run node ci/env-example.js\n");
+        const expectedLines = expected.split("\n");
+        const currentLines = current.replace(/\r\n/g, "\n").split("\n");
+        const mismatch = expectedLines.findIndex((line, index) => line !== currentLines[index]);
+        process.stderr.write(
+            ".env.example is out of date at line " + (mismatch + 1) +
+            ": expected " + JSON.stringify(expectedLines[mismatch]) +
+            ", got " + JSON.stringify(currentLines[mismatch]) +
+            ". Run node ci/env-example.js.\n"
+        );
         return 1;
     }
 

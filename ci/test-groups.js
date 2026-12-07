@@ -163,6 +163,7 @@ const GROUPS = [
             "test/runtime/plan-only-intent.test.js",
             "test/runtime/write-guidance.test.js",
             "test/runtime/rt-findings.test.js",
+            "test/runtime/run-budget-extension.test.js",
             "test/runtime/delegation-plan-guard.test.js",
             "test/runtime/sandbox-health.test.js",
             "test/runtime/snapshot-git-init.test.js"

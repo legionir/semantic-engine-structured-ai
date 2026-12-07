@@ -54,3 +54,6 @@ A terminal state (`completed`, `failed`, `cancelled`) is final: nothing overwrit
 
 Enforced by: `test/runs/run-terminal.test.js`, `test/runs/queued-cancel.test.js`, `test/web/project-concurrency.test.js`,
 `test/tools/process-reliability.test.js`.
+
+
+A run with an open plan derives its time budget from the number of pending and in-progress steps (three minutes per open step, bounded by MAX_RUN_MS_CAP). The configured MAX_RUN_MS remains the minimum. At 80% elapsed, the runtime emits `run:budget_warning`; increasing MAX_RUN_MS from the Settings panel recalculates the active deadline and reschedules an in-flight request timer without cancelling the run.

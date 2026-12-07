@@ -14,6 +14,7 @@
 */
 
 const settings = require("../config");
+const events = require("../events");
 
 
 module.exports = function createRunLimits(host) {
@@ -32,7 +33,26 @@ module.exports = function createRunLimits(host) {
             return settings.get("MAX_RUN_MS");
         }
 
-        return deadline - Date.now();
+        const remaining = deadline - Date.now();
+        const maxRunMs = deadline - (currentRun().started_at || Date.now());
+
+        if (
+            remaining > 0 &&
+            maxRunMs > 0 &&
+            remaining <= maxRunMs * 0.2 &&
+            !currentRun().budget_warning_sent
+        ) {
+            currentRun().budget_warning_sent = true;
+            events.emit("run:budget_warning", {
+                agent: "main_agent",
+                run_id: currentRun().id,
+                max_run_ms: maxRunMs,
+                remaining_ms: remaining,
+                elapsed_ms: runElapsedMs()
+            });
+        }
+
+        return remaining;
     }
 
 
@@ -90,7 +110,7 @@ module.exports = function createRunLimits(host) {
         }
 
         return `the run budget of ${
-            settings.get("MAX_RUN_MS")
+            runDeadlineAt() - (currentRun().started_at || Date.now())
         } ms (MAX_RUN_MS) was spent after ${runElapsedMs()} ms`;
     }
 
@@ -136,38 +156,24 @@ module.exports = function createRunLimits(host) {
         const controller =
             new AbortController();
 
-        const remainingMs =
-            runRemainingMs();
-
-        /* 0: no total cap (plan P5); the stream's own clocks decide */
         const explicitBudget = Number(timeoutOverride) > 0;
         const requestCeiling =
             timeoutOverride ||
             settings.get("MAX_REQUEST_MS") ||
             Infinity;
-
-        /*
-        | A streamed request is governed by the idle-aware clocks
-        | (ChatStream's first-token and idle watchdogs): a chunk in flight
-        | keeps it alive, so MAX_REQUEST_MS must not cut a healthy stream
-        | with a raw wall timer. An explicit per-role budget (the summary
-        | cap) and the run deadline stay hard.
-        */
         const ceilingIsRaw =
             explicitBudget || settings.get("MODEL_STREAM") !== true;
+        const state = { reason: null };
+        let timer = null;
+        let boundedByRun = false;
+        let timeoutMs = 0;
 
-        /*
-        | Whichever limit is closer decides both the timer and the message,
-        | so a run that dies from its deadline is not reported as a slow
-        | endpoint.
-        */
-
-        const boundedByRun =
-            remainingMs < requestCeiling;
-
-        /* setTimeout fires at once past 2^31-1 ms, so a far deadline waits that long */
-        const timeoutMs =
-            Math.max(
+        function scheduleTimeout() {
+            if (controller.signal.aborted) return;
+            clearTimeout(timer);
+            const remainingMs = runRemainingMs();
+            boundedByRun = remainingMs < requestCeiling;
+            timeoutMs = Math.max(
                 1,
                 Math.min(
                     ceilingIsRaw ? requestCeiling : Infinity,
@@ -175,28 +181,23 @@ module.exports = function createRunLimits(host) {
                     2147483647
                 )
             );
+            timer = setTimeout(() => {
+                state.reason = boundedByRun
+                    ? budgetSentence()
+                    : `request timed out after ${timeoutMs} ms (MAX_REQUEST_MS)`;
+                if (boundedByRun) cancelRun("deadline");
+                controller.abort();
+            }, timeoutMs);
+        }
 
-        const state = {
-            reason: null
+        const onSettingsChange = ({ key }) => {
+            if (["MAX_RUN_MS", "MAX_RUN_MS_PER_STEP", "MAX_RUN_MS_CAP"].includes(key)) {
+                scheduleTimeout();
+            }
         };
 
-        const timer =
-            setTimeout(
-                () => {
-
-                    state.reason =
-                        boundedByRun
-                            ? budgetSentence()
-                            : `request timed out after ${timeoutMs} ms (MAX_REQUEST_MS)`;
-
-                    if (boundedByRun) {
-                        cancelRun("deadline");
-                    }
-
-                    controller.abort();
-                },
-                timeoutMs
-            );
+        settings.bus.on("change", onSettingsChange);
+        scheduleTimeout();
 
         const onRunAbort = () => {
 
@@ -242,6 +243,7 @@ module.exports = function createRunLimits(host) {
             release() {
 
                 clearTimeout(timer);
+                settings.bus.off("change", onSettingsChange);
 
                 if (currentRun().controller) {
 

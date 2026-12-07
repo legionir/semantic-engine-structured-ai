@@ -66,6 +66,7 @@ const EVENT_TYPES = Object.freeze([
     "response:repaired",
     "run:auto_continue",
     "run:auto_stopped",
+    "run:budget_warning",
     "run:continue",
     "run:correction",
     "run:cost",
