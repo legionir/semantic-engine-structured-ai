@@ -72,7 +72,12 @@ async function ruleOnly(reason) {
 
     const { pathToFileURL } = require("url");
     const { stickToBottom } = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "web", "public", "app", "dom.js")).href);
-    const chat = top => ({ scrollHeight: 2000, clientHeight: 500, scrollTop: top });
+    const chat = top => ({
+        scrollHeight: 2000,
+        clientHeight: 500,
+        scrollTop: top,
+        addEventListener() {}
+    });
 
     assert.equal(stickToBottom.before(chat(1500)), true, "at the bottom");
     assert.equal(stickToBottom.before(chat(1460)), true, "within 48px of it");
