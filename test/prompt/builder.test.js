@@ -317,6 +317,24 @@ async function main() {
 
         assert.ok(!("tools" in summary) || summary.tools === undefined);
         assert.ok(!("response_format" in summary));
+        assert.equal(summary.max_tokens, runtime.settings.get("MAX_RESPONSE_TOKENS"));
+
+        const originalCeiling = runtime.settings.get("MAX_RESPONSE_TOKENS");
+        runtime.settings.set("MAX_RESPONSE_TOKENS", 4096);
+
+        for (const [name, options] of variants) {
+            const request = runtime.buildAgentRequest(options);
+            assert.equal(request.max_tokens, 4096, `${name}: response token ceiling must be present`);
+        }
+
+        runtime.settings.set("MAX_RESPONSE_TOKENS", 0);
+        const explicitSummary = runtime.buildAgentRequest({
+            ...variants[1][1],
+            agentDefinition: { max_tokens: 2048 }
+        });
+        assert.equal(explicitSummary.max_tokens, 2048, "an explicit summariser limit remains available when the global ceiling is disabled");
+
+        runtime.settings.set("MAX_RESPONSE_TOKENS", originalCeiling);
 
     });
 
