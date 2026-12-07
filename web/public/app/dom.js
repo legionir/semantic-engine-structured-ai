@@ -146,6 +146,11 @@ export function bind(regions, apply) {
 
 const scrollStates = new WeakMap();
 
+function isAtBottom(top, height, client) {
+    const maxTop = Math.max(0, height - client);
+    return maxTop === 0 ? top <= 0 : maxTop - top <= 48;
+}
+
 function scrollState(container) {
 
     let state = scrollStates.get(container);
@@ -157,7 +162,7 @@ function scrollState(container) {
     const client = Number(container.clientHeight) || 0;
 
     state = {
-        atBottom: height - top - client <= 48,
+        atBottom: isAtBottom(top, height, client),
         top,
         height,
         client
@@ -167,10 +172,8 @@ function scrollState(container) {
         const height = container.scrollHeight;
         const client = container.clientHeight;
         const top = container.scrollTop;
-        const dimensionsChanged = height !== state.height || client !== state.client;
-
-        if (!dimensionsChanged || top > state.top + 48) {
-            state.atBottom = height - top - client <= 48;
+        if (top !== state.top) {
+            state.atBottom = isAtBottom(top, height, client);
         }
 
         state.top = top;
@@ -202,11 +205,7 @@ export const stickToBottom = {
         const top = Number(container.scrollTop) || 0;
         const height = Number(container.scrollHeight) || 0;
         const client = Number(container.clientHeight) || 0;
-        const dimensionsChanged = height !== state.height || client !== state.client;
-
-        if (!dimensionsChanged || top > state.top + 48) {
-            state.atBottom = height - top - client <= 48;
-        }
+        state.atBottom = isAtBottom(top, height, client);
 
         state.top = top;
         state.height = height;
