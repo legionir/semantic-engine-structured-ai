@@ -11,6 +11,50 @@ const BestEffort = require("../../runtime/BestEffort");
 const AtomicFile = require("../../persistence/AtomicFile");
 
 
+function suffixPrefixOverlap(current, chunk) {
+
+    if (current.length === 0 || chunk.length === 0) {
+        return 0;
+    }
+
+    const prefix = new Uint32Array(chunk.length);
+
+    for (let index = 1, matched = 0; index < chunk.length; index++) {
+
+        while (matched > 0 && chunk[index] !== chunk[matched]) {
+            matched = prefix[matched - 1];
+        }
+
+        if (chunk[index] === chunk[matched]) {
+            matched++;
+        }
+
+        prefix[index] = matched;
+    }
+
+    const tail =
+        current.subarray(Math.max(0, current.length - chunk.length));
+
+    let matched = 0;
+
+    for (const byte of tail) {
+
+        while (
+            matched > 0 &&
+            (matched === chunk.length || byte !== chunk[matched])
+        ) {
+            matched = prefix[matched - 1];
+        }
+
+        if (byte === chunk[matched]) {
+            matched++;
+        }
+    }
+
+    return matched;
+}
+
+
 /*
 |--------------------------------------------------------------------------
 | fs_write
@@ -59,20 +103,11 @@ async function fsWrite(args, context) {
         const chunk =
             Buffer.from(args.content, "utf8");
 
-        const maxOverlap =
-            Math.min(current.length, chunk.length);
+        deduplicatedBytes =
+            suffixPrefixOverlap(current, chunk);
 
-        for (let overlap = maxOverlap; overlap > 0; overlap--) {
-
-            if (
-                current.subarray(current.length - overlap).equals(
-                    chunk.subarray(0, overlap)
-                )
-            ) {
-                deduplicatedBytes = overlap;
-                contentToAppend = chunk.subarray(overlap);
-                break;
-            }
+        if (deduplicatedBytes > 0) {
+            contentToAppend = chunk.subarray(deduplicatedBytes);
         }
 
         if (contentToAppend.length === 0) {
