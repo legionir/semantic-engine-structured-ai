@@ -24,6 +24,8 @@ export function modelValue(group, name) {
 function ModelPicker({ model, modelGroups, onModelChange }) {
 
     const groups = (modelGroups || []).filter(group => (group.models || []).length > 0);
+    /* a provider whose list failed says so instead of vanishing */
+    const failed = (modelGroups || []).filter(group => (group.models || []).length === 0 && group.error);
     /* a saved choice whose provider disappeared stays selectable */
     const known = new Set(groups.flatMap(group => group.models.map(name => modelValue(group, name))));
     const stray = model && !known.has(model) ? [model] : [];
@@ -38,6 +40,8 @@ function ModelPicker({ model, modelGroups, onModelChange }) {
                 <optgroup key=${group.name} label=${group.name}>
                     ${group.models.map(name => html`<option value=${modelValue(group, name)}>${name}</option>`)}
                 </optgroup>`)}
+            ${failed.map(group => html`<option key=${`error-${group.name}`} disabled value="">${`${group.name}: list unavailable`}</option>`)}
+            <option value="__refresh_models__">↻ Refresh model list</option>
         </select>`;
 }
 

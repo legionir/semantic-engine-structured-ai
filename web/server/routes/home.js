@@ -128,23 +128,27 @@ async function dashboardRoutes(ctx, request) {
 /* The chat's model picker options: the primary catalog plus every
    PROVIDERS entry's own list, each fetched from its provider. A dead
    endpoint fails only its own group — the rest of the picker stays. */
-async function chatModelGroups(settings) {
+async function chatModelGroups(settings, { refresh = false } = {}) {
 
-    const { listModels } = core.ModelCatalog;
+    const { listModelsDetailed } = core.ModelCatalog;
     const { parse } = core.ProviderCatalog;
     const groups = [];
     const errors = {};
 
     const push = async (name, prefix, load) => {
         try {
-            groups.push({ name, prefix, models: await load() });
+            const listing = await load();
+            groups.push({
+                name,
+                prefix,
+                models: listing.models,
+                fetched_at: listing.fetchedAt
+            });
         } catch (error) {
             errors[name] = String(error.message || error);
             groups.push({ name, prefix, models: [] });
         }
     };
-
-    await push("default", "", () => listModels({ role: "MAIN" }));
 
     let entries = [];
     try {
@@ -154,7 +158,10 @@ async function chatModelGroups(settings) {
     }
 
     for (const entry of Array.isArray(entries) ? entries : []) {
-        await push(entry.id, entry.id, () => listModels({ provider: entry.id }));
+        await push(entry.id, entry.id, () => listModelsDetailed({
+            provider: entry.id,
+            refresh
+        }));
     }
 
     return { groups, errors };
@@ -181,7 +188,8 @@ async function chatRoutes(ctx, request) {
 
     /* before CHAT_PATH: the regex would match "models" as a chat id */
     if (pathname === "/api/chats/models" && req.method === "GET") {
-        const { groups, errors } = await chatModelGroups(ctx.runtime.settings);
+        const refresh = new URL(req.url, "http://localhost").searchParams.get("refresh") === "1";
+        const { groups, errors } = await chatModelGroups(ctx.runtime.settings, { refresh });
         sendJson(res, 200, { groups, errors });
         return true;
     }

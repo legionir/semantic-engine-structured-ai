@@ -150,8 +150,7 @@ const TWO_PROVIDERS = JSON.stringify([
 
 const profiles = createEndpointProfiles({
     settings,
-    schemaAllowed: () => true,
-    defaultBaseUrl: "http://localhost:4414/p/smart_routing/v1"
+    schemaAllowed: () => true
 });
 
 function requestBody() {
@@ -198,15 +197,23 @@ async function main() {
         assert.deepEqual(ProviderCatalog.resolveRef("p-oai/gpt-4.1", entries), { providerId: "p-oai", model: "gpt-4.1" });
         assert.deepEqual(ProviderCatalog.resolveRef("p-orouter/qwen/qwen-2.5", entries),
             { providerId: "p-orouter", model: "qwen/qwen-2.5" });
-        assert.deepEqual(ProviderCatalog.resolveRef("gpt-4o", entries), { providerId: "default", model: "gpt-4o" });
-        assert.deepEqual(ProviderCatalog.resolveRef("default/x", entries), { providerId: "default", model: "x" });
+        /* item 3: no virtual "default" provider — a bare model names none */
+        assert.deepEqual(ProviderCatalog.resolveRef("gpt-4o", entries), { providerId: null, model: "gpt-4o" });
+        assert.throws(() => ProviderCatalog.resolveRef("default/x", entries),
+            error => error.code === "unknown_provider" && /no "default" provider/.test(error.message));
+        assert.throws(() => ProviderCatalog.resolveRef("default/x", [], { primaryEndpoint: true }),
+            /no "default" provider/, "default/ is refused even with an explicit endpoint");
         assert.equal(ProviderCatalog.resolveRef("", entries), null);
 
-        /* without PROVIDERS a slash stays part of the model name */
-        assert.deepEqual(ProviderCatalog.resolveRef("p3/qwen", []), { providerId: "default", model: "p3/qwen" });
+        /* an empty PROVIDERS is no catch-all: a prefix is an error… */
+        assert.throws(() => ProviderCatalog.resolveRef("numes/deepseek/x", []),
+            error => error.code === "unknown_provider" && /"numes"/.test(error.message) && /PROVIDERS is empty/.test(error.message));
+        /* …unless an explicit endpoint (AGENT_BASE_URL) takes the whole name */
+        assert.deepEqual(ProviderCatalog.resolveRef("p3/qwen", [], { primaryEndpoint: true }), { providerId: null, model: "p3/qwen" });
 
         /* with PROVIDERS configured the id must be known */
         assert.throws(() => ProviderCatalog.resolveRef("p3/qwen", entries), /unknown provider id "p3"/);
+        assert.throws(() => ProviderCatalog.resolveRef("p3/qwen", entries, { primaryEndpoint: true }), /unknown provider id "p3"/);
 
         /* the legacy short form keeps working */
         assert.deepEqual(parseShort("anthropic:claude-x"), { provider: "anthropic", model: "claude-x" });
@@ -335,7 +342,7 @@ async function main() {
             settings.set("ENDPOINT_MAIN_MODEL", "p-anth/claude-default");
 
             const profile = profiles.endpointFor("L1", null);
-            assert.equal(profile.model, "", "with nothing configured L1 has no model");
+            assert.equal(profile.model_source, "inherited:MAIN", "an empty L1 inherits MAIN's model");
 
             const config = routedConfig(settings, profile);
             assert.equal(config.roles.L1.model, "role-model",

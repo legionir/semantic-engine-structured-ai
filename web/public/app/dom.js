@@ -144,15 +144,83 @@ export function bind(regions, apply) {
 | at the bottom: someone scrolled up to read is not yanked back down.
 */
 
+const scrollStates = new WeakMap();
+
+function scrollState(container) {
+
+    let state = scrollStates.get(container);
+
+    if (state) return state;
+
+    state = {
+        atBottom: true,
+        top: container.scrollTop,
+        height: container.scrollHeight,
+        client: container.clientHeight
+    };
+
+    container.addEventListener("scroll", () => {
+        const height = container.scrollHeight;
+        const client = container.clientHeight;
+        const top = container.scrollTop;
+        const dimensionsChanged = height !== state.height || client !== state.client;
+
+        if (!dimensionsChanged || top > state.top + 48) {
+            state.atBottom = height - top - client <= 48;
+        }
+
+        state.top = top;
+        state.height = height;
+        state.client = client;
+    }, { passive: true });
+
+    if (typeof ResizeObserver === "function") {
+        state.resizeObserver = new ResizeObserver(() => {
+            if (!state.atBottom) return;
+            container.scrollTop = container.scrollHeight;
+            state.top = container.scrollTop;
+            state.height = container.scrollHeight;
+            state.client = container.clientHeight;
+        });
+        state.resizeObserver.observe(container);
+    }
+
+    scrollStates.set(container, state);
+
+    return state;
+}
+
+
 export const stickToBottom = {
 
     before(container) {
-        const gap = container.scrollHeight - container.scrollTop - container.clientHeight;
-        return !(gap > 48);
+        return scrollState(container).atBottom;
     },
 
     after(container, atBottom) {
-        if (atBottom) container.scrollTop = container.scrollHeight;
+        const state = scrollState(container);
+        state.atBottom = atBottom;
+
+        if (!atBottom) return;
+
+        const moveToBottom = () => {
+            if (!state.atBottom) return;
+            container.scrollTop = container.scrollHeight;
+            state.top = container.scrollTop;
+            state.height = container.scrollHeight;
+            state.client = container.clientHeight;
+        };
+
+        moveToBottom();
+
+        const reapplyAfterLayout = remaining => {
+            globalThis.requestAnimationFrame?.(() => {
+                if (!state.atBottom) return;
+                moveToBottom();
+                if (remaining > 1) reapplyAfterLayout(remaining - 1);
+            });
+        };
+        reapplyAfterLayout(3);
     }
 };
 

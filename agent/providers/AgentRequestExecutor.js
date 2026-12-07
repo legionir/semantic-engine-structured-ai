@@ -11,6 +11,10 @@ const { limiter: defaultLimiter } = require("./RateLimiter");
 const { createRoutedRequest } = require("./RoutedRequest");
 const ResponseRetry = require("./ResponseRetry");
 const { describeEndpoint, createRateLimitPolicy } = require("./RateLimitPolicy");
+const { endpointRefusal } = require("./ProviderResolution");
+const createResponseSchemaPolicy = require("./ResponseSchemaPolicy");
+const normalizeRequestText = require("./RequestTextNormalization");
+
 
 function createAgentRequestExecutor(deps) {
 
@@ -18,31 +22,7 @@ function createAgentRequestExecutor(deps) {
     const logs = deps.logs || defaultLogs;
     const limiter = deps.limiter || defaultLimiter;
     const rateLimitPolicy = createRateLimitPolicy(deps, limiter);
-    const degradedSchemas = new Set();
-
-    function schemaKeyFor(profile, role) {
-        return `${role || "MAIN"}|${profile.endpoint}|${profile.model}`;
-    }
-
-    function responseFormatAllowed(key) {
-        const mode = deps.settings.get("RESPONSE_FORMAT_MODE");
-        if (mode === "never") return false;
-        if (mode === "always") return true;
-        return !degradedSchemas.has(key);
-    }
-
-    const routedRequest = createRoutedRequest(deps, {
-        transport,
-        logs,
-        rateLimitPolicy,
-        schemaRejected: mentionsSchemaRejection
-    });
-
-    function mentionsSchemaRejection(text) {
-        return /json_?schema|response_format|jsonschemavalidation|schema validation|invalid response for the expected schema/i
-            .test(String(text || ""));
-    }
-
+    const { schemaKeyFor, responseFormatAllowed, mentionsSchemaRejection, degradedSchemas } = createResponseSchemaPolicy(deps.settings);
     async function sendAgentRequest(options) {
         const { agentDefinition, responseFormat, role } = options;
         const profile = deps.endpointFor(role, agentDefinition);
@@ -55,6 +35,17 @@ function createAgentRequestExecutor(deps) {
             const error = new Error(message);
             error.no_model = true;
             throw error;
+        }
+
+        const endpointError = endpointRefusal(profile, role);
+        if (endpointError) {
+            deps.logLine(options.scope, endpointError.message);
+            logs.error("ai", endpointError.message, {
+                agent: role === "SUMMARY" ? "summariser" : agentDefinition?.name || "main_agent",
+                role: role || "MAIN", model: profile.model, model_source: profile.model_source || undefined,
+                provider: profile.provider || undefined, code: endpointError.code, retryable: false
+            });
+            throw endpointError;
         }
 
         const key = schemaKeyFor(profile, role);
@@ -102,6 +93,7 @@ function createAgentRequestExecutor(deps) {
             withSchema: responseFormatAllowed(schemaKey)
         });
 
+        request = normalizeRequestText(request);
         deps.assertRunActive("model request");
 
         const agent = role === "SUMMARY" ? "summariser" : agentDefinition?.name || "main_agent";
@@ -135,12 +127,14 @@ function createAgentRequestExecutor(deps) {
         };
 
         const target = describeEndpoint(profile.endpoint);
+        const who = `${profile.provider || target.host}, ${profile.model}${profile.model_source ? `, model_source ${profile.model_source}` : ""}`;
         const failureContext = extra => ({
             agent,
             role: role || "MAIN",
             model: profile.model,
             model_source: profile.model_source || undefined,
             provider: profile.provider || target.host,
+            provider_source: profile.provider_id ? "PROVIDERS" : undefined,
             endpoint: target.endpoint,
             duration_ms: Date.now() - waitingSince,
             ...extra
@@ -152,6 +146,7 @@ function createAgentRequestExecutor(deps) {
             return routedRequest.performRoutedRequest({
                 request,
                 profile,
+                who,
                 role,
                 agent,
                 waitingSince,
@@ -209,7 +204,7 @@ function createAgentRequestExecutor(deps) {
                     
                     headers: {
                         "Content-Type": "application/json",
-                        ...(profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
+                        ...(profile.headers && Object.keys(profile.headers).length ? profile.headers : profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
                     },
                     body: JSON.stringify(live.body(sent)),
                     signal: live.signal
@@ -227,7 +222,7 @@ function createAgentRequestExecutor(deps) {
                     logs.record(
                         deps.isRunCancelled() ? "info" : "warn",
                         "ai",
-                        `AI request aborted (${profile.model}): ${reason}`,
+                        `AI request aborted (${who}): ${reason}`,
                         failureContext({ retryable: aborted.retryable, streamed_chars: live.deltas.chars || undefined })
                     );
                     throw aborted;
@@ -238,7 +233,7 @@ function createAgentRequestExecutor(deps) {
                 const cause = error.cause && (error.cause.message || error.cause.code);
                 logs.error(
                     "ai",
-                    `AI request to ${target.host} failed (${profile.model}): ${error.message}${cause && cause !== error.message ? ` — ${cause}` : ""}`,
+                    `AI request to ${target.host} failed (${who}): ${error.message}${cause && cause !== error.message ? ` — ${cause}` : ""}`,
                     failureContext({ code: error.code || error.cause?.code, cause, retryable: true })
                 );
                 throw error;
@@ -297,7 +292,7 @@ function createAgentRequestExecutor(deps) {
 
                 logs.error(
                     "ai",
-                    `AI request failed: HTTP ${response.status} from ${target.host} (${profile.model})`,
+                    `AI request failed: HTTP ${response.status} from ${target.host} (${who})`,
                     failureContext({
                         status: response.status,
                         retryable: failure.retryable,
@@ -329,7 +324,7 @@ function createAgentRequestExecutor(deps) {
                 finishWaiting("invalid response");
                 logs.error(
                     "ai",
-                    `AI response from ${target.host} is not valid JSON (${profile.model})`,
+                    `AI response from ${target.host} is not valid JSON (${who})`,
                     failureContext({ status: response.status, response: clip(text, 4000) })
                 );
                 throw new Error(`Invalid JSON response: ${text}`);

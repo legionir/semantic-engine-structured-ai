@@ -175,12 +175,23 @@ async function main() {
     await test("the model catalogue lists per role, is admin-only, and reports an unreachable endpoint as 502", async () => {
 
         const role = await call("GET", "/api/models?role=main");
-        assert.deepEqual([role.status, role.body], [200, { models: ["model-a", "model-b"] }]);
+        assert.deepEqual([role.status, role.body.models], [200, ["model-a", "model-b"]]);
+        assert.ok(!Number.isNaN(Date.parse(role.body.fetched_at)), "the list says when it was fetched");
 
         const catalog = await call("GET", "/api/models");
         assert.equal(catalog.status, 200);
         assert.deepEqual(catalog.body.models, ["model-a", "model-b"]);
         assert.deepEqual(catalog.body.byRole.MAIN, ["model-a", "model-b"]);
+        assert.ok(catalog.body.fetched_at.MAIN, "fetched_at per role");
+
+        const forced = await call("GET", "/api/models?role=main&refresh=1");
+        assert.equal(forced.status, 200);
+        assert.ok(Date.parse(forced.body.fetched_at) >= Date.parse(role.body.fetched_at), "?refresh=1 fetches again");
+
+        const effective = await call("GET", "/api/models/effective");
+        assert.equal(effective.status, 200);
+        assert.deepEqual(effective.body.roles.map(item => item.role), ["MAIN", "L1", "L2", "L3", "SUMMARY"]);
+        assert.equal((await call("GET", "/api/models/effective", null, SCOPED)).status, 403);
 
         const scoped = await call("GET", "/api/models", null, SCOPED);
         assert.equal(scoped.status, 403);
@@ -193,10 +204,11 @@ async function main() {
         await models.close();
         runtime.settings.set("AGENT_BASE_URL", "http://127.0.0.1:1/v1");
         try {
-            for (const url of ["/api/models?role=main", "/api/models"]) {
+            for (const url of ["/api/models?role=main&refresh=1", "/api/models?refresh=1"]) {
                 const down = await call("GET", url);
                 assert.equal(down.status, 502, url);
                 assert.ok(down.body.error, url);
+                assert.ok(Array.isArray(down.body.roles), "a failed catalog still says what each role runs on");
             }
         } finally {
             runtime.settings.reset("AGENT_BASE_URL");

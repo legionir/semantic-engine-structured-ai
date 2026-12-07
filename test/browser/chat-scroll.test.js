@@ -194,7 +194,7 @@ async function main() {
         await page.goto(`${base}/console?token=${encodeURIComponent(web.token)}`, { waitUntil: "load" });
         await page.waitForSelector("#chat", { visible: true });
 
-        /* the chat's position, measured by the browser's own layout */
+        /* #chat is the scroll container used by the console controller. */
         const scroll = () => page.$eval("#chat", chat => ({
             top: Math.round(chat.scrollTop),
             gap: Math.round(chat.scrollHeight - chat.scrollTop - chat.clientHeight),

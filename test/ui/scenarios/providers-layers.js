@@ -55,6 +55,9 @@ function settingsList() {
 }
 
 
+const { waitFor } = require("../../helpers/wait-for");
+
+
 module.exports = async function providersLayers({ test, Modal, console_ }) {
 
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -277,17 +280,33 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         }
     });
 
-    await test("the composer's Options sheet opens the same grouped picker for the Main model", async () => {
+    await test("the composer's Options sheet lists the models in effect and opens the same grouped picker per role", async () => {
         try {
+        console_.reply("/api/models/effective", {
+            roles: [
+                { role: "MAIN", model: "current-model", model_ref: "p1/current-model", model_source: "layer", provider: "p1" },
+                { role: "L1", model: "current-model", model_ref: "p1/current-model", model_source: "inherited:MAIN", provider: "p1" },
+                { role: "L2", model: "current-model", model_ref: "p1/current-model", model_source: "inherited:MAIN", provider: "p1" },
+                { role: "L3", model: "current-model", model_ref: "p1/current-model", model_source: "inherited:MAIN", provider: "p1" },
+                { role: "SUMMARY", model: "", model_ref: "zz/x", model_source: "layer", provider: "zz", error: { code: "unknown_provider", message: "unknown provider id \"zz\"" } }
+            ]
+        });
         document.getElementById("composerOptionsToggle").dispatch("click");
-        await sleep(30);
+        await waitFor(() => document.querySelector('.modal.options-sheet .effective-model[data-role="MAIN"]'));
 
         const sheet = document.querySelector(".modal.options-sheet");
         assert.ok(sheet, "the Options sheet opens");
+        assert.equal(sheet.querySelector('.setting[data-key="ENDPOINT_MAIN_MODEL"]'), null, "no separate Main model row");
 
-        const row = sheet.querySelector('.setting[data-key="ENDPOINT_MAIN_MODEL"]');
-        assert.ok(row, "the Main model row is a quick setting");
-        assert.match(row.textContent, /Main model/);
+        const rows = [...sheet.querySelectorAll(".effective-model")];
+        assert.deepEqual(rows.map(item => item.dataset.role), ["MAIN", "L1", "L2", "L3", "SUMMARY"], "one line per role");
+        assert.match(rows[1].textContent, /inherited from Main/, "the source is shown");
+        assert.match(rows[1].textContent, /p1/, "and the provider");
+        assert.ok(rows[4].classList.contains("is-error"), "a role that cannot resolve is marked");
+        assert.match(rows[4].textContent, /unknown_provider/);
+
+        const row = rows[0];
+        assert.match(row.textContent, /Main/);
 
         row.querySelector(".model-picker-trigger").dispatch("click");
         await sleep(30);
@@ -391,6 +410,68 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
                 .children[0];
             assert.equal(general.querySelector('.setting[data-key="TRUSTED_PROXIES"]'), null, "Settings hides it too");
             } finally {
+            await closeAll();
+        }
+    });
+
+    /* the reported "I can't delete the selected model": the Options
+       sheet's Clear did nothing (a no-op handler). It now saves the layer
+       as empty — empty = inherit — and the picker can force a refresh */
+    await test("Options sheet: Clear empties a layer (inherit Main), Refresh refetches, unknown prefixes get a badge", async () => {
+        try {
+            const withValues = settingsList().map(item =>
+                item.key === "ENDPOINT_SUMMARY_MODEL" ? { ...item, value: "p1/sum-model", source: "override" }
+                    : item.key === "ENDPOINT_L2_MODEL" ? { ...item, value: "zz/bad-model", source: "override" }
+                        : item);
+            console_.reply("GET /api/settings", { settings: withValues });
+            console_.reply("/api/models/effective", {
+                roles: [
+                    { role: "MAIN", model: "current-model", model_ref: "p1/current-model", model_source: "layer", provider: "p1" },
+                    { role: "SUMMARY", model: "sum-model", model_ref: "p1/sum-model", model_source: "layer", provider: "p1" }
+                ]
+            });
+            const fetchedAt = new Date().toISOString();
+            const catalog = {
+                models: ["current-model"],
+                byRole: { MAIN: ["current-model"], SUMMARY: ["sum-model"] },
+                errors: {},
+                fetched_at: { MAIN: fetchedAt, SUMMARY: fetchedAt }
+            };
+            console_.reply("/api/models", catalog);
+            console_.reply("/api/models?refresh=1", catalog);
+
+            document.getElementById("composerOptionsToggle").dispatch("click");
+            await waitFor(() => document.querySelector('.modal.options-sheet .effective-model[data-role="SUMMARY"] .model-picker-trigger'), { label: "the Summary line" });
+
+            document.querySelector('.modal.options-sheet .effective-model[data-role="SUMMARY"] .model-picker-trigger').dispatch("click");
+            await waitFor(() => document.querySelector(".modal.model-picker-modal"), { label: "the picker" });
+            const picker = document.querySelector(".modal.model-picker-modal");
+
+            const refresh = picker.querySelector(".model-picker-refresh");
+            assert.ok(refresh, "the picker offers Refresh");
+            const before = console_.posted.length;
+            refresh.dispatch("click");
+            await waitFor(() => console_.posted.slice(before).some(item => item.url === "/api/models?refresh=1"), { label: "a forced catalog fetch" });
+
+            const clear = picker.querySelector(".model-picker-clear");
+            assert.equal(clear.textContent.trim(), "Clear — inherit Main's model", "a layer's Clear says it inherits");
+            clear.dispatch("click");
+            await waitFor(() => console_.posted.some(item => item.url === "/api/settings" && item.body?.key === "ENDPOINT_SUMMARY_MODEL"), { label: "the Clear save" });
+            const saved = console_.posted.filter(item => item.url === "/api/settings" && item.body?.key === "ENDPOINT_SUMMARY_MODEL").at(-1);
+            assert.equal(saved.body.value, "", "Clear saves the layer as empty (not a no-op, not a reset)");
+            assert.equal(saved.body.reset, undefined);
+
+            await closeAll();
+
+            /* LLM settings: a layer value whose provider prefix is unknown carries a badge */
+            const dialog = await openLlm();
+            await waitFor(() => dialog.querySelector('.setting[data-key="ENDPOINT_L2_MODEL"]'), { label: "the L2 row" });
+            const badge = dialog.querySelector('.setting[data-key="ENDPOINT_L2_MODEL"] .unknown-provider-badge');
+            assert.ok(badge, "the unknown prefix is flagged");
+            assert.match(badge.textContent, /zz/);
+            assert.equal(dialog.querySelector('.setting[data-key="ENDPOINT_SUMMARY_MODEL"] .unknown-provider-badge'), null, "a known provider has no badge");
+        } finally {
+            console_.reply("GET /api/settings", { settings: settingsList() });
             await closeAll();
         }
     });

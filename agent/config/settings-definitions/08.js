@@ -63,6 +63,15 @@ module.exports = [
         "description": "Ask the model to stream its answer. The console shows the text as it is written, and a slow model is judged by its silences, not by one total timeout. A server that ignores it still works."
     },
     {
+        "key": "MODEL_CATALOG_TTL_MS",
+        "group": "endpoint",
+        "type": "number",
+        "default": 300000,
+        "min": 0,
+        "max": 86400000,
+        "description": "How long a provider's model list is reused before it is fetched again (the LLM settings picker and the chat picker). 0 fetches every time. A failed fetch is never kept as an empty list; Refresh in the picker always fetches now."
+    },
+    {
         "key": "TOOL_DECLARATIONS",
         "group": "endpoint",
         "type": "string",

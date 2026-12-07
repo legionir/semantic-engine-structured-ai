@@ -26,11 +26,11 @@ const GROUPS = [
             "test/contracts/events.contract.test.js",
             "test/contracts/commands.contract.test.js",
             "test/contracts/prompt.contract.test.js",
-            "test/contracts/strict-delegation-schema.test.js",
             "test/contracts/tool.contract.test.js",
             "test/contracts/api.contract.test.js",
             "test/contracts/persistence.contract.test.js",
             "test/contracts/discussion.contract.test.js",
+            "test/contracts/strict-delegation-schema.test.js",
             "test/contracts/rollout.contract.test.js"
         ]
     },
@@ -110,7 +110,9 @@ const GROUPS = [
             "test/providers/streaming.test.js",
             "test/providers/model-catalog.test.js",
             "test/providers/provider-catalog.test.js",
-            "test/providers/ollama-context.test.js"
+            "test/providers/ollama-context.test.js",
+            "test/providers/model-catalog-refresh.test.js",
+            "test/providers/provider-resolution.test.js"
         ]
     },
     {
@@ -162,10 +164,10 @@ const GROUPS = [
             "test/runtime/main-write-notice.test.js",
             "test/runtime/diagnostics.test.js",
             "test/runtime/plan-only-intent.test.js",
-            "test/runtime/write-guidance.test.js",
             "test/runtime/rt-findings.test.js",
-            "test/runtime/run-budget-extension.test.js",
             "test/runtime/delegation-plan-guard.test.js",
+            "test/runtime/write-guidance.test.js",
+            "test/runtime/run-budget-extension.test.js",
             "test/runtime/sandbox-health.test.js",
             "test/runtime/snapshot-git-init.test.js"
         ]
@@ -324,7 +326,8 @@ const GROUPS = [
         description: "install and doctor",
         files: [
             "test/install/install.test.js",
-            "test/install/env-file.test.js"
+            "test/install/env-file.test.js",
+            "test/install/doctor-models.test.js"
         ]
     },
     {

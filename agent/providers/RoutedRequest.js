@@ -27,6 +27,7 @@ function createRoutedRequest(deps, helpers) {
         finishWaiting,
         failureContext,
         live: shared = null,
+        who = null,
         onRequestStart = () => {},
         onRequestSlot = () => {}
     }) {
@@ -93,7 +94,7 @@ function createRoutedRequest(deps, helpers) {
                 logs.record(
                     deps.isRunCancelled() ? "info" : "warn",
                     "ai",
-                    `AI request aborted (${profile.model}): ${live.abortReason()}`,
+                    `AI request aborted (${who || profile.model}): ${live.abortReason()}`,
                     failureContext({ provider: err.provider || primaryProvider, retryable: aborted.retryable })
                 );
                 throw aborted;
@@ -113,7 +114,7 @@ function createRoutedRequest(deps, helpers) {
             failure.schema_rejected = Boolean(request.response_format) && schemaRejected(err.message);
             logs.error(
                 "ai",
-                `AI request failed${err.status ? `: HTTP ${err.status}` : ""} (${err.provider || primaryProvider}, ${profile.model})`,
+                `AI request failed${err.status ? `: HTTP ${err.status}` : ""} (${who || `${err.provider || primaryProvider}, ${profile.model}`})`,
                 failureContext({
                     provider: err.provider || primaryProvider,
                     status: err.status,

@@ -18,7 +18,7 @@ const consoleAuth = core.ConsoleAuth;
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const { validateAgentOverrides } = require("../console/agent-records");
-const { listModels, listModelCatalog, clearModelCatalogCache } = core.ModelCatalog;
+const { listModelsDetailed, listModelCatalog, clearModelCatalogCache } = core.ModelCatalog;
 const ProviderCatalog = core.ProviderCatalog;
 
 
@@ -272,33 +272,33 @@ module.exports = async function ControlRoutes(shared, request) {
 
     /* ------------------------------------------ model catalog */
 
-    if (
-        pathname === "/api/models" &&
-        req.method === "GET"
-    ) {
+    if (pathname === "/api/models/effective" && req.method === "GET") {
         if (requireAdmin()) return true;
+        const roles = typeof runtime.endpointOverview === "function" ? runtime.endpointOverview() : [];
+        sendJson(res, 200, { roles });
+        return true;
+    }
+
+    if (pathname === "/api/models" && req.method === "GET") {
+        if (requireAdmin()) return true;
+        const refresh = url.searchParams.get("refresh") === "1";
         try {
             const providerId = url.searchParams.get("provider");
             const role = url.searchParams.get("role");
-
             if (providerId) {
-                /* item 27: one PROVIDERS entry's model list; unknown is 404 */
-                const models = await listModels({ provider: providerId });
-                sendJson(res, 200, { models, provider: providerId });
+                const listing = await listModelsDetailed({ provider: providerId, refresh });
+                sendJson(res, 200, { models: listing.models, fetched_at: listing.fetchedAt, provider: providerId });
             } else if (role) {
-                const models = await listModels({ role });
-                sendJson(res, 200, { models });
+                const listing = await listModelsDetailed({ role, refresh });
+                sendJson(res, 200, { models: listing.models, fetched_at: listing.fetchedAt });
             } else {
-                const catalog = await listModelCatalog();
-                /* what each role would actually run on right now, so the
-                   LLM modal can show the effective models, not just lists */
-                const roles = typeof runtime.endpointOverview === "function"
-                    ? runtime.endpointOverview()
-                    : [];
+                const catalog = await listModelCatalog({ refresh });
+                const roles = typeof runtime.endpointOverview === "function" ? runtime.endpointOverview() : [];
                 sendJson(res, 200, { ...catalog, roles });
             }
         } catch (error) {
-            sendJson(res, error.status || 502, { error: error.message });
+            const roles = typeof runtime.endpointOverview === "function" ? runtime.endpointOverview() : [];
+            sendJson(res, error.status || 502, { error: error.message, roles });
         }
         return true;
     }

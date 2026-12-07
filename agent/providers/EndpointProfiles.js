@@ -1,37 +1,43 @@
 /*
 | Role-based endpoint configuration shared by the agent and prompt layer.
 | Keep provider-independent model selection here; transport-specific
-| request construction belongs to the provider adapters. A layer's model
-| may be a Provider/Model reference into PROVIDERS; only the model part
-| reaches the profile (the provider is routed in RoleProfileOverrides).
+| request construction belongs to the provider adapters.
 |
-| Model priority: a console-selected model beats the agent's own model,
-| which beats the role's layer model. There is no default model: a role
-| with nothing configured has no model and the executor refuses to send
-| (the LLM settings panel shows what each role actually runs on).
-| "auto-switch" means "no specific model" and falls through to the next
-| level. The console pick is the REPL's /model or the CLI's --model,
-| a session-scoped override held in memory for this process only — it
-| never persists and always beats every saved value.
+| Model priority: the session pick (REPL /model, CLI --model) — MAIN
+| only — beats the agent's own model, which beats the role's layer
+| model. An empty L1–L3 / SUMMARY layer inherits MAIN's layer model
+| (model_source "inherited:MAIN"). There is no default model and no
+| AGENT_MODEL: a MAIN with nothing configured has no model and the
+| executor refuses to send. "auto-switch" means "no specific model".
+|
+| Where the model runs is resolved ONCE, here, through
+| ProviderResolution (PROVIDERS entry or an explicit endpoint): the
+| profile carries the provider, its base URL, endpoint, key and headers,
+| or an endpoint_error the executor turns into a clear refusal. Every
+| request path (main, sub-agents, summariser, compaction, discussions)
+| reads the same profile.
 */
 
-const { parse, resolveRef } = require("./ProviderCatalog");
+const { resolveProvider, primaryBaseUrl, chatEndpoint } = require("./ProviderResolution");
 
 const ROLES = ["MAIN", "L1", "L2", "L3", "SUMMARY"];
 
 
-function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRunEffort = () => null }) {
+function createEndpointProfiles({ settings, schemaAllowed, getRunEffort = () => null }) {
 
     /* the REPL /model or CLI --model session pick: in-memory on purpose,
-       so it never persists to settings (see header) */
+       so it never persists to settings, and it applies to MAIN only */
     let sessionModel = "";
 
+    /* the explicit primary endpoint, or "" — never a built-in address */
     function currentBaseUrl() {
-        return settings.get("AGENT_BASE_URL") || defaultBaseUrl;
+        return primaryBaseUrl(settings, null).baseUrl;
     }
 
+    /* the explicit primary endpoint's chat URL, or "" */
     function currentEndpoint() {
-        return `${currentBaseUrl()}/chat/completions`;
+        const base = currentBaseUrl();
+        return base ? chatEndpoint(String(settings.get("AGENT_PROVIDER") || "openai-compatible"), base) : "";
     }
 
     function currentApiKey() {
@@ -88,6 +94,8 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
             : settings.get("AGENT_TEMPERATURE");
     }
 
+    /* the session pick or the agent's own model (REPL banner); the layer
+       model is shown by the LLM settings and endpointOverview */
     function activeModel(agentDefinition) {
         const consoleModel = specificModel(sessionModel);
         const agentModel = agentDefinition
@@ -96,35 +104,36 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
         return consoleModel || agentModel;
     }
 
-    function endpointFor(role, agentDefinition) {
-        const name = ROLES.includes(role) ? role : "MAIN";
-        const baseUrl = settings.get(`ENDPOINT_${name}_BASE_URL`) || currentBaseUrl();
-        const apiKey = settings.get(`ENDPOINT_${name}_API_KEY`) || currentApiKey();
+    /* which model a role runs on and why: console (MAIN only) > agent >
+       layer > MAIN's layer for an empty L1–L3 / SUMMARY */
+    function chosenModelFor(name, agentDefinition) {
+        const consoleModel = name === "MAIN" ? specificModel(sessionModel) : "";
+        if (consoleModel) return { chosen: consoleModel, source: "console" };
 
-        /* console (the /model session pick or CLI --model) > agent >
-           layer. There is no default model: with nothing configured the
-           profile is empty and the executor refuses to send. */
-        const consoleModel = specificModel(sessionModel);
         const agentModel = agentDefinition
             ? overrideModel(agentDefinition.name) || specificModel(agentDefinition.model)
             : "";
-        const layerModel = specificModel(settings.get(`ENDPOINT_${name}_MODEL`));
-        const modelSource = consoleModel ? "console"
-            : agentModel ? "agent"
-                : layerModel ? "layer"
-                    : "";
-        const chosenModel = consoleModel || agentModel || layerModel;
+        if (agentModel) return { chosen: agentModel, source: "agent" };
 
-        /* A chosen model may be a Provider/Model reference; only the model
-           part reaches the profile, the provider is routed in
-           RoleProfileOverrides (via provider_id). */
-        let model = chosenModel;
-        let providerId;
-        if (chosenModel) {
-            const ref = resolveRef(chosenModel, parse(settings.get("PROVIDERS")));
-            model = ref.model || chosenModel;
-            if (ref.providerId !== "default") providerId = ref.providerId;
+        const layerModel = specificModel(settings.get(`ENDPOINT_${name}_MODEL`));
+        if (layerModel) return { chosen: layerModel, source: "layer" };
+
+        if (name !== "MAIN") {
+            const mainModel = specificModel(settings.get("ENDPOINT_MAIN_MODEL"));
+            if (mainModel) return { chosen: mainModel, source: "inherited:MAIN" };
         }
+
+        return { chosen: "", source: "" };
+    }
+
+    function endpointFor(role, agentDefinition) {
+        const name = ROLES.includes(role) ? role : "MAIN";
+        const { chosen, source } = chosenModelFor(name, agentDefinition);
+
+        /* the provider, endpoint, key and headers: one resolution for
+           every role (ProviderResolution) */
+        const resolved = chosen ? resolveProvider(settings, name, chosen) : null;
+        const model = resolved ? resolved.model || "" : "";
 
         const roleTemperature = settings.get(`ENDPOINT_${name}_TEMPERATURE`);
         const runEffort = getRunEffort();
@@ -138,14 +147,21 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
                     ? agentEffort
                     : undefined;
 
+        const endpointError = resolved && resolved.error ? resolved.error : null;
+
         return {
             role: name,
-            base_url: baseUrl,
-            endpoint: `${baseUrl}/chat/completions`,
-            api_key: apiKey,
+            base_url: resolved && !endpointError ? resolved.base_url : "",
+            endpoint: resolved && !endpointError ? resolved.endpoint : "",
+            api_key: resolved && !endpointError ? resolved.api_key : undefined,
+            headers: resolved && !endpointError ? resolved.headers : {},
             model,
-            model_source: modelSource,
-            ...(providerId ? { provider_id: providerId } : {}),
+            model_ref: chosen,
+            model_source: source,
+            provider: resolved ? resolved.provider || null : null,
+            ...(resolved && resolved.provider_id ? { provider_id: resolved.provider_id } : {}),
+            provider_type: resolved ? resolved.provider_type || null : null,
+            ...(endpointError ? { endpoint_error: endpointError } : {}),
             temperature: roleTemperature >= 0
                 ? roleTemperature
                 : activeTemperature(agentDefinition),
@@ -153,7 +169,10 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
         };
     }
 
-    function endpointOverview() {
+    /* what each role runs on. The model's runtime context gets the lean
+       form; { detail: true } (the console routes) adds the provider ref
+       and the resolution error */
+    function endpointOverview({ detail = false } = {}) {
         return ROLES.map(role => {
             const resolved = endpointFor(role, null);
             return {
@@ -164,14 +183,19 @@ function createEndpointProfiles({ settings, schemaAllowed, defaultBaseUrl, getRu
                 reasoning_effort: resolved.reasoning_effort,
                 base_url: resolved.base_url,
                 inherits: settings.get(`ENDPOINT_${role}_BASE_URL`) === "",
-                sends_schema: schemaAllowed(resolved, role)
+                sends_schema: schemaAllowed(resolved, role),
+                ...(detail ? {
+                    model_ref: resolved.model_ref,
+                    provider: resolved.provider,
+                    ...(resolved.endpoint_error ? { error: resolved.endpoint_error } : {})
+                } : {})
             };
         });
     }
 
     /* the session pick (REPL /model, CLI --model): a session-scoped,
-       in-memory override — it deliberately does NOT persist, and with no
-       active pick the effective model comes from the layer alone */
+       in-memory override for MAIN — it deliberately does NOT persist and
+       never reaches the summariser or the sub-agent layers */
     function setModelOverride(model) {
         if (!model) {
             sessionModel = "";

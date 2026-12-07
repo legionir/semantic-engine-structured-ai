@@ -320,7 +320,7 @@ async function main() {
         }
     });
 
-    await test("the chat's model picker lists the default catalog and every provider, and a chosen model reaches the call", async () => {
+    await test("the chat's model picker lists every provider (no default group), and a chosen model reaches the call", async () => {
 
         /* an OpenAI-compatible /models for one provider */
         const provider = http.createServer((req, res) => {
@@ -344,11 +344,16 @@ async function main() {
 
             const listed = await call("GET", "/api/chats/models");
             assert.strictEqual(listed.status, 200, JSON.stringify(listed.body));
-            assert.deepStrictEqual(listed.body.groups.map(group => group.name), ["default", "pp"]);
+            assert.deepStrictEqual(listed.body.groups.map(group => group.name), ["pp"], "one group per provider, no virtual default");
             const group = listed.body.groups.find(item => item.name === "pp");
             assert.strictEqual(group.prefix, "pp");
             assert.deepStrictEqual(group.models, ["pick-a", "pick-b"]);
-            assert.ok(listed.body.errors, "an unreachable primary endpoint is reported, not fatal");
+            assert.ok(!Number.isNaN(Date.parse(group.fetched_at)), "the group says when it was fetched");
+            assert.ok(listed.body.errors, "errors are reported per group, not fatal");
+
+            const refreshed = await call("GET", "/api/chats/models?refresh=1");
+            assert.strictEqual(refreshed.status, 200);
+            assert.ok(Date.parse(refreshed.body.groups[0].fetched_at) >= Date.parse(group.fetched_at), "refresh fetches again");
 
             const created = await call("POST", "/api/chats");
             const id = created.body.chat.id;
