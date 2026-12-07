@@ -92,6 +92,19 @@ function main() {
         assert.ok(!result.deferred.includes("schedule_create"));
     }));
 
+    results.push(run("scheduling categories survive later clarification turns", () => {
+        const history = [
+            { role: "user", content: "Remind me to rerun tests tomorrow." },
+            { role: "user", content: "Set it for 9 AM." },
+            { role: "user", content: "Use my local time." },
+            { role: "user", content: "Only on weekdays." },
+            { role: "user", content: "Give me a short notification." }
+        ];
+        const result = ToolLoad.selectToolLoad(declarations, { mode: "lean", history });
+        assert.ok(result.declarations.some(item => item.function.name === "schedule_create"));
+        assert.ok(!result.deferred.includes("schedule_create"));
+    }));
+
     results.push(run("ordinary file requests still defer scheduling tools", () => {
         const result = ToolLoad.selectToolLoad(declarations, {
             mode: "lean",
