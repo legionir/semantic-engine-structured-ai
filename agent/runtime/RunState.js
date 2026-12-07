@@ -125,18 +125,22 @@ function loopNoticeMessage(signature, repeats) {
     const pathGuessLoop =
         /does not exist/i.test(signature || "");
 
-    const writeFailure =
-        /(?:^|\|)fs_write:/i.test(signature || "");
+    const writeTool =
+        (signature || "").match(/(?:^|\\|)(fs_write|fs_edit|apply_patch):/i)?.[1]?.toLowerCase();
 
     const missingContent =
         /content/i.test(signature || "");
 
     const writeGuidance =
-        !writeFailure
-            ? ""
-            : missingContent
-                ? ' For fs_write, content is required and must be the full text as a string. Example: {"path":"src/file.js","content":"<file body>"}. Write one file per call and keep each chunk at or below 32 KB. Use mode "append" for later chunks; set deduplicate=true when retrying a chunk whose completion is uncertain. If a chunk was only partly written, read the file and append only the missing suffix.'
-                : ' For fs_write, write one file per call and keep each chunk at or below 32 KB. Use mode "append" for later chunks and deduplicate=true when replaying a completed chunk.';
+        writeTool === "fs_write"
+            ? missingContent
+                ? ' For fs_write, content is required and must be the full text as a string. Example: {"path":"src/file.js","content":"<file body>"}. Write one file per call and keep each chunk at or below 32 KB or 200 lines. Use mode "overwrite" for the first chunk and mode "append" for later chunks. Set deduplicate=true when retrying an uncertain or partial append.'
+                : ' For fs_write, write one file per call and keep each chunk at or below 32 KB or 200 lines. Use mode "overwrite" for the first chunk and mode "append" for later chunks. Set deduplicate=true to resume uncertain or partial appends.'
+            : writeTool === "fs_edit"
+                ? " For fs_edit, read the target file and use an exact old_text block with enough context; set expected_replacements when the block occurs more than once. Read the file back after the edit."
+                : writeTool === "apply_patch"
+                    ? " For apply_patch, use a strict unified diff with every target path listed. Keep hunks small, then read the changed files and run the relevant tests."
+                    : "";
 
     const detail =
         "The same call failed the same way several times, so repeating it will not help. Read the error text literally and change something concrete: fix the argument it complains about, use a different tool, or split the work. If the error mentions a dependency reference, note that ${...} inside file content is treated as literal text only when it does not name a call in the same action, so rename the call id or escape the sequence as ${...}."
