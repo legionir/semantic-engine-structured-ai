@@ -95,7 +95,7 @@ async function fsWrite(args, context) {
     let contentToAppend = args.content;
     let deduplicatedBytes = 0;
 
-    if (mode === "append" && args.deduplicate === true && existed) {
+    if (mode === "append" && args.deduplicate === true && Number.isInteger(args.deduplicate_overlap) && args.deduplicate_overlap > 0 && existed) {
 
         const chunk =
             Buffer.from(args.content, "utf8");
@@ -112,6 +112,9 @@ async function fsWrite(args, context) {
             }
 
             deduplicatedBytes = suffixPrefixOverlap(tail, chunk);
+        if (deduplicatedBytes !== args.deduplicate_overlap) {
+            throw new Error(`Expected ${args.deduplicate_overlap} overlapping bytes at EOF, but found ${deduplicatedBytes}. Read the current file tail and retry with the exact overlap.`);
+        }
         } finally {
             await handle.close();
         }
