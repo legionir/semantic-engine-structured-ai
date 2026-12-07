@@ -677,6 +677,37 @@ async function main() {
     });
 
 
+    await test("registered-agent delegation defaults omitted override fields to null", async () => {
+
+        const action = {
+            version: "1.0",
+            action: "delegate",
+            tool_calls: null,
+            delegations: [{
+                id: "registered-agent-defaults",
+                agent: "code_analysis",
+                task: "Analyze the module",
+                depends_on: []
+            }],
+            response: null,
+            data: null,
+            error: null,
+            performed: null
+        };
+
+        assert.doesNotThrow(() => actions.validateAction(action));
+        assert.deepStrictEqual(
+            {
+                persona: action.delegations[0].persona,
+                skills: action.delegations[0].skills,
+                tools: action.delegations[0].tools
+            },
+            { persona: null, skills: null, tools: null }
+        );
+
+    });
+
+
     await test("the actions kit has no require cycle back to agent.js", async () => {
 
         const source = fs.readFileSync(

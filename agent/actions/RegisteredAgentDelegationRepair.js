@@ -8,16 +8,23 @@ function normalize(delegation) {
         return [];
     }
 
-    const droppedFields = ["persona", "skills", "tools"].filter(
-        field => {
-            const value = delegation[field];
-            return value !== null && value !== undefined &&
-                !(Array.isArray(value) && value.length === 0);
-        }
-    );
+    const droppedFields = [];
 
-    for (const field of droppedFields) {
-        delegation[field] = null;
+    for (const field of ["persona", "skills", "tools"]) {
+        const value = delegation[field];
+
+        if (value === undefined) {
+            delegation[field] = null;
+            continue;
+        }
+
+        if (
+            value !== null &&
+            !(Array.isArray(value) && value.length === 0)
+        ) {
+            delegation[field] = null;
+            droppedFields.push(field);
+        }
     }
 
     if (droppedFields.length > 0) {
