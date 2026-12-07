@@ -283,9 +283,10 @@ async function executeDelegations(
     /* every delegation reports exactly one end, also one that never ran
        (an unknown project, a failed dependency): the console counts them */
     const ended = new Set();
+    const planStepById = new Map(tasks.map(task => [task.id, task.delegation.plan_step_id || null]));
     const end = fields => {
         ended.add(fields.id);
-        h.events.emit("delegation:end", { ...parent, ...fields });
+        h.events.emit("delegation:end", { ...parent, ...fields, plan_step_id: planStepById.get(fields.id) || null });
     };
 
     return require("./ToolGraphExecutor").executeDependencyGraph({
@@ -451,6 +452,8 @@ async function executeDelegations(
                         id: task.id,
 
                         agent: task.agent,
+
+                        plan_step_id: task.delegation.plan_step_id || null,
 
                         success: false,
 
