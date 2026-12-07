@@ -114,6 +114,17 @@ function main() {
         assert.ok(!result.deferred.includes("schedule_create"));
     }));
 
+    results.push(run("numeric recurring intervals expose scheduling tools", () => {
+        for (const content of ["Run the cleanup job every two days.", "Check backups every 3 hours."]) {
+            const result = ToolLoad.selectToolLoad(declarations, {
+                mode: "lean",
+                history: [{ role: "user", content }]
+            });
+            assert.ok(result.declarations.some(item => item.function.name === "schedule_create"));
+            assert.ok(!result.deferred.includes("schedule_create"));
+        }
+    }));
+
     results.push(run("ordinary file requests still defer scheduling tools", () => {
         const result = ToolLoad.selectToolLoad(declarations, {
             mode: "lean",
