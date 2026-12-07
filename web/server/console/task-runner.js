@@ -250,7 +250,9 @@ module.exports = function createTaskRunner(shared) {
             verdict =
                 action.error
                     ? "failed"
-                    : "done";
+                    : runOptions.runFlags && runOptions.runFlags.planMode
+                        ? "planned"
+                        : "done";
 
             if (state.answer) {
 
@@ -392,7 +394,11 @@ module.exports = function createTaskRunner(shared) {
             | ended. Without them the next cycle silently fell back to the
             | default project (audit F-002 / AUTO_CONTINUE drops project scope).
             */
-            if (!next && shouldAutoContinue(state, runOptions)) {
+            if (
+                !next &&
+                !(runOptions.runFlags && runOptions.runFlags.planMode) &&
+                shouldAutoContinue(state, runOptions)
+            ) {
 
                 scheduleNext(continuationTask(), { ...runOptions, kind: "message", fromQueue: false });
 

@@ -72,6 +72,45 @@ test("plain build requests are unaffected", () => {
 });
 
 
+test("a successful plan-only run is finalized as planned, not completed", async () => {
+
+    const { RunManager } = require("../../agent/runtime/RunManager");
+    const manager = new RunManager();
+
+    const planned = manager.createRun({
+        task: "Create and save a plan without implementing it",
+        planMode: true
+    });
+
+    const PlanOnlyOutcome = require("../../agent/runtime/PlanOnlyOutcome");
+    const payload = PlanOnlyOutcome.runEndPayload({
+        run: planned,
+        planMode: true,
+        finalAction: { action: "final", error: null },
+        finalized: { report: null },
+        mismatch: null,
+        maxRunCostUsd: 0
+    });
+
+    assert.equal(payload.status, "planned");
+    assert.equal(payload.plan_mode, true);
+    assert.equal(planned.planned, true);
+
+    await manager.execute(planned, async () => {});
+
+    assert.equal(planned.status, "planned");
+
+    const normal = manager.createRun({
+        task: "Implement the approved plan",
+        planMode: false
+    });
+
+    await manager.execute(normal, async () => {});
+
+    assert.equal(normal.status, "completed");
+});
+
+
 test("empty and non-string input never detect", () => {
 
     assert.deepEqual(detectPlanOnly(""), { detected: false, marker: null });

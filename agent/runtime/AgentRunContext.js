@@ -49,6 +49,7 @@ class AgentRunContext {
 
         /* P3-03: until the operator approves the plan, nothing may change */
         this.planMode = planMode === true;
+        this.planned = false;
 
         /* P5-07: a scheduled job's own approval answer { mode, threshold } */
         this.approvalPolicy = approvalPolicy && typeof approvalPolicy === "object" ? { ...approvalPolicy } : null;
