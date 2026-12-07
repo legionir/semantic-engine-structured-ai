@@ -8,6 +8,8 @@ function normalize(delegation) {
         return [];
     }
 
+    delegation.agent = delegation.agent.trim();
+
     const droppedFields = [];
 
     for (const field of ["persona", "skills", "tools"]) {
