@@ -307,8 +307,9 @@ async function doSend(content, files, textarea = null) {
         state.sending = false;
     }
 
+    const shouldFollow = view.atBottom;
     draw();
-    scrollToEnd();
+    scrollToEnd({ force: shouldFollow });
 }
 
 
