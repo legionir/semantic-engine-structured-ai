@@ -121,6 +121,23 @@ module.exports = async function filesystemCases(ctx) {
         assert.equal(fs.readFileSync(path.join(WORKSPACE, file), "utf8"), "abcabcx");
     });
 
+
+    await test("fs_write rejects an overlap count that does not match the file tail", async () => {
+        const file = "chunked/mismatched-overlap.txt";
+        await run("fs_write", { path: file, content: "abc" });
+        await assert.rejects(
+            () => run("fs_write", {
+                path: file,
+                content: "abcx",
+                mode: "append",
+                deduplicate: true,
+                deduplicate_overlap: 2
+            }),
+            /Expected 2 overlapping bytes at EOF, but found 3/
+        );
+        assert.equal(fs.readFileSync(path.join(WORKSPACE, file), "utf8"), "abc");
+    });
+
     await test("fs_read supports line windows and tail", async () => {
 
         const window =
