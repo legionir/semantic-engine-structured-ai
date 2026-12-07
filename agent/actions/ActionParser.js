@@ -449,19 +449,7 @@ function readModelAction(data) {
         }
     }
 
-    const beforeDelegationRepair = JSON.stringify(parsed.structured);
-
-    if (parsed.structured?.action === "delegate" && Array.isArray(parsed.structured.delegations)) {
-        for (const delegation of parsed.structured.delegations) {
-            RegisteredAgentDelegationRepair.normalize(delegation);
-        }
-    }
-
-    const afterDelegationRepair = JSON.stringify(parsed.structured);
-
-    if (afterDelegationRepair !== beforeDelegationRepair) {
-        parsed.message.content = afterDelegationRepair;
-    }
+    RegisteredAgentDelegationRepair.normalizeAction(parsed);
 
     try {
 
