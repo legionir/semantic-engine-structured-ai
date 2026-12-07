@@ -134,8 +134,8 @@ function loopNoticeMessage(signature, repeats) {
     const writeGuidance =
         writeTool === "fs_write"
             ? missingContent
-                ? ' For fs_write, content is required and must be the full text as a string. Example: {"path":"src/file.js","content":"<file body>"}. Write one file per call and keep each chunk at or below 32 KB or 200 lines. Use mode "overwrite" for the first chunk and mode "append" for later chunks. Set deduplicate=true when retrying an uncertain or partial append.'
-                : ' For fs_write, write one file per call and keep each chunk at or below 32 KB or 200 lines. Use mode "overwrite" for the first chunk and mode "append" for later chunks. Set deduplicate=true to resume uncertain or partial appends.'
+                ? ' For fs_write, content is required and must be the full text as a string. Example: {"path":"src/file.js","content":"<file body>"}. Write one file per call and keep each chunk at or below 32 KB or 200 lines. Use mode "overwrite" for the first chunk and mode "append" for later chunks. Set deduplicate=true and deduplicate_overlap to the exact number of chunk bytes already present at EOF when retrying an append; read the file tail first.'
+                : ' For fs_write, write one file per call and keep each chunk at or below 32 KB or 200 lines. Use mode "overwrite" for the first chunk and mode "append" for later chunks. Set deduplicate=true with deduplicate_overlap equal to the exact chunk bytes already present at EOF; read the file tail first.'
             : writeTool === "fs_edit"
                 ? " For fs_edit, read the target file and use an exact old_text block with enough context; set expected_replacements when the block occurs more than once. Read the file back after the edit."
                 : writeTool === "apply_patch"
