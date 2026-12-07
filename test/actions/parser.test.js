@@ -635,8 +635,6 @@ async function main() {
                 id: "registered-agent-trimmed-name",
                 agent: " code_analysis ",
                 persona: "",
-                skills: [],
-                tools: [],
                 task: "Analyze the module",
                 depends_on: []
             }],
