@@ -198,7 +198,21 @@ function scrollState(container) {
 export const stickToBottom = {
 
     before(container) {
-        return scrollState(container).atBottom;
+        const state = scrollState(container);
+        const top = Number(container.scrollTop) || 0;
+        const height = Number(container.scrollHeight) || 0;
+        const client = Number(container.clientHeight) || 0;
+        const dimensionsChanged = height !== state.height || client !== state.client;
+
+        if (!dimensionsChanged || top > state.top + 48) {
+            state.atBottom = height - top - client <= 48;
+        }
+
+        state.top = top;
+        state.height = height;
+        state.client = client;
+
+        return state.atBottom;
     },
 
     after(container, atBottom) {
