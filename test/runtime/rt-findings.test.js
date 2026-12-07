@@ -594,8 +594,8 @@ async function main() {
             );
         }
 
-        assert.match(last.note, /called \d+ times this run/);
-        assert.match(last.note, /Stop searching/);
+        assert.match(last.note, /per-run archive_search limit/);
+        assert.match(last.note, /Do not search again/);
 
         const fresh = await tools.executeTool(
             "archive_search",

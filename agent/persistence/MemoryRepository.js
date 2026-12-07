@@ -27,6 +27,7 @@ const MEMORY_MARKER = "working_memory";
 const FIELDS = [
     "goals",
     "decisions",
+    "files",
     "requirements",
     "constraints",
     "facts",
