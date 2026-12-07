@@ -202,7 +202,7 @@
     "type": "function",
     "function": {
       "name": "fs_write",
-      "description": "Write one text file per call, max 32 KB per chunk. Overwrite first, then append. For retries, confirm the exact existing overlap with deduplicate_overlap.",
+      "description": "Write one text file per call, max 32 KB per chunk. Overwrite first, then append. Use deduplicate=true with deduplicate_overlap to confirm retry overlap.",
       "parameters": {
         "type": "object",
         "properties": {
