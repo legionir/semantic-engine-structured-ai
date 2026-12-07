@@ -66,13 +66,14 @@ class RequestBuilder {
             const ceiling =
                 settings.get("MAX_RESPONSE_TOKENS");
 
-            if (ceiling > 0) {
+            const agentLimit = Number(agentDefinition?.max_tokens) || 0;
+
+            if (ceiling > 0 && agentLimit > 0) {
+                request.max_tokens = Math.min(ceiling, agentLimit);
+            } else if (ceiling > 0) {
                 request.max_tokens = ceiling;
-            } else if (
-                agentDefinition &&
-                Number(agentDefinition.max_tokens) > 0
-            ) {
-                request.max_tokens = Number(agentDefinition.max_tokens);
+            } else if (agentLimit > 0) {
+                request.max_tokens = agentLimit;
             }
 
             const effort = reasoningEffort || profile.reasoning_effort;

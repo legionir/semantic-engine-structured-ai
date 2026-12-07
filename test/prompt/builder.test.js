@@ -327,6 +327,12 @@ async function main() {
             assert.equal(request.max_tokens, 4096, `${name}: response token ceiling must be present`);
         }
 
+        const boundedSummary = runtime.buildAgentRequest({
+            ...variants[1][1],
+            agentDefinition: { max_tokens: 700 }
+        });
+        assert.equal(boundedSummary.max_tokens, 700, "the global ceiling must not override a lower summariser limit");
+
         runtime.settings.set("MAX_RESPONSE_TOKENS", 0);
         const explicitSummary = runtime.buildAgentRequest({
             ...variants[1][1],
