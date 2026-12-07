@@ -69,6 +69,7 @@ const GROUPS = [
             "test/runs/run-context.test.js",
             "test/runs/run-terminal.test.js",
             "test/runs/queued-cancel.test.js",
+            "test/runs/queued-event.test.js",
             "test/runs/concurrency.test.js",
             "test/runs/run-scope.test.js",
             "test/runs/delegation-projects.test.js",
@@ -146,7 +147,8 @@ const GROUPS = [
         files: [
             "test/actions/parser.test.js",
             "test/actions/shapes.test.js",
-            "test/actions/required-arguments.test.js"
+            "test/actions/required-arguments.test.js",
+            "test/actions/empty-answer.test.js"
         ]
     },
     {

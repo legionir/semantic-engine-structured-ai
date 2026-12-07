@@ -55,7 +55,7 @@ async function fsList(args, context) {
     /* R44: a not-yet-created folder is normal while scaffolding;
        exists:false keeps the run moving instead of a repeated failure. */
     if (!fs.existsSync(target)) {
-        return { exists: false, path: ctx.relative(target) };
+        return { exists: false, path: ctx.relative(target), entries: [] };
     }
 
     const entries =

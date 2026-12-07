@@ -51,6 +51,7 @@ async function main() {
     let withUsage = true;
     let zeroUsage = false;
     let withReasoning = false;
+    let reasoningContent = "";
     let call = 0;
 
     /* a model that lists the workspace, with or without usage */
@@ -59,7 +60,7 @@ async function main() {
         req.on("data", chunk => { body += chunk; });
         req.on("end", () => {
             call += 1;
-            const message = { role: "assistant", content: null, tool_calls: [{ id: `c${call}`, type: "function", function: { name: "fs_list", arguments: "{\"path\":\".\"}" } }] };
+            const message = { role: "assistant", content: null, ...(reasoningContent ? { reasoning_content: reasoningContent } : {}), tool_calls: [{ id: `c${call}`, type: "function", function: { name: "fs_list", arguments: "{\"path\":\".\"}" } }] };
             res.setHeader("content-type", "application/json");
             res.end(JSON.stringify({
                 model: "llama-local",
@@ -158,6 +159,27 @@ async function main() {
         const withTokens = usage.records.filter(record => record.reasoning_tokens !== undefined);
         assert.ok(withTokens.length >= 1, "the usage log keeps the reasoning count");
         assert.equal(usage.totals.reasoning_tokens, withTokens.reduce((sum, record) => sum + record.reasoning_tokens, 0));
+    });
+
+    await test("estimated usage counts reasoning_content into the output tokens (RT-17)", async () => {
+        const { estimateTokens } = require(path.join(REPO, "agent", "providers", "TokenCounter"));
+        withUsage = false;
+        await run("list the files, no usage, no reasoning");
+        const plain = ended()[0];
+        const reasoning = "I should list the workspace before answering. ".repeat(80);
+        reasoningContent = reasoning;
+        await run("list the files, no usage, with reasoning");
+        reasoningContent = "";
+        const thought = ended()[0];
+        withUsage = true;
+        assert.ok(plain && thought, "both requests answered");
+        assert.equal(thought.estimated, true, "no usage: estimated");
+        const extra = thought.completion_tokens - plain.completion_tokens;
+        const expected = estimateTokens(reasoning);
+        assert.ok(extra >= expected * 0.8, `reasoning adds ~${expected} estimated output tokens, got +${extra}`);
+        assert.equal(thought.reasoning_tokens || 0, 0, "an estimate never claims a reasoning split it was not told");
+        const response = events.find(event => event.type === "agent:response");
+        assert.equal(response.usage.completion_tokens, thought.completion_tokens, "agent:response carries the same estimate");
     });
 
     await test("a request outside any run (a discussion, a review) is counted too", async () => {
