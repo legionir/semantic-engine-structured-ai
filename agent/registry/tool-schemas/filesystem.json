@@ -202,7 +202,7 @@
     "type": "function",
     "function": {
       "name": "fs_write",
-      "description": "Write one text file per call; max 32 KB per chunk. For large files, overwrite first then append. For a retry, set deduplicate=true and deduplicate_overlap to the exact number of chunk bytes already present at EOF; without that confirmation, no bytes are skipped.",
+      "description": "Write one text file per call, max 32 KB per chunk. Overwrite first, then append. For retries, confirm the exact existing overlap with deduplicate_overlap.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -233,7 +233,7 @@
           "deduplicate_overlap": {
             "type": "integer",
             "minimum": 1,
-            "description": "Exact number of UTF-8 bytes from this chunk already present at EOF. Required to skip an overlap; the write fails if the actual overlap differs."
+            "description": "Exact UTF-8 bytes already present at EOF; a mismatch aborts."
           }
         },
         "required": [
