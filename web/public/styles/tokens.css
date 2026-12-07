@@ -1,0 +1,146 @@
+/*
+| Design tokens (UI-0.2, B1)
+|
+| One vocabulary for colour, spacing, type, radius, shadow and motion, in
+| light and dark. Every stylesheet reads only these; the historical
+| variable names are gone (B1 closed in UI-6.1).
+*/
+
+:root {
+  /* colour — dark (the default surface set) */
+  --s-bg: #0a0e17;
+  --s-bg-raised: #101526;
+  --s-surface: #141a2c;
+  --s-surface-2: #1a2138;
+  --s-surface-3: #222a44;
+  --s-line: #2a3350;
+  --s-line-soft: rgba(148, 163, 214, .12);
+  --s-text: #e7ebf6;
+  --s-text-muted: #97a2c0;
+  --s-text-faint: #6d7899;
+  --s-accent: #4f7ef8;
+  --s-accent-2: #8b5cf6;
+  --s-accent-ink: #ffffff;
+  --s-accent-soft: rgba(79, 126, 248, .16);
+  --s-ok: #22a06b;
+  --s-warn: #d97706;
+  --s-bad: #e5484d;
+  --s-backdrop: rgba(4, 7, 14, .55);
+
+  /* tints of the state colours (UI-6.1, review #19): one value per role
+     and theme instead of hand-picked rgba() in every stylesheet */
+  --s-ok-soft: rgba(62, 207, 154, .09);
+  --s-ok-line: rgba(62, 207, 154, .45);
+  --s-ok-ring: rgba(62, 207, 154, .18);
+  --s-bad-soft: rgba(255, 107, 125, .09);
+  --s-bad-line: rgba(255, 107, 125, .45);
+  --s-bad-ring: rgba(255, 107, 125, .18);
+  --s-warn-soft: rgba(240, 184, 76, .08);
+  --s-warn-line: rgba(240, 184, 76, .45);
+  --s-warn-ring: rgba(240, 184, 76, .18);
+  --s-accent-faint: rgba(109, 155, 255, .08);
+  --s-accent-line: rgba(109, 155, 255, .5);
+  --s-accent-ring: rgba(109, 155, 255, .18);
+  --s-focus-ring: 0 0 0 3px var(--s-accent-ring);
+  --s-shadow-ink: rgba(3, 7, 18, .45);
+  /* the second stop of the approve / refuse gradients, and the bubble */
+  --s-ok-2: #2bb3c0;
+  --s-bad-2: #ff9a6b;
+  --s-bad-ink: #200a0e;
+  --s-bubble-from: #6b46c1;
+  --s-bubble-to: #9333ea;
+  --s-code-ink: #4ade80;
+
+  /* spacing — a 4px base scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+
+  /* type */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 26px;
+  --lh-tight: 1.25;
+  --lh-normal: 1.5;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+
+  /* radius */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+  --r-pill: 999px;
+
+  /* layers: a modal opened from a sheet must sit above it */
+  --z-sheet: 80;
+  --z-modal: 85;
+
+  /* shadow and elevation */
+  --e-1: 0 1px 2px rgba(0, 0, 0, .24);
+  --e-2: 0 4px 12px rgba(0, 0, 0, .28);
+  --e-3: 0 12px 32px rgba(0, 0, 0, .36);
+
+  /* motion */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --motion-ease: cubic-bezier(.2, .7, .2, 1);
+  --motion-spring: cubic-bezier(.34, 1.3, .64, 1);
+
+  /* touch target */
+  --tap-min: 44px;
+}
+
+:root[data-theme="light"] {
+  --s-bg: #f4f6fb;
+  --s-bg-raised: #ffffff;
+  --s-surface: #ffffff;
+  --s-surface-2: #f1f4f9;
+  --s-surface-3: #e5eaf3;
+  --s-line: #d6dce8;
+  --s-line-soft: rgba(30, 41, 74, .1);
+  --s-text: #141a2b;
+  --s-text-muted: #56617c;
+  --s-text-faint: #66708a;
+  --s-accent: #3466db;
+  --s-accent-2: #7650ec;
+  --s-accent-ink: #ffffff;
+  --s-accent-soft: rgba(52, 102, 219, .1);
+  --s-ok: #0f8a59;
+  --s-warn: #a86b06;
+  --s-bad: #cf3046;
+  --s-backdrop: rgba(15, 23, 42, .38);
+
+  --s-ok-soft: rgba(15, 138, 89, .08);
+  --s-ok-line: rgba(15, 138, 89, .4);
+  --s-ok-ring: rgba(15, 138, 89, .18);
+  --s-bad-soft: rgba(207, 48, 70, .08);
+  --s-bad-line: rgba(207, 48, 70, .4);
+  --s-bad-ring: rgba(207, 48, 70, .18);
+  --s-warn-soft: rgba(168, 107, 6, .08);
+  --s-warn-line: rgba(168, 107, 6, .4);
+  --s-warn-ring: rgba(168, 107, 6, .18);
+  --s-accent-faint: rgba(52, 102, 219, .06);
+  --s-accent-line: rgba(52, 102, 219, .45);
+  --s-accent-ring: rgba(52, 102, 219, .2);
+  --s-shadow-ink: rgba(15, 23, 42, .12);
+  --s-ok-2: #1b8f9a;
+  --s-bad-2: #e0743f;
+  --s-bad-ink: #ffffff;
+  --s-code-ink: #157a3c;
+
+  --e-1: 0 1px 2px rgba(15, 23, 42, .08);
+  --e-2: 0 4px 12px rgba(15, 23, 42, .1);
+  --e-3: 0 12px 32px rgba(15, 23, 42, .16);
+}

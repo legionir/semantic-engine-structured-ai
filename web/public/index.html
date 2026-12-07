@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e17">
+<meta name="description" content="Autonomous coding agent runtime with multi-layer delegation, sandboxed tool execution, MCP integration, and real-time web console.">
+<meta property="og:title" content="Structured-ai v5">
+<meta property="og:description" content="Autonomous coding agent runtime with multi-layer delegation, sandboxed tool execution, MCP integration, and real-time web console.">
+<script>document.documentElement.classList.add("auth-pending");</script>
+<script src="/theme.js"></script>
+<title>structured-ai console</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/styles/panels.css">
+<link rel="stylesheet" href="/styles/execution.css">
+<link rel="stylesheet" href="/styles/dialogs.css">
+<link rel="stylesheet" href="/styles/projects.css">
+<link rel="stylesheet" href="/styles/composition.css">
+<link rel="stylesheet" href="/styles/operator.css">
+<link rel="stylesheet" href="/styles/terminal.css">
+<link rel="stylesheet" href="/styles/preview.css">
+<link rel="stylesheet" href="/styles/schedules.css">
+<link rel="stylesheet" href="/styles/controls.css">
+<link rel="stylesheet" href="/styles/workbench.css">
+<link rel="stylesheet" href="/styles/shell.css">
+<link rel="stylesheet" href="/styles/mobile-tabs.css">
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/fonts.css">
+<link rel="stylesheet" href="/styles/ui/button.css">
+<link rel="stylesheet" href="/styles/ui/card.css">
+<link rel="stylesheet" href="/styles/ui/chip.css">
+<link rel="stylesheet" href="/styles/ui/list-row.css">
+<link rel="stylesheet" href="/styles/ui/sheet.css">
+<link rel="stylesheet" href="/styles/ui/toast.css">
+<link rel="stylesheet" href="/styles/ui/status-card.css">
+<link rel="stylesheet" href="/styles/theme-light.css">
+<link rel="stylesheet" href="/styles/brand.css">
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/console-login.css">
+</head>
+<body>
+
+<header class="bar" id="consoleHeader">
+  <!-- one row: the name on the left, health and the run status at the right end -->
+  <div class="brand">
+    <!-- the logo (one per theme) leads back to the home page -->
+    <a class="brand-home" href="/" title="Home" aria-label="structured-ai: Home"><img class="brand-logo brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="40" height="40"><img class="brand-logo brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="40" height="40"></a>
+    <a class="chip button status-chip" id="gatewayHealth" href="/api/health" title="Gateway health">—</a>
+    <span class="status-pill idle" id="statusText" title="Agent: idle">idle</span>
+    <button type="button" id="mobileMenuToggle" class="mobile-menu-toggle" aria-label="More" aria-controls="consoleMenu" aria-expanded="false"><span class="more-label">More</span><span class="more-badge" id="moreBadge" hidden></span></button>
+  </div>
+
+  <!-- desktop: the views used most, beside More (phones have the tab bar);
+       each stands for the menu's own button, which does the work -->
+  <nav class="bar-primary" id="headerPrimary" aria-label="Main views">
+    <button type="button" class="chip button" data-target="historyButton" title="open saved conversations" aria-label="History"><span class="lbl">History</span></button>
+    <button type="button" class="chip button" data-target="filesButton" title="browse and edit project files" aria-label="Files"><span class="lbl">Files</span></button>
+    <button type="button" class="chip button" data-target="terminalButton" title="open a system terminal in the project" aria-label="Terminal"><span class="lbl">Terminal</span></button>
+    <button type="button" class="chip button" data-target="processesButton" title="programs the agent started in the background" aria-label="Processes"><span class="lbl">Processes</span></button>
+    <button type="button" class="chip alert" data-target="approvalsButton" id="headerApprovals" hidden aria-label="pending approvals"><span class="lbl">approvals </span><span id="headerApprovalsCount">0</span></button>
+  </nav>
+
+  <div class="meta" id="consoleMenu">
+    <!-- phones: this menu is the More tab's sheet; the project bar's
+         controls move here because the tab bar takes its place -->
+    <div class="mobile-sheet-project" id="mobileSheetProject">
+      <div class="mobile-sheet-project-info">
+        <strong id="mobileSheetProjectName"></strong>
+        <span id="mobileSheetWorkspace"></span>
+      </div>
+      <div class="mobile-sheet-project-actions">
+        <button type="button" id="sheetNewConversation" class="chip button">New conversation</button>
+        <button type="button" id="sheetNewProject" class="chip button">New project</button>
+      </div>
+    </div>
+    <button type="button" id="approvalsButton" class="chip alert" hidden>
+      approvals <span id="approvalsCount">0</span>
+    </button>
+    <!-- ordered by how often each is used: everyday work, watching a run,
+         configuration, then the account (sign out is always last) -->
+    <nav class="bar-nav" aria-label="Console views">
+      <span class="bar-nav-sep first" role="separator" aria-label="Work" data-label="Work"></span>
+      <button type="button" id="commandPaletteButton" class="chip button" title="search commands and views (Ctrl+K)">Commands</button>
+      <button type="button" id="historyButton" class="chip button" title="open saved conversations">History</button>
+      <button type="button" id="discussionButton" class="chip button" title="Multi-agent discussion: specialist personas deliberate in rounds and an observer writes the synthesis">Discussion</button>
+      <button type="button" id="templatesButton" class="chip button" title="save and load reusable task templates" aria-label="Task templates">Templates</button>
+      <button type="button" id="filesButton" class="chip button" title="browse and edit project files">Files</button>
+      <button type="button" id="terminalButton" class="chip button" title="open a system terminal in the project">Terminal</button>
+      <button type="button" id="processesButton" class="chip button" title="programs the agent started in the background: their output, input, Ctrl+C and Kill">Processes</button>
+      <button type="button" id="previewButton" class="chip button" title="open an app running on this server by path, subdomain or tunnel, and test its API">Preview</button>
+      <button type="button" id="schedulesButton" class="chip button" title="tasks that run on their own: on a cron schedule or from a webhook">Schedules</button>
+      <span class="bar-nav-sep" role="separator" aria-label="Monitor" data-label="Monitor"></span>
+      <button type="button" id="planButton" class="chip button" title="open the plan">Plan</button>
+      <button type="button" id="executionButton" class="chip button" title="open the agent execution tree">Execution</button>
+      <button type="button" id="eventsButton" class="chip button" title="open the event log">Events</button>
+      <button type="button" id="logsButton" class="chip button" title="application log: AI request errors, failures, crashes">Logs <span id="logsBadge" class="logs-badge" hidden>0</span></button>
+      <button type="button" id="usageButton" class="chip button" title="tokens of each model request: by model, agent and day, with a CSV export">Usage</button>
+      <button type="button" id="systemButton" class="chip button" title="CPU, memory, disk, runs and background processes">System</button>
+      <span class="bar-nav-sep" role="separator" aria-label="Configure" data-label="Configure"></span>
+      <button type="button" id="settingsButton" class="chip button" title="open runtime settings">Settings</button>
+      <button type="button" id="llmSettingsButton" class="chip button" title="LLM providers, layers, and proxy">LLM settings</button>
+      <button type="button" id="mcpButton" class="chip button" title="connect and inspect MCP servers">MCP</button>
+      <button type="button" id="skillsButton" class="chip button" title="choose which skills are sent to the AI; /skill &lt;name&gt; attaches one to a message">Skills</button>
+      <button type="button" id="agentsButton" class="chip button" title="browse internal, project and persona agents with their live models">Agents</button>
+      <button type="button" id="themeButton" class="chip button" title="colour theme: System follows your device; click to switch">Theme · System</button>
+      <button type="button" id="notificationsButton" class="chip button" title="browser notifications when a conversation in the background finishes, fails or needs an approval" aria-pressed="false">Notify · off</button>
+      <span class="bar-nav-sep" role="separator" aria-label="Account" data-label="Account"></span>
+      <button type="button" id="logoutButton" class="chip button logout-button" title="sign out of the console on this browser">Sign out</button>
+    </nav>
+  </div>
+
+  <!-- Hidden mirror for until done; approval/plan mode lives in the composer toolbar. -->
+  <div class="policy-home" id="policyHome">
+    <label class="chip checkbox" title="keep starting cycles while the plan has open steps">
+      <input type="checkbox" id="autoContinue"> until done
+    </label>
+  </div>
+</header>
+
+<main id="consoleMain">
+
+  <!-- row 1: the conversation, full width -->
+  <section class="row conversation-grid">
+    <div class="panel conversation">
+      <div class="panel-head">
+        <h2>Conversation</h2>
+        <div class="head-tools">
+          <span class="muted" id="sessionTitle"></span>
+          <div id="conversationTabs" class="conversation-tabs-host"></div>
+        </div>
+      </div>
+
+      <div id="updateBanner" class="update-host"></div>
+
+      <div id="interruptedBanner" class="interrupted-host"></div>
+
+      <!-- role=log: screen readers hear new bubbles as they land;
+           aria-relevant="additions" throttles that to node additions, so
+           streaming text and step labels inside a bubble stay silent -->
+      <div id="chat" class="chat" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation">
+        <p class="empty">No messages yet. Describe a task to start.</p>
+      </div>
+
+      <div id="planApproval" class="plan-approval-host"></div>
+
+      <div id="messageQueue" class="message-queue-host"></div>
+
+      <!-- UI-2.2/2.3/2.4: how the last run ended, with Resume/Retry -->
+      <div id="runOutcome" class="run-outcome-host"></div>
+
+      <form id="taskForm" class="composer">
+        <!-- the box: the text with Mode, Changes and Review along its bottom;
+             Run, Attach and Options are icons beside it, outside the box -->
+        <div class="composer-row">
+          <div class="composer-box">
+            <div class="attachment-list" id="attachmentList" aria-live="polite"></div>
+            <textarea id="task" rows="3" placeholder="Describe a task, for example: find the slowest test and explain why. Type @ to point at a file; paste a screenshot to attach it" aria-autocomplete="list" aria-controls="mentionList" aria-expanded="false"></textarea>
+            <ul id="mentionList" class="mention-list" role="listbox" aria-label="Files matching the @ mention" hidden></ul>
+            <div class="composer-tools" aria-label="Task tools and mode">
+              <label class="chip select composer-mode" title="Tool approval policy (auto, prompt, or deny) or Plan mode">
+                <select id="approvalMode" aria-label="Approval or plan mode">
+                  <option value="auto">Auto</option>
+                  <option value="prompt">Prompt</option>
+                  <option value="deny">Deny</option>
+                  <option value="plan">Plan</option>
+                </select>
+              </label>
+              <button type="button" id="taskChangesButton" class="chip button" title="What each task changed in the project; revert a whole task" aria-label="Task changes"><span>Changes</span></button>
+              <button type="button" id="reviewButton" class="chip button" title="Review the current diff, a branch, a commit or a pull request" aria-label="Review"><span>Review</span></button>
+              <button type="button" id="correctButton" class="chip button icon-only" title="Correct now: send the text to the running turn; the agent reads it before its next step" aria-label="Correct now" hidden></button>
+            </div>
+          </div>
+          <div class="composer-send" aria-label="Commands, options, attach and run">
+            <button type="button" id="composerPaletteButton" class="ghost icon-button" title="Command palette: search commands and views (Ctrl+K)" aria-label="Command palette"></button>
+            <button type="button" id="composerOptionsToggle" class="ghost icon-button composer-options-toggle" title="Options: effort, dollar cap, Discussion and quick settings" aria-label="Options" aria-haspopup="dialog" aria-expanded="false"></button>
+            <button type="button" id="attachFilesButton" class="ghost icon-button" title="Attach files to the next task" aria-label="Attach files"></button>
+            <span class="run-wrap">
+              <button type="submit" id="runButton" class="icon-button">Run task</button>
+              <!-- the running turn's seconds, small and faint over the button -->
+              <span class="run-timer" id="runTimer" aria-hidden="true"></span>
+            </span>
+          </div>
+        </div>
+        <div class="composer-advanced" id="composerAdvanced">
+          <div class="run-options" id="runOptions">
+            <label class="effort-control" for="taskEffort">
+              <span>Effort</span>
+              <select id="taskEffort" aria-label="Reasoning effort for all agent layers">
+                <option value="inherit" selected>inherit</option>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+                <option value="xhigh">extra high</option>
+              </select>
+            </label>
+            <label class="effort-control" for="taskMaxCost" title="Stop the run when it has cost this many dollars (empty: the server setting)">
+              <span>Cap $</span>
+              <input type="number" id="taskMaxCost" min="0" step="0.05" placeholder="—" aria-label="Dollar cap for the run">
+            </label>
+            <span class="effort-control raw-control">
+              <span>Response</span>
+              <button type="button" id="chatFormatToggle" class="raw-toggle" aria-pressed="false" title="Switch between rendered Markdown preview and raw text for agent responses">Raw · off</button>
+            </span>
+          </div>
+        </div>
+        <div class="actions">
+          <input type="file" id="attachmentInput" multiple hidden>
+          <span class="run-note" id="runNote" aria-live="polite"></span>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel plan-panel" id="planPanel">
+      <div class="panel-head">
+        <h2>Plan</h2>
+        <span class="muted" id="planSummary"></span>
+      </div>
+      <div id="plan" class="plan-view">
+        <p class="empty">No plan yet.</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="project-bar" id="projectBar" aria-label="Project and task controls">
+  <div class="project-actions">
+    <button type="button" id="clearButton" class="chip button" title="start a new conversation" aria-label="New conversation"><span>New conversation</span></button>
+    <button type="button" id="projectsButton" class="chip button" title="manage projects" aria-label="Projects"><span>Projects</span></button>
+    <button type="button" id="newProjectButton" class="chip button" title="register a project" aria-label="New project"><span>New Project</span></button>
+  </div>
+  <div class="project-bar-info">
+    <div class="project-active-label" id="activeProjectName" aria-live="polite">default</div>
+    <span class="project-workspace-path" id="workspace" title="the workspace, chosen when the server starts"></span>
+  </div>
+</footer>
+
+<!-- phones only (under 640px): Chat in the middle, the three pages around it, everything else under More -->
+<nav class="mobile-tabs" id="mobileTabs" aria-label="Main views">
+  <button type="button" class="mobile-tab" id="tabTerminal" data-tab="terminal"><span>Terminal</span></button>
+  <button type="button" class="mobile-tab" id="tabFiles" data-tab="files"><span>Files</span></button>
+  <button type="button" class="mobile-tab" id="tabChat" data-tab="chat" aria-current="page"><span>Chat</span></button>
+  <button type="button" class="mobile-tab" id="tabProjects" data-tab="projects"><span>Projects</span></button>
+  <button type="button" class="mobile-tab" id="tabMore" data-tab="more" aria-expanded="false" aria-controls="consoleMenu"><span>More</span><span class="mobile-tab-badge" id="tabMoreBadge" hidden></span></button>
+</nav>
+
+<section id="consoleLogin" class="console-login" hidden>
+  <!-- the logo above the card, instead of a title; the heading stays for screen readers -->
+  <div class="console-login-logo" aria-hidden="true"><img class="console-login-logo-image brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="180" height="180"><img class="console-login-logo-image brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="180" height="180"></div>
+  <form id="consoleLoginForm" class="console-login-card">
+    <h1 class="visually-hidden">Sign in</h1>
+    <label for="consolePassword">Password</label>
+    <input id="consolePassword" name="password" type="password" autocomplete="current-password" required autofocus>
+    <p id="consoleLoginError" class="console-login-error" role="alert" hidden></p>
+    <button id="consoleLoginButton" type="submit">Continue</button>
+  </form>
+</section>
+
+<section id="projectDashboard" class="project-dashboard" hidden>
+  <div class="dashboard-head">
+    <div class="head-tools">
+      <button type="button" id="dashboardBack" class="ghost">Back to console</button>
+    </div>
+    <h2 id="dashboardTitle">Project</h2>
+    <p id="dashboardSubtitle" class="muted"></p>
+  </div>
+  <nav id="dashboardTabs" class="dashboard-tabs" aria-label="Project dashboard"></nav>
+  <div id="dashboardBody" class="dashboard-body"></div>
+</section>
+
+<script src="/modal.js"></script>
+<script src="/auth-gate.js"></script>
+</body>
+</html>

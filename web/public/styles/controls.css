@@ -1,0 +1,408 @@
+/* Form controls and the card layout of the settings.
+   Part of the console stylesheet: index.html links app.css and then the
+   files in styles/ in a fixed order; this one comes after operator.css,
+   so its rules win over the older .setting rules in dialogs.css. */
+
+/* ---------------------------------------------------------------- toggle */
+
+button.toggle {
+  position: relative;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--s-line);
+  background: var(--s-surface-3);
+  box-shadow: inset 0 1px 2px var(--s-shadow-ink);
+  transition: background .2s var(--ease), border-color .2s var(--ease);
+  justify-self: end;
+}
+button.toggle:hover { filter: none; border-color: var(--s-accent); }
+button.toggle:active { transform: none; }
+button.toggle .toggle-knob {
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #cfd6e8;
+  box-shadow: 0 1px 3px var(--s-shadow-ink);
+  transition: transform .2s var(--ease), background .2s var(--ease);
+}
+button.toggle[aria-checked="true"] { background: var(--s-accent); border-color: var(--s-accent); }
+button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); background: #fff; }
+[dir="rtl"] button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(-20px); }
+
+/* ------------------------------------------------------------- segmented */
+
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--s-line-soft);
+  background: var(--s-bg);
+  min-width: 0;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.segmented::-webkit-scrollbar { display: none; }
+.segmented .segment {
+  scroll-snap-align: center;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--s-text-muted);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background .18s var(--ease), color .18s var(--ease);
+}
+.segmented .segment:hover { filter: none; color: var(--s-text); }
+.segmented .segment:active { transform: none; }
+.segmented .segment[aria-checked="true"] {
+  background: var(--s-surface-3);
+  color: var(--s-text);
+  font-weight: 650;
+  box-shadow: 0 1px 3px var(--s-shadow-ink), inset 0 0 0 1px var(--s-line-soft);
+}
+
+/* the composer's Effort: the tabs stand in for the select */
+.segmented-source { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; }
+.segmented-host { min-width: 0; }
+.effort-control .segmented { min-width: 0; }
+.effort-control .segmented .segment { min-height: 28px; font-size: 12px; padding: 2px 7px; }
+
+/* ----------------------------------------------------------- radio cards */
+
+.radio-cards { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.radio-cards .radio-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  text-align: start;
+  border-radius: var(--r-md);
+  border: 1px solid var(--s-line);
+  background: transparent;
+  color: var(--s-text);
+  font-weight: 500;
+  transition: border-color .18s var(--ease), background .18s var(--ease);
+}
+.radio-cards .radio-card:hover { filter: none; border-color: var(--s-accent-line); }
+.radio-cards .radio-card:active { transform: none; }
+.radio-cards .radio-card[aria-checked="true"] { border-color: var(--s-accent); background: var(--s-accent-soft); }
+.radio-mark {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--s-text-muted);
+  display: grid;
+  place-items: center;
+}
+.radio-card[aria-checked="true"] .radio-mark { border-color: var(--s-accent); }
+.radio-card[aria-checked="true"] .radio-mark::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--s-accent);
+}
+.radio-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.radio-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.radio-detail { font-size: 12px; color: var(--s-text-muted); font-family: var(--mono); overflow-wrap: anywhere; }
+.radio-pill {
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--s-line);
+  color: var(--s-text-muted);
+}
+
+/* -------------------------------------------------------- settings cards */
+
+.settings .group { margin-top: 14px; }
+.settings .group > h3 {
+  margin: 6px 4px 8px;
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--s-text-muted);
+  font-weight: 700;
+}
+.group-card {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 14px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--s-line-soft);
+  background: var(--s-surface);
+  box-shadow: var(--shadow-1);
+}
+.group-card > .setting {
+  padding: 13px 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--s-line-soft);
+}
+.group-card > .setting:last-child { border-bottom: 0; }
+.group-card > .setting[hidden] + .setting:last-child { border-bottom: 0; }
+.group-card > .setting:hover { background: transparent; }
+.setting .label { font-family: var(--sans); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.setting .setting-key {
+  display: block;
+  margin-top: 1px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--s-text-faint);
+  overflow-wrap: anywhere;
+  background: none;
+  padding: 0;
+}
+.setting .hint { line-height: 1.45; }
+.setting.kind-toggle { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
+.setting.kind-cards,
+.setting.kind-segmented { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.setting.saved .toggle,
+.setting.saved .segmented,
+.setting.saved .radio-cards { animation: flash .8s; border-radius: var(--r-md); }
+
+@media (min-width: 640px) {
+  .group-card { padding: 0 16px; }
+  .group-card > .setting { padding: 11px 0; }
+  .setting.kind-toggle { grid-template-columns: minmax(0, 1fr) auto; }
+  .setting.kind-segmented { grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); }
+  .setting.kind-cards { grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); align-items: start; }
+  .setting .label { font-size: 13px; }
+  .segmented .segment { min-height: 30px; font-size: 12px; }
+  .radio-cards .radio-card { min-height: 40px; padding: 8px 12px; }
+}
+
+/* the Options sheet's quick rows are the same rows */
+.quick-settings .setting.kind-toggle { grid-template-columns: minmax(0, 1fr) auto; }
+.quick-settings .setting.kind-cards,
+.quick-settings .setting.kind-segmented { grid-template-columns: minmax(0, 1fr); }
+
+/* the key is the title's tooltip; the element stays in the row, hidden */
+.setting .setting-key { display: none; }
+.setting .label[title] { cursor: help; }
+
+/* ---------------------------------------------------------- model picker */
+
+/* the setting's control: looks like the field it replaces, opens the picker */
+button.model-picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 9px;
+  border: 1px solid var(--s-line);
+  border-radius: 6px;
+  background: var(--s-surface-2);
+  color: var(--s-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  text-align: start;
+}
+button.model-picker-trigger:hover:not(:disabled) { filter: none; transform: none; border-color: var(--s-accent); }
+button.model-picker-trigger:disabled { opacity: .45; }
+button.model-picker-trigger::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 3px 0;
+  border-right: 1.5px solid var(--s-text-muted);
+  border-bottom: 1.5px solid var(--s-text-muted);
+  transform: rotate(45deg);
+}
+.model-picker-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: .86em; }
+.model-picker-value.is-empty { color: var(--s-text-faint); font-family: var(--sans); }
+
+/* the sheet: search on top, the list scrolls under it */
+.model-picker-modal { height: min(78dvh, 640px); }
+.model-picker-modal .modal-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.model-picker-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.model-picker { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.model-picker-search {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-md);
+  background: var(--s-surface-2);
+  color: var(--s-text);
+  font: inherit;
+  font-size: 16px;
+}
+.model-picker-search:focus { border-color: var(--s-accent); box-shadow: 0 0 0 3px rgba(109, 155, 255, .18); outline: none; }
+.model-picker-note { margin: 0; color: var(--s-text-faint); font-size: 11.5px; }
+.model-picker-note.is-error { color: var(--s-warn); }
+.model-picker-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+button.model-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--s-text);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+button.model-option:hover { filter: none; transform: none; background: rgba(var(--tint), .04); }
+button.model-option[aria-selected="true"] { background: var(--s-accent-soft); color: var(--s-accent); }
+button.model-option[aria-selected="true"]::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 10px;
+  height: 5px;
+  margin: 0 4px 3px 0;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
+
+@media (min-width: 640px) {
+  button.model-picker-trigger { min-height: 0; padding: 5px 7px; font-size: 12px; }
+  .model-picker-modal { height: min(70vh, 560px); }
+  .model-picker-search { min-height: 36px; font-size: 13px; }
+  button.model-option { min-height: 34px; padding: 6px 10px; font-size: 12.5px; }
+}
+
+/* ------------------------------------- providers and layers (phase 3) */
+
+/* the two custom sections are plain children of the settings body */
+.llm-sections { display: contents; }
+
+/* one line under a config card's heading: what the section inherits */
+.section-note { margin: 6px 2px 4px; font-size: 11.5px; color: var(--s-text-muted); }
+
+.providers-section .provider-entry { align-items: center; }
+.provider-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.provider-actions button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+.provider-empty { margin: 6px 4px; font-size: 12px; }
+.provider-empty code { font-family: var(--mono); }
+.provider-section-error { margin: 6px 4px; font-size: 12px; color: var(--s-bad); }
+.provider-test-status { color: var(--s-text); }
+
+/* the Add / Edit dialog */
+.provider-form { display: flex; flex-direction: column; gap: 10px; }
+.provider-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--s-text-muted); }
+.provider-field input,
+.provider-field select {
+  background: var(--s-surface-2);
+  border: 1px solid var(--s-line);
+  border-radius: 6px;
+  color: var(--s-text);
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 15px;
+  width: 100%;
+  min-height: 40px;
+}
+.provider-field input:focus,
+.provider-field select:focus { border-color: var(--s-accent); box-shadow: var(--s-focus-ring); outline: none; }
+.provider-field input:disabled { opacity: .45; }
+.provider-key-status { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.provider-key-cleared { color: var(--s-warn); }
+.provider-form-error { margin: 0; color: var(--s-bad); font-size: 12px; }
+
+@media (min-width: 640px) {
+  .provider-field input,
+  .provider-field select { padding: 5px 7px; font-size: 12px; min-height: 0; }
+}
+
+/* provider names as headings over their models in the picker */
+.model-picker-group { padding: 10px 10px 2px; }
+.model-picker-group-name {
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--s-text-muted);
+  font-weight: 700;
+}
+
+/* B8 / UI-4.1: a long secret name never breaks the provider row; it is
+   truncated in its bar and the Copy button copies the name only */
+.provider-key-bar { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.provider-key-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.provider-key-copy { flex: none; min-height: var(--tap-min); padding: 2px 10px; }
+
+/* the model picker's Clear action (no default model: empty means unset) */
+.model-picker-clear {
+  flex: none;
+  min-height: 40px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--s-bad);
+  font-weight: 600;
+  cursor: pointer;
+}
+.model-picker-clear:hover { border-color: var(--s-bad); }
+
+/* the LLM modal's "models in effect" block: what each role runs on now */
+.effective-model-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.effective-model {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-sm);
+}
+.effective-model.is-unset { border-color: var(--s-warn); }
+.effective-role { flex: none; min-width: 72px; font-weight: 700; font-size: 12px; }
+.effective-model-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.effective-model.is-unset .effective-model-name { color: var(--s-warn); font-family: var(--sans); }
+.effective-source { flex: none; font-size: 11px; color: var(--s-text-muted); }

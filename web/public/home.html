@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0a0e17">
+<meta name="description" content="structured-ai home: your projects, widgets and a direct chat with the model.">
+<script>document.documentElement.classList.add("auth-pending");</script>
+<script src="/theme.js"></script>
+<title>structured-ai</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/styles/panels.css">
+<link rel="stylesheet" href="/styles/home.css">
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/fonts.css">
+<link rel="stylesheet" href="/styles/ui/button.css">
+<link rel="stylesheet" href="/styles/ui/card.css">
+<link rel="stylesheet" href="/styles/ui/chip.css">
+<link rel="stylesheet" href="/styles/ui/list-row.css">
+<link rel="stylesheet" href="/styles/ui/sheet.css">
+<link rel="stylesheet" href="/styles/ui/toast.css">
+<link rel="stylesheet" href="/styles/home-dashboard.css">
+<link rel="stylesheet" href="/styles/home-mobile.css">
+<link rel="stylesheet" href="/styles/theme-light.css">
+<link rel="stylesheet" href="/styles/brand.css">
+<link rel="stylesheet" href="/console-login.css">
+</head>
+<body class="home-page">
+
+<header class="home-bar" id="homeHeader">
+  <a class="brand-home" href="/" title="structured-ai" aria-label="structured-ai: Home"><img class="brand-logo brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="40" height="40"><img class="brand-logo brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="40" height="40"></a>
+  <!-- three pages: Home (the widgets, default), Chat and Projects; at the bottom on phones -->
+  <nav class="home-tabs" id="homeTabs" role="tablist" aria-label="Pages">
+    <button type="button" role="tab" class="home-tab" id="homeTabHome" data-tab="home" aria-controls="homePanelHome" aria-selected="true"><span>Home</span></button>
+    <button type="button" role="tab" class="home-tab" id="homeTabChat" data-tab="chat" aria-controls="homePanelChat" aria-selected="false" tabindex="-1" title="Direct chat: the model with your files, without the agent's tools"><span>Chat</span></button>
+    <button type="button" role="tab" class="home-tab" id="homeTabProjects" data-tab="projects" aria-controls="homePanelProjects" aria-selected="false" tabindex="-1"><span>Projects</span></button>
+  </nav>
+  <div class="home-bar-tools">
+    <button type="button" id="homeAvatar" class="home-avatar" aria-haspopup="dialog" aria-label="Menu"></button>
+  </div>
+</header>
+
+<main id="homeMain" class="home">
+  <section class="home-panel" id="homePanelHome" role="tabpanel" aria-labelledby="homeTabHome">
+    <div id="homeDashboard" class="home-dashboard"></div>
+    <div id="homeWidgets" class="home-widgets" aria-live="polite"></div>
+  </section>
+  <section class="home-panel home-panel-chat" id="homePanelChat" role="tabpanel" aria-labelledby="homeTabChat" hidden>
+    <div class="home-chat" id="homeChat"></div>
+  </section>
+  <section class="home-panel" id="homePanelProjects" role="tabpanel" aria-labelledby="homeTabProjects" hidden>
+    <div id="homeProjects"></div>
+  </section>
+</main>
+
+<section id="consoleLogin" class="console-login" hidden>
+  <!-- the logo above the card, instead of a title; the heading stays for screen readers -->
+  <div class="console-login-logo" aria-hidden="true"><img class="console-login-logo-image brand-logo-light" src="/assets/brand/light-logo.webp" alt="" width="180" height="180"><img class="console-login-logo-image brand-logo-dark" src="/assets/brand/dark-logo.webp" alt="" width="180" height="180"></div>
+  <form id="consoleLoginForm" class="console-login-card">
+    <h1 class="visually-hidden">Sign in</h1>
+    <label for="consolePassword">Password</label>
+    <input id="consolePassword" name="password" type="password" autocomplete="current-password" required autofocus>
+    <p id="consoleLoginError" class="console-login-error" role="alert" hidden></p>
+    <button id="consoleLoginButton" type="submit">Continue</button>
+  </form>
+</section>
+
+<script src="/auth-gate.js" data-entry="/home/home.js"></script>
+</body>
+</html>

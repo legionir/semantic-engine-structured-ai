@@ -1,0 +1,224 @@
+name: P0 regression
+
+on:
+  pull_request:
+    paths:
+      - "agent/**"
+      - "bin/**"
+      - "ci/**"
+      - "test/**"
+      - "web/**"
+      - "package.json"
+      - "package-lock.json"
+      - "Dockerfile"
+      - "docker-compose.yml"
+      - ".dockerignore"
+      - "README.md"
+      - ".github/workflows/p0-regression.yml"
+  push:
+    branches: [main, roadmap/integration, roadmap/p1, roadmap/p2, roadmap/p3]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p0-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Plan T4: one job per OS/Node combination and suite kind. The full
+  # Node matrix runs on Linux; Windows runs Node 22 only. The P0 group
+  # (ci/test-groups.js) runs in one job per combination instead of one job
+  # per suite, and the full suite runs here only (not again in test.yml).
+  p0:
+    name: P0 suites (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: 20
+          - os: ubuntu-latest
+            node: 22
+          - os: ubuntu-latest
+            node: 24
+          - os: windows-latest
+            node: 22
+    defaults:
+      run:
+        working-directory: .
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Run the P0 group
+        run: |
+          set +e
+          node ci/run-tests.js --group p0 --out out.txt --junit junit.xml
+          code=$?
+          echo "$code" > code.txt
+          exit $code
+      - name: Upload output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-${{ matrix.os }}-node${{ matrix.node }}
+          path: |
+            out.txt
+            code.txt
+            junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  full:
+    name: Full suite (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: 20
+          - os: ubuntu-latest
+            node: 22
+          - os: ubuntu-latest
+            node: 24
+          - os: windows-latest
+            node: 22
+    defaults:
+      run:
+        working-directory: .
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Run each npm test file separately
+        run: |
+          set +e
+          node ci/run-tests.js --out out.txt --junit junit.xml
+          code=$?
+          echo "$code" > code.txt
+          exit $code
+      - name: Enforce P1 policy, MCP, and tools line coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: npm run test:coverage
+      - name: Upload output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-${{ matrix.os }}-node${{ matrix.node }}
+          path: |
+            out.txt
+            code.txt
+            junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # item 5: chat scrolling needs a real layout engine (happy-dom has none).
+  # The runner's own Chrome; puppeteer-core is installed for this job only.
+  browser:
+    name: Real browser (chat scrolling, Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts puppeteer-core
+      - name: Chat scrolling in Chrome
+        env:
+          REQUIRE_BROWSER: "1"
+        run: |
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          test -n "$CHROME_PATH" && export CHROME_PATH
+          node test/browser/chat-scroll.test.js
+          git diff --exit-code -- package.json package-lock.json
+
+  p1-performance:
+    name: P1 event-loop benchmark (10 concurrent agents)
+    needs: [p0, full]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run test:p1:benchmark
+
+  report:
+    name: P0 report
+    needs: [p0, full]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+      - name: Post summary comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const dirs = fs.existsSync('results') ? fs.readdirSync('results').sort() : [];
+            const runs = { p0: [], full: [] };
+            for (const d of dirs) {
+              const m = d.match(/^(p0|full)-(.+)-node(\d+)$/);
+              if (!m) continue;
+              const read = f => { try { return fs.readFileSync(path.join('results', d, f), 'utf8'); } catch { return ''; } };
+              runs[m[1]].push({ os: m[2].replace('-latest', ''), node: m[3], out: read('out.txt'), code: read('code.txt').trim() });
+            }
+            let body = '<!-- p0-report -->\n';
+            for (const [kind, title] of [['p0', 'P0 regression suites'], ['full', 'structured-ai full suite (each npm test file run separately)']]) {
+              const list = runs[kind].sort((a, b) => (a.os + a.node).localeCompare(b.os + b.node));
+              if (!list.length) continue;
+              body += `## ${title}\n\n| OS | Node | Result | Summary |\n|---|---|---|---|\n`;
+              for (const r of list) {
+                const s = (r.out.match(/^\s*\d+\/\d+ passed.*$/m) || [''])[0].trim();
+                body += `| ${r.os} | ${r.node} | ${r.code === '0' ? '✅' : '❌'} | ${s || ('exit ' + (r.code || '?'))} |\n`;
+              }
+              body += '\n';
+              for (const r of list) {
+                const size = r.code === '0' ? 1500 : 9000;
+                body += `<details><summary><b>${kind}</b> ${r.os} / Node ${r.node} output</summary>\n\n\`\`\`\n${r.out.slice(0, size)}\n\`\`\`\n</details>\n\n`;
+              }
+            }
+            body = body.slice(0, 64000);
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+            const prev = comments.find(c => c.body && c.body.startsWith('<!-- p0-report -->'));
+            if (prev) await github.rest.issues.updateComment({ owner, repo, comment_id: prev.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });

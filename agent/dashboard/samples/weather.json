@@ -1,0 +1,32 @@
+{
+  "id": "weather",
+  "title": "Weather · Newark",
+  "section": "Today",
+  "order": 10,
+  "source": {
+    "url": "https://api.open-meteo.com/v1/forecast?latitude=40.7357&longitude=-74.1724&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&timezone=auto",
+    "refresh": 900
+  },
+  "display": "block",
+  "fields": [
+    { "label": "Now", "path": "current.temperature_2m", "format": "number", "decimals": 0, "suffix": "°C" },
+    {
+      "label": "Sky",
+      "path": "current.weather_code",
+      "format": "text",
+      "map": {
+        "0": "Clear", "1": "Mainly clear", "2": "Partly cloudy", "3": "Overcast",
+        "45": "Fog", "48": "Freezing fog",
+        "51": "Light drizzle", "53": "Drizzle", "55": "Heavy drizzle", "56": "Freezing drizzle", "57": "Freezing drizzle",
+        "61": "Light rain", "63": "Rain", "65": "Heavy rain", "66": "Freezing rain", "67": "Freezing rain",
+        "71": "Light snow", "73": "Snow", "75": "Heavy snow", "77": "Snow grains",
+        "80": "Light showers", "81": "Showers", "82": "Heavy showers", "85": "Snow showers", "86": "Heavy snow showers",
+        "95": "Thunderstorm", "96": "Thunderstorm, hail", "99": "Thunderstorm, hail"
+      }
+    },
+    { "label": "Feels like", "path": "current.apparent_temperature", "format": "number", "decimals": 0, "suffix": "°C" },
+    { "label": "Humidity", "path": "current.relative_humidity_2m", "format": "number", "decimals": 0, "suffix": "%" },
+    { "label": "Wind", "path": "current.wind_speed_10m", "format": "number", "decimals": 0, "suffix": " km/h" }
+  ],
+  "link": "https://open-meteo.com/"
+}

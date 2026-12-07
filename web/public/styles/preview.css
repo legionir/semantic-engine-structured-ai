@@ -1,0 +1,153 @@
+/*
+| Preview dialog: the listening ports with their ways in (path, subdomain,
+| tunnel) and the API test panel. Class names only — the
+| Content-Security-Policy allows no inline styles.
+*/
+
+.preview { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.preview-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 2px; }
+
+/* the three ways in, and whether links are private */
+.preview-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.preview-mode {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-pill);
+  color: var(--s-text-muted);
+  font-size: 12px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preview-mode b { color: var(--s-text); font-weight: 650; }
+.preview-mode.on { border-color: color-mix(in srgb, var(--s-ok) 45%, var(--s-line)); }
+
+/* text and number fields, like the dialog's textareas */
+.preview input[type="text"],
+.preview input[type="number"],
+.preview select {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-sm);
+  background: var(--s-surface-2);
+  color: var(--s-text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  box-sizing: border-box;
+}
+.preview input::placeholder { color: var(--s-text-faint); }
+.preview input:focus, .preview select:focus { border-color: var(--s-accent); box-shadow: var(--s-focus-ring); }
+.preview input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.preview input[type="number"]::-webkit-inner-spin-button,
+.preview input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.preview-field textarea { font-size: 13px; }
+
+.preview-refused { margin: 0; color: var(--s-text-faint); font-size: 12px; }
+
+.preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.preview-add { display: flex; gap: 6px; }
+.preview-add input { width: 110px; }
+.preview-provider .segment { text-transform: none; }
+
+/* one port */
+.preview-ports { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.preview-port {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-md);
+  background: var(--s-surface-2);
+}
+.preview-port-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.preview-port-number { font-family: var(--mono); font-size: 15px; }
+.preview-port-meta { color: var(--s-text-faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-port-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.preview-port-note { margin: 0; color: var(--s-text-muted); font-size: 12px; }
+
+/* a tunnel under its port */
+.preview-tunnel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  background: var(--s-surface);
+  border: 1px solid var(--s-line-soft);
+  font-size: 12px;
+}
+.preview-tunnel-state { color: var(--s-text-muted); font-weight: 650; }
+.preview-tunnel.running .preview-tunnel-state { color: var(--s-ok); }
+.preview-tunnel.failed .preview-tunnel-state { color: var(--s-bad); }
+.preview-tunnel-url {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.preview-tunnel-error { flex: 1 1 100%; color: var(--s-bad); overflow-wrap: anywhere; }
+.preview-tunnel-actions { display: flex; gap: 6px; margin-left: auto; }
+
+.preview-empty, .preview-hint { margin: 0; color: var(--s-text-muted); font-size: 12px; line-height: 1.5; }
+.preview-hint code { font-family: var(--mono); }
+.preview-error { margin: 0; color: var(--s-bad); font-size: 13px; overflow-wrap: anywhere; }
+
+/* API test */
+.preview-request { display: flex; flex-direction: column; gap: 10px; }
+.preview-request-line { display: flex; gap: 6px; min-width: 0; }
+.preview-request-line select { flex: 0 0 auto; }
+.preview-request-port { width: 92px; flex: 0 0 auto; }
+.preview-request-path { flex: 1 1 auto; min-width: 0; font-family: var(--mono); }
+.preview-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--s-text-muted); }
+.preview-field small { color: var(--s-text-faint); font-weight: 400; }
+.preview-field textarea { font-family: var(--mono); resize: vertical; }
+
+.preview-result { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.preview-result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--s-text-muted); font-size: 12px; }
+.preview-status { padding: 2px 9px; border-radius: var(--r-pill); font-weight: 700; color: var(--s-text); background: var(--s-surface-3); }
+.preview-status.good { color: var(--s-ok); }
+.preview-status.warn { color: var(--s-warn); }
+.preview-status.bad { color: var(--s-bad); }
+.preview-result-headers summary { cursor: pointer; color: var(--s-text-muted); font-size: 12px; }
+.preview-result-headers dl {
+  display: grid;
+  grid-template-columns: minmax(110px, max-content) minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 8px 0 0;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.preview-result-headers dt { color: var(--s-text-muted); }
+.preview-result-headers dd { margin: 0; overflow-wrap: anywhere; }
+.preview-result-body {
+  margin: 0;
+  max-height: 46vh;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639.98px) {
+  .preview-request-line { flex-wrap: wrap; }
+  .preview-request-path { flex: 1 1 100%; order: 3; }
+  .preview-request-line button[type="submit"] { order: 4; flex: 1 1 100%; }
+  .preview-add { flex: 1 1 100%; }
+  .preview-add input { flex: 1; width: auto; }
+  .preview-tunnel-actions { margin-left: 0; }
+}

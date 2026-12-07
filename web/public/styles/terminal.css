@@ -1,0 +1,238 @@
+/*
+| The system terminal's look: the two bundled fonts, the head's tool
+| buttons (Aa, Wrap, Full screen), the Aa panel, the no-wrap screen and the
+| full-screen terminal. Class names only: the CSP allows no inline styles.
+*/
+
+/* JetBrains Mono (OFL-1.1) and Vazir Code Hack (public domain): vendor/fonts */
+@font-face {
+  font-family: "Terminal JetBrains Mono";
+  src: url("../vendor/fonts/jetbrains-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Terminal JetBrains Mono";
+  src: url("../vendor/fonts/jetbrains-mono-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Terminal Vazir Code";
+  src: url("../vendor/fonts/vazir-code-hack.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* "->" and "!=" stay what was typed: no ligatures in a terminal */
+.terminal-host .xterm,
+.terminal-host .xterm * {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+
+/* ---------------------------------------------------------- head tools */
+
+.terminal-tools-host { flex: 0 0 auto; display: flex; align-items: center; }
+.terminal-tools { display: flex; gap: 6px; align-items: center; }
+button.terminal-tool {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  color: var(--s-text-muted);
+  box-shadow: none;
+}
+button.terminal-tool:hover { color: var(--s-text); border-color: var(--s-accent); background: transparent; transform: none; filter: none; box-shadow: none; }
+button.terminal-tool.active { color: var(--s-accent); border-color: var(--s-accent); background: var(--s-accent-soft); }
+button.terminal-tool::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  -webkit-mask: var(--i) no-repeat center / contain;
+  mask: var(--i) no-repeat center / contain;
+}
+.terminal-tool-style { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 19l5-14h1l5 14'/%3E%3Cpath d='M6 14h7'/%3E%3Cpath d='M17 19v-5.5a2.5 2.5 0 0 1 5 0V19'/%3E%3Cpath d='M17 16h5'/%3E%3C/svg%3E"); }
+.terminal-tool-wrap { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M3 12h15a3 3 0 0 1 0 6h-4'/%3E%3Cpath d='M16 16l-2 2 2 2'/%3E%3Cpath d='M3 18h7'/%3E%3C/svg%3E"); }
+.terminal-tool-full { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H5a2 2 0 0 0-2 2v3'/%3E%3Cpath d='M21 8V5a2 2 0 0 0-2-2h-3'/%3E%3Cpath d='M3 16v3a2 2 0 0 0 2 2h3'/%3E%3Cpath d='M16 21h3a2 2 0 0 0 2-2v-3'/%3E%3C/svg%3E"); }
+.terminal-tool-full.active { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3v3a2 2 0 0 1-2 2H3'/%3E%3Cpath d='M21 8h-3a2 2 0 0 1-2-2V3'/%3E%3Cpath d='M3 16h3a2 2 0 0 1 2 2v3'/%3E%3Cpath d='M16 21v-3a2 2 0 0 1 2-2h3'/%3E%3C/svg%3E"); }
+.terminal-modal .modal-head { gap: 6px; }
+
+/* ----------------------------------------------------------- Aa panel */
+
+.terminal-workspace { position: relative; }
+.terminal-style-host:empty { display: none; }
+/* above xterm.js's own layers (its scrollbar is z-index 11) */
+.terminal-style-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: transparent;
+}
+.terminal-style-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 41;
+  width: min(320px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--s-surface);
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+  color: var(--s-text);
+}
+.terminal-style-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.terminal-style-head strong { font-size: 13px; }
+button.terminal-style-close {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 2px 8px;
+  background: transparent;
+  border: 1px solid var(--s-line);
+  color: var(--s-text-muted);
+  box-shadow: none;
+}
+button.terminal-style-close:hover { color: var(--s-text); background: transparent; transform: none; filter: none; }
+.terminal-style-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--s-text-muted);
+}
+/* the global select is transparent; these need their own field look */
+select.terminal-style-select {
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  background: var(--s-surface-2);
+  color: var(--s-text);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+select.terminal-style-select option { background: var(--s-surface-2); color: var(--s-text); }
+.terminal-size { display: flex; align-items: center; gap: 8px; }
+button.terminal-size-step {
+  min-width: 40px;
+  min-height: 34px;
+  padding: 2px 8px;
+  background: var(--s-surface-2);
+  border: 1px solid var(--s-line);
+  color: var(--s-text);
+  box-shadow: none;
+}
+button.terminal-size-step:hover:not(:disabled) { border-color: var(--s-accent); transform: none; filter: none; }
+button.terminal-size-step:disabled { opacity: .45; }
+.terminal-size-value { min-width: 64px; text-align: center; color: var(--s-text); font-size: 13px; font-variant-numeric: tabular-nums; }
+.terminal-style-sample {
+  margin: 0;
+  padding: 8px 10px;
+  background: #0a0e17;
+  color: #e9edf7;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+.terminal-style-sample[data-font="jetbrains"] { font-family: "Terminal JetBrains Mono", "Terminal Vazir Code", ui-monospace, monospace; }
+.terminal-style-sample[data-font="vazir"] { font-family: "Terminal Vazir Code", ui-monospace, monospace; }
+.terminal-style-sample[data-font="system"] { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.terminal-style-foot { display: flex; justify-content: flex-end; }
+button.terminal-style-reset { min-height: 32px; padding: 4px 12px; font-size: 12px; }
+
+/* --------------------------------------------- long lines on one row */
+
+/*
+| The xterm element itself scrolls sideways. It and the element around the
+| rows are taken out of positioning, so xterm.js's own scrollbars and
+| viewport are placed against .terminal-screen, which does not scroll: the
+| vertical scrollbar stays at the visible right edge instead of moving to
+| the far end of a 250-column screen.
+*/
+.terminal-host.no-wrap .xterm {
+  position: static;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+/* xterm.js writes position: relative on this one itself */
+.terminal-host.no-wrap .xterm .xterm-scrollable-element {
+  position: static !important;
+  width: max-content;
+}
+
+/* --------------------------------------------------------- full screen */
+
+.modal.terminal-modal.terminal-fullpage {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.modal.terminal-modal.terminal-fullpage .modal-body { padding: 6px; }
+
+/* ---------------------------------------------------------------- phone */
+
+@media (max-width: 639.98px) {
+  /* the three buttons stay beside the title instead of taking a row of their own */
+  .terminal-modal .modal-head { flex-wrap: nowrap; align-items: flex-start; gap: 8px; }
+  .terminal-tools { gap: 4px; }
+  button.terminal-tool { width: 34px; height: 34px; min-width: 34px; min-height: 34px; }
+  button.terminal-tool::before { width: 16px; height: 16px; }
+  .terminal-modal .terminal-status { gap: 2px 8px; font-size: 10.5px; }
+  /* the folder on one line, its end (the part that tells folders apart) kept */
+  .terminal-modal .terminal-cwd {
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    direction: rtl;
+    text-align: left;
+    overflow-wrap: normal;
+  }
+  .terminal-style-backdrop {
+    position: fixed;
+    background: var(--s-backdrop);
+    z-index: 70;
+  }
+  /* a bottom sheet over everything, the tabs included */
+  .terminal-style-panel {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 71;
+    width: 100%;
+    border-radius: 14px 14px 0 0;
+    padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  }
+  select.terminal-style-select { font-size: 16px; }
+}

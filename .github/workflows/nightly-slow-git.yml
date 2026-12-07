@@ -1,0 +1,54 @@
+name: Nightly slow git
+
+# Plan T5: races between "done" and the real end of a turn hide when git
+# is fast. Every night the full suite runs with each git call slowed by
+# 0.4 s, so a test that guesses at timing instead of waiting for the
+# state fails here first.
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-slow-git
+  cancel-in-progress: true
+
+jobs:
+  slow-git:
+    name: Full suite with a 0.4 s git (Linux, Node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Slow every git call by 0.4 s
+        run: |
+          dir="$RUNNER_TEMP/slow-git"
+          mkdir -p "$dir"
+          real="$(command -v git)"
+          printf '#!/bin/sh\nsleep 0.4\nexec "%s" "$@"\n' "$real" > "$dir/git"
+          chmod +x "$dir/git"
+          echo "$dir" >> "$GITHUB_PATH"
+      - name: Run the suite
+        run: |
+          command -v git
+          node ci/run-tests.js --out out.txt --junit junit.xml
+      - name: Upload output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-slow-git
+          path: |
+            out.txt
+            junit.xml
+          if-no-files-found: ignore
+          retention-days: 14

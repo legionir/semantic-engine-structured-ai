@@ -1,0 +1,7 @@
+# Sources keep LF on every OS: size limits (provider files under 15 KB,
+# the 500-line rule) and line-based checks read the bytes as committed.
+* text=auto eol=lf
+
+# Vendored browser modules are pinned by sha256 in web/public/vendor/manifest.json;
+# keep their bytes exactly as committed on every OS (no CRLF conversion).
+web/public/vendor/** -text
