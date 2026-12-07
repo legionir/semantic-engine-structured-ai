@@ -16,7 +16,6 @@
 import { createSheet } from "../ui/sheet.js";
 import { listRow } from "../ui/list-row.js";
 import { icon } from "../ui/icon.js";
-import { directionOf } from "../app/direction.js";
 import { when } from "./chat-view.js";
 
 
@@ -72,7 +71,6 @@ function rowFor(chat, current, onPick) {
         }
     });
 
-    row.querySelector(".s-row-title")?.setAttribute("dir", directionOf(chat.title));
 
     const leading = document.createElement("span");
     leading.className = "s-row-leading";

@@ -1,10 +1,10 @@
 "use strict";
 
 /*
-| Plan U6: right-to-left text is laid out right to left beyond the chat
-| bubbles too: the discussion transcript, the plan's steps, the history and
-| the conversation switcher. The same rule as the bubbles (more RTL letters
-| than LTR ones) decides.
+| RTL support was dropped (user decision 2026-12-08): the discussion
+| transcript, the plan's steps, the history and the conversation switcher
+| render Persian text like any other, with no dir attribute. Plus the plan
+| view's open-phase rule.
 */
 
 const assert = require("assert");
@@ -27,7 +27,7 @@ module.exports = async function DirectionViews({ test }) {
         return host;
     };
 
-    await test("plan U6: discussion, plan steps, history and conversation names take the text's direction", async () => {
+    await test("discussion, plan steps, history and conversation names carry no text direction", async () => {
 
         const { Discussion } = await load("discussion-view.js");
         const discussion = draw(html`<${Discussion} state=${{ discussion: {
@@ -36,19 +36,18 @@ module.exports = async function DirectionViews({ test }) {
             rounds: [{ round: 1, messages: [{ persona: "a", persona_name: "A", round: 1, content: PERSIAN }, { persona: "b", round: 1, content: ENGLISH }] }],
             observer_decisions: [{ round: 1, decision: "FINISH", open_points: [{ topic: PERSIAN }] }]
         } }} />`);
-        assert.equal(discussion.querySelector(".discussion-task").getAttribute("dir"), "rtl");
-        const bodies = [...discussion.querySelectorAll(".discussion-message-body")];
-        assert.deepEqual(bodies.map(node => node.getAttribute("dir")), ["rtl", "ltr"]);
-        assert.equal(discussion.querySelector(".discussion-observer p").getAttribute("dir"), "rtl");
+        assert.equal(discussion.querySelector(".discussion-task").textContent, PERSIAN);
+        assert.equal(discussion.querySelectorAll(".discussion-message-body").length, 2);
+        assert.equal(discussion.querySelectorAll("[dir]").length, 0, "no dir in the discussion");
 
         const { Plan } = await load("plan-view.js");
         const plan = draw(html`<${Plan} plan=${{ exists: true, objective: PERSIAN, phases: [{ id: "p1", title: PERSIAN, status: "in_progress", steps: [
             { id: "1", title: PERSIAN, status: "pending", evidence: ENGLISH },
             { id: "2", title: ENGLISH, status: "pending" }
         ] }] }} />`);
-        assert.equal(plan.querySelector(".plan-objective").getAttribute("dir"), "rtl");
-        assert.deepEqual([...plan.querySelectorAll(".plan-step-title")].map(node => node.getAttribute("dir")), ["rtl", "ltr"]);
-        assert.equal(plan.querySelector(".plan-evidence").getAttribute("dir"), "ltr");
+        assert.equal(plan.querySelector(".plan-objective").textContent, PERSIAN);
+        assert.deepEqual([...plan.querySelectorAll(".plan-step-title")].map(node => node.textContent), [PERSIAN, ENGLISH]);
+        assert.equal(plan.querySelectorAll("[dir]").length, 0, "no dir in the plan");
 
         const { Sessions } = await load("history-view.js");
         const history = draw(html`<${Sessions}
@@ -56,7 +55,8 @@ module.exports = async function DirectionViews({ test }) {
             onOpen=${() => {}}
         />`);
         const names = [...history.querySelectorAll(".session .name")];
-        assert.deepEqual(names.map(node => [node.textContent, node.getAttribute("dir")]).sort(), [[ENGLISH, "ltr"], [PERSIAN, "rtl"]].sort());
+        assert.deepEqual(names.map(node => node.textContent).sort(), [ENGLISH, PERSIAN].sort());
+        assert.equal(history.querySelectorAll("[dir]").length, 0, "no dir in the history");
 
         const { ConversationTabs } = await load("conversation-tabs-view.js");
         const tabs = draw(html`<${ConversationTabs}
@@ -70,9 +70,10 @@ module.exports = async function DirectionViews({ test }) {
             onSelect=${() => {}}
             onToggle=${() => {}}
         />`);
-        const tabNames = [...tabs.querySelectorAll(".tab-name")].map(node => [node.textContent, node.getAttribute("dir")]);
-        assert.ok(tabNames.some(([text, dir]) => /پروژه/.test(text) && dir === "rtl"), JSON.stringify(tabNames));
-        assert.ok(tabNames.some(([text, dir]) => /My project/.test(text) && dir === "ltr"), JSON.stringify(tabNames));
+        const tabNames = [...tabs.querySelectorAll(".tab-name")].map(node => node.textContent);
+        assert.ok(tabNames.some(text => /پروژه/.test(text)), JSON.stringify(tabNames));
+        assert.ok(tabNames.some(text => /My project/.test(text)), JSON.stringify(tabNames));
+        assert.equal(tabs.querySelectorAll("[dir]").length, 0, "no dir in the conversation tabs");
     });
 
     await test("the phase being developed starts open — never always the first", async () => {

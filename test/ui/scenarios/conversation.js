@@ -338,7 +338,7 @@ module.exports = async function Conversation({ test, card, console_ }) {
         assert.equal(bubbles[1].children[0].tagName, "DETAILS");
     });
 
-    await test("markdown is rendered and Persian bubbles use RTL direction", () => {
+    await test("markdown is rendered and Persian bubbles stay left to right (RTL dropped 2026-12-08)", () => {
 
         console_.send({
             type: "session:message",
@@ -362,13 +362,13 @@ module.exports = async function Conversation({ test, card, console_ }) {
         const user = bubbles[bubbles.length - 2];
         const assistant = bubbles[bubbles.length - 1];
 
-        assert.equal(user.dir, "rtl");
-        assert.ok(user.classList.contains("rtl"));
+        assert.equal(user.getAttribute("dir"), null, "no direction is set on a bubble");
+        assert.ok(!user.classList.contains("rtl"));
         assert.equal(user.children[1].children[0].tagName, "H1");
         assert.equal(user.children[1].children[1].children[0].tagName, "STRONG");
 
-        assert.equal(assistant.dir, "rtl");
-        assert.ok(assistant.classList.contains("rtl"));
+        assert.equal(assistant.getAttribute("dir"), null);
+        assert.ok(!assistant.classList.contains("rtl"));
         assert.equal(assistant.children[1].children[0].tagName, "H2");
         assert.equal(assistant.children[1].children[1].tagName, "UL");
         assert.equal(assistant.children[1].children[2].children[0].tagName, "A");
@@ -740,7 +740,7 @@ module.exports = async function Conversation({ test, card, console_ }) {
         assert.equal(note.textContent.trim(), "");
     });
 
-    await test("a bubble is right-to-left only when most of its letters are, and the message box follows what is typed", async () => {
+    await test("no bubble and no message box takes a text direction (RTL dropped 2026-12-08)", async () => {
 
         const chat = document.getElementById("chat");
         const say = content => {
@@ -748,22 +748,16 @@ module.exports = async function Conversation({ test, card, console_ }) {
             return [...chat.querySelectorAll(".bubble")].at(-1);
         };
 
-        const mixed = say("Fix the login bug in the قسمت settings page");
-        assert.equal(mixed.dir, "ltr", `one Persian word in English stays LTR (actual: ${mixed.dir}; text: ${mixed.textContent})`);
-        assert.equal(say("لطفا فایل README.md را بخوان و خلاصه کن").dir, "rtl", "a file name in Persian stays RTL");
-        assert.equal(say("```js\nconst answer = computeTheValue(input, options);\n```\nاین کد را توضیح بده").dir, "rtl", "code does not vote");
-
-        const { directionOf } = await import(require("url").pathToFileURL(require("path").join(__dirname, "..", "..", "..", "web", "public", "app", "direction.js")).href);
-        assert.equal(directionOf("۱۲۳۴ test"), "ltr", "digits are not letters");
-        assert.equal(directionOf(""), "ltr");
+        for (const content of ["Fix the login bug in the قسمت settings page", "لطفا فایل README.md را بخوان و خلاصه کن", "check the build"]) {
+            const bubble = say(content);
+            assert.equal(bubble.getAttribute("dir"), null, `no dir on: ${content}`);
+            assert.ok(!bubble.classList.contains("rtl") && !bubble.classList.contains("ltr"));
+        }
 
         const box = document.getElementById("task");
         box.value = "سلام، این پروژه را بررسی کن";
         box.dispatch("input");
-        assert.equal(box.getAttribute("dir"), "rtl", "Persian typed in the box turns it RTL");
-        box.value = "check the build";
-        box.dispatch("input");
-        assert.equal(box.getAttribute("dir"), "ltr");
+        assert.equal(box.getAttribute("dir"), null, "typing Persian sets no direction");
         box.value = "";
         box.dispatch("input");
     });

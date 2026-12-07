@@ -12,7 +12,6 @@
 |--------------------------------------------------------------------------
 */
 
-import { syncDirection } from "../app/direction.js";
 import { html, bytes } from "./api.js";
 import { modelValue } from "./chat-models.js";
 
@@ -59,7 +58,7 @@ export function Composer({ sending, error, files, onSend, onRetry, onRemoveFile,
             <input type="file" multiple hidden class="chat-file-input" tabindex="-1" aria-hidden="true"
                 onChange=${event => { onAddFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
             <textarea class="chat-input" rows="1" placeholder="Message the model…" aria-label="Message"
-                onInput=${event => { syncDirection(event.currentTarget); autogrow(event); }}
+                onInput=${autogrow}
                 onKeyDown=${onKeyDown} onPaste=${onPaste}></textarea>
             <button type="submit" class="chat-tool send" title="Send" aria-label="Send" disabled=${sending}></button>
         </form>`;

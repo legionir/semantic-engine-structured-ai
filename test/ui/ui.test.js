@@ -132,7 +132,7 @@ async function main() {
 
     await runScenario("./scenarios/health-chip", { test, backdrops, console_ });
 
-    console.log("\ntext direction outside the chat");
+    console.log("\nviews outside the chat (no text direction)");
 
     await runScenario("./scenarios/direction-views", { test });
 

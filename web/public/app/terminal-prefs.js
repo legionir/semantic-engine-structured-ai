@@ -5,13 +5,12 @@
 |
 | What the operator chose for the system terminal: the font, its size, the
 | line height, the cursor and whether long lines wrap. Kept in this
-| browser only (localStorage), so a phone and a desktop can differ. Two
-| fonts ship with the console (vendor/fonts, styles/terminal.css):
+| browser only (localStorage), so a phone and a desktop can differ. One
+| font ships with the console (vendor/fonts, styles/terminal.css), next to
+| the system monospace:
 |
 | - JetBrains Mono: clear letters, 0/O and 1/l/I told apart; ligatures
-|   stay off, so "!=" or "->" show what is typed. Persian falls back to
-|   Vazir Code.
-| - Vazir Code Hack: a monospace with Persian letters; Latin is Hack.
+|   stay off, so "!=" or "->" show what is typed.
 |
 | A size left on "auto" follows the device: smaller on a phone so a usual
 | command's help fits without wrapping mid-word as often.
@@ -35,14 +34,8 @@ export const TERMINAL_FONTS = Object.freeze([
     Object.freeze({
         id: "jetbrains",
         label: "JetBrains Mono",
-        family: `"Terminal JetBrains Mono", "Terminal Vazir Code", ${SYSTEM_MONO}`,
+        family: `"Terminal JetBrains Mono", ${SYSTEM_MONO}`,
         faces: Object.freeze(["400 13px \"Terminal JetBrains Mono\"", "700 13px \"Terminal JetBrains Mono\""])
-    }),
-    Object.freeze({
-        id: "vazir",
-        label: "Vazir Code (Persian)",
-        family: `"Terminal Vazir Code", ${SYSTEM_MONO}`,
-        faces: Object.freeze(["400 13px \"Terminal Vazir Code\""])
     }),
     Object.freeze({
         id: "system",

@@ -19,14 +19,12 @@ import { currentRun, runProgress, treeSummary } from "./execution-model.js";
 import { ExecutionPanel } from "./execution-view.js";
 import { Plan, planSummary } from "./plan-view.js";
 import { Chat, waitingText } from "./chat.js";
-import { directionOf } from "./direction.js";
 import { EventsPanel } from "./event-view.js";
 import { approvals, el, openCallByKey, openCallDetail } from "./console-core.js";
 import { mountDiscussionComposer } from "./discussion-controller.js";
 import { openTaskChanges } from "./changes-controller.js";
 import { openReview } from "./quality-controller.js";
 import { deleteMessage, editMessage, isRewindable } from "./message-actions.js";
-import { syncDirection } from "./direction.js";
 import { OutcomeView } from "./run-outcome.js";
 import { apiFetch } from "./auth-transport.js";
 import { showToast } from "../ui/toast.js";
@@ -254,8 +252,6 @@ export function mountViews() {
         /* the only place the UI names the workspace: fixed at start, so just its folder */
         set("workspace", state.workspaceDir ? `workspace ${state.workspaceDir}` : "");
         set("sessionTitle", state.session ? state.session.title || "new conversation" : "");
-        const sessionTitle = el("sessionTitle");
-        if (sessionTitle) sessionTitle.dir = directionOf(sessionTitle.textContent); /* plan U6 */
 
         const formatToggle = el("chatFormatToggle");
         if (formatToggle) {
@@ -362,9 +358,6 @@ function bindRunControls() {
             text.title = `Agent: ${label}${state.reconnecting ? " (last known, reconnecting to the server)" : ""}`;
             text.setAttribute("aria-label", text.title);
         }
-
-        /* a sent message emptied the box: back to left-to-right */
-        syncDirection(el("task"));
 
         /* a running conversation takes more messages: they wait in its
            queue (P1-04); a project's also reach the running turn with

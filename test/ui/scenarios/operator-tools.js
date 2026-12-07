@@ -370,14 +370,14 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.ok(panel, "Aa opens the font and size panel");
         assert.match(panel.querySelector(".terminal-size-value").textContent, /13 \(auto\)/);
         const font = panel.querySelector('select[data-field="font"]');
-        font.value = "vazir";
+        font.value = "system";
         font.dispatch("change");
         await settle(5);
         modal.querySelector('.terminal-size-step[data-step="1"]').dispatch("click");
         await settle(5);
-        assert.match(term.options.fontFamily, /^"Terminal Vazir Code"/, "the open screen changes font");
+        assert.match(term.options.fontFamily, /^ui-monospace/, "the open screen changes font");
         assert.equal(term.options.fontSize, 14);
-        assert.deepEqual(JSON.parse(localStorage.getItem("structured-ai.terminal-style")), { font: "vazir", size: 14, lineHeight: 1, cursor: "block", wrap: true });
+        assert.deepEqual(JSON.parse(localStorage.getItem("structured-ai.terminal-style")), { font: "system", size: 14, lineHeight: 1, cursor: "block", wrap: true });
 
         tool("wrap").dispatch("click");
         await settle(5);

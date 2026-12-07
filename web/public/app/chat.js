@@ -28,7 +28,6 @@
 
 import { html, memo } from "./dom.js";
 import { clock, eventLabel, tokensText, tokensTitle, WHO } from "./formatters.js";
-import { directionOf } from "./direction.js";
 import { partialAnswer, streamingCall } from "./stream-preview.js";
 import { Markdown } from "./markdown.js";
 import { Walkthrough } from "./walkthrough-view.js";
@@ -84,17 +83,16 @@ export function Bubble({ message, rawMode = false, stamp = true, model = null, o
     renderCounts.bubbles++;
     const kind = message.kind || "message";
     const content = String(message.content || "");
-    const direction = directionOf(content);
-    const className = `${`bubble ${message.role} ${kind === "message" ? "" : kind}`.trim()} ${direction}`;
+    const className = `bubble ${message.role} ${kind === "message" ? "" : kind}`.trim();
     const showRaw = Boolean(rawMode && message.role === "assistant");
 
     if (kind === "thinking") {
 
         /* the newest is open; earlier ones fold when it arrives. The title
            sits above the dashed box, with the time it was written. */
-        return html`<div class=${className} dir=${direction}>
+        return html`<div class=${className}>
             <details open=${open}>
-                <summary dir="ltr" title=${tokensHint || undefined}>${["Thinking", message.at ? clock(message.at) : null, authorOf(message, model),
+                <summary title=${tokensHint || undefined}>${["Thinking", message.at ? clock(message.at) : null, authorOf(message, model),
                     message.iteration ? `iteration ${message.iteration}` : null, tokens || null].filter(Boolean).join(" · ")}</summary>
                 <div class="thinking-box">
                     <${AgentBody} content=${content} rawMode=${showRaw} className="thinking-content message-content" />
@@ -105,7 +103,7 @@ export function Bubble({ message, rawMode = false, stamp = true, model = null, o
 
     if (kind === "model") {
 
-        return html`<div class=${className} dir=${direction}>
+        return html`<div class=${className}>
             <span class="who">${`${authorOf(message, model)} · response${
                 message.iteration ? ` · iteration ${message.iteration}` : ""}`}</span>
             <${AgentBody} content=${content} rawMode=${showRaw} />
@@ -116,7 +114,7 @@ export function Bubble({ message, rawMode = false, stamp = true, model = null, o
 
     if (kind === "git-report") {
 
-        return html`<div class=${className} dir=${direction}>
+        return html`<div class=${className}>
             <span class="who">${`git${message.branch ? ` · ${message.branch}` : ""}`}</span>
             <${AgentBody} content=${content} rawMode=${showRaw} />
             ${message.walkthrough ? html`<${Walkthrough} walk=${message.walkthrough} summary=${message.checks || ""} />` : null}
@@ -124,7 +122,7 @@ export function Bubble({ message, rawMode = false, stamp = true, model = null, o
         </div>`;
     }
 
-    return html`<div class=${className} dir=${direction}>
+    return html`<div class=${className}>
         <span class="who" title=${tokensHint || undefined}>${`${message.role === "assistant" ? authorOf(message, model) : kind === "schedule" ? "scheduled job" : WHO[message.role] || message.role}${kind === "error" ? " · failed" : ""}${tokens ? ` · ${tokens}` : ""}`}</span>
         <${AgentBody} content=${content} rawMode=${showRaw} />
         ${stamp ? html`<${Stamp} at=${message.at} />` : null}
@@ -300,11 +298,11 @@ function PendingBubble({ waiting }) {
     const streaming = Boolean(waiting.countSince || live || target);
 
     return html`<div class="bubble assistant pending" key="pending">
-        <span class="who" dir="ltr">${title}</span>
+        <span class="who">${title}</span>
         <div class=${`pending-box${streaming ? " is-live" : ""}`}>
             <span class="text">${waitingText(waiting)}</span>
-            <span class="call" dir="ltr" title=${target || null}>${target}</span>
-            <div class=${`partial${answer ? "" : " reasoning"}`} dir="auto"><span>${live.slice(-1500)}</span></div>
+            <span class="call" title=${target || null}>${target}</span>
+            <div class=${`partial${answer ? "" : " reasoning"}`}><span>${live.slice(-1500)}</span></div>
         </div>
     </div>`;
 }

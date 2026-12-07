@@ -16,7 +16,6 @@
 import { state } from "./store.js";
 import { failureText, notifyError } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
-import { followDirection } from "./direction.js";
 import { confirmDialog } from "./operator-api.js";
 import { selectedReasoningEffort, selectedRunFlags } from "./composer-controller.js";
 import { turnChanges } from "./conversation-model.js";
@@ -126,7 +125,6 @@ function editDialog(text, restore) {
         field.rows = 6;
         field.value = text;
         field.setAttribute("aria-label", "Message");
-        followDirection(field);
 
         const note = document.createElement("p");
         note.className = "message-edit-note";

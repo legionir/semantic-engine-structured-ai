@@ -34,7 +34,6 @@ button.toggle .toggle-knob {
 }
 button.toggle[aria-checked="true"] { background: var(--s-accent); border-color: var(--s-accent); }
 button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); background: #fff; }
-[dir="rtl"] button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(-20px); }
 
 /* ------------------------------------------------------------- segmented */
 

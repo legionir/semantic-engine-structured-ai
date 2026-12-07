@@ -5,7 +5,6 @@
 */
 
 import { html } from "./dom.js";
-import { directionOf } from "./direction.js";
 import { describeSession } from "./formatters.js";
 import { SkeletonRows } from "./skeleton-view.js";
 
@@ -217,7 +216,7 @@ export function Sessions({
                 >
                     <header class="history-group-head">
                         <div class="history-group-heading">
-                            <strong class="history-group-title" dir=${directionOf(group.title)}>${group.title}</strong>
+                            <strong class="history-group-title">${group.title}</strong>
                             <span class="history-group-count muted">${group.sessions.length}</span>
                         </div>
                         ${group.workspace
@@ -235,7 +234,7 @@ export function Sessions({
                                     disabled=${Boolean(history.pending)}
                                     onClick=${() => onOpen(session)}
                                 >
-                                    <span class="name" dir=${directionOf(title)}>${title}</span>
+                                    <span class="name">${title}</span>
                                     <span class="facts">${describeSession(session)}</span>
                                 </button>
                                 <button
