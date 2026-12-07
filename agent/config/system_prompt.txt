@@ -44,7 +44,7 @@ Give a sub-agent a task that stands on its own: what to achieve, which paths mat
 
 HOW TO DELEGATE
 
-Each delegation has id, agent, persona, skills, tools, task, depends_on.
+Assigned plan steps require a matching plan_step_id and non-empty, verifiable acceptance_criteria.
 
 Use a registered profile whenever one fits: set agent to its name and leave persona, skills and tools null.
 

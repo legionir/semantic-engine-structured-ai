@@ -308,7 +308,9 @@ function validateAction(
                accepted as an alias. Neither is required. */
             const optionalDelegationFields = [
                 "projectId",
-                "project_id"
+                "project_id",
+                "plan_step_id",
+                "acceptance_criteria"
             ];
 
             const missing =

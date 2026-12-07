@@ -145,6 +145,7 @@ module.exports = async function noPromptOrCommentInventsACases(ctx) {
                         "runtime_notice",
                         "runtime_rules",
                         "plan_get_first",
+                        "plan_step_id",
                         "memory_and_recall"
                     ].includes(match)
                 ) {
