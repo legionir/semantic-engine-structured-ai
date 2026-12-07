@@ -1,22 +1,21 @@
 "use strict";
 
-function normalizeRequestText(value, seen = new WeakSet()) {
+function normalizeRequestText(value) {
 
     if (typeof value === "string") return value.replace(/\r\n/g, "\n");
+    if (Array.isArray(value)) return value.map(normalizeRequestText);
     if (!value || typeof value !== "object") return value;
-    if (seen.has(value)) return value;
 
-    seen.add(value);
+    const normalized = Object.create(Object.getPrototypeOf(value));
 
-    if (Array.isArray(value)) {
-        return value.map(item => normalizeRequestText(item, seen));
+    for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))) {
+        if (Object.prototype.hasOwnProperty.call(descriptor, "value")) {
+            descriptor.value = normalizeRequestText(descriptor.value);
+        }
+        Object.defineProperty(normalized, key, descriptor);
     }
 
-    for (const [key, child] of Object.entries(value)) {
-        value[key] = normalizeRequestText(child, seen);
-    }
-
-    return value;
+    return normalized;
 }
 
 module.exports = normalizeRequestText;
