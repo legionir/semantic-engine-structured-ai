@@ -202,21 +202,21 @@
     "type": "function",
     "function": {
       "name": "fs_write",
-      "description": "Write one text file per call, max 32 KB per chunk. Overwrite first, then append. Use deduplicate=true with deduplicate_overlap to confirm retry overlap.",
+      "description": "Write chunks up to 32 KB. Overwrite first, then append. For retries, use deduplicate=true with exact deduplicate_overlap bytes.",
       "parameters": {
         "type": "object",
         "properties": {
           "path": {
             "type": "string",
-            "description": "Target file path."
+            "description": "File path."
           },
           "content": {
             "type": "string",
-            "description": "Text chunk, maximum 32 KB."
+            "description": "Chunk (max 32 KB)."
           },
           "mode": {
             "type": "string",
-            "description": "Write mode. Defaults to overwrite.",
+            "description": "overwrite or append.",
             "enum": [
               "overwrite",
               "append"
@@ -224,16 +224,16 @@
           },
           "create_parents": {
             "type": "boolean",
-            "description": "Create missing parent directories. Defaults to true."
+            "description": "Create parent dirs; defaults true."
           },
           "deduplicate": {
             "type": "boolean",
-            "description": "Enable confirmed overlap handling for append retries."
+            "description": "Enable confirmed overlap skip."
           },
           "deduplicate_overlap": {
             "type": "integer",
             "minimum": 1,
-            "description": "Exact UTF-8 bytes already present at EOF; a mismatch aborts."
+            "description": "Exact UTF-8 overlap bytes at EOF."
           }
         },
         "required": [
