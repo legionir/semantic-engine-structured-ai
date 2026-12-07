@@ -27,6 +27,18 @@ assert.match(notice.detail, /mode "append"/);
 assert.match(notice.detail, /deduplicate=true/);
 assert.match(notice.detail, /append only the missing suffix/);
 
+const editNotice = JSON.parse(
+    RunState.loopNoticeMessage("fs_edit: old_text not found", 2).content
+);
+assert.match(editNotice.detail, /fs_edit/);
+assert.match(editNotice.detail, /exact old_text/);
+
+const patchNotice = JSON.parse(
+    RunState.loopNoticeMessage("apply_patch: invalid hunk", 2).content
+);
+assert.match(patchNotice.detail, /apply_patch/);
+assert.match(patchNotice.detail, /unified diff/);
+
 const guide = usageGuide("fs_write");
 
 assert.match(guide, /32 KB/);
