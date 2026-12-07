@@ -149,11 +149,14 @@
 .chat-suggestions {
   display: flex;
   gap: var(--sp-2);
-  flex-wrap: wrap;
-  margin-bottom: var(--sp-2);
+  overflow-x: auto;
+  margin-top: var(--sp-3);
+  padding-bottom: var(--sp-1);
+  scrollbar-width: none;
 }
 
 .chat-suggestions .s-chip {
+  flex: 0 0 auto;
   min-height: 44px;
   border: 0;
   font-size: var(--fs-sm);
@@ -161,7 +164,7 @@
 }
 
 .chat-retry {
-  margin-left: var(--sp-2);
+  margin-inline-start: var(--sp-2);
   min-height: 44px;
   padding: 0 var(--sp-2);
   border: 0;
@@ -174,18 +177,37 @@
   cursor: pointer;
 }
 
-/* the mockup's composer: the model picker reads as a chip, the send
-   button is the round purple one */
-.chat-composer .chat-model {
-  height: 44px;
-  max-width: 160px;
+/* the model chip in the header (HC-1): the composer row keeps the input */
+.chat-model-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  min-height: 44px;
   padding: 0 var(--sp-3);
   border: 1px solid var(--s-line-soft);
   border-radius: var(--r-pill);
   background: var(--s-surface);
   color: var(--s-text);
+  font: inherit;
   font-size: var(--fs-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
+
+.chat-model-refresh {
+  min-height: 44px;
+  margin-top: var(--sp-2);
+  border: 0;
+  background: none;
+  color: var(--s-accent);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.chat-model-failed { margin: var(--sp-2) 0; }
 
 .chat-composer .chat-tool {
   width: 44px;

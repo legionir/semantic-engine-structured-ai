@@ -81,13 +81,28 @@ async function main() {
         await chat.mountChat(host);
         await waitFor(() => store[MODEL_KEY] === `unified/${STALE}`, { label: "the migrated choice in localStorage" });
 
-        const select = host.querySelector(".chat-model");
-        await waitFor(() => select && select.value === `unified/${STALE}`, { label: "the picker showing the migrated choice" });
-        assert.strictEqual(host.querySelectorAll(".chat-model-stray").length, 0, "no stray option once migrated");
+        const chip = host.querySelector(".chat-model-chip");
+        await waitFor(() => chip && chip.getAttribute("title") === `unified/${STALE}`, { label: "the chip showing the migrated choice" });
+        assert.strictEqual(chip.textContent.trim(), "tinsel-alpha", "the chip shows the short name");
+        assert.ok(!host.querySelector("select"), "no native select in the chat (F1-3)");
 
-        const option = [...select.querySelectorAll("optgroup option")].find(item => item.value === `unified/${STALE}`);
-        assert.ok(option, "the unified group lists it");
-        assert.strictEqual(option.getAttribute("title"), `unified/${STALE}`, "the full value is in the title");
+        chip.dispatch("click");
+        await waitFor(() => document.querySelector(".chat-model-sheet"), { label: "the model sheet" });
+        const sheet = document.querySelector(".chat-model-sheet");
+        assert.strictEqual(sheet.querySelectorAll(".chat-model-stray").length, 0, "no stray row once migrated");
+        const row = [...sheet.querySelectorAll(".s-row")].find(item => item.dataset.value === `unified/${STALE}`);
+        assert.ok(row, "the unified group lists it");
+        assert.strictEqual(row.getAttribute("aria-current"), "true", "and marks it chosen");
+
+        /* search narrows the rows; Enter picks the first one shown */
+        const search = sheet.querySelector(".chat-sheet-search");
+        search.value = "openai gpt";
+        search.dispatch("input");
+        const shown = [...sheet.querySelectorAll(".s-row")].filter(item => !item.hidden).map(item => item.dataset.value);
+        assert.deepStrictEqual(shown, ["openai/gpt-4o"]);
+        search.dispatch("keydown", { key: "Enter" });
+        await waitFor(() => store[MODEL_KEY] === "openai/gpt-4o", { label: "the picked model saved" });
+        await waitFor(() => !document.querySelector(".chat-model-sheet"), { label: "the sheet closed" });
         assert.ok(posted.some(request => request.url === "/api/chats/models"));
         chat.unmountChat();
     });
@@ -99,23 +114,18 @@ async function main() {
         assert.strictEqual(check.reason, "ambiguous");
         assert.deepStrictEqual(check.candidates, ["unified/shared-model", "openai/shared-model"]);
 
-        const { render } = await load("vendor/preact.module.js");
-        const { html } = await load("home/api.js");
-        const { Composer } = await load("home/chat-composer.js");
-        const host = document.createElement("div");
-        const noop = () => {};
+        const { openModelSheet } = await load("home/chat-model-sheet.js");
+        const sheet = openModelSheet({ model: "shared-model", groups: GROUPS, onPick: () => {}, onRefresh: null, trigger: null });
+        await waitFor(() => document.querySelector(".chat-model-sheet"), { label: "the model sheet" });
+        const body = document.querySelector(".chat-model-sheet");
 
-        render(html`<${Composer} sending=${false} error="" files=${[]} model="shared-model" modelGroups=${GROUPS}
-            suggestions=${[]} onSend=${noop} onRetry=${null} onRemoveFile=${noop}
-            onModelChange=${noop} onAddFiles=${noop} onKeyDown=${noop} onPaste=${noop} />`, host);
-
-        const stray = host.querySelector(".chat-model-stray");
+        const stray = body.querySelector(".chat-model-stray");
         assert.ok(stray, "the saved value stays selectable");
-        assert.strictEqual(stray.value, "shared-model");
+        assert.strictEqual(stray.dataset.value, "shared-model");
         assert.match(stray.textContent, /^⚠ shared-model \(in several providers/);
-        const listed = [...host.querySelectorAll("optgroup option")].map(option => option.textContent);
-        assert.ok(!listed.includes(stray.textContent), "the label differs from every listed option");
-        render(null, host);
+        const listed = [...body.querySelectorAll(".s-row:not(.chat-model-stray)")].map(item => item.textContent);
+        assert.ok(!listed.includes(stray.textContent), "the label differs from every listed row");
+        await sheet.close();
     });
 
     await test("the other cases: listed, unknown, a provider's unlisted model, a failed group", async () => {

@@ -398,31 +398,16 @@ body.home-page[data-tab="chat"] .home { padding-bottom: 18px; }
 
 .chat-composer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 6px;
   align-items: end;
 }
-.chat-composer > .chat-suggestions { grid-column: 1 / -1; }
 .chat-input {
   min-height: 44px;
   max-height: 180px;
-  resize: vertical;
+  resize: none;
   font-size: 14px;
 }
-/* the model picker: Auto plus one group per available provider */
-.chat-model {
-  height: 38px;
-  min-width: 0;
-  max-width: 190px;
-  padding: 0 8px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--s-line);
-  background: var(--s-surface-2);
-  color: var(--s-text);
-  font: inherit;
-  font-size: 13px;
-}
-.chat-composer .chat-tool { width: 38px; height: 38px; }
 .chat-file-input { display: none; }
 
 /* ------------------------------------------------------------ narrow */
