@@ -205,7 +205,8 @@ module.exports = async function filesystemCases(ctx) {
 
         const result = await run("fs_list", { path: "not-yet/created" });
 
-        assert.deepEqual(result, { exists: false, path: "not-yet/created", entries: [] });
+        /* the path is the workspace-relative one, in the OS's separator */
+        assert.deepEqual({ ...result, path: String(result.path).replace(/\\/g, "/") }, { exists: false, path: "not-yet/created", entries: [] });
         assert.equal(fs.existsSync(path.join(WORKSPACE, "not-yet")), false, "listing never creates the folder");
     });
 
