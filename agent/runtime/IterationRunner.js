@@ -16,7 +16,7 @@ const RetryController = require("./RetryController");
 const RunState = require("./RunState");
 const RunCorrections = require("./RunCorrections");
 const AgentScope = require("./AgentScope");
-const LiteProfile = require("../prompt/LiteProfile");
+const LiteProfile = require("../config/LiteProfile);
 
 
 async function runSubAgentLoop({
