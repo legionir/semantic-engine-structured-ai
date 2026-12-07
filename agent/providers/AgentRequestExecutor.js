@@ -23,6 +23,12 @@ function createAgentRequestExecutor(deps) {
     const limiter = deps.limiter || defaultLimiter;
     const rateLimitPolicy = createRateLimitPolicy(deps, limiter);
     const { schemaKeyFor, responseFormatAllowed, mentionsSchemaRejection, degradedSchemas } = createResponseSchemaPolicy(deps.settings);
+    const routedRequest = createRoutedRequest(deps, {
+        transport,
+        logs,
+        rateLimitPolicy,
+        schemaRejected: mentionsSchemaRejection
+    });
     async function sendAgentRequest(options) {
         const { agentDefinition, responseFormat, role } = options;
         const profile = deps.endpointFor(role, agentDefinition);
