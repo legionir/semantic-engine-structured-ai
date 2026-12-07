@@ -126,7 +126,7 @@ function loopNoticeMessage(signature, repeats) {
         /does not exist/i.test(signature || "");
 
     const writeTool =
-        (signature || "").match(/(?:^|\\|)(fs_write|fs_edit|apply_patch):/i)?.[1]?.toLowerCase();
+        (signature || "").match(/(?:^|\|)(fs_write|fs_edit|apply_patch):/i)?.[1]?.toLowerCase();
 
     const missingContent =
         /content/i.test(signature || "");
