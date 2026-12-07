@@ -11,6 +11,7 @@ const { routedConfig } = require("./RoleProfileOverrides");
 const { streamSession } = require("./ChatStream");
 const ResponseUsage = require("./ResponseUsage");
 const { clip } = require("../runtime/LogStore");
+const compatibility = require("./RequestCompatibility");
 
 function createRoutedRequest(deps, helpers) {
 
@@ -59,6 +60,20 @@ function createRoutedRequest(deps, helpers) {
                     timeoutMs: Infinity
                 }
             );
+
+            if (request.tool_protocol_mode === "auto") {
+                const observedProtocol =
+                    compatibility.protocolFromMessage(data?.choices?.[0]?.message);
+
+                if (observedProtocol) {
+                    compatibility.learnToolProtocol(
+                        { name: profile.provider || "openai-compatible", baseUrl: profile.endpoint },
+                        request,
+                        observedProtocol
+                    );
+                }
+            }
+
             live.deltas.flush();
         } catch (caught) {
             const err = asProviderError(caught, primaryProvider);
