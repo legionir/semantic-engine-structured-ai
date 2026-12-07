@@ -14,6 +14,13 @@ module.exports = [
         "description": "JSON list of named providers a layer may point at: [{id, type, baseUrl, apiKey, region?, apiVersion?}]. ids are unique [a-z0-9_-]; type is an adapter from the provider registry; apiKey is only a ${secret:NAME} reference. A layer model written as id/model (Provider/Model) selects one. Locked for project files."
     },
     {
+        "key": "PROVIDER_RPM_OVERRIDES",
+        "group": "endpoint",
+        "type": "string",
+        "default": "{\"api.hyperapi.cloud\":15}",
+        "description": "JSON map of endpoint hostnames to requests per minute. Host-specific limits apply to every role and are shared across agents; role-specific ENDPOINT_<ROLE>_RPM takes precedence, then this map, then PROVIDER_RPM."
+    },
+    {
         "key": "PROVIDER_RPM",
         "group": "endpoint",
         "type": "number",

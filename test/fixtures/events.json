@@ -72,6 +72,8 @@
     "registry:loaded",
     "report:mismatch",
     "request:end",
+    "request:rate_clear",
+    "request:rate_wait",
     "request:start",
     "response:empty",
     "response:repaired",

@@ -169,6 +169,7 @@ export function ExecutionPanel({ run, archive, openIds, onToggle, onOpenCall, pr
 
     return html`<div class="execution-scroll">
         ${progress && progress.visible ? html`<div class="execution-progress">
+            ${progress.rate_limited ? html`<span class="muted">Queued by provider rate limit</span>` : null}
             <progress
                 class="execution-progress-bar"
                 max="100"

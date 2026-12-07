@@ -185,6 +185,25 @@ export function reduce(state, event) {
             if (event.status !== "running") effects.push({ type: "runSettled", projectId: event.project_id || null });
             break;
 
+        case "request:rate_wait":
+            state.waiting = {
+                agent: event.agent,
+                role: event.role,
+                model: event.model || null,
+                rate_limited: true,
+                wait_ms: event.wait_ms || 0,
+                since: Date.now()
+            };
+            regions.add("run").add("chat");
+            break;
+
+        case "request:rate_clear":
+            if (state.waiting?.rate_limited) {
+                state.waiting = { ...state.waiting, rate_limited: false, wait_ms: 0 };
+                regions.add("run").add("chat");
+            }
+            break;
+
         case "request:start":
             state.waiting = { agent: event.agent, role: event.role, model: event.model || null, since: event.at || Date.now() };
             regions.add("chat");

@@ -19,7 +19,7 @@
 
 function createRateLimiter({
     now = () => Date.now(),
-    sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+    sleep = null
 } = {}) {
 
     const windows = new Map();
@@ -39,7 +39,63 @@ function createRateLimiter({
     | Resolves when the endpoint has a free slot under its rpm and records
     | the request start. rpm <= 0 (or not a number) disables the gate.
     */
-    async function acquire(key, rpm) {
+    function abortError() {
+
+        const error = new Error("Rate-limit wait aborted");
+        error.name = "AbortError";
+        error.code = "aborted";
+        return error;
+    }
+
+
+    function waitFor(ms, signal) {
+
+        if (!signal) {
+            return sleep ? sleep(ms) : new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        if (signal.aborted) {
+            return Promise.reject(abortError());
+        }
+
+        if (sleep) {
+            return new Promise((resolve, reject) => {
+                const cleanup = () => signal.removeEventListener("abort", onAbort);
+                const onAbort = () => {
+                    cleanup();
+                    reject(abortError());
+                };
+
+                signal.addEventListener("abort", onAbort, { once: true });
+                Promise.resolve(sleep(ms)).then(
+                    value => { cleanup(); resolve(value); },
+                    error => { cleanup(); reject(error); }
+                );
+            });
+        }
+
+        return new Promise((resolve, reject) => {
+            const cleanup = () => signal.removeEventListener("abort", onAbort);
+            const timer = setTimeout(() => {
+                cleanup();
+                resolve();
+            }, ms);
+            const onAbort = () => {
+                clearTimeout(timer);
+                cleanup();
+                reject(abortError());
+            };
+
+            signal.addEventListener("abort", onAbort, { once: true });
+        });
+    }
+
+
+    async function acquire(key, rpm, onWait = null, { signal = null } = {}) {
+
+        if (signal?.aborted) {
+            throw abortError();
+        }
 
         if (!Number.isFinite(rpm) || rpm <= 0) {
             return;
@@ -48,7 +104,13 @@ function createRateLimiter({
         const limit = Math.floor(rpm);
         const state = stateOf(key);
 
+        let notified = false;
+
         for (;;) {
+
+            if (signal?.aborted) {
+                throw abortError();
+            }
 
             const at = now();
 
@@ -82,7 +144,12 @@ function createRateLimiter({
                 return;
             }
 
-            await sleep(Math.min(waitMs + 1, 60000));
+            if (!notified && typeof onWait === "function") {
+                notified = true;
+                onWait(waitMs);
+            }
+
+            await waitFor(Math.min(waitMs + 1, 60000), signal);
         }
     }
 
