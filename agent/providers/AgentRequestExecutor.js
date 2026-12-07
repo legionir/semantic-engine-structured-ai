@@ -164,7 +164,7 @@ function createAgentRequestExecutor(deps) {
             });
         }
 
-        const compatTarget = { name: "openai-compatible", baseUrl: profile.endpoint };
+        const compatTarget = { name: profile.provider || "openai-compatible", baseUrl: profile.endpoint };
         let truncationRetried = false;
 
         for (let attempt = 0; ; attempt++) {
@@ -275,6 +275,15 @@ function createAgentRequestExecutor(deps) {
                     );
                 }
 
+                if (request.tool_protocol_mode === "auto") {
+                    const protocolFallback = compatibility.retryToolProtocol(compatTarget, request, failure);
+                    if (protocolFallback === "envelope") {
+                        logs.record("warn", "ai", "Native tool protocol was refused for " + profile.model + "; retrying with the JSON envelope", failureContext({ status: response.status, tool_protocol: "envelope", response: clip(text, 1000) }));
+                        request = deps.buildAgentRequest({ messages, agentDefinition, tools, responseFormat, role, reasoningEffort: reasoning_effort, withSchema: responseFormatAllowed(schemaKey) });
+                        continue;
+                    }
+                }
+
                 /* an optional parameter the model refuses: sent again without it (RequestCompatibility) */
                 const adjustment = compatibility.retryWire(compatTarget, sent, failure, attempt);
 
@@ -328,6 +337,11 @@ function createAgentRequestExecutor(deps) {
             }
 
             /* P3-05: what the response cost, against the run's cap; request:end carries its tokens */
+            if (request.tool_protocol_mode === "auto") {
+                const observedProtocol = compatibility.protocolFromMessage(data?.choices?.[0]?.message);
+                if (observedProtocol) compatibility.learnToolProtocol(compatTarget, request, observedProtocol);
+            }
+
             finishWaiting("answered", ResponseUsage.record(deps, data, { profile, agent, role: role || "MAIN", request }));
 
             /* R31: LOG_LEVEL=debug keeps one record per answered model

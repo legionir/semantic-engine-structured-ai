@@ -222,6 +222,7 @@ function runAgent(port, env = {}, setupWorkspace = null) {
                         AGENT_VERBOSE: "1",
 
                         AGENT_APPROVAL: "auto",
+                        TOOL_PROTOCOL: "both",
 
                         PROCESS_SANDBOX_MODE: "test",
 
@@ -303,6 +304,7 @@ async function main() {
     await require("./e2e-cases/08-a-delegation-that-fails-says-so")(ctx);
     await require("./e2e-cases/09-an-agent-that-delegates-is-never")(ctx);
     await require("./e2e-cases/10-agent-hooks-use-registered-profiles-and")(ctx);
+    await require("./e2e-cases/11-auto-tool-protocol-is-learned")(ctx);
 
 
     const failed =

@@ -78,11 +78,13 @@ module.exports = [
         "group": "endpoint",
         "type": "string",
         "enum": [
-            "both",
-            "envelope"
+            "auto",
+            "native",
+            "envelope",
+            "both"
         ],
-        "default": "both",
-        "description": "both sends the native tools array alongside the JSON action envelope. envelope pins an endpoint that mixes up the two channels to the action envelope only; a native tool call is still parsed if the model emits one."
+        "default": "auto",
+        "description": "auto preserves the compatible dual-channel request and accepts native tool calls or the JSON action envelope. native uses function calls only, omits response_format, and exposes final_answer as the terminal function. envelope sends only the JSON action envelope. both is a legacy dual-channel compatibility mode; prefer auto."
     },
     {
         "key": "MODEL_REPETITION_GUARD",

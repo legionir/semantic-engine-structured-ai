@@ -31,13 +31,8 @@ function adaptNativeToolCalls(message) {
         return null;
     }
 
-    return {
-        version: "1.0",
-
-        action: "tool_call",
-
-        tool_calls:
-            nativeCalls.map(
+    const normalizedCalls =
+        nativeCalls.map(
                 (call, index) => {
 
                     const name =
@@ -169,16 +164,39 @@ function adaptNativeToolCalls(message) {
                         depends_on: []
                     };
                 }
-            ),
+            );
 
+    const finalCalls = normalizedCalls.filter(call => call.name === "final_answer");
+
+    if (finalCalls.length > 0) {
+
+        if (normalizedCalls.length !== 1 || finalCalls.length !== 1) {
+            throw modelResponseError(
+                "final_answer must be the only native tool call in a response.",
+                "INVALID_FINAL_TOOL_CALL"
+            );
+        }
+
+        return {
+            version: "1.0",
+            action: "final",
+            tool_calls: null,
+            delegations: null,
+            response: finalCalls[0].arguments,
+            data: null,
+            error: null,
+            performed: null
+        };
+    }
+
+    return {
+        version: "1.0",
+        action: "tool_call",
+        tool_calls: normalizedCalls,
         delegations: null,
-
         response: null,
-
         data: null,
-
         error: null,
-
         performed: null
     };
 }
