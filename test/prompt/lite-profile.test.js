@@ -84,6 +84,7 @@ async function main() {
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     runtime.settings.set("AGENT_BASE_URL", `http://127.0.0.1:${server.address().port}/v1`);
     runtime.settings.set("ENDPOINT_MAIN_MODEL", "stub-model");
+    runtime.settings.set("TOOL_PROTOCOL", "both");
 
     await test("the full profile is unchanged: every tool, the schema and the lists", async () => {
         requests.length = 0;
@@ -98,6 +99,7 @@ async function main() {
     });
 
     runtime.settings.set("AGENT_PROFILE", "lite");
+    runtime.settings.set("TOOL_PROTOCOL", "native");
 
     await test("lite: the first request is at most 16 KB with the twelve tools and no lists or schema", async () => {
         requests.length = 0;
@@ -109,7 +111,7 @@ async function main() {
         const size = Buffer.byteLength(JSON.stringify(first));
         console.log(`       lite first request ${size} bytes`);
         assert.ok(size <= 16 * 1024, `${size} bytes`);
-        assert.deepStrictEqual(first.tools.map(tool => tool.function.name).sort(), LITE_TOOLS.slice().sort());
+        assert.deepStrictEqual(first.tools.map(tool => tool.function.name).sort(), [...LITE_TOOLS, "final_answer"].sort());
         assert.equal(first.response_format, undefined);
         const types = first.messages.map(typeOf);
         for (const type of ["available_skills", "available_personas", "available_agents"]) assert.ok(!types.includes(type), `lite drops ${type}`);
