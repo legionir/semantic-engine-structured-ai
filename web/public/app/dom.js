@@ -205,7 +205,9 @@ export const stickToBottom = {
         const top = Number(container.scrollTop) || 0;
         const height = Number(container.scrollHeight) || 0;
         const client = Number(container.clientHeight) || 0;
-        state.atBottom = isAtBottom(top, height, client);
+        if (top !== state.top) {
+            state.atBottom = isAtBottom(top, height, client);
+        }
 
         state.top = top;
         state.height = height;
