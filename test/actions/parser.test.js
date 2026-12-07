@@ -646,11 +646,16 @@ async function main() {
             performed: null
         };
 
-        assert.doesNotThrow(() => actions.validateAction(action));
-        assert.equal(action.delegations[0].agent, "code_analysis");
-        assert.equal(action.delegations[0].persona, null);
-        assert.equal(action.delegations[0].skills, null);
-        assert.equal(action.delegations[0].tools, null);
+        const parsed = actions.readModelAction(envelopeOf(action));
+        assert.equal(parsed.structured.delegations[0].agent, "code_analysis");
+        assert.equal(parsed.structured.delegations[0].persona, null);
+        assert.equal(parsed.structured.delegations[0].skills, null);
+        assert.equal(parsed.structured.delegations[0].tools, null);
+        assert.deepStrictEqual(
+            JSON.parse(parsed.message.content).delegations[0],
+            parsed.structured.delegations[0],
+            "the assistant message must persist the same normalized delegation that was executed"
+        );
 
     });
 
