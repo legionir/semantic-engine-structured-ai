@@ -29,6 +29,7 @@ const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const net = require("net");
 const { execFileSync, spawn, spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "..", "..");
@@ -150,6 +151,19 @@ function killStarted() {
         }
         fs.rmSync(path.join(PIDS, pid), { force: true });
     }
+}
+
+
+async function availablePort() {
+
+    const server = net.createServer();
+    await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", resolve);
+    });
+    const { port } = server.address();
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    return port;
 }
 
 
@@ -454,7 +468,7 @@ async function main() {
             const repo = fixture();
             const from = repo.head();
             const to = repo.push(`mode ${mode}`, { MODE: `${mode}\n`, "notes.txt": mode });
-            const port = 20000 + Math.floor(Math.random() * 20000);
+            const port = await availablePort();
             const gone = spawnSync(process.execPath, ["-e", ""]).pid;
             const plan = { from: { commit: from, branch: "main" }, to: { commit: to, branch: "main" }, modules: "keep" };
             const jobFile = path.join(repo.base, "job.json");
