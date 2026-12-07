@@ -747,7 +747,8 @@ module.exports = async function Conversation({ test, card, console_ }) {
             return [...chat.querySelectorAll(".bubble")].at(-1);
         };
 
-        assert.equal(say("Fix the login bug in the قسمت settings page").dir, "ltr", "one Persian word in English stays LTR");
+        const mixed = say("Fix the login bug in the قسمت settings page");
+        assert.equal(mixed.dir, "ltr", `one Persian word in English stays LTR (actual: ${mixed.dir}; text: ${mixed.textContent})`);
         assert.equal(say("لطفا فایل README.md را بخوان و خلاصه کن").dir, "rtl", "a file name in Persian stays RTL");
         assert.equal(say("```js\nconst answer = computeTheValue(input, options);\n```\nاین کد را توضیح بده").dir, "rtl", "code does not vote");
 
@@ -792,7 +793,8 @@ module.exports = async function Conversation({ test, card, console_ }) {
         assert.equal(answer.querySelector(".who").textContent, "gpt-5-mini", "the answer names the model that ran the turn");
 
         send({ role: "assistant", kind: "response", content: "no model known" });
-        assert.equal([...chat.querySelectorAll(".bubble")].at(-1).querySelector(".who").textContent, "agent", "unknown model: agent");
+        const unknown = [...chat.querySelectorAll(".bubble")].at(-1).querySelector(".who").textContent;
+        assert.equal(unknown, "agent", `unknown model: agent (actual: ${unknown})`);
     });
 
     await test("bubbles credit the layer, agent and role that wrote them; a delegation names its work", async () => {
