@@ -243,7 +243,7 @@ async function main() {
         assert.strictEqual(opened, 1, "the button opens the file picker");
     });
 
-    await test("empty chat: the starter chips span the composer's whole row (review #2/#25)", async () => {
+    await test("the composer is attach | message | send; chips live in the empty state (HC-1..HC-3)", async () => {
 
         const { render } = await load("vendor/preact.module.js");
         const { html } = await load("home/api.js");
@@ -251,16 +251,19 @@ async function main() {
         const host = document.createElement("div");
         const noop = () => {};
 
-        render(html`<${Composer} sending=${false} error="" files=${[]} model="" modelGroups=${[]}
-            suggestions=${["Draft a short reply"]} onSend=${noop} onRetry=${null} onRemoveFile=${noop}
-            onModelChange=${noop} onAddFiles=${noop} onKeyDown=${noop} onPaste=${noop} />`, host);
+        render(html`<${Composer} sending=${false} error="" files=${[]}
+            onSend=${noop} onRetry=${null} onRemoveFile=${noop}
+            onAddFiles=${noop} onKeyDown=${noop} onPaste=${noop} />`, host);
 
         const form = host.querySelector(".chat-composer");
-        assert.ok(form.firstElementChild.classList.contains("chat-suggestions"), "the chips come first in the form");
-        assert.strictEqual(form.querySelector(".chat-input").previousElementSibling, form.firstElementChild);
+        const visible = [...form.children].filter(node => !node.hidden && node.tagName !== "INPUT");
+        assert.deepStrictEqual(visible.map(node => node.className), ["chat-tool attach", "chat-input", "chat-tool send"]);
+        assert.strictEqual(form.querySelector(".chat-input").getAttribute("rows"), "1");
+        assert.strictEqual(form.querySelector("select"), null, "no model select in the row");
+        assert.strictEqual(form.querySelector(".chat-suggestions"), null, "no chips inside the form");
 
         const css = fs.readFileSync(path.join(PUBLIC, "styles", "home.css"), "utf8");
-        assert.match(css, /\.chat-composer > \.chat-suggestions \{ grid-column: 1 \/ -1; \}/, "they take a full grid row, so the textarea keeps column 1");
+        assert.match(css, /grid-template-columns: auto minmax\(0, 1fr\) auto;/, "the message box takes the free column");
         render(null, host);
     });
 

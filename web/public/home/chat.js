@@ -23,14 +23,14 @@ import { MessageLog, when } from "./chat-view.js";
 import { Composer, hugViewport } from "./chat-composer.js";
 import { checkModelChoice } from "./chat-models.js";
 import { openConversationSheet, openChatMenuSheet } from "./chat-sheet.js";
+import { openModelSheet, shortModel } from "./chat-model-sheet.js";
+import { readFiles } from "./chat-files.js";
 import { createFollower } from "./chat-follow.js";
 
 const LAST_CHAT_KEY = "structured-ai.home.chat";
 /* the model the composer's picker chose; "" (Auto) is the default */
 const MODEL_KEY = "structured-ai.home.chat.model";
 /* the server enforces CHAT_MAX_ATTACHMENT_BYTES; this only stops a huge read */
-const LIMITS = Object.freeze({ fileBytes: 20 * 1024 * 1024 });
-
 const SUGGESTIONS = [
     "Summarize this in three bullets",
     "Explain this error and how to fix it",
@@ -176,35 +176,12 @@ async function togglePin() {
 }
 
 
-function readFile(file) {
-
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(reader.error || new Error(`could not read ${file.name}`));
-        reader.readAsDataURL(file);
-    });
-}
-
-
 async function addFiles(fileList) {
 
-    state.error = "";
+    const { files, error } = await readFiles(fileList);
 
-    for (const file of [...(fileList || [])]) {
-
-        if (file.size > LIMITS.fileBytes) {
-            state.error = `${file.name} is larger than ${LIMITS.fileBytes / 1024 / 1024} MB`;
-            continue;
-        }
-
-        try {
-            state.files.push({ name: file.name || "pasted image", type: file.type, size: file.size, data: await readFile(file) });
-        } catch (error) {
-            state.error = error.message;
-        }
-    }
-
+    state.files.push(...files);
+    state.error = error;
     draw();
 }
 
@@ -374,6 +351,18 @@ function openConversations(event) {
 }
 
 
+function openModels(event) {
+
+    openModelSheet({
+        model: state.model,
+        groups: state.modelGroups,
+        onPick: setModel,
+        onRefresh: () => setModel(REFRESH_MODELS),
+        trigger: event.currentTarget
+    });
+}
+
+
 function openMenu(event) {
 
     openChatMenuSheet({
@@ -415,10 +404,13 @@ function Chat() {
                 onClick=${openConversations}>
                 <span class="chat-picker-main">
                     <span class="chat-picker-title" dir=${chat ? directionOf(chat.title) : "ltr"}>${chat ? chat.title : "New chat"}</span>
-                    <span class="chat-picker-subtitle">${state.model || "Auto"} · direct chat</span>
+                    <span class="chat-picker-subtitle">direct chat</span>
                 </span>
                 <span class="chat-picker-caret" aria-hidden="true">▾</span>
             </button>
+            <button type="button" class="chat-model-chip" aria-haspopup="dialog"
+                aria-label=${`Model: ${state.model || "Auto"}`} title=${state.model || "Auto"}
+                onClick=${openModels}>${shortModel(state.model)}</button>
             <button type="button" class="chat-tool menu" title="Chat menu" aria-label="Chat menu" aria-haspopup="dialog"
                 onClick=${openMenu}></button>
         </header>
@@ -426,7 +418,10 @@ function Chat() {
         <${MessageLog} key=${chat ? chat.id : "none"} messages=${messages} sending=${state.sending} onScroll=${follow.onScroll} empty=${html`
             <div class="chat-empty">
                 <p><strong>Ask anything.</strong></p>
-                <p>A direct chat with the model: no tools, no project and no access to the server's files. Attach images or text files to talk about them.</p>
+                <p>No tools, no project, no server files. Attach images or text files to talk about them.</p>
+                ${!state.sending && html`<div class="chat-suggestions" role="group" aria-label="Starter prompts">
+                    ${SUGGESTIONS.map(text => html`<button type="button" key=${text} class="s-chip" onClick=${() => sendFromComposer(text)}>${text}</button>`)}
+                </div>`}
             </div>`} />
 
         ${!view.atBottom && messages.length > 0 && html`
@@ -440,13 +435,9 @@ function Chat() {
             sending=${state.sending}
             error=${state.error}
             files=${state.files}
-            model=${state.model}
-            modelGroups=${state.modelGroups}
-            suggestions=${messages.length === 0 && !state.sending ? SUGGESTIONS : []}
             onSend=${sendFromComposer}
             onRetry=${state.failed ? retry : null}
             onRemoveFile=${removeFile}
-            onModelChange=${setModel}
             onAddFiles=${addFiles}
             onKeyDown=${onKeyDown}
             onPaste=${onPaste} />
