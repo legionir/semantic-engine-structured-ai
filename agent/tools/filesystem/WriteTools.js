@@ -97,14 +97,24 @@ async function fsWrite(args, context) {
 
     if (mode === "append" && args.deduplicate === true && existed) {
 
-        const current =
-            await fs.promises.readFile(target);
-
         const chunk =
             Buffer.from(args.content, "utf8");
 
-        deduplicatedBytes =
-            suffixPrefixOverlap(current, chunk);
+        const handle = await fs.promises.open(target, "r");
+
+        try {
+            const stats = await handle.stat();
+            const tailLength = Math.min(stats.size, chunk.length);
+            const tail = Buffer.alloc(tailLength);
+
+            if (tailLength > 0) {
+                await handle.read(tail, 0, tailLength, stats.size - tailLength);
+            }
+
+            deduplicatedBytes = suffixPrefixOverlap(tail, chunk);
+        } finally {
+            await handle.close();
+        }
 
         if (deduplicatedBytes > 0) {
             contentToAppend = chunk.subarray(deduplicatedBytes);
