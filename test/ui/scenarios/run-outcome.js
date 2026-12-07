@@ -52,6 +52,18 @@ module.exports = async function RunOutcome({ test, console_ }) {
         assert.match(action.textContent, /Resume/);
     });
 
+    await test("a plan-only run is shown as planned without a Retry or Resume action", () => {
+
+        console_.send({ type: "run:start", task: "plan only" });
+        console_.send({ type: "run:status", status: "planned", plan_mode: true });
+
+        assert.ok(card(), "the planned outcome card is rendered");
+        assert.match(cardText(), /Planned/);
+        assert.match(cardText(), /The plan was saved/);
+        assert.doesNotMatch(cardText(), /Failed|Stopped/);
+        assert.equal(card().querySelector(".run-outcome-action"), null);
+    });
+
     await test("a finished run clears the card", () => {
 
         console_.send({ type: "run:start", task: "again" });

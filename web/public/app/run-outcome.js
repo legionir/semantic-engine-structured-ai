@@ -40,6 +40,14 @@ export const OUTCOMES = Object.freeze({
         label: "Failed",
         explanation: "The run hit an error and ended early. Retry sends the same task again.",
         action: "Retry"
+    },
+    planned: {
+        kind: "planned",
+        tone: "ok",
+        icon: "◷",
+        label: "Planned",
+        explanation: "The plan was saved. No implementation was started in this run.",
+        action: null
     }
 });
 
@@ -48,6 +56,7 @@ export const OUTCOMES = Object.freeze({
 export function outcomeOf(status, lastError = null) {
 
     if (status === "cancelled") return OUTCOMES.stopped;
+    if (status === "planned") return OUTCOMES.planned;
     if (status !== "failed") return null;
 
     /* a stop the operator asked for can settle as failed on the wire */
@@ -101,7 +110,10 @@ export async function resume() {
 /* the card's button: what the outcome's action means */
 export function actionFor(outcome) {
 
-    return outcome && outcome.kind === "stopped" ? resume : retry;
+    if (!outcome) return null;
+    if (outcome.kind === "stopped") return resume;
+    if (outcome.kind === "failed") return retry;
+    return null;
 }
 
 
@@ -145,7 +157,7 @@ export function OutcomeView() {
                 : outcome.explanation}
         </p>
         ${sandbox ? html`<p class="run-outcome-sandbox">${sandbox}</p>` : null}
-        ${hasPayload ? html`<button
+        ${hasPayload && act ? html`<button
             type="button"
             class=${`ghost run-outcome-action action-${outcome.kind}`}
             onClick=${() => void act()}

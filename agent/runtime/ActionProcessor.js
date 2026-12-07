@@ -13,6 +13,7 @@
 const { host } = require("./engineContext");
 
 const RunState = require("./RunState");
+const PlanOnlyOutcome = require("./PlanOnlyOutcome");
 const PlanProgressSync = require("./PlanProgressSync");
 const RetryController = require("./RetryController");
 const ReportVerifier = require("./ReportVerifier");
@@ -547,25 +548,17 @@ async function finalize(ctx) {
 
     const mismatch = ReportVerifier.checkPerformedClaim(finalAction, progress, "main_agent");
 
-    h.events.emit("run:end", {
-        action: finalAction,
-
-        /* P3-03 / P3-05: plan awaiting approval, goal verdict, what the run cost */
-        plan_mode: planMode || undefined,
-
-        goal: run && run.goalStatus ? run.goalStatus : undefined,
-
-        cost: run && run.cost ? run.cost.snapshot(h.settings.get("MAX_RUN_COST_USD")) : undefined,
-
-        hooks:
-            finalized.report || undefined,
-
-        claim_mismatch:
-            mismatch || undefined,
-
-        ok:
-            !finalAction.error
-    });
+    h.events.emit(
+        "run:end",
+        PlanOnlyOutcome.runEndPayload({
+            run,
+            planMode,
+            finalAction,
+            finalized,
+            mismatch,
+            maxRunCostUsd: h.settings.get("MAX_RUN_COST_USD")
+        })
+    );
 
     h.currentRun().run_open = false;
 

@@ -272,7 +272,9 @@ class RunManager {
                 context.status =
                     context.cancellation.isCancelled
                         ? "cancelled"
-                        : "completed";
+                        : context.planned === true
+                            ? "planned"
+                            : "completed";
 
             }
 
