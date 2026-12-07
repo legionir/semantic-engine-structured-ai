@@ -168,7 +168,7 @@ function scrollState(container) {
 
         if (programmatic) {
             state.expectedTop = null;
-        } else if (!dimensionsChanged) {
+        } else if (!dimensionsChanged || top > state.top + 5) {
             state.atBottom = height - top - client <= 48;
         }
 
