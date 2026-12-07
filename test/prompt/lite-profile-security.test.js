@@ -83,6 +83,15 @@ function main() {
         assert.ok(!result.deferred.includes("schedule_create"));
     }));
 
+    results.push(run("remind-me requests expose scheduling tools", () => {
+        const result = ToolLoad.selectToolLoad(declarations, {
+            mode: "lean",
+            history: [{ role: "user", content: "Remind me to rerun tests tomorrow." }]
+        });
+        assert.ok(result.declarations.some(item => item.function.name === "schedule_create"));
+        assert.ok(!result.deferred.includes("schedule_create"));
+    }));
+
     results.push(run("ordinary file requests still defer scheduling tools", () => {
         const result = ToolLoad.selectToolLoad(declarations, {
             mode: "lean",
