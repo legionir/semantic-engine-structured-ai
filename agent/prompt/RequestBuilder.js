@@ -63,11 +63,17 @@ class RequestBuilder {
                         : profile.temperature
             };
 
-            if (
-                agentDefinition &&
-                agentDefinition.max_tokens
-            ) {
-                request.max_tokens = agentDefinition.max_tokens;
+            const ceiling =
+                settings.get("MAX_RESPONSE_TOKENS");
+
+            const agentLimit = Number(agentDefinition?.max_tokens) || 0;
+
+            if (ceiling > 0 && agentLimit > 0) {
+                request.max_tokens = Math.min(ceiling, agentLimit);
+            } else if (ceiling > 0) {
+                request.max_tokens = ceiling;
+            } else if (agentLimit > 0) {
+                request.max_tokens = agentLimit;
             }
 
             const effort = reasoningEffort || profile.reasoning_effort;
