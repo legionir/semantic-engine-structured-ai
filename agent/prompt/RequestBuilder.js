@@ -18,6 +18,7 @@
 const settings = require("../config");
 const { selectToolLoad } = require("./ToolLoad");
 const { wireMessage } = require("./RuntimeRole");
+const LiteProfile = require("./LiteProfile");
 
 
 class RequestBuilder {
@@ -110,7 +111,7 @@ class RequestBuilder {
            the JSON action envelope can be pinned to one channel. The
            envelope stays the taught contract, and the parser still accepts
            a native tool call if the model emits one anyway. */
-        const lite = require("./LiteProfile").isLite(role);
+        const lite = LiteProfile.isLite(role);
 
         if (settings.get("TOOL_PROTOCOL") === "envelope" && !lite) {
             delete request.tools;
