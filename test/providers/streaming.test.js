@@ -66,7 +66,8 @@ async function main() {
 
     const runtime = require(path.join(REPO, "agent", "agent.js"));
     const { createLlmCaller } = require(path.join(REPO, "agent", "discussion"));
-    const { readChatCompletion, StreamWatchdog } = require(path.join(REPO, "agent", "providers", "ChatStream"));
+    const { readChatCompletion, StreamWatchdog, adaptiveIdleTimeout } = require(path.join(REPO, "agent", "providers", "ChatStream"));
+    const UsageRepository = require(path.join(REPO, "agent", "persistence", "UsageRepository"));
 
     let handler = null;
     const bodies = [];
@@ -99,6 +100,71 @@ async function main() {
     const stored = [];
     runtime.events.bus.on("transient", event => live.push(event));
     runtime.events.bus.on("event", event => stored.push(event));
+
+    await test("idle timeout adapts to the median and maximum observed TTFB per model", async () => {
+        assert.equal(adaptiveIdleTimeout("test-provider", "adaptive-model", 1000), 1000);
+        await UsageRepository.append({
+            type: "request:end",
+            outcome: "answered",
+            provider: "test-provider",
+            model: "adaptive-model",
+            ttfb_ms: 2000,
+            prompt_tokens: 1,
+            completion_tokens: 1
+        });
+        await UsageRepository.append({
+            type: "request:end",
+            outcome: "answered",
+            provider: "test-provider",
+            model: "adaptive-model",
+            ttfb_ms: 4000,
+            prompt_tokens: 1,
+            completion_tokens: 1
+        });
+        await UsageRepository.flush();
+        assert.deepEqual(UsageRepository.ttfbStats("test-provider", "adaptive-model"), { samples: 2, median_ms: 3000, max_ms: 4000 });
+        assert.equal(adaptiveIdleTimeout("test-provider", "adaptive-model", 1000), 8000);
+        assert.equal(adaptiveIdleTimeout("test-provider", "adaptive-model", 12000), 12000);
+    });
+
+    await test("usage summaries expose per-model median TTFB", () => {
+        const summary = UsageRepository.summarize([
+            { model: "m", provider: "p", ttfb_ms: 100, prompt_tokens: 1, completion_tokens: 1 },
+            { model: "m", provider: "p", ttfb_ms: 300, prompt_tokens: 1, completion_tokens: 1 },
+            { model: "m", provider: "p", ttfb_ms: 900, prompt_tokens: 1, completion_tokens: 1 }
+        ]);
+        assert.equal(summary.totals.ttfb_median_ms, 300);
+        assert.equal(summary.by_model[0].ttfb_median_ms, 300);
+        assert.equal(summary.by_provider_model[0].ttfb_median_ms, 300);
+    });
+
+    await test("reasoning_content chunks keep the idle watchdog alive", async () => {
+        bodies.length = 0;
+        handler = async (req, res) => {
+            res.writeHead(200, { "content-type": "text/event-stream" });
+            const send = payload => res.write(`data: ${JSON.stringify(payload)}\n\n`);
+            send({ choices: [{ index: 0, delta: { reasoning_content: "thinking one" } }] });
+            await sleep(700);
+            send({ choices: [{ index: 0, delta: { reasoning_content: "thinking two" } }] });
+            await sleep(700);
+            send({ choices: [{ index: 0, delta: { reasoning_content: "thinking three" } }] });
+            await sleep(700);
+            send({ choices: [{ index: 0, delta: { content: JSON.stringify({
+                version: "1.0",
+                action: "final",
+                tool_calls: null,
+                delegations: null,
+                response: { type: "text", content: "done" },
+                data: null,
+                error: null,
+                performed: null
+            }) }, finish_reason: "stop" }] });
+            res.end("data: [DONE]\n\n");
+        };
+        s.set("MODEL_IDLE_TIMEOUT_MS", 1000);
+        const action = await runtime.runAgent({ task: "wait through reasoning heartbeats" });
+        assert.equal(action.response.content, "done");
+    });
 
     await test("defaults: streaming on, first token 5 min, idle 120 s, no total cap", async () => {
         for (const key of ["MODEL_STREAM", "MODEL_FIRST_TOKEN_TIMEOUT_MS", "MODEL_IDLE_TIMEOUT_MS", "MAX_REQUEST_MS"]) {

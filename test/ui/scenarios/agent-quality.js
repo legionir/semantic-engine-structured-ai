@@ -438,10 +438,18 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
         const since = Number(asked.url.split("since=")[1]);
         assert.ok(Math.abs(Date.now() - 7 * 24 * 3600 * 1000 - since) < 60000, "7 days by default");
         const records = [
-            { at: Date.now() - 1000, agent: "main_agent", model: "m-1", run_id: "r1", prompt_tokens: 12400, completion_tokens: 380, cached_tokens: 8000, estimated: false, duration_ms: 2100 },
-            { at: Date.now() - 2000, agent: "reviewer", model: "m-2", run_id: null, prompt_tokens: 5000, completion_tokens: 900, cached_tokens: 0, estimated: true, duration_ms: 900 }
+            { at: Date.now() - 1000, agent: "main_agent", model: "m-1", run_id: "r1", prompt_tokens: 12400, completion_tokens: 380, cached_tokens: 8000, estimated: false, duration_ms: 2100, ttfb_ms: 500 },
+            { at: Date.now() - 2000, agent: "reviewer", model: "m-2", run_id: null, prompt_tokens: 5000, completion_tokens: 900, cached_tokens: 0, estimated: true, duration_ms: 900, ttfb_ms: 1000 }
         ];
-        const group = (key, name, list) => ({ [key]: name, requests: list.length, prompt_tokens: list.reduce((a, r) => a + r.prompt_tokens, 0), completion_tokens: list.reduce((a, r) => a + r.completion_tokens, 0), cached_tokens: list.reduce((a, r) => a + r.cached_tokens, 0), estimated: list.filter(r => r.estimated).length });
+        const group = (key, name, list) => ({
+            [key]: name,
+            requests: list.length,
+            prompt_tokens: list.reduce((a, r) => a + r.prompt_tokens, 0),
+            completion_tokens: list.reduce((a, r) => a + r.completion_tokens, 0),
+            cached_tokens: list.reduce((a, r) => a + r.cached_tokens, 0),
+            estimated: list.filter(r => r.estimated).length,
+            ttfb_median_ms: list.length ? list.map(r => r.ttfb_ms).sort((a, b) => a - b)[Math.floor(list.length / 2)] : null
+        });
         console_.reply(asked.url, {
             project_id: "p", retention_days: 90, since, until: Date.now(), truncated: false, records,
             totals: group("x", "all", records),
@@ -461,7 +469,7 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
         assert.match(meters[2], /Output 1\.3k/);
         assert.doesNotMatch(view.textContent, /\$|cost|price/i, "tokens only, never a price");
         const rows = () => [...view.querySelectorAll(".usage-table tbody tr")].map(row => [...row.children].map(cell => cell.textContent.trim()));
-        assert.deepEqual(rows()[0], ["m-1", "1", "12.4k", "380", "8k"]);
+        assert.deepEqual(rows()[0], ["m-1", "1", "12.4k", "380", "8k", "0.5 s"]);
         assert.match(rows()[1][0], /m-2 · ~1/, "an estimated group is marked");
 
         button(view, "By agent").dispatch("click");

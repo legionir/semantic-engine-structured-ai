@@ -156,6 +156,52 @@ function rootOf(record) {
 }
 
 
+function ttfbStatsFromRecords(records, provider, model, limit = 40) {
+
+    const samples = records
+        .filter(record =>
+            record.provider === provider &&
+            record.model === model &&
+            Number.isFinite(record.ttfb_ms) &&
+            record.ttfb_ms > 0
+        )
+        .slice(0, limit)
+        .map(record => record.ttfb_ms)
+        .sort((a, b) => a - b);
+
+    if (samples.length === 0) {
+        return { samples: 0, median_ms: null, max_ms: null };
+    }
+
+    const middle = Math.floor(samples.length / 2);
+
+    return {
+        samples: samples.length,
+        median_ms: Math.round(
+            samples.length % 2
+                ? samples[middle]
+                : (samples[middle - 1] + samples[middle]) / 2
+        ),
+        max_ms: samples[samples.length - 1]
+    };
+}
+
+
+function ttfbStats(provider, model) {
+
+    const roots = [
+        dataRoot.currentRoot(),
+        dataRoot.defaultDataRoot()
+    ];
+
+    const records = read({
+        roots: [...new Set(roots.filter(Boolean))],
+        since: Date.now() - 30 * LIMITS.dayMs,
+        limit: LIMITS.maxRecords
+    }).records;
+
+    return ttfbStatsFromRecords(records, provider, model);
+}
 function append(event) {
 
     const record = recordOf(event);
@@ -222,6 +268,8 @@ function readDay(root, day) {
 
 function addTo(group, record) {
 
+    if (!Array.isArray(group._ttfb)) Object.defineProperty(group, "_ttfb", { value: [] });
+
     group.requests += 1;
     group.prompt_tokens += count(record.prompt_tokens);
     group.completion_tokens += count(record.completion_tokens);
@@ -237,25 +285,40 @@ function addTo(group, record) {
         group.ttfb_samples += 1;
         group.ttfb_total_ms += record.ttfb_ms;
         group.ttfb_max_ms = Math.max(group.ttfb_max_ms, record.ttfb_ms);
+        group._ttfb.push(record.ttfb_ms);
     }
 
     return group;
 }
 
 
-const emptyGroup = extra => ({
-    ...extra,
-    requests: 0,
-    prompt_tokens: 0,
-    completion_tokens: 0,
-    cached_tokens: 0,
-    reasoning_tokens: 0,
-    estimated: 0,
-    failed: 0,
-    ttfb_samples: 0,
-    ttfb_total_ms: 0,
-    ttfb_max_ms: 0
-});
+const emptyGroup = extra => {
+    const group = {
+        ...extra,
+        requests: 0,
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        cached_tokens: 0,
+        reasoning_tokens: 0,
+        estimated: 0,
+        failed: 0,
+        ttfb_samples: 0,
+        ttfb_total_ms: 0,
+        ttfb_max_ms: 0
+    };
+    Object.defineProperty(group, "_ttfb", { value: [] });
+    return group;
+};
+
+
+function withTtfbMedian(group) {
+    const values = (group._ttfb || []).slice().sort((a, b) => a - b);
+    const middle = Math.floor(values.length / 2);
+    const median = values.length === 0 ? null : Math.round(
+        values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2
+    );
+    return { ...group, ttfb_median_ms: median };
+}
 
 
 function groupBy(records, keyOf, name) {
@@ -268,7 +331,7 @@ function groupBy(records, keyOf, name) {
         addTo(groups.get(key), record);
     }
 
-    return [...groups.values()].sort((a, b) =>
+    return [...groups.values()].map(withTtfbMedian).sort((a, b) =>
         (b.prompt_tokens + b.completion_tokens) - (a.prompt_tokens + a.completion_tokens));
 }
 
@@ -302,7 +365,7 @@ function byProviderModel(records) {
         addTo(groups.get(key), record);
     }
 
-    return [...groups.values()].sort((a, b) =>
+    return [...groups.values()].map(withTtfbMedian).sort((a, b) =>
         (b.prompt_tokens + b.completion_tokens) - (a.prompt_tokens + a.completion_tokens));
 }
 
@@ -320,7 +383,8 @@ function summarize(records) {
             ttfb_avg_ms:
                 totals.ttfb_samples > 0
                     ? Math.round(totals.ttfb_total_ms / totals.ttfb_samples)
-                    : null
+                    : null,
+            ttfb_median_ms: withTtfbMedian(totals).ttfb_median_ms
         },
         by_model: groupBy(records, record => record.model, "model"),
         by_provider_model: byProviderModel(records),
@@ -424,6 +488,7 @@ module.exports = {
     read,
     queryOptions,
     summarize,
+    ttfbStats,
     listDays,
     flush,
     attach,
