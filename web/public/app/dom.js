@@ -154,6 +154,7 @@ function scrollState(container) {
 
     state = {
         atBottom: container.scrollHeight - container.scrollTop - container.clientHeight <= 48,
+        top: container.scrollTop,
         height: container.scrollHeight,
         client: container.clientHeight
     };
@@ -168,6 +169,7 @@ function scrollState(container) {
             state.atBottom = height - top - client <= 48;
         }
 
+        state.top = top;
         state.height = height;
         state.client = client;
     }, { passive: true });
@@ -193,6 +195,7 @@ export const stickToBottom = {
         const moveToBottom = () => {
             if (!state.atBottom) return;
             container.scrollTop = container.scrollHeight;
+            state.top = container.scrollTop;
             state.height = container.scrollHeight;
             state.client = container.clientHeight;
         };
