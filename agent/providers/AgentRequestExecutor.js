@@ -314,8 +314,15 @@ function createAgentRequestExecutor(deps) {
                 );
 
                 if (nextTokenLimit > currentTokenLimit) {
-                    request = { ...request, max_tokens: nextTokenLimit };
-                    delete request.max_completion_tokens;
+                    const tokenLimitField =
+                        Object.prototype.hasOwnProperty.call(request, "max_completion_tokens")
+                            ? "max_completion_tokens"
+                            : "max_tokens";
+
+                    request = {
+                        ...request,
+                        [tokenLimitField]: nextTokenLimit
+                    };
                     truncationRetried = true;
 
                     logs.record(
