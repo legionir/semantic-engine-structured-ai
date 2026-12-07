@@ -623,6 +623,38 @@ async function main() {
     });
 
 
+    await test("registered-agent delegation canonicalizes padded registered names", async () => {
+
+        actions.bind({ isRegisteredAgent: name => name === "code_analysis" });
+
+        const action = {
+            version: "1.0",
+            action: "delegate",
+            tool_calls: null,
+            delegations: [{
+                id: "registered-agent-trimmed-name",
+                agent: " code_analysis ",
+                persona: "",
+                skills: [],
+                tools: [],
+                task: "Analyze the module",
+                depends_on: []
+            }],
+            response: null,
+            data: null,
+            error: null,
+            performed: null
+        };
+
+        assert.doesNotThrow(() => actions.validateAction(action));
+        assert.equal(action.delegations[0].agent, "code_analysis");
+        assert.equal(action.delegations[0].persona, null);
+        assert.equal(action.delegations[0].skills, null);
+        assert.equal(action.delegations[0].tools, null);
+
+    });
+
+
     await test("registered-agent delegation drops conflicting persona, skills and tools with a warning", async () => {
 
         const emitted = [];
