@@ -5,6 +5,7 @@
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 const { runStopsFor } = require("./RunSignalRace");
 const { usageGuide } = require("./ToolUsageGuide");
+const { logs } = require("./LogStore");
 
 function createToolGraphRunner({ host, assertToolAllowed, normalizeToolCalls, describeGraph, executeDependencyGraph, resolveArgumentReferences, appendToolConversation }) {
 let GRAPH_SEQUENCE = 0;
@@ -213,7 +214,7 @@ async function executeToolGraph(
                         `Tool ${call.id} -> ${call.name}`,
                         resolvedArguments
                     );
-                    require("./LogStore").logs.record("debug", "tool", `Tool ${call.id} -> ${call.name}`, { agent: scope || "main_agent", arguments: resolvedArguments }); /* RT-21: redacted by the store */
+                    logs.record("debug", "tool", `Tool ${call.id} -> ${call.name}`, { agent: scope || "main_agent", arguments: resolvedArguments }); /* RT-21: redacted by the store */
 
                     host().events.emit("tool:start", {
                         agent:
