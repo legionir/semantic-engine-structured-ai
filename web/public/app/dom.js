@@ -174,6 +174,17 @@ function scrollState(container) {
         state.client = client;
     }, { passive: true });
 
+    if (typeof ResizeObserver === "function") {
+        state.resizeObserver = new ResizeObserver(() => {
+            if (!state.atBottom) return;
+            container.scrollTop = container.scrollHeight;
+            state.top = container.scrollTop;
+            state.height = container.scrollHeight;
+            state.client = container.clientHeight;
+        });
+        state.resizeObserver.observe(container);
+    }
+
     scrollStates.set(container, state);
 
     return state;
