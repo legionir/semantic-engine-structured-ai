@@ -16,6 +16,7 @@ const RetryController = require("./RetryController");
 const RunState = require("./RunState");
 const RunCorrections = require("./RunCorrections");
 const AgentScope = require("./AgentScope");
+const LiteProfile = require("../config/LiteProfile");
 
 
 async function runSubAgentLoop({
@@ -39,8 +40,8 @@ async function runSubAgentLoop({
         );
     }
 
-    const agentDefinition =
-        agentProfile;
+    const role = h.roleForDepth(depth);
+    const agentDefinition = LiteProfile.applyToAgentProfile(agentProfile, role);
 
     const agentName =
         agentDefinition.name;
@@ -161,8 +162,7 @@ async function runSubAgentLoop({
                 tools:
                     capabilities.tools,
 
-                role:
-                    h.roleForDepth(depth),
+                role,
 
                 scope
             });

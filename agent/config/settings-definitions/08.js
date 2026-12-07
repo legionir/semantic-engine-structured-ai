@@ -12,6 +12,14 @@ module.exports = [
         "description": "lite is for small and local models: the main agent gets 12 core tools, one short prompt, no skill/agent lists, no delegation and no response schema, so the first request is about 15 KB instead of about 80 KB."
     },
     {
+        "key": "ENDPOINT_L1_PROFILE",
+        "group": "endpoint.l1",
+        "type": "enum",
+        "values": ["full", "lite"],
+        "default": "lite",
+        "description": "Profile for depth-1 sub-agents. lite limits them to the twelve core coding tools, removes the skill list and disables nested delegation."
+    },
+    {
         "key": "GIT_RUN_REPO_HOOKS",
         "group": "tools",
         "type": "boolean",
@@ -62,8 +70,8 @@ module.exports = [
             "full",
             "lean"
         ],
-        "default": "full",
-        "description": "full sends every declared tool with each request (the default; the full profile is unchanged). lean defers the groups a file task never needs (dashboard authoring, schedules, MCP administration, discussions) from the declarations; a deferred tool is still executable when named, and one the conversation already used stays declared."
+        "default": "lean",
+        "description": "lean is the default: dashboard, discussion, MCP administration and scheduling tools are omitted unless the current task asks for that category; tools already used in the conversation stay declared. full sends every declared tool."
     },
     {
         "key": "TOOL_PROTOCOL",

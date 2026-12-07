@@ -1,19 +1,19 @@
 "use strict";
 
 /*
-|--------------------------------------------------------------------------
+|---------------------------------------------------------------------------
 | Tool Load (RT-11, R6/R29)
-|--------------------------------------------------------------------------
+|---------------------------------------------------------------------------
 |
 | Every request used to carry the whole catalogue (~60 tools, up to 45% of
 | the prompt) even for a task that only reads and writes files. Tools are
-| grouped, and in lean mode the groups a file task never needs (dashboard
-| authoring, schedules, MCP administration) stay out of the declarations.
+| grouped, and in lean mode the groups a file task never needs stay out of
+| the declarations.
 |
 | Lean never takes a tool away: a tool left out of the declarations is
 | still executable when the model calls it (allowedTools keeps the full
 | set), and a tool the conversation already used is always declared.
-|--------------------------------------------------------------------------
+|---------------------------------------------------------------------------
 */
 
 const CATEGORY_OF = Object.freeze({
@@ -44,6 +44,31 @@ function categoryOf(name) {
 function isDeferred(name) {
 
     return DEFERRED_CATEGORIES.has(categoryOf(name));
+}
+
+
+function requestedCategories(history) {
+
+    const userText = history
+        .filter(message => message && message.role === "user" && message.runtime !== true)
+        .map(message => typeof message.content === "string" ? message.content : JSON.stringify(message.content ?? ""))
+        .join("\n")
+        .toLowerCase();
+
+    const taskPatterns = {
+        dashboard: /\b(dashboard|widget|chart|panel|visuali[sz]ation)\b/,
+        discussion: /\b(discuss|discussion|brainstorm|roundtable|debate)\b/,
+        mcp_admin: /\b(mcp|model context protocol|connector|tool server)\b/,
+        scheduling: /\b(schedule|scheduling|reminder|remind\s+me|set\s+(a\s+)?reminder|recurring|automation|cron|calendar|daily|weekly|monthly|hourly|nightly|overnight|every\s+night|each\s+night|every\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(minutes?|hours?|days?|weeks?|months?)|each\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(minutes?|hours?|days?|weeks?|months?)|weekdays?|weekends?|every\s+(day|morning|evening|weekday|weekdays|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|each\s+(day|morning|evening|weekday|weekdays|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on\s+(weekdays|weekends))\b/
+    };
+
+    const requested = new Set();
+
+    for (const [category, pattern] of Object.entries(taskPatterns)) {
+        if (pattern.test(userText)) requested.add(category);
+    }
+
+    return requested;
 }
 
 
@@ -81,6 +106,7 @@ function selectToolLoad(declarations, { mode = "full", history = [] } = {}) {
         }
     }
 
+    const requested = requestedCategories(history);
     const kept = [];
     const deferred = [];
 
@@ -88,7 +114,7 @@ function selectToolLoad(declarations, { mode = "full", history = [] } = {}) {
 
         const name = declaration?.function?.name || null;
 
-        if (name && !used.has(name) && isDeferred(name)) {
+        if (name && !used.has(name) && isDeferred(name) && !requested.has(categoryOf(name))) {
             deferred.push(name);
             continue;
         }
@@ -103,4 +129,4 @@ function selectToolLoad(declarations, { mode = "full", history = [] } = {}) {
 }
 
 
-module.exports = { CATEGORY_OF, DEFERRED_CATEGORIES, categoryOf, isDeferred, selectToolLoad };
+module.exports = { CATEGORY_OF, DEFERRED_CATEGORIES, categoryOf, isDeferred, requestedCategories, selectToolLoad };
