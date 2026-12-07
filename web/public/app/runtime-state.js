@@ -159,6 +159,16 @@ export function reduce(state, event) {
             regions.add("run");
             break;
 
+        /* RT-10: 80% of the run budget is spent; the Execution panel offers +3 min */
+        case "run:budget_warning":
+            state.budgetWarning = {
+                max_run_ms: Number(event.max_run_ms) || 0,
+                remaining_ms: Number(event.remaining_ms) || 0,
+                at: Date.now()
+            };
+            regions.add("run").add("tree");
+            break;
+
         case "approval:request":
             state.approvals.set(event.id, event);
             regions.add("approvals");

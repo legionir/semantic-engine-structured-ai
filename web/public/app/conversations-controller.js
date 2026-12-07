@@ -15,7 +15,8 @@
 */
 
 import { state, touch } from "./store.js";
-import { el, notifyError } from "./console-core.js";
+import { el } from "./console-core.js";
+import { showToast } from "../ui/toast.js";
 import { mount } from "./dom.js";
 import { onConversationSummary } from "./stream-controller.js";
 import { setCurrentProject } from "./projects-controller.js";
@@ -216,7 +217,8 @@ export async function toggleNotifications() {
     if (enable) {
 
         if (!Api) {
-            notifyError("This browser cannot show notifications.");
+            /* a setting, not a conversation event: a toast, never a chat bubble (B2) */
+            showToast({ message: "This browser cannot show notifications.", duration: 8000 });
             return;
         }
 
@@ -231,7 +233,7 @@ export async function toggleNotifications() {
         }
 
         if (permission !== "granted") {
-            notifyError("The browser blocked notifications for this page; allow them in its site settings.");
+            showToast({ message: "Notifications are blocked for this page. Allow them in the browser's site settings, then turn Notify on again.", duration: 8000 });
             return;
         }
     }

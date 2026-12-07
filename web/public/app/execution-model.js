@@ -221,6 +221,8 @@ export function resetRun(state, clearArchive = false) {
     state.hooks = new Map();
     state.hookOrder = [];
     state.currentTask = null;
+    state.budgetWarning = null;
+    state.budgetExtending = false;
     state.openExecutionKeys = new Set();
     state.closedExecutionKeys = new Set();
 

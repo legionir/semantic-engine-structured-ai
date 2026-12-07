@@ -221,6 +221,28 @@ module.exports = async function Conversations({ test, console_ }) {
         assert.equal(console_.storage["structured-ai.notifications"], "off");
     });
 
+    await test("blocked notifications show a toast and add nothing to the conversation (B2)", async () => {
+
+        const button = document.getElementById("notificationsButton");
+        const before = state.messages.length;
+
+        FakeNotification.permission = "denied";
+
+        try {
+            button.dispatch("click");
+            await tick();
+            await tick();
+
+            assert.equal(button.textContent, "Notify · off");
+            assert.equal(state.messages.length, before, "no error bubble in the chat");
+            const toast = [...document.querySelectorAll(".s-toast-text")].at(-1);
+            assert.ok(toast, "a toast explains it");
+            assert.match(toast.textContent, /blocked/);
+        } finally {
+            FakeNotification.permission = "granted";
+        }
+    });
+
     await test("a busy project queues the message and the composer stays on the run", async () => {
 
         console_.send({ type: "run:status", status: "running", project_id: "prj-a" });

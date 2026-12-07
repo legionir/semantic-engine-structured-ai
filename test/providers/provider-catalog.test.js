@@ -302,6 +302,30 @@ async function main() {
         }
     });
 
+    await test("a chat pick routes even when the saved Main layer holds a bare provider-less ref", () => {
+        try {
+            resetProviderSettings();
+            settings.set("PROVIDERS", TWO_PROVIDERS);
+            /* a stale layer value: the model name itself contains slashes */
+            settings.set("ENDPOINT_MAIN_MODEL", "nope_p/stealth/tinsel-alpha");
+
+            const profile = profiles.endpointFor("MAIN", { name: "direct_chat", model: "p-oai/nope_p/stealth/tinsel-alpha" });
+            assert.equal(profile.provider, "p-oai");
+            assert.equal(profile.model, "nope_p/stealth/tinsel-alpha");
+
+            const config = routedConfig(settings, profile);
+            assert.equal(config.roles.MAIN.model, "nope_p/stealth/tinsel-alpha");
+
+            /* without a pick of its own the broken layer still refuses, naming the setting */
+            assert.throws(
+                () => routedConfig(settings, profiles.endpointFor("MAIN", null)),
+                /ENDPOINT_MAIN_MODEL: unknown provider id "nope_p"/
+            );
+        } finally {
+            resetProviderSettings();
+        }
+    });
+
     await test("a plain layer model wins over PROVIDER_ROLES instead of going to the role's provider", async () => {
         try {
             resetProviderSettings();
