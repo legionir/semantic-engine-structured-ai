@@ -36,12 +36,21 @@ function planLines(summary) {
         return null;
     }
 
-    const open = (summary.pending || 0) + (summary.in_progress || 0);
+    const openSteps = (summary.phases || [])
+        .flatMap(phase => Array.isArray(phase.steps) ? phase.steps : [])
+        .filter(step => step.status === "pending" || step.status === "in_progress")
+        .map(step => step.title)
+        .filter(Boolean);
+
+    const open = openSteps.length > 0
+        ? openSteps.length
+        : (summary.pending || 0) + (summary.in_progress || 0);
 
     return {
         done: summary.done || 0,
         open,
-        next_step: summary.next_step?.title || null
+        next_step: summary.next_step?.title || openSteps[0] || null,
+        open_steps: openSteps
     };
 }
 
@@ -105,6 +114,29 @@ function budgetDetail(error) {
 }
 
 
+function currentPlan(host) {
+
+    if (typeof host.currentPlanView === "function") {
+        return host.currentPlanView();
+    }
+
+    return host.currentPlanSummary ? host.currentPlanSummary() : null;
+}
+
+
+function remainingStepsLine(plan) {
+
+    if (!plan || !Array.isArray(plan.open_steps) || plan.open_steps.length === 0) {
+        return null;
+    }
+
+    const titles = plan.open_steps.slice(0, 10);
+    const remaining = plan.open_steps.length - titles.length;
+
+    return `Remaining steps: ${titles.join("; ")}${remaining > 0 ? `; and ${remaining} more`}.`;
+}
+
+
 function changedFilesLine(files, available = true) {
 
     if (!available) {
@@ -146,7 +178,7 @@ function safeLastError(error) {
 function failureAction(error, host, { changedFiles = null, snapshotsAvailable = false, cancelled = false } = {}) {
 
     const currentRun = host.currentRun ? host.currentRun() : {};
-    const plan = planLines(host.currentPlanSummary ? host.currentPlanSummary() : null);
+    const plan = planLines(currentPlan(host));
     const reason = cancelled ? "cancelled" : "failed";
 
     const parts = [
@@ -154,6 +186,7 @@ function failureAction(error, host, { changedFiles = null, snapshotsAvailable = 
         plan
             ? `Plan progress: ${plan.done} step(s) done, ${plan.open} open${plan.next_step ? `; next: ${plan.next_step}` : ""}.`
             : "No active plan was available for a progress summary.",
+        remainingStepsLine(plan),
         changedFilesLine(changedFiles, snapshotsAvailable),
         `Last error: ${safeLastError(error)}.`,
         "Completed changes remain in the workspace. Review them before continuing with a new run."
@@ -193,7 +226,7 @@ function windDownAction(error, host, { changedFiles = null, snapshotsAvailable =
 
     const detail = budgetDetail(error);
 
-    const plan = planLines(host.currentPlanSummary ? host.currentPlanSummary() : null);
+    const plan = planLines(currentPlan(host));
 
     const parts = [
         `The run stopped because ${reasonPhrase(reason)}.`,
@@ -203,6 +236,7 @@ function windDownAction(error, host, { changedFiles = null, snapshotsAvailable =
         plan
             ? `Plan progress: ${plan.done} step(s) done, ${plan.open} open${plan.next_step ? `; next: ${plan.next_step}` : ""}.`
             : null,
+        remainingStepsLine(plan),
         changedFilesLine(changedFiles, snapshotsAvailable),
         detail,
         "Work completed before the stop is in the workspace; nothing after the stop was executed. Continue with a new run to finish the remaining work."

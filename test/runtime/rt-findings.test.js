@@ -85,12 +85,19 @@ async function main() {
 
         const host = {
             currentRun: () => ({ id: "run-rt12" }),
-            currentPlanSummary: () => ({
+            currentPlanView: () => ({
                 exists: true,
                 done: 2,
-                pending: 3,
+                pending: 2,
                 in_progress: 1,
-                next_step: { title: "finish the integration tests" }
+                next_step: { title: "finish the integration tests" },
+                phases: [{
+                    steps: [
+                        { title: "finish the integration tests", status: "in_progress" },
+                        { title: "write deployment notes", status: "pending" },
+                        { title: "run smoke tests", status: "pending" }
+                    ]
+                }]
             })
         };
 
@@ -112,6 +119,7 @@ async function main() {
         assert.match(cancelled.response.content, /src\/runtime.js \(modified\)/);
         assert.match(cancelled.response.content, /test\/runtime.test.js \(added\)/);
         assert.match(cancelled.response.content, /finish the integration tests/);
+        assert.match(cancelled.response.content, /Remaining steps: finish the integration tests; write deployment notes; run smoke tests/);
         assert.match(cancelled.response.content, /Last error: request aborted by user/);
 
         const failed = WindDown.failureAction(
