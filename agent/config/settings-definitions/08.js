@@ -76,7 +76,7 @@ module.exports = [
             "both"
         ],
         "default": "auto",
-        "description": "auto preserves the compatible dual-channel request and accepts native tool calls or the JSON action envelope. native uses function calls only, omits response_format, and exposes final_answer as the terminal function. envelope sends only the JSON action envelope. both is a legacy dual-channel compatibility mode; prefer auto."
+        "description": "auto starts with native function calls, learns the compatible protocol per provider/model, and falls back to the JSON envelope only when native tools are refused. native uses function calls only, omits response_format, and exposes final_answer as the terminal function. envelope sends only the JSON action envelope. both is a legacy dual-channel compatibility mode; prefer auto."
     },
     {
         "key": "MODEL_REPETITION_GUARD",
