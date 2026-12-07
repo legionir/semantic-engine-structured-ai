@@ -146,55 +146,68 @@ export function bind(regions, apply) {
 
 const scrollStates = new WeakMap();
 
+function scrollState(container) {
+
+    let state = scrollStates.get(container);
+
+    if (state) return state;
+
+    state = {
+        atBottom: container.scrollHeight - container.scrollTop - container.clientHeight <= 48,
+        expectedTop: null,
+        height: container.scrollHeight,
+        client: container.clientHeight
+    };
+
+    container.addEventListener("scroll", () => {
+        const height = container.scrollHeight;
+        const client = container.clientHeight;
+        const top = container.scrollTop;
+        const dimensionsChanged = height !== state.height || client !== state.client;
+        const programmatic = state.expectedTop !== null && Math.abs(top - state.expectedTop) <= 1;
+
+        if (programmatic) {
+            state.expectedTop = null;
+        } else if (!dimensionsChanged) {
+            state.atBottom = height - top - client <= 48;
+        }
+
+        state.height = height;
+        state.client = client;
+    }, { passive: true });
+
+    scrollStates.set(container, state);
+
+    return state;
+}
+
+
 export const stickToBottom = {
 
     before(container) {
-        const gap = container.scrollHeight - container.scrollTop - container.clientHeight;
-        const previous = scrollStates.get(container);
-        const dimensionsChanged = previous
-            && (previous.height !== container.scrollHeight || previous.client !== container.clientHeight);
-        const moved = previous && !dimensionsChanged && Math.abs(container.scrollTop - previous.top) > 5;
-        const atBottom = gap <= 48 || Boolean(previous?.atBottom && !moved);
-
-        scrollStates.set(container, {
-            top: container.scrollTop,
-            height: container.scrollHeight,
-            client: container.clientHeight,
-            atBottom
-        });
-
-        return atBottom;
+        return scrollState(container).atBottom;
     },
 
     after(container, atBottom) {
-        if (!atBottom) {
-            scrollStates.set(container, {
-                top: container.scrollTop,
-                height: container.scrollHeight,
-                client: container.clientHeight,
-                atBottom: false
-            });
-            return;
-        }
+        const state = scrollState(container);
+        state.atBottom = atBottom;
+
+        if (!atBottom) return;
 
         const moveToBottom = () => {
+            if (!state.atBottom) return;
             container.scrollTop = container.scrollHeight;
-            scrollStates.set(container, {
-                top: container.scrollTop,
-                height: container.scrollHeight,
-                client: container.clientHeight,
-                atBottom: true
-            });
+            state.expectedTop = container.scrollTop;
+            state.height = container.scrollHeight;
+            state.client = container.clientHeight;
         };
 
         moveToBottom();
 
-        let appliedTop = container.scrollTop;
         const reapplyAfterLayout = remaining => {
             globalThis.requestAnimationFrame?.(() => {
-                if (container.scrollTop !== appliedTop) return;
+                if (!state.atBottom) return;
                 moveToBottom();
-                appliedTop = container.scrollTop;
                 if (remaining > 1) reapplyAfterLayout(remaining - 1);
             });
         };
