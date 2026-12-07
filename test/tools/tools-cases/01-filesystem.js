@@ -86,13 +86,27 @@ module.exports = async function filesystemCases(ctx) {
         const split = Math.floor(content.length / 2);
 
         await run("fs_write", { path: file, content: content.slice(0, split) });
-        await run("fs_write", {
+
+        const resumed = await run("fs_write", {
             path: file,
-            content: content.slice(split),
+            content,
             mode: "append",
             deduplicate: true
         });
 
+        assert.equal(resumed.deduplicated, true);
+        assert.equal(resumed.deduplicated_bytes, Buffer.byteLength(content.slice(0, split)));
+        assert.equal(resumed.bytes_written, Buffer.byteLength(content.slice(split)));
+
+        const duplicate = await run("fs_write", {
+            path: file,
+            content,
+            mode: "append",
+            deduplicate: true
+        });
+
+        assert.equal(duplicate.deduplicated, true);
+        assert.equal(duplicate.bytes_written, 0);
         assert.equal(fs.readFileSync(path.join(WORKSPACE, file), "utf8"), content);
     });
 
