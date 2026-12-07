@@ -152,8 +152,9 @@ async function main() {
         script = [{ role: "assistant", content: JSON.stringify({ action: "final", response: "hi" }) }];
         await runtime.runAgent({ task: "say hi" });
         const first = requests[0];
-        assert.equal(first.tools.length, runtime.resolveTools("*", "main_agent").length);
-        assert.ok(first.response_format, "the schema is sent");
+        assert.equal(first.tools.length, runtime.resolveTools("*", "main_agent").length + 1);
+        assert.equal(first.response_format, undefined, "native mode omits the schema");
+        assert.ok(first.tools.some(tool => tool.function?.name === "final_answer"), "native mode exposes final_answer");
         const types = first.messages.map(typeOf);
         for (const type of ["available_skills", "available_personas", "available_agents"]) assert.ok(types.includes(type), `full keeps ${type}`);
         assert.ok(first.messages[1].content.startsWith("EXECUTION RULES"));

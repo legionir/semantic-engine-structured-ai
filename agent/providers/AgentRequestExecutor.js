@@ -1,7 +1,5 @@
 "use strict";
 
-/* Provider request transport and schema-degradation policy extracted from
-   agent.js. Runtime-specific behavior is injected at construction. */
 
 const { httpTransport } = require("./HttpTransport");
 const compatibility = require("./RequestCompatibility");
@@ -49,8 +47,6 @@ function createAgentRequestExecutor(deps) {
         const { agentDefinition, responseFormat, role } = options;
         const profile = deps.endpointFor(role, agentDefinition);
 
-        /* there is no default model: a role with nothing configured must
-           stop here, loudly, instead of sending to a dead endpoint */
         if (!String(profile.model || "").trim()) {
             const message =
                 `No model is configured for role ${role || "MAIN"}; ` +
@@ -138,7 +134,6 @@ function createAgentRequestExecutor(deps) {
             });
         };
 
-        /* what every failure record says about the request */
         const target = describeEndpoint(profile.endpoint);
         const failureContext = extra => ({
             agent,
@@ -169,7 +164,7 @@ function createAgentRequestExecutor(deps) {
             });
         }
 
-        const compatTarget = { name: "openai-compatible", baseUrl: profile.endpoint };
+        const compatTarget = { name: profile.provider || "openai-compatible", baseUrl: profile.endpoint };
         let truncationRetried = false;
 
         for (let attempt = 0; ; attempt++) {
@@ -211,7 +206,7 @@ function createAgentRequestExecutor(deps) {
                 response = await transport.request({
                     url: profile.endpoint,
                     method: "POST",
-                    /* a cleared key sends no Authorization at all, not "Bearer " */
+                    
                     headers: {
                         "Content-Type": "application/json",
                         ...(profile.api_key ? { "Authorization": `Bearer ${profile.api_key}` } : {})
@@ -280,13 +275,21 @@ function createAgentRequestExecutor(deps) {
                     );
                 }
 
-                /* an optional parameter the model refuses: sent again without it (RequestCompatibility) */
+                if (request.tool_protocol_mode === "auto") {
+                    const protocolFallback = compatibility.retryToolProtocol(compatTarget, request, failure);
+                    if (protocolFallback === "envelope") {
+                        logs.record("warn", "ai", "Native tool protocol was refused for " + profile.model + "; retrying with the JSON envelope", failureContext({ status: response.status, tool_protocol: "envelope", response: clip(text, 1000) }));
+                        request = deps.buildAgentRequest({ messages, agentDefinition, tools, responseFormat, role, reasoningEffort: reasoning_effort, withSchema: responseFormatAllowed(schemaKey) });
+                        continue;
+                    }
+                }
+
                 const adjustment = compatibility.retryWire(compatTarget, sent, failure, attempt);
 
                 if (adjustment) {
                     logs.record("warn", "ai", `The endpoint refused ${adjustment.key || adjustment.field} for ${profile.model}; sending again without it`,
                         failureContext({ status: response.status, adjustment, response: clip(text, 1000) }));
-                    /* one request on screen: the wait goes on until the repeat answers */
+                    
                     continue;
                 }
 
@@ -332,11 +335,13 @@ function createAgentRequestExecutor(deps) {
                 throw new Error(`Invalid JSON response: ${text}`);
             }
 
-            /* P3-05: what the response cost, against the run's cap; request:end carries its tokens */
+            if (request.tool_protocol_mode === "auto") {
+                const observedProtocol = compatibility.protocolFromMessage(data?.choices?.[0]?.message);
+                if (observedProtocol) compatibility.learnToolProtocol(compatTarget, request, observedProtocol);
+            }
+
             finishWaiting("answered", ResponseUsage.record(deps, data, { profile, agent, role: role || "MAIN", request }));
 
-            /* R31: LOG_LEVEL=debug keeps one record per answered model
-               request, so the debug log can be read on its own */
             logs.record(
                 "debug",
                 "ai",
@@ -357,6 +362,5 @@ function createAgentRequestExecutor(deps) {
         degradedSchemas
     };
 }
-
 
 module.exports = { createAgentRequestExecutor };

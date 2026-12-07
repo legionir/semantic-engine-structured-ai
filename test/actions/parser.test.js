@@ -815,6 +815,52 @@ async function main() {
     });
 
 
+    await test("native final_answer function calls become validated final actions", async () => {
+
+        const adapted = actions.adaptNativeToolCalls({
+            role: "assistant",
+            content: null,
+            tool_calls: [{
+                id: "call_final_1",
+                type: "function",
+                function: {
+                    name: "final_answer",
+                    arguments: JSON.stringify({ type: "markdown", content: "Task completed." })
+                }
+            }]
+        });
+
+        assert.equal(adapted.action, "final");
+        assert.deepStrictEqual(adapted.response, { type: "markdown", content: "Task completed." });
+        assert.equal(adapted.tool_calls, null);
+        assert.doesNotThrow(() => actions.validateAction(adapted));
+
+        assert.throws(() => actions.adaptNativeToolCalls({
+            role: "assistant",
+            content: null,
+            tool_calls: [
+                {
+                    id: "call_final_2",
+                    type: "function",
+                    function: {
+                        name: "final_answer",
+                        arguments: JSON.stringify({ type: "text", content: "Done." })
+                    }
+                },
+                {
+                    id: "call_tool_1",
+                    type: "function",
+                    function: {
+                        name: "fs_read",
+                        arguments: JSON.stringify({ path: "README.md" })
+                    }
+                }
+            ]
+        }), /final_answer must be the only native tool call/);
+
+    });
+
+
     await test("the actions kit has no require cycle back to agent.js", async () => {
 
         const source = fs.readFileSync(
