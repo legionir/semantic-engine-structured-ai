@@ -70,12 +70,14 @@ async function main() {
 
         const action = WindDown.windDownAction(
             { cancelledReason: "cost_cap" },
-            fakeHost
+            fakeHost,
+            { snapshotsAvailable: true, changedFiles: [{ status: "M", path: "src/runtime.js" }, { status: "A", path: "test/runtime.test.js" }] }
         );
 
         assert.equal(action.action, "final");
         assert.equal(action.stop_reason, "cost_cap");
         assert.equal(action.wind_down, true);
+        assert.equal(action.changed_files, 2);
         assert.match(action.response.content, /cost cap was reached/);
         assert.match(action.response.content, /3 step\(s\) done/);
         assert.match(action.response.content, /write the report/);
