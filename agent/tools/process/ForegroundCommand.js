@@ -139,25 +139,35 @@ function terminalExec(args, context) {
 
         let stdout = "";
         let stderr = "";
-        let capturedChars = 0;
         let outputTruncated = false;
         const outputLimit = settings.get("MAX_TOOL_RESULT_TOTAL_CHARS");
+        const outputTail = { stdout: "", stderr: "" };
         let timedOut = false;
 
-        const capture = (current, chunk) => {
-            if (capturedChars >= outputLimit) {
+        const trimTail = (value, maxChars) => {
+            let lines = value.split(/\\r?\\n/);
+            if (lines.length > 101) {
+                lines = lines.slice(-101);
                 outputTruncated = true;
-                return current;
             }
 
-            const text = chunk.toString();
-            const remaining = outputLimit - capturedChars;
-            const kept = text.slice(0, remaining);
-            capturedChars += kept.length;
-            if (kept.length < text.length) {
+            let result = lines.join("\\n");
+            if (result.length > maxChars) {
+                result = maxChars > 0 ? result.slice(-maxChars) : "";
                 outputTruncated = true;
             }
-            return current + kept;
+            return result;
+        };
+
+        const capture = (stream, chunk) => {
+            const other = stream === "stdout" ? "stderr" : "stdout";
+            const next = trimTail(outputTail[stream] + chunk.toString(), outputLimit);
+            const otherBudget = Math.max(0, outputLimit - next.length);
+
+            outputTail[other] = trimTail(outputTail[other], otherBudget);
+            outputTail[stream] = next;
+            stdout = outputTail.stdout;
+            stderr = outputTail.stderr;
         };
 
         const timer =
@@ -176,14 +186,14 @@ function terminalExec(args, context) {
         child.stdout.on(
             "data",
             chunk => {
-                stdout = capture(stdout, chunk);
+                capture("stdout", chunk);
             }
         );
 
         child.stderr.on(
             "data",
             chunk => {
-                stderr = capture(stderr, chunk);
+                capture("stderr", chunk);
             }
         );
 

@@ -75,6 +75,27 @@ module.exports = async function processCases(ctx) {
         }
     });
 
+    await test("terminal_exec retains the last 100 lines when output is truncated", async () => {
+
+        const settings = require("../../../agent/config");
+        const previous = settings.get("MAX_TOOL_RESULT_TOTAL_CHARS");
+
+        try {
+            settings.set("MAX_TOOL_RESULT_TOTAL_CHARS", 4096);
+
+            const result = await run("terminal_exec", {
+                command: `"${process.execPath}" -e "for (let i = 0; i < 250; i++) console.log('tail-line-' + i)"`
+            });
+
+            assert.equal(result.output_truncated, true);
+            assert.match(result.stdout, /tail-line-249/);
+            assert.doesNotMatch(result.stdout, /tail-line-0(?:\\r?\\n|$)/);
+            assert.ok(result.stdout.split(/\\r?\\n/).length <= 101);
+        } finally {
+            settings.set("MAX_TOOL_RESULT_TOTAL_CHARS", previous);
+        }
+    });
+
     await test("terminal_exec times out instead of hanging", async () => {
 
         const result =
