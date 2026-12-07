@@ -82,6 +82,10 @@ async function ruleOnly(reason) {
     assert.equal(stickToBottom.before(chat(1500)), true, "at the bottom");
     assert.equal(stickToBottom.before(chat(1460)), true, "within 48px of it");
     assert.equal(stickToBottom.before(chat(0)), false, "scrolled up to read");
+    const reading = chat(1000);
+    assert.equal(stickToBottom.before(reading), false, "an initially scrolled-up reader stays put");
+    stickToBottom.after(reading, false);
+    assert.equal(reading.scrollTop, 1000, "an initial reading position is preserved");
 
     const followed = chat(1500);
     followed.scrollHeight = 2600;
