@@ -106,7 +106,7 @@ function entryFor(key) {
     let entry = learned.get(key);
 
     if (!entry) {
-        entry = { drop: new Set(), maxTokensField: null, dropMessageFields: new Set() };
+        entry = { drop: new Set(), maxTokensField: null, dropMessageFields: new Set(), toolProtocol: null };
         learned.set(key, entry);
     }
 
@@ -336,13 +336,84 @@ function learn(provider, request, adjustment) {
 }
 
 
+function toolProtocol(provider, request) {
+
+    return learned.get(keyOf(provider, request))?.toolProtocol || null;
+}
+
+
+function learnToolProtocol(provider, request, protocol) {
+
+    if (!["native", "envelope"].includes(protocol)) {
+        return false;
+    }
+
+    const entry = entryFor(keyOf(provider, request));
+
+    if (entry.toolProtocol === protocol) {
+        return false;
+    }
+
+    entry.toolProtocol = protocol;
+    return true;
+}
+
+
+function protocolFromMessage(message) {
+
+    if (Array.isArray(message?.tool_calls) && message.tool_calls.length > 0) {
+        return "native";
+    }
+
+    if (typeof message?.content !== "string") {
+        return null;
+    }
+
+    try {
+        const parsed = JSON.parse(message.content);
+        return parsed && typeof parsed === "object" && typeof parsed.action === "string"
+            ? "envelope"
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+
+function retryToolProtocol(provider, request, failure) {
+
+    if (request.tool_protocol !== "native") {
+        return null;
+    }
+
+    const text = textOf(failure).toLowerCase();
+
+    if (
+        !REFUSAL.test(text) ||
+        !/\b(tools|tool_calls|function calling)\b/i.test(text)
+    ) {
+        return null;
+    }
+
+    const entry = entryFor(keyOf(provider, request));
+
+    if (entry.toolProtocol === "envelope") {
+        return null;
+    }
+
+    entry.toolProtocol = "envelope";
+    return "envelope";
+}
+
+
 function describeLearned() {
 
     return [...learned.entries()].map(([key, entry]) => ({
         target: key,
         dropped: [...entry.drop],
         max_tokens_field: entry.maxTokensField,
-        dropped_message_fields: [...entry.dropMessageFields]
+        dropped_message_fields: [...entry.dropMessageFields],
+        ...(entry.toolProtocol ? { tool_protocol: entry.toolProtocol } : {})
     }));
 }
 
@@ -359,6 +430,10 @@ module.exports = {
     describeLearned,
     forgetLearned,
     learn,
+    learnToolProtocol,
+    protocolFromMessage,
+    retryToolProtocol,
+    toolProtocol,
     retryWire,
     wireMessages,
     wireView
