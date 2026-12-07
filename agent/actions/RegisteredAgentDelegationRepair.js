@@ -15,15 +15,12 @@ function normalize(delegation) {
     for (const field of ["persona", "skills", "tools"]) {
         const value = delegation[field];
 
-        if (value === undefined) {
+        if (value === undefined || (Array.isArray(value) && value.length === 0)) {
             delegation[field] = null;
             continue;
         }
 
-        if (
-            value !== null &&
-            !(Array.isArray(value) && value.length === 0)
-        ) {
+        if (value !== null) {
             delegation[field] = null;
             droppedFields.push(field);
         }
