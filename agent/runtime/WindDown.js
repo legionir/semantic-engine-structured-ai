@@ -138,7 +138,7 @@ function safeLastError(error) {
 
     return raw
         .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [redacted]")
-        .replace(/\b(?:api[_-]?key|token|password)\s*[:=]\s*[^,\s]+/gi, "$1=[redacted]")
+        .replace(/(?:api[_-]?key|token|password)\s*[:=]\s*[^,\s]+/gi, "[credential redacted]")
         .slice(0, 240);
 }
 
@@ -203,7 +203,7 @@ function windDownAction(error, host, { changedFiles = null, snapshotsAvailable =
         plan
             ? `Plan progress: ${plan.done} step(s) done, ${plan.open} open${plan.next_step ? `; next: ${plan.next_step}` : ""}.`
             : null,
-        snapshotsAvailable ? changedFilesLine(changedFiles, true) : null,
+        changedFilesLine(changedFiles, snapshotsAvailable),
         detail,
         "Work completed before the stop is in the workspace; nothing after the stop was executed. Continue with a new run to finish the remaining work."
     ].filter(Boolean);
