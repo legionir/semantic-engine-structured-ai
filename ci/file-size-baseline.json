@@ -2,7 +2,7 @@
   "agent/actions/ActionValidator.js": 586,
   "agent/cli/Cli.js": 779,
   "agent/context/ContextCompactor.js": 633,
-  "agent/context/MemoryCoordinator.js": 720,
+  "agent/context/MemoryCoordinator.js": 509,
   "agent/context/WorkspaceBoundary.js": 739,
   "agent/mcp/McpCatalog.js": 526,
   "agent/mcp/McpConfigLoader.js": 524,

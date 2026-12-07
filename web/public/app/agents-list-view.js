@@ -46,6 +46,12 @@ function rowFor(group, entry, { ui, paint, node, chip }) {
         chip(entry.model_source || "—", "agent-source")
     );
     if (entry.override) row.append(chip("override", "agent-override"));
+    /* a stale model ref (an unknown provider prefix) is flagged on the row */
+    if (entry.model_error) {
+        const warning = chip("⚠ model", "agent-model-error");
+        warning.title = entry.model_error;
+        row.append(warning);
+    }
     return row;
 }
 

@@ -203,6 +203,7 @@ function detailFields(group, entry, add) {
     }
     add("effective_model", "Effective model", entry.effective_model);
     add("model_source", "Model source", entry.model_source);
+    if (entry.model_error) add("model_error", "⚠ Model problem", entry.model_error);
     if (entry.project_id) add("project", "Project", `${entry.project_name} (${entry.project_id})`);
 }
 

@@ -346,6 +346,17 @@ module.exports = async function liveConfigurationCases(ctx) {
             assert.equal(seen[1].model, "small-model");
             assert.equal(seen[1].max_tokens, 300);
 
+            /* a memory fold passes its own, larger cap and asks for the
+               finish reason so a truncated reply can be told apart */
+            const detailed = await runtime.summariseTranscript(
+                "some history",
+                "return json",
+                { maxTokens: 2000, detailed: true }
+            );
+
+            assert.equal(seen[2].max_tokens, 2000);
+            assert.deepEqual(detailed, { text: "a digest", finish_reason: null });
+
             /* the agent's own requests are unaffected: no agent-level
                model exists, only layers and the session pick */
             assert.equal(runtime.activeModel({}), "");

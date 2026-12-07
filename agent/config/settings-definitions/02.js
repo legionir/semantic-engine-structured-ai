@@ -150,6 +150,15 @@ module.exports = [
         "description": "Share of the context budget that triggers compaction at the start of an iteration."
     },
     {
+        "key": "CONTEXT_COMPACT_TARGET",
+        "group": "context",
+        "type": "number",
+        "default": 0.6,
+        "min": 0.05,
+        "max": 1,
+        "description": "Share of the context budget that compaction brings the conversation down to once CONTEXT_COMPACT_AT is crossed. Keep it below CONTEXT_COMPACT_AT so the next turn does not cross the threshold again (hysteresis); at or above it, compaction stops just under the threshold."
+    },
+    {
         "key": "AUTO_CONTINUE",
         "group": "persistence",
         "type": "boolean",
@@ -293,6 +302,24 @@ module.exports = [
         "default": 4000,
         "min": 500,
         "description": "Size at which memory is folded back into itself."
+    },
+    {
+        "key": "MEMORY_SUMMARY_MAX_TOKENS",
+        "group": "memory",
+        "type": "number",
+        "default": 2000,
+        "min": 200,
+        "max": 16000,
+        "description": "Upper bound on a memory-fold reply (the JSON delta or the condensed memory). Separate from CONTEXT_SUMMARY_MAX_TOKENS, which caps prose digests; size it to MEMORY_MAX_CHARS (about 4 characters per token)."
+    },
+    {
+        "key": "MEMORY_FOLD_BACKOFF_TURNS",
+        "group": "memory",
+        "type": "number",
+        "default": 3,
+        "min": 0,
+        "max": 100,
+        "description": "After a memory fold that absorbed nothing, skip folding for this many over-budget turns (or until the material to fold changes) and compress mechanically instead. 0 retries on every turn."
     },
     {
         "key": "ARCHIVE_ENABLED",

@@ -73,6 +73,22 @@ function layerOf(agent) {
 }
 
 
+/* the model ref the agent runs on does not resolve: a stale override
+   (saved bare, or its provider removed) says how to fix it */
+function modelErrorOf(resolved) {
+
+    const error = resolved && resolved.endpoint_error;
+
+    if (!error || error.code === "no_model") return null;
+
+    const hint = error.code === "unknown_provider" && resolved.model_source === "agent"
+        ? " Choose the model again from the provider list in this agent's override."
+        : "";
+
+    return `${error.message}${hint}`;
+}
+
+
 /* one shared shape for the list, the detail page and the form */
 function agentEntry(runtime, agent, kind) {
 
@@ -95,6 +111,7 @@ function agentEntry(runtime, agent, kind) {
         effective_model: resolved.model_ref || resolved.model,
         model_source: resolved.model_source,
         override: overrideOf(runtime, agent.name),
+        model_error: modelErrorOf(resolved),
         instructions: kind === "internal"
             ? personaPrompt(runtime, agent.persona)
             : agent.instructions || ""

@@ -21,6 +21,7 @@ import { directionOf, syncDirection } from "../app/direction.js";
 import { api, html, storageGet, storageSet } from "./api.js";
 import { MessageLog, when } from "./chat-view.js";
 import { Composer, hugViewport } from "./chat-composer.js";
+import { checkModelChoice } from "./chat-models.js";
 import { openConversationSheet, openChatMenuSheet } from "./chat-sheet.js";
 import { createFollower } from "./chat-follow.js";
 
@@ -84,7 +85,12 @@ async function loadModels({ refresh = false } = {}) {
         state.modelGroups = Array.isArray(groups) ? groups : [];
     } catch {
         state.modelGroups = state.modelGroups || [];
+        return;
     }
+
+    /* a choice saved bare by the old "default" group gets its provider prefix back (chat-models.js) */
+    const check = state.model ? checkModelChoice(state.model, state.modelGroups) : null;
+    if (check && check.status === "migrated") { state.model = check.value; storageSet(MODEL_KEY, check.value); }
 }
 
 

@@ -185,7 +185,8 @@ const GROUPS = [
         files: [
             "test/context/context.test.js",
             "test/context/archive.test.js",
-            "test/context/memory-facts.test.js"
+            "test/context/memory-facts.test.js",
+            "test/context/memory-fold.test.js"
         ]
     },
     {
@@ -258,6 +259,7 @@ const GROUPS = [
             "test/ui/components.test.js",
             "test/ui/home.test.js",
             "test/ui/home-review.test.js",
+            "test/ui/chat-model.test.js",
             "test/browser/chat-scroll.test.js"
         ]
     },

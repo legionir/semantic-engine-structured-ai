@@ -13,12 +13,10 @@
 
 import { syncDirection } from "../app/direction.js";
 import { html, bytes } from "./api.js";
+import { modelValue, checkModelChoice, strayLabel } from "./chat-models.js";
 
 
-export function modelValue(group, name) {
-
-    return group.prefix ? `${group.prefix}/${name}` : name;
-}
+export { modelValue };
 
 
 function ModelPicker({ model, modelGroups, onModelChange }) {
@@ -26,19 +24,23 @@ function ModelPicker({ model, modelGroups, onModelChange }) {
     const groups = (modelGroups || []).filter(group => (group.models || []).length > 0);
     /* a provider whose list failed says so instead of vanishing */
     const failed = (modelGroups || []).filter(group => (group.models || []).length === 0 && group.error);
-    /* a saved choice whose provider disappeared stays selectable */
+    /* a saved choice no group lists stays selectable, marked so it never
+       reads like the listed option of the same name (chat-models.js) */
+    const check = model && modelGroups ? checkModelChoice(model, modelGroups) : null;
     const known = new Set(groups.flatMap(group => group.models.map(name => modelValue(group, name))));
-    const stray = model && !known.has(model) ? [model] : [];
+    const stray = model && !known.has(model)
+        ? [{ value: model, label: check && check.status === "stray" ? strayLabel(check) : `⚠ ${model} (not in any provider)` }]
+        : [];
 
     return html`
-        <select class="chat-model" aria-label="Model" title="Model for this chat"
+        <select class="chat-model" aria-label="Model" title=${model ? `Model for this chat: ${model}` : "Model for this chat"}
             value=${model}
             onChange=${event => onModelChange(event.currentTarget.value)}>
             <option value="">Auto</option>
-            ${stray.map(name => html`<option value=${name}>${name}</option>`)}
+            ${stray.map(option => html`<option class="chat-model-stray" value=${option.value} title=${option.value}>${option.label}</option>`)}
             ${groups.map(group => html`
                 <optgroup key=${group.name} label=${group.name}>
-                    ${group.models.map(name => html`<option value=${modelValue(group, name)}>${name}</option>`)}
+                    ${group.models.map(name => html`<option value=${modelValue(group, name)} title=${modelValue(group, name)}>${name}</option>`)}
                 </optgroup>`)}
             ${failed.map(group => html`<option key=${`error-${group.name}`} disabled value="">${`${group.name}: list unavailable`}</option>`)}
             <option value="__refresh_models__">↻ Refresh model list</option>
