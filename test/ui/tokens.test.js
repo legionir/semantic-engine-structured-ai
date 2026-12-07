@@ -99,7 +99,7 @@ async function main() {
         }
         assert.ok(count <= CEILING, `${count} colour literals outside tokens.css (ceiling ${CEILING}); use a --s-* token`);
         for (const tint of ["255, 107, 125", "62, 207, 154", "240, 184, 76"]) {
-            for (const file of ["panels.css", "workbench.css", "projects.css", "dialogs.css"]) {
+            for (const file of ["panels.css", "panels-chat.css", "workbench.css", "workbench-approval.css", "workbench-chat.css", "projects.css", "dialogs.css", "dialogs-discussion.css", "dialogs-commands.css"]) {
                 assert.ok(!read(path.join(PUBLIC_DIR, "styles", file)).includes(`rgba(${tint}, .45)`), `${file} still hand-picks rgba(${tint}, .45)`);
             }
         }
@@ -135,7 +135,7 @@ async function main() {
 
     await test("touch controls are at least 44px: file remove, Retry, status chips, provider Copy, Jump to latest (review #16)", () => {
         const css = [
-            "styles/home.css", "styles/home-mobile.css", "styles/home-dashboard.css", "styles/controls.css"
+            "styles/home.css", "styles/home-mobile.css", "styles/home-mobile-chat.css", "styles/home-dashboard.css", "styles/controls.css"
         ].map(file => read(path.join(PUBLIC_DIR, file))).join("\n");
         for (const selector of [".chat-file-remove", ".chat-retry", ".home-chip", ".provider-key-copy", ".chat-jump"]) {
             assert.match(rules(css, selector), /min-height: (var\(--tap-min\)|44px)/, `${selector} has a 44px minimum height`);
@@ -144,7 +144,7 @@ async function main() {
     });
 
     await test("the chat box is 16px on touch screens, so iOS does not zoom on focus (review #24)", () => {
-        const css = read(path.join(PUBLIC_DIR, "styles", "home-mobile.css"));
+        const css = ["home-mobile.css", "home-mobile-chat.css"].map(file => read(path.join(PUBLIC_DIR, "styles", file))).join("\n");
         assert.match(css, /@media \(pointer: coarse\) \{\s*\.chat-input \{ font-size: 16px; \}/);
     });
 

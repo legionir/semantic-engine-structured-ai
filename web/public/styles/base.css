@@ -1,0 +1,85 @@
+/* ==========================================================================
+   structured-ai console — mobile-first design system
+   Layered ink surfaces, indigo→violet accent, semantic status colors,
+   compositor-friendly elevation, zero backdrop blur for fast interaction.
+   Base rules target mobile viewports (360px–639px) and scale progressively
+   via min-width breakpoints (640px, 900px, 1280px).
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* surfaces (palette lives in styles/tokens.css as --s-* tokens) */
+  --bg-bar: #0c121e;
+  /* the white of hover tints and stripes; dark ink on the light theme */
+  --tint: 255, 255, 255;
+  --code-bg: #0c111d;
+  --code-ink: #9db8ff;
+  --info: #8fd3ff;
+
+  /* elevation + motion */
+  --shadow-1: 0 1px 2px rgba(3, 7, 18, .45), 0 6px 16px -8px rgba(3, 7, 18, .55);
+  --shadow-2: 0 18px 42px -16px rgba(3, 7, 18, .72), 0 2px 8px rgba(3, 7, 18, .45);
+  --ring: 0 0 0 3px rgba(109, 155, 255, .32);
+  --grad-accent: linear-gradient(135deg, var(--s-accent), var(--s-accent-2));
+  --ease: cubic-bezier(.22, .61, .36, 1);
+
+  /* radii */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* type */
+  --sans: "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* a hidden element is hidden, whatever display it later receives */
+[hidden] { display: none !important; }
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; height: 100dvh; }
+html {
+  background: var(--s-bg);
+  /* phones must not enlarge long paragraphs on their own (font inflation /
+     text autosizing): every description keeps the size the CSS gives it */
+  -webkit-text-size-adjust: 100%;
+  -moz-text-size-adjust: none;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(900px 380px at 85% -10%, rgba(109, 155, 255, .08), transparent 60%),
+    radial-gradient(720px 340px at -10% 110%, rgba(154, 125, 255, .06), transparent 55%),
+    var(--s-bg);
+  color: var(--s-text);
+  font: 14px/1.55 var(--sans);
+  font-feature-settings: "tnum";
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: rgba(109, 155, 255, .35); }
+
+/* thin, themed scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--s-surface-3) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: var(--s-surface-3); border-radius: var(--r-pill); border: 2px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-thumb:hover { background: #2a3860; border: 2px solid transparent; background-clip: content-box; }
+
+/* global focus ring for keyboard users */
+button:focus-visible, a:focus-visible, select:focus-visible,
+input:focus-visible, textarea:focus-visible, summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}

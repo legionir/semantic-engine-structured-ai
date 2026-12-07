@@ -289,7 +289,7 @@ async function main() {
 
         Object.defineProperty(global, "visualViewport", { configurable: true, value: viewport });
 
-        const css = fs.readFileSync(path.join(PUBLIC, "styles", "home-mobile.css"), "utf8");
+        const css = ["home-mobile.css", "home-mobile-chat.css"].map(file => fs.readFileSync(path.join(PUBLIC, "styles", file), "utf8")).join("\n");
         assert.doesNotMatch(css, /translateY\(calc\(-1 \* var\(--kb/, "no visual-only lift");
         assert.match(css, /\.chat-main \{[^}]*padding-bottom: calc\(var\(--sp-2\) \+ var\(--kb, 0px\)\)/, "the inset pads the chat column");
     });

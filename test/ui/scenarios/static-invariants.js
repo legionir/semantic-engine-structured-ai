@@ -98,7 +98,7 @@ module.exports = async function StaticInvariants({ test }) {
         /* the desktop panel keeps its own scroller inside the grid row */
         assert.match(rule(css("styles/panels.css"), ".plan-view"), /overflow: auto; flex: 1 1 auto; min-height: 0/);
         /* a body's overflow becomes the window's: the home page must not inherit the console's hidden one */
-        assert.match(rule(css("app.css"), "\nbody"), /overflow: hidden/);
+        assert.match(rule(css("styles/base.css"), "\nbody"), /overflow: hidden/);
         assert.match(rule(css("styles/home.css"), "\nbody.home-page"), /overflow-y: auto/);
     });
 
@@ -118,7 +118,7 @@ module.exports = async function StaticInvariants({ test }) {
         assert.match(partial, /-webkit-mask-image/, "the webkit spelling too");
         assert.doesNotMatch(partial, /overflow: auto/, "it must never scroll");
         /* one-line glyph marks stay centered */
-        assert.match(rule(css("styles/workbench.css"), ".step-mark"), /line-height: 1/);
+        assert.match(rule(css("styles/workbench-approval.css"), ".step-mark"), /line-height: 1/);
         assert.match(rule(css("styles/workbench.css"), ".step-mark"), /text-align: center/);
         /* the active phase reads as the open card, not the first one by accident */
         assert.match(rule(css("styles/panels.css"), ".plan-phase[open]"), /border-color/);
@@ -176,7 +176,7 @@ module.exports = async function StaticInvariants({ test }) {
         assert.match(css, /#agentsButton::before[^{]*\{ --i: url\(/, "#agentsButton has its own icon");
 
         /* the panel's own styles ship in dialogs.css */
-        const dialogs = read("styles/dialogs.css");
+        const dialogs = ["dialogs.css", "dialogs-discussion.css", "dialogs-commands.css"].map(file => read(`styles/${file}`)).join("\n");
         for (const selector of [".agents-body", ".agent-row", ".agents-field-error", ".agents-msg.is-success"]) {
             assert.ok(dialogs.includes(selector), `${selector} has a rule`);
         }

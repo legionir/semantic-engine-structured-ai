@@ -1,0 +1,100 @@
+/* a turn's answer and its actions */
+.answer { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; align-self: stretch; min-width: 0; }
+.turn-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-inline-start: 4px; }
+button.turn-action {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--s-line);
+  background: var(--s-surface);
+  color: var(--s-text);
+  font-size: 12px;
+  font-weight: 550;
+}
+button.turn-action:hover { filter: none; border-color: var(--s-accent); color: var(--s-accent); }
+button.turn-action:active { transform: none; }
+button.turn-action.copied::after { content: " ✓"; color: var(--s-ok); }
+.turn-changes .plus, .turn-changes .minus { margin-inline-start: 4px; }
+
+/* a sent message: its time and Edit / Delete small under the bubble (not while a task runs) */
+.sent { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; align-self: flex-end; max-width: 92%; min-width: 0; }
+.sent > .bubble.user { max-width: 100%; align-self: auto; }
+.sent-foot { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: 22px; padding-inline-end: 2px; }
+.sent-foot .stamp { font-size: 10px; color: var(--s-text-faint); font-variant-numeric: tabular-nums; margin-inline-end: 4px; }
+.message-actions { display: inline-flex; gap: 2px; }
+#chat.is-running .message-actions { display: none; }
+@media (min-width: 640px) { .sent { max-width: 78%; } }
+button.message-action {
+  width: 24px; height: 24px; min-width: 24px; min-height: 24px;
+  padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--s-text-muted);
+}
+button.message-action:hover, button.message-action:focus-visible { filter: none; transform: none; border-color: var(--s-line); color: var(--s-accent); background: var(--s-surface); }
+button.message-action.message-delete:hover, button.message-action.message-delete:focus-visible { color: var(--s-bad); }
+button.message-action::before {
+  content: "";
+  width: 13px; height: 13px;
+  background: currentColor;
+  -webkit-mask: var(--i) no-repeat center / contain;
+  mask: var(--i) no-repeat center / contain;
+}
+.message-edit::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'/%3E%3C/svg%3E"); }
+.message-delete::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3'/%3E%3C/svg%3E"); }
+@media (hover: hover) and (pointer: fine) {
+  .sent .message-actions { opacity: 0; transition: opacity .15s var(--ease); }
+  .sent:hover .message-actions, .sent:focus-within .message-actions { opacity: 1; }
+}
+
+.message-edit-form { display: flex; flex-direction: column; gap: 8px; }
+.message-edit-input {
+  width: 100%;
+  min-height: 140px;
+  padding: 10px 12px;
+  resize: vertical;
+  background: var(--s-surface-2);
+  color: var(--s-text);
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-sm);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  outline: none;
+}
+.message-edit-input:focus { border-color: var(--s-accent); box-shadow: var(--s-focus-ring); }
+.message-edit-note { margin: 0; font-size: 12px; color: var(--s-text-muted); }
+.message-restore-files { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
+
+@media (min-width: 640px) {
+  button.file-entry-open { min-height: 48px; padding: 7px 10px; }
+  .file-list .file-entry { border-radius: var(--r-sm); }
+  .file-tile { width: 30px; height: 30px; }
+  .changes-stats strong { font-size: 22px; }
+}
+
+/* the Files dialog: the filter fixed under the root, the actions in the footer */
+.files-modal .files-filter {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  font-size: 14px;
+}
+.files-foot .files-toolbar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.files-foot .files-toolbar button { min-height: 42px; padding: 6px 8px; font-size: 13px; }
+
+@media (min-width: 640px) {
+  .files-modal .files-filter { min-height: 36px; font-size: 13px; }
+  .files-foot .files-toolbar { display: flex; justify-content: flex-end; width: auto; }
+  .files-foot .files-toolbar button { min-height: 34px; padding: 5px 14px; font-size: 12px; }
+  .modal-row.files-foot { justify-content: flex-end; }
+}
