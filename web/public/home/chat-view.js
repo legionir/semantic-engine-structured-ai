@@ -10,7 +10,6 @@
 */
 
 import { Markdown } from "../app/markdown.js";
-import { directionOf } from "../app/direction.js";
 import { html, bytes } from "./api.js";
 
 
@@ -29,12 +28,11 @@ export function when(at) {
 
 export function Message({ message }) {
 
-    const dir = directionOf(message.content);
     const attachments = message.attachments || [];
 
     return html`
         <div class=${`chat-message ${message.role}`}>
-            <div class=${`bubble ${message.role} ${dir}`} dir=${dir}>
+            <div class=${`bubble ${message.role}`}>
                 ${message.role === "assistant"
                     ? html`<${Markdown} text=${message.content} />`
                     : html`<div class="message-content">${message.content}</div>`}

@@ -26,7 +26,6 @@ import * as history from "./history-view.js";
 import * as projectView from "./project-view.js";
 import * as dom from "./dom.js";
 import * as formatters from "./formatters.js";
-import * as direction from "./direction.js";
 import * as markdown from "./markdown.js";
 import * as logs from "./logs-view.js";
 import * as terminal from "./terminal-view.js";
@@ -56,7 +55,6 @@ export const modules = Object.freeze({
   projectView,
   dom,
   formatters,
-  direction,
   markdown,
   logs,
   terminal,

@@ -218,7 +218,7 @@ module.exports = async function Rendering({ test, console_, settle, byId, card, 
         console_.send({ type: "model:delta", agent: "main_agent", role: "MAIN", text: " ready\\n- tests pass" });
         const partial = chat.querySelector(".pending .partial");
         assert.equal(partial.textContent, "سلام، the fix is ready\n- tests pass", "the content field, not the JSON");
-        assert.equal(partial.getAttribute("dir"), "auto");
+        assert.equal(partial.getAttribute("dir"), null, "no text direction (RTL dropped 2026-12-08)");
         assert.match(chat.querySelector(".pending .who").textContent, /slow-cpu-model · writing/);
         assert.equal(chat.querySelector(".pending"), bubble, "the bubble is updated, not rebuilt");
         console_.send({ type: "request:end", agent: "main_agent", role: "MAIN", outcome: "answered", duration_ms: 9000 });

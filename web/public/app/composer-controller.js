@@ -12,7 +12,6 @@ import { el, failureText, notifyError, setStatus } from "./console-core.js";
 import { projectById } from "./project-routing.js";
 import { drainProjectTaskQueue, labelChatForProject, sendCorrection } from "./queue-controller.js";
 import { apiFetch } from "./auth-transport.js";
-import { followDirection } from "./direction.js";
 import { clearStashedComposer, viewKey } from "./project-view-memory.js";
 import { lastRunPayloadFor, rememberRunPayload, resumeTaskText } from "./run-payload.js";
 
@@ -83,9 +82,6 @@ export function initTaskDraft() {
     if (saved !== "" && field.value === "") {
         field.value = saved;
     }
-
-    /* Persian typed in the box turns it right-to-left (direction.js) */
-    followDirection(field);
 
     /* the run button follows the box: Run needs text, a busy run queues it */
     field.addEventListener("input", () => {

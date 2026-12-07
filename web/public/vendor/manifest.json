@@ -57,13 +57,6 @@
       "license": "OFL-1.1",
       "sha256": "d0d4e818808f2a0ba39b2b09d1989366f63494e295f003c7ef436697378507e8"
     },
-    "fonts/vazir-code-hack.woff2": {
-      "package": "vazir-code-font",
-      "version": "1.1.2",
-      "source": "https://registry.npmjs.org/vazir-code-font/-/vazir-code-font-1.1.2.tgz#package/dist/Vazir-Code-Hack.woff2",
-      "license": "Public Domain (Vazir changes); Bitstream Vera / Hack licenses",
-      "sha256": "7cac2a79c75fbac89541a9cfdba190fcaf16efeed877c6989f045761141efa9e"
-    },
     "fonts/plus-jakarta-sans.woff2": {
       "package": "@fontsource-variable/plus-jakarta-sans",
       "version": "5.3.1",

@@ -69,9 +69,8 @@ function moveChoice(event, options, value, onChange) {
 
     event.preventDefault();
 
-    const rtl = event.currentTarget.closest?.("[dir=rtl]") && (event.key === "ArrowLeft" || event.key === "ArrowRight");
     const index = options.findIndex(option => option.value === value);
-    const next = options[(index + (rtl ? -step : step) + options.length) % options.length];
+    const next = options[(index + step + options.length) % options.length];
 
     onChange(next.value);
 

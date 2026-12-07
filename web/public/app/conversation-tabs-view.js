@@ -13,7 +13,6 @@
 */
 
 import { html } from "./dom.js";
-import { directionOf } from "./direction.js";
 
 
 const BADGE_TEXT = Object.freeze({
@@ -87,7 +86,7 @@ function ConversationLabel({ state, item, badge }) {
 
     return html`
         <span class="tab-dot" aria-hidden="true"></span>
-        <span class="tab-name" dir=${directionOf(conversationName(state, item.project_id))}>${conversationName(state, item.project_id)}</span>
+        <span class="tab-name">${conversationName(state, item.project_id)}</span>
         ${BADGE_TEXT[badge] ? html`<span class="tab-badge">${BADGE_TEXT[badge]}</span>` : null}
         ${item.queue_length > 0
             ? html`<span class="tab-queue" title="messages waiting for the next turn">+${item.queue_length}</span>`
@@ -129,7 +128,7 @@ export function ConversationTabs({ state, onSelect, onToggle }) {
         >
             <span class="conversation-switch-icon" aria-hidden="true"></span>
             <span class="tab-dot" aria-hidden="true"></span>
-            <span class="tab-name" dir=${directionOf(conversationName(state, current))}>${conversationName(state, current)}</span>
+            <span class="tab-name">${conversationName(state, current)}</span>
             <span class="conversation-switch-count" aria-hidden="true">${tabs.length}</span>
             <span class="conversation-switch-caret" aria-hidden="true"></span>
         </button>

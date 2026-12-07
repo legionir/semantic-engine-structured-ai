@@ -63,7 +63,7 @@ async function main() {
     "main.js", "store.js", "console.js",
     "chat.js", "execution-view.js", "event-view.js", "settings-view.js",
     "mcp-view.js", "history-view.js", "plan-view.js",
-    "markdown.js", "direction.js", "dom.js", "formatters.js",
+    "markdown.js", "dom.js", "formatters.js",
     "project-view.js", "runtime-state.js", "approval-state.js",
     "execution-model.js", "conversation-model.js", "discussion-model.js",
     "discussion-view.js", "composer-view.js"
@@ -220,12 +220,12 @@ async function main() {
     assert.match(console_, /new EventSource\(/);
   });
 
-  await test("security-sensitive frontend helpers keep safe markdown and direction boundaries", () => {
+  await test("security-sensitive frontend helpers keep safe markdown boundaries", () => {
     const markdown = source("markdown.js");
     assert.match(markdown, /https:\/\/structured-ai\.invalid/);
     assert.match(markdown, /\["http:", "https:", "mailto:"\]/);
     assert.doesNotMatch(markdown, /innerHTML|dangerouslySetInnerHTML|insertAdjacentHTML/);
-    assert.match(source("direction.js"), /RTL_TEXT/);
+    assert.ok(!fs.existsSync(path.join(APP_DIR, "direction.js")), "RTL support was dropped (2026-12-08): no direction.js");
     assert.match(source("dom.js"), /textContent/);
   });
 

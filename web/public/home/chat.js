@@ -17,7 +17,6 @@
 */
 
 import { render } from "../vendor/preact.module.js";
-import { directionOf, syncDirection } from "../app/direction.js";
 import { api, html, storageGet, storageSet } from "./api.js";
 import { MessageLog, when } from "./chat-view.js";
 import { Composer, hugViewport } from "./chat-composer.js";
@@ -252,7 +251,6 @@ async function doSend(content, files, textarea = null) {
         if (textarea) {
             textarea.value = "";
             textarea.style.height = "";
-            syncDirection(textarea);
         }
         draw();
         /* the reader's own message: always shown */
@@ -284,7 +282,6 @@ async function doSend(content, files, textarea = null) {
         state.files = files;
         if (textarea) {
             textarea.value = content;
-            syncDirection(textarea);
         }
     } finally {
         state.sending = false;
@@ -389,7 +386,7 @@ function Chat() {
                         <button type="button" class=${`chat-list-item${chat && chat.id === item.id ? " active" : ""}`}
                             aria-current=${chat && chat.id === item.id ? "true" : undefined}
                             onClick=${() => openChat(item.id)}>
-                            <span class="chat-list-title" dir=${directionOf(item.title)}>${item.title}</span>
+                            <span class="chat-list-title">${item.title}</span>
                             <span class="chat-list-meta">${when(item.updated_at)}</span>
                         </button>
                     </li>`)}
@@ -403,7 +400,7 @@ function Chat() {
                 aria-label="Conversations" title="Conversations"
                 onClick=${openConversations}>
                 <span class="chat-picker-main">
-                    <span class="chat-picker-title" dir=${chat ? directionOf(chat.title) : "ltr"}>${chat ? chat.title : "New chat"}</span>
+                    <span class="chat-picker-title">${chat ? chat.title : "New chat"}</span>
                     <span class="chat-picker-subtitle">direct chat</span>
                 </span>
                 <span class="chat-picker-caret" aria-hidden="true">▾</span>

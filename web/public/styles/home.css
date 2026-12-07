@@ -385,8 +385,6 @@ body.home-page[data-tab="chat"] .home { padding-bottom: 18px; }
   text-overflow: ellipsis;
 }
 .chat-file span { color: var(--s-text-muted); }
-.chat-files { direction: ltr; }
-.bubble.rtl .chat-files { justify-content: flex-end; }
 .chat-draft-files { margin: 0; }
 .chat-file-remove {
   padding: 0 4px;
