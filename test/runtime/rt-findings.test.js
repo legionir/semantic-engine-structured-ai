@@ -350,6 +350,57 @@ async function main() {
         assert.deepEqual([...progress.writtenFiles].sort(), ["src/app.js", "src/index.js"]);
     });
 
+    await test("delegation completion marks its assigned plan step done or blocked", () => {
+
+        const PlanRepository = require("../../agent/tools/planning/PlanRepository");
+        const PlanModel = require("../../agent/tools/planning/PlanModel");
+
+        PlanRepository.savePlan({
+            ...PlanModel.emptyPlan(),
+            phases: [{
+                id: "p1",
+                name: "delegated work",
+                steps: [
+                    { id: "s1", title: "Implement parser", status: "pending", evidence: "" },
+                    { id: "s2", title: "Add parser tests", status: "in_progress", evidence: "" },
+                    { id: "s3", title: "Write docs", status: "pending", evidence: "" }
+                ]
+            }]
+        });
+
+        const emitted = [];
+        const updates = Sync.syncDelegationResults(
+            [
+                { id: "d1", plan_step_id: "s1" },
+                { id: "d2", plan_step_id: "s2" },
+                { id: "d3" }
+            ],
+            [
+                { id: "d1", success: true, result: { findings: ["Parser implemented"] } },
+                { id: "d2", success: false, error: { code: "PROVIDER_UNAVAILABLE" } },
+                { id: "d3", success: true, result: {} }
+            ],
+            { emit: (type, payload) => emitted.push({ type, ...payload }) },
+            () => {}
+        );
+
+        const steps = PlanRepository.loadPlan().phases[0].steps;
+
+        assert.deepEqual(updates.map(item => [item.step, item.status]), [
+            ["s1", "done"],
+            ["s2", "blocked"]
+        ]);
+        assert.deepEqual(steps.map(step => step.status), ["done", "blocked", "pending"]);
+        assert.match(steps[0].evidence, /Delegation d1 completed successfully/);
+        assert.match(steps[1].evidence, /PROVIDER_UNAVAILABLE/);
+        assert.deepEqual(emitted.map(event => [event.step, event.status, event.source]), [
+            ["s1", "done", "delegation"],
+            ["s2", "blocked", "delegation"]
+        ]);
+
+    });
+
+
     console.log("\nconversation list plan progress (review #16)");
 
     await test("the list reads a plan once and again only after the file changed; failures are logged", () => {

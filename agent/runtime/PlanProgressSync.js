@@ -250,6 +250,92 @@ function syncAfterTools({ toolCalls, results, events, logLine, writtenSoFar }) {
 }
 
 
+function syncDelegationResults(delegations, results, events, logLine) {
+
+    if (!Array.isArray(delegations) || !Array.isArray(results)) {
+        return [];
+    }
+
+    let plan;
+
+    try {
+        plan = loadPlanCached();
+    } catch (error) {
+        logLine?.(null, `Delegation plan sync skipped: ${error.message}`);
+        return [];
+    }
+
+    const resultById = new Map(results.map(result => [result.id, result]));
+    const targets = new Map(
+        plan.phases.flatMap(phase => Array.isArray(phase.steps) ? phase.steps : [])
+            .map(step => [step.id, step])
+    );
+    const updates = [];
+
+    for (const delegation of delegations) {
+
+        const stepId = delegation?.plan_step_id;
+        const result = resultById.get(delegation?.id);
+        const target = targets.get(stepId);
+
+        if (
+            typeof stepId !== "string" ||
+            !result ||
+            !target ||
+            (target.status !== "pending" && target.status !== "in_progress")
+        ) {
+            continue;
+        }
+
+        const status = result.success === true ? "done" : "blocked";
+
+        if (target.status === status) {
+            continue;
+        }
+
+        const evidence = result.success === true
+            ? `Delegation ${delegation.id} completed successfully.`
+            : `Delegation ${delegation.id} blocked (${result.error?.code || "DELEGATION_FAILED"}).`;
+
+        target.status = status;
+        target.updated_at = new Date().toISOString();
+        target.evidence = [target.evidence, evidence].filter(Boolean).join("\n");
+
+        updates.push({
+            step: target.id,
+            title: target.title || null,
+            status,
+            delegation_id: delegation.id
+        });
+    }
+
+    if (updates.length === 0) {
+        return [];
+    }
+
+    try {
+        PlanRepository.savePlan(plan);
+        forgetCachedPlan();
+    } catch (error) {
+        logLine?.(null, `Delegation plan sync failed: ${error.message}`);
+        return [];
+    }
+
+    for (const update of updates) {
+        events?.emit("plan:step_synced", {
+            ...update,
+            source: "delegation"
+        });
+        logLine?.(
+            null,
+            `Plan step ${update.step} marked ${update.status} from delegation ${update.delegation_id}.`
+        );
+    }
+
+    return updates;
+}
+
+
 /*
 | One call from the main agent's tool-result path. Errors are swallowed
 | here, the way the tools path treats every best-effort side quest. The
@@ -284,5 +370,6 @@ module.exports = {
     namedFiles,
     nextStatus,
     observeToolResults,
+    syncDelegationResults,
     writtenPaths
 };

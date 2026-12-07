@@ -257,8 +257,7 @@ async function processDelegate(ctx) {
             scope
         );
 
-    progress.delegations += action.delegations.length;
-
+    progress.delegations += action.delegations.length; PlanProgressSync.syncDelegationResults(action.delegations, results, h.events, h.logLine);
     messages.push({
 
         role: "assistant",
