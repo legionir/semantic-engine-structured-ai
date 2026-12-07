@@ -169,6 +169,7 @@ function scrollState(container) {
             state.atBottom = height - top - client <= 48;
         }
 
+        console.log("[scroll-state]", JSON.stringify({ top, previousTop: state.top, height, previousHeight: state.height, client, previousClient: state.client, dimensionsChanged, atBottom: state.atBottom }));
         state.top = top;
         state.height = height;
         state.client = client;
@@ -194,12 +195,15 @@ function scrollState(container) {
 export const stickToBottom = {
 
     before(container) {
-        return scrollState(container).atBottom;
+        const state = scrollState(container);
+        console.log("[scroll-before]", JSON.stringify({ top: container.scrollTop, height: container.scrollHeight, client: container.clientHeight, atBottom: state.atBottom }));
+        return state.atBottom;
     },
 
     after(container, atBottom) {
         const state = scrollState(container);
         state.atBottom = atBottom;
+        console.log("[scroll-after]", JSON.stringify({ top: container.scrollTop, height: container.scrollHeight, client: container.clientHeight, atBottom }));
 
         if (!atBottom) return;
 
