@@ -160,10 +160,16 @@ export const stickToBottom = {
 
         moveToBottom();
 
-        const appliedTop = container.scrollTop;
-        globalThis.requestAnimationFrame?.(() => {
-            if (container.scrollTop === appliedTop) moveToBottom();
-        });
+        let appliedTop = container.scrollTop;
+        const reapplyAfterLayout = remaining => {
+            globalThis.requestAnimationFrame?.(() => {
+                if (container.scrollTop !== appliedTop) return;
+                moveToBottom();
+                appliedTop = container.scrollTop;
+                if (remaining > 1) reapplyAfterLayout(remaining - 1);
+            });
+        };
+        reapplyAfterLayout(3);
     }
 };
 
