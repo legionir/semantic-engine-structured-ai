@@ -104,6 +104,8 @@ async function main() {
 
     await runScenario("./scenarios/conversations", { test, console_ });
 
+    await runScenario("./scenarios/composer-phase", { test, console_ });
+
     console.log("\neach project keeps its own page");
 
     await runScenario("./scenarios/project-switch", { test, console_ });
