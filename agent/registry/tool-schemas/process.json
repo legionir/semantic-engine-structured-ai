@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "terminal_exec",
-      "description": "Run a shell command to completion and return its exit code, stdout, and stderr. A non-zero exit code is returned as data, not as a tool failure. A test command also returns test_report: its verdict (pass, fail or unknown) and reasons; never report tests as passing unless the verdict is pass. Use process_start for a command that does not finish on its own.",
+      "description": "Run a shell command to completion; returns exit code, stdout and stderr (non-zero exit is data, not an error). Test commands also return test_report; only verdict pass means tests passed. Use process_start for commands that never finish.",
       "parameters": {
         "type": "object",
         "properties": {
