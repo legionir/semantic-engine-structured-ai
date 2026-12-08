@@ -89,7 +89,8 @@ const TURN_EVENT_TYPES = new Set([
     "tool:end",
     "delegation:start",
     "delegation:end",
-    "run:malformed"
+    "run:malformed",
+    "run:interim_final"
 ]);
 
 
@@ -100,7 +101,8 @@ export const TURN_REFRESH_TYPES = new Set([
     "tool:end",
     "delegation:start",
     "delegation:end",
-    "run:malformed"
+    "run:malformed",
+    "run:interim_final"
 ]);
 
 
@@ -336,6 +338,14 @@ export function executionSteps(events) {
             continue;
         }
 
+        /* RT-02: the answer the model gave before the plan gate kept the
+           run going is delivered in full, as a step of its block */
+        if (event.type === "run:interim_final") {
+            const text = String(event.response || "");
+            steps.push({ id: `interim-${steps.length}`, kind: "interim", name: "interim answer", status: "done", detail: oneLine(text), text, openSteps: event.open_steps });
+            continue;
+        }
+
         if (event.type === "delegation:start") {
             for (const item of event.delegations || []) {
                 const id = `delegate:${item.id}`;
@@ -394,13 +404,13 @@ export function executionSteps(events) {
 */
 export function stepsSummary(steps) {
 
-    const work = steps.filter(step => step.status !== "retry");
+    const work = steps.filter(step => step.status !== "retry" && step.kind !== "interim");
     const delegations = work.filter(step => step.kind === "delegate");
     const calls = work.length - delegations.length;
     const done = work.filter(step => step.status === "done").length;
     const failed = work.filter(step => step.status === "failed").length;
     const running = work.filter(step => step.status === "running").length;
-    const retried = steps.length - work.length;
+    const retried = steps.filter(step => step.status === "retry").length;
     const time = work.filter(step => step.kind !== "delegate").reduce((sum, step) => sum + (step.duration || 0), 0) +
         Math.max(0, ...delegations.map(step => step.duration || 0));
     const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;

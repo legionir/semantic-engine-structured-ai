@@ -51,6 +51,22 @@ const MAPPERS = {
         details: context(event, { code: event.code, cancelled: Boolean(event.cancelled) })
     }),
 
+    /* RT-02: the plan gate kept the run going after a final answer; the
+       answer itself was delivered (run:interim_final carries it) */
+    "run:interim_final": event => ({
+        level: "info",
+        source: "run",
+        message: `Interim answer delivered; the run continues with ${event.open_steps ?? "?"} open plan step(s)`,
+        details: context(event, { attempt: event.attempt })
+    }),
+
+    "run:plan_only_detected": event => ({
+        level: "info",
+        source: "run",
+        message: `Plan-only request detected: the run starts in plan mode${event.task ? ` (${clip(event.task, 120)})` : ""}`,
+        details: context(event, { marker: event.marker })
+    }),
+
     "run:deadline": event => ({
         level: "warn",
         source: "run",

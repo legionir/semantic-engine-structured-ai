@@ -23,6 +23,7 @@ const DataRoot = require("../persistence/DataRoot");
 const { logs } = require("../runtime/LogStore");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 const { detectPlanOnly } = require("../runtime/PlanOnlyIntent");
+const ProcessEnv = require("../config/ProcessEnvironment");
 const WindDown = require("../runtime/WindDown");
 const TerminalOutput = require("../cli/TerminalOutput");
 
@@ -65,15 +66,22 @@ module.exports = function createRunAgent(host) {
 
         /* R34: a plain-language plan-only request starts in plan mode even
            when the composer toggle was not used. */
+        /* the CLI runs without options: its task is AGENT_TASK, the same
+           text the initial messages carry (capabilities.readTask) */
+        const taskText =
+            typeof options.task === "string"
+                ? options.task
+                : ProcessEnv.read("AGENT_TASK") || "";
+
         const planIntent =
             options.plan_mode === true
                 ? { detected: false, marker: null }
-                : detectPlanOnly(options.task);
+                : detectPlanOnly(taskText);
 
         if (planIntent.detected) {
 
             events.emit("run:plan_only_detected", {
-                task: options.task || "",
+                task: taskText,
                 marker: planIntent.marker
             });
         }

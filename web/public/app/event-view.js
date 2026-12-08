@@ -404,6 +404,12 @@ function describeEventText(event) {
         case "discussion:error":
             return event.error;
 
+        case "run:interim_final":
+            return `interim answer, ${event.open_steps} open steps left: ${shorten(event.response || "", 60)}`;
+
+        case "run:plan_only_detected":
+            return "plan-only request: the run starts in plan mode";
+
         case "run:wrapup":
             return `${
                 Math.round(event.remaining_ms / 1000)
