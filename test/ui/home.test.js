@@ -349,7 +349,7 @@ async function main() {
             { label: "the new chat being created" });
     });
 
-    await test("chat: deleting a chat confirms in the menu sheet, without a native confirm", async () => {
+    await test("chat: deleting from the menu hides the chat and offers Undo before any DELETE, no native confirm (F1-5)", async () => {
 
         replies.set("POST /api/chats", { chat: { id: "c-9", title: "Scratch pad", messages: [] } });
         replies.set("GET /api/chats/c-9", { chat: { id: "c-9", title: "Scratch pad", messages: [] } });
@@ -366,29 +366,44 @@ async function main() {
         document.querySelector(".chat-tool.menu").dispatch("click");
         await sleep(10);
 
-        const sheet = () => document.querySelector(".s-sheet-backdrop");
-        assert.ok(sheet(), "the chat menu opens");
-
-        const deleteRow = [...sheet().querySelectorAll(".s-row-title")]
+        const deleteRow = [...document.querySelector(".s-sheet-backdrop").querySelectorAll(".s-row-title")]
             .find(title => title.textContent === "Delete chat").closest(".s-row");
         deleteRow.dispatch("click");
-        await sleep(5);
-
-        assert.ok(deleteRow.classList.contains("is-armed"), "the first tap only arms the row");
-        assert.match(deleteRow.querySelector(".s-row-title").textContent, /Tap again to delete/);
-        assert.strictEqual(
-            requests().filter(request => request.method === "DELETE" && request.url === "/api/chats/c-9").length,
-            0,
-            "no delete after the first tap"
-        );
-
-        deleteRow.dispatch("click");
         await waitFor(() => !document.querySelector(".s-sheet-backdrop"), { label: "the sheet closing" });
-        assert.strictEqual(
-            requests().filter(request => request.method === "DELETE" && request.url === "/api/chats/c-9").length,
-            1,
-            "the second tap deletes"
-        );
+
+        await waitFor(() => [...document.querySelectorAll(".s-toast-text")].some(node => /Deleted "Scratch pad"/.test(node.textContent)),
+            { label: "the Undo toast" });
+        const deletes = () => requests().filter(request => request.method === "DELETE" && request.url === "/api/chats/c-9").length;
+        assert.strictEqual(deletes(), 0, "nothing is deleted while Undo is offered");
+
+        assert.ok(!document.querySelector(".chat-sheet-item"), "the menu sheet is gone");
+        assert.notStrictEqual(document.querySelector(".chat-picker-title")?.textContent, "Scratch pad", "the chat left the screen");
+    });
+
+    await test("chat: long-press a row in the conversation sheet to rename it (F1-5)", async () => {
+
+        replies.set("PUT /api/chats/chat-week/title", { chat: { ...CHATS[3], title: "Limiter notes" } });
+
+        byId("homeTabChat").dispatch("click");
+        await waitFor(() => document.querySelector(".chat-picker-button"), { label: "the chat mounting" });
+        document.querySelector(".chat-picker-button").dispatch("click");
+        await waitFor(() => document.querySelector(".s-sheet-backdrop"), { label: "the sheet" });
+
+        const row = [...document.querySelectorAll(".s-sheet-backdrop .s-row")].find(node => node.textContent.includes("Rate limiter design"));
+        row.dispatch("contextmenu");
+        const field = document.querySelector(".chat-sheet-rename-input");
+        assert.ok(field, "the title becomes a field");
+        field.value = "Limiter notes";
+        field.closest("form").dispatch("submit");
+
+        await waitFor(() => requests().some(request => request.method === "PUT" && request.url === "/api/chats/chat-week/title"),
+            { label: "the rename request" });
+        const put = requests().find(request => request.method === "PUT" && request.url === "/api/chats/chat-week/title");
+        assert.deepStrictEqual(put.body, { title: "Limiter notes" });
+        assert.strictEqual(row.querySelector(".s-row-title").textContent, "Limiter notes");
+
+        document.querySelector(".s-sheet-backdrop").dispatch("click");
+        await waitFor(() => !document.querySelector(".s-sheet-backdrop"), { label: "the sheet closing" });
     });
 
     await test("chat: failed send offers Retry; the composer hugs the keyboard", async () => {

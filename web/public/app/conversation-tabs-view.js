@@ -15,7 +15,7 @@
 import { html } from "./dom.js";
 
 
-const BADGE_TEXT = Object.freeze({
+export const BADGE_TEXT = Object.freeze({
     running: "running",
     awaiting: "awaiting approval",
     done: "done",
@@ -124,7 +124,7 @@ export function ConversationTabs({ state, onSelect, onToggle }) {
             aria-expanded=${open ? "true" : "false"}
             aria-label=${`Switch conversation: ${conversationName(state, current)}, ${tabs.length} active${elsewhere ? ", one needs you" : ""}`}
             title="Switch conversation"
-            onClick=${() => onToggle(!open)}
+            onClick=${event => onToggle(!open, event)}
         >
             <span class="conversation-switch-icon" aria-hidden="true"></span>
             <span class="tab-dot" aria-hidden="true"></span>

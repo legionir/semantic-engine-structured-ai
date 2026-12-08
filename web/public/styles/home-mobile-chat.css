@@ -89,62 +89,7 @@
   overflow-x: auto;
 }
 
-/* ---- conversation sheet (mockup: dark-sheet) ---- */
-
-.chat-sheet {
-  display: grid;
-  gap: var(--sp-3);
-}
-
-.chat-sheet-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.chat-sheet-search { flex: 1; margin-bottom: 0; }
-
-.chat-sheet-new {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--s-line-soft);
-  border-radius: var(--r-md);
-  background: var(--s-surface);
-  color: var(--s-text);
-  cursor: pointer;
-}
-
-.chat-sheet-group {
-  margin: var(--sp-3) 0 var(--sp-1);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-bold);
-  letter-spacing: .08em;
-  color: var(--s-text-faint);
-}
-
-.chat-sheet .s-row .s-row-subtitle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-sheet .s-row-current .s-icon {
-  width: 16px;
-  height: 16px;
-  color: var(--s-accent-2);
-}
-
-.chat-sheet .s-row-leading .s-icon {
-  width: 18px;
-  height: 18px;
-  color: var(--s-text-muted);
-}
-
-.chat-sheet-empty { padding: var(--sp-3) 0; }
+/* the conversation sheet lives in styles/ui/conversation-sheet.css */
 
 .chat-suggestions {
   display: flex;
