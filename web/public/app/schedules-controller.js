@@ -84,11 +84,20 @@ const actions = {
 
     openForm() {
         view().form = emptyForm(browserZone(), state.currentProjectId || state.projects?.[0]?.id || "");
+        view().cronError = null;
         changed();
     },
 
     closeForm() {
         view().form = null;
+        changed();
+    },
+
+    /* W4-7: the cron redraws its sentence or its problem as it is typed */
+    setCron(value) {
+        const target = view();
+        target.form.cron = value;
+        target.cronError = null;
         changed();
     },
 
@@ -123,6 +132,10 @@ const actions = {
         if (result.ok) {
             target.form = null;
             await refreshSchedules();
+        } else if (/cron/i.test(String(result.error || ""))) {
+            /* the server's word on the cron goes under the field */
+            target.cronError = result.error;
+            changed();
         } else {
             target.error = result.error;
             changed();

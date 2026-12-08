@@ -50,7 +50,23 @@ function setRunStatus(state, status, startedAt = null) {
 }
 
 
-export { setRunStatus, syncQueuePeak };
+/*
+| C3-2 / U8: the composer is in exactly one of four phases, read from the
+| state the server and the browser keep — never stored on its own, so it
+| cannot drift. A run that ends (completed, failed or cancelled) moves it
+| back to idle on the same event: setRunStatus clears stopPending.
+*/
+const COMPOSER_PHASES = Object.freeze(["idle", "sending", "running", "stopping"]);
+
+function composerPhase(state) {
+
+    if (state.status === "running") return state.stopPending ? "stopping" : "running";
+
+    return state.submitting || state.uploading ? "sending" : "idle";
+}
+
+
+export { COMPOSER_PHASES, composerPhase, setRunStatus, syncQueuePeak };
 
 
 function syncQueuePeak(state) {

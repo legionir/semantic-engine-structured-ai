@@ -28,6 +28,7 @@ import { deleteMessage, editMessage, isRewindable } from "./message-actions.js";
 import { OutcomeView } from "./run-outcome.js";
 import { mountSandboxNotice } from "./sandbox-notice.js";
 import { apiFetch } from "./auth-transport.js";
+import { composerPhase } from "./runtime-state.js";
 import { showToast } from "../ui/toast.js";
 
 
@@ -375,6 +376,8 @@ function bindRunControls() {
             const locked = state.uploading || state.submitting;
 
             run.dataset.mode = mode;
+            const form = run.closest("form");
+            if (form) form.dataset.phase = composerPhase(state); /* C3-2: idle, sending, running or stopping */
             run.type = mode === "stop" ? "button" : "submit";
             run.classList.toggle("is-stop", mode === "stop");
             run.classList.toggle("is-queue", mode === "queue");
