@@ -120,12 +120,57 @@ async function main() {
         const body = document.querySelector(".chat-model-sheet");
 
         const stray = body.querySelector(".chat-model-stray");
-        assert.ok(stray, "the saved value stays selectable");
+        assert.ok(stray, "the saved value stays visible");
         assert.strictEqual(stray.dataset.value, "shared-model");
         assert.match(stray.textContent, /^⚠ shared-model \(in several providers/);
         const listed = [...body.querySelectorAll(".s-row:not(.chat-model-stray)")].map(item => item.textContent);
         assert.ok(!listed.includes(stray.textContent), "the label differs from every listed row");
         await sheet.close();
+    });
+
+    await test("PROV-1: the Home picker never emits a bare value", async () => {
+
+        const { openModelSheet } = await load("home/chat-model-sheet.js");
+        const picked = [];
+        /* a group without a provider prefix (the old "default" group) offers no row */
+        const groups = [...GROUPS, { name: "default", prefix: "", models: ["naked-model"] }];
+        const sheet = openModelSheet({ model: "shared-model", groups, onPick: value => picked.push(value), onRefresh: null, trigger: null });
+        await waitFor(() => document.querySelector(".chat-model-sheet"), { label: "the model sheet" });
+        const body = document.querySelector(".chat-model-sheet");
+
+        const values = [...body.querySelectorAll(".s-row:not(.chat-model-stray)")].map(item => item.dataset.value);
+        assert.ok(values.length > 1);
+        assert.ok(values.every(value => value === "" || /^(unified|openai)\//.test(value)), `every row is prefix/model or Auto (got ${JSON.stringify(values)})`);
+        assert.ok(!values.includes("naked-model"));
+
+        /* the bare saved value is shown but cannot be picked again */
+        const stray = body.querySelector(".chat-model-stray");
+        assert.ok(stray.classList.contains("is-bare"));
+        assert.strictEqual(stray.getAttribute("aria-disabled"), "true");
+        stray.dispatch("click");
+        const search = body.querySelector(".chat-sheet-search");
+        search.value = "shared";
+        search.dispatch("input");
+        search.dispatch("keydown", { key: "Enter" });
+        await waitFor(() => picked.length === 1, { label: "Enter picked a row" });
+        assert.deepStrictEqual(picked, ["unified/shared-model"], "Enter skips the bare row and picks the first provider's row");
+        await waitFor(() => !document.querySelector(".chat-model-sheet"), { label: "the sheet closed" });
+        void sheet;
+
+        assert.strictEqual(checkModelChoice("naked-model", groups).status, "stray", "a prefix-less group never migrates a value");
+    });
+
+    await test("PROV-1: the settings picker offers a typed name as provider/name", async () => {
+
+        const { customValues } = await load("app/model-picker.js");
+
+        const grouped = [{ name: "p1", prefix: "p1", models: [] }, { name: "p2", prefix: "p2", models: [] }];
+        assert.deepStrictEqual(customValues(grouped, "my-model"), ["p1/my-model", "p2/my-model"], "one qualified offer per provider");
+        assert.deepStrictEqual(customValues(grouped, "p2/qwen/qwen-2.5"), ["p2/qwen/qwen-2.5"], "already qualified: kept");
+        assert.deepStrictEqual(customValues(grouped, "p2/"), ["p1/p2/", "p2/p2/"], "a prefix with no model is not a ref");
+        assert.deepStrictEqual(customValues([{ name: "current", prefix: "", models: ["x"] }], "my-model"), ["my-model"],
+            "no PROVIDERS: the operator's own endpoint takes the plain name");
+        assert.deepStrictEqual(customValues(grouped, ""), []);
     });
 
     await test("the other cases: listed, unknown, a provider's unlisted model, a failed group", async () => {

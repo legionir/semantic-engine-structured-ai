@@ -50,6 +50,7 @@ const MODULES = {
     PolicyEngine: "./policy/PolicyEngine",
     ProjectClone: "./projects/ProjectClone",
     Layout: "./projects/Layout",
+    BareModelRefs: "./providers/BareModelRefs",
     ModelCatalog: "./providers/ModelCatalog",
     ProviderCatalog: "./providers/ProviderCatalog",
     ProviderResolution: "./providers/ProviderResolution",

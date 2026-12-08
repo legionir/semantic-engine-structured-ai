@@ -203,16 +203,14 @@ export function layerPickerGroups(setting, catalog) {
         groups.push({ name: entry.id, prefix: entry.id, models: list ? [...list.models] : [] });
     }
 
-    /* the value in effect always has a home in its own group */
+    /* the value in effect always has a home in its own group; a bare
+       value (no provider) is never filed under a guessed provider */
     const slash = current.indexOf("/");
 
     if (slash > 0) {
         const group = groups.find(item => item.prefix === current.slice(0, slash));
         const model = current.slice(slash + 1);
         if (group && model && !group.models.includes(model)) group.models.unshift(model);
-    } else if (current) {
-        const first = groups[0];
-        if (first && !first.models.includes(current)) first.models.unshift(current);
     }
 
     return groups;

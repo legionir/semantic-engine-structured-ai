@@ -21,9 +21,11 @@
 |--------------------------------------------------------------------------
 */
 
+/* a row's saved value: always `prefix/name` — a group without a provider
+   prefix offers nothing (PROV-1: the picker never emits a bare value) */
 export function modelValue(group, name) {
 
-    return group.prefix ? `${group.prefix}/${name}` : name;
+    return group && group.prefix ? `${group.prefix}/${name}` : null;
 }
 
 
@@ -34,7 +36,7 @@ export function checkModelChoice(value, groups) {
 
     if (!text) return { value: "", status: "ok" };
 
-    const loaded = list.filter(group => (group.models || []).length > 0);
+    const loaded = list.filter(group => group.prefix && (group.models || []).length > 0);
 
     if (loaded.some(group => group.models.some(name => modelValue(group, name) === text))) {
         return { value: text, status: "ok" };
@@ -53,7 +55,7 @@ export function checkModelChoice(value, groups) {
         return { value: text, status: "stray", reason: "ambiguous", candidates: owners.map(group => modelValue(group, text)) };
     }
 
-    const everyGroupLoaded = loaded.length === list.length;
+    const everyGroupLoaded = loaded.length === list.filter(group => group.prefix).length;
 
     if (owners.length === 1 && everyGroupLoaded) {
         return { value: modelValue(owners[0], text), status: "migrated", from: text };

@@ -8,7 +8,7 @@
 | a chip in the chat header that opens this sheet: a search box (the
 | Projects tab's home-search) over "Auto" and one group per provider,
 | each row saving `prefix/model`. A saved choice no group lists stays at
-| the top, marked "⚠"; a provider whose list failed says so; Enter picks
+| the top, marked "⚠" (a bare one is shown but not pickable); a provider whose list failed says so; Enter picks
 | the first row still shown; Back or Escape closes (createSheet).
 |--------------------------------------------------------------------------
 */
@@ -42,7 +42,9 @@ function heading(text) {
 
 export function openModelSheet({ model, groups, onPick, onRefresh, trigger }) {
 
-    const listed = (groups || []).filter(group => (group.models || []).length > 0);
+    /* PROV-1: only a provider's group (a prefix) offers rows, so a row
+       always saves `prefix/model` — never a bare name */
+    const listed = (groups || []).filter(group => group.prefix && (group.models || []).length > 0);
     const failed = (groups || []).filter(group => (group.models || []).length === 0 && group.error);
     const known = new Set(listed.flatMap(group => group.models.map(name => modelValue(group, name))));
     const check = model && groups ? checkModelChoice(model, groups) : null;
@@ -86,8 +88,17 @@ export function openModelSheet({ model, groups, onPick, onRefresh, trigger }) {
     body.append(list);
 
     if (model && !known.has(model)) {
-        const stray = row(check && check.status === "stray" ? strayLabel(check) : `⚠ ${model} (not in any provider)`, model);
+        const label = check && check.status === "stray" ? strayLabel(check) : `⚠ ${model} (not in any provider)`;
+        /* a bare value (no provider prefix) is shown, never offered again:
+           picking it would save it bare */
+        const bare = !(check && check.reason === "unlisted");
+        const stray = bare ? listRow({ title: label, subtitle: "Choose a model below" }) : row(label, model);
+        stray.dataset.value = model;
         stray.classList.add("chat-model-stray");
+        if (bare) {
+            stray.classList.add("is-bare");
+            stray.setAttribute("aria-disabled", "true");
+        }
         list.append(stray);
     }
 
@@ -148,7 +159,7 @@ export function openModelSheet({ model, groups, onPick, onRefresh, trigger }) {
     search.addEventListener("keydown", event => {
         if (event.key !== "Enter") return;
         event.preventDefault();
-        const first = rows().find(item => !item.hidden);
+        const first = rows().find(item => !item.hidden && !item.classList.contains("is-bare"));
         if (first) pick(first.dataset.value);
     });
 
