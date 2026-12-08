@@ -97,7 +97,7 @@ const actions = {
         view.error = result.ok ? null : result.error;
         /* UI-2.6: a folder without a repository gets the create action,
            not a dead list */
-        view.gitReady = result.ok ? true : result.payload?.code === "NOT_A_REPOSITORY" ? false : null;
+        view.gitReady = result.ok ? result.payload.git !== false : result.payload?.code === "NOT_A_REPOSITORY" ? false : null;
         redraw();
 
         const target = view.runs.find(run => run.run_id === preferred)?.run_id || view.runs[0]?.run_id || null;

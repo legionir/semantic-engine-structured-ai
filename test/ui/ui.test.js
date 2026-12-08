@@ -124,6 +124,8 @@ async function main() {
 
     await runScenario("./scenarios/agent-quality", { test, backdrops, console_ });
 
+    await runScenario("./scenarios/changes-no-git", { test, backdrops, console_ });
+
     await runScenario("./scenarios/usage-this-run", { test, backdrops, console_ });
 
     console.log("\nskills: the Skills panel and /skill");

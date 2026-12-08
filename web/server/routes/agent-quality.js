@@ -27,8 +27,12 @@
 |                                                 target, ref?, base?,
 |                                                 number?, focus?, post?}
 |
-| A workspace that is not a git repository answers 409 with
-| code NOT_A_REPOSITORY and a sentence that says so. A revert that would
+| A workspace that is not a git repository is not an error for the two
+| reads behind the Changes view (C3-5 / B3): GET /api/snapshots answers
+| 200 {git:false, runs:[]} and GET /api/snapshots/:runId 200 {git:false,
+| files:[]}, so the view shows a calm empty state. The writes (revert,
+| decision) still answer 409 with code NOT_A_REPOSITORY and a sentence
+| that says so. A revert that would
 | overwrite a file changed again after the run answers 409 with the list
 | (conflicts) unless force is set. Admin token only: a revert rewrites
 | files and a review can read any of them. Called in order by
@@ -46,6 +50,18 @@ const ReviewRunner = core.ReviewRunner;
 function rootFor(shared, projectId) {
 
     return shared.projectRoot(projectId);
+}
+
+
+/* C3-5 / B3: a folder without git is a state of the project, not a failure */
+async function orNoGit(read, fallback) {
+
+    try {
+        return { git: true, ...await read() };
+    } catch (error) {
+        if (error.code !== "NOT_A_REPOSITORY") throw error;
+        return { git: false, ...fallback };
+    }
 }
 
 
@@ -96,7 +112,11 @@ module.exports = async function AgentQualityRoutes(shared, request) {
 
             /* root travels with the answer so an empty list can say which
                folder was asked about (the dialog is per project) */
-            sendJson(res, 200, { enabled: RunSnapshots.enabled(), root, runs: await RunSnapshots.list(root) });
+            sendJson(res, 200, {
+                enabled: RunSnapshots.enabled(),
+                root,
+                ...await orNoGit(async () => ({ runs: await RunSnapshots.list(root) }), { runs: [] })
+            });
             return true;
         }
 
@@ -161,7 +181,11 @@ module.exports = async function AgentQualityRoutes(shared, request) {
 
             const root = rootFor(shared, url.searchParams.get("projectId"));
 
-            sendJson(res, 200, await RunSnapshots.diff(root, decodeURIComponent(one[1])));
+            const runId = decodeURIComponent(one[1]);
+
+            sendJson(res, 200, await orNoGit(() => RunSnapshots.diff(root, runId), {
+                run_id: runId, files: [], patch: "", truncated: false
+            }));
             return true;
         }
 

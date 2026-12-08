@@ -283,7 +283,7 @@ function FileCard({ file, view, sections, actions }) {
 function NoRepository({ view, actions }) {
 
     return html`<section class="changes-empty-git" role="status">
-        <h3>Changes needs a git repository</h3>
+        <h3>Not a git repository</h3>
         <p class="muted">
             Every task in a git project gets a before and after snapshot
             (RUN_SNAPSHOTS), so its files can be reviewed and accepted or
