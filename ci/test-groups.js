@@ -256,6 +256,7 @@ const GROUPS = [
         description: "console UI (DOM harness)",
         files: [
             "test/ui/backoff.test.js",
+            "test/ui/cron-text.test.js",
             "test/ui/formatters.test.js",
             "test/ui/segment-scroll.test.js",
             "test/ui/tokens.test.js",

@@ -12,6 +12,7 @@
 
 import { html } from "./dom.js";
 import { SkeletonRows } from "./skeleton-view.js";
+import { cronProblem, cronText } from "./cron-text.js";
 
 export const APPROVAL_MODES = Object.freeze([
     ["deny", "Refuse"],
@@ -69,6 +70,8 @@ function JobForm({ view, projects, actions }) {
 
     const form = view.form;
     const set = field => value => actions.setField(field, value);
+    /* W4-7: what is wrong with the cron as typed, or the server's 400 for it */
+    const problem = cronProblem(form.cron) || view.cronError || null;
     const input = (field, label, placeholder = "") => html`
         <label class="schedule-field"><span>${label}</span>
             <input type="text" value=${form[field]} placeholder=${placeholder} onInput=${event => set(field)(event.target.value)} />
@@ -81,7 +84,11 @@ function JobForm({ view, projects, actions }) {
                 <${Select} label="Project" value=${form.project_id} onChange=${set("project_id")}
                     options=${(projects || []).map(project => [project.id, project.name || project.id])} />
             </label>
-            ${input("cron", "Cron", "minute hour day month weekday")}
+            <label class="schedule-field"><span>Cron</span>
+                <input type="text" value=${form.cron} placeholder="minute hour day month weekday" aria-invalid=${String(Boolean(problem))}
+                    aria-describedby="scheduleCronNote" onInput=${event => actions.setCron(event.target.value)} />
+                <small id="scheduleCronNote" class=${`schedule-cron-note${problem ? " bad" : ""}`} role=${problem ? "alert" : null}>${problem || cronText(form.cron) || "Custom schedule"}</small>
+            </label>
             ${input("timezone", "Time zone", "Asia/Tehran")}
             <label class="schedule-field wide"><span>Task</span>
                 <textarea rows="3" placeholder="What the agent should do; the run does not see other conversations."
@@ -99,7 +106,7 @@ function JobForm({ view, projects, actions }) {
             <p class="schedule-hint wide">Cron examples: <code>0 9 * * mon-fri</code> weekdays 09:00 · <code>30 2 * * *</code> daily 02:30 · <code>@hourly</code></p>
             <div class="schedule-form-actions wide">
                 <button type="button" class="chip button" onClick=${actions.closeForm}>Cancel</button>
-                <button type="submit" class="chip button primary" disabled=${view.saving}>${view.saving ? "Saving…" : "Create"}</button>
+                <button type="submit" class="chip button primary" disabled=${view.saving || Boolean(problem)}>${view.saving ? "Saving…" : "Create"}</button>
             </div>
         </form>`;
 }
@@ -154,7 +161,7 @@ function Job({ job, view, projects, canEdit, actions }) {
                 <span class=${`schedule-state ${job.running ? "running" : job.enabled ? "on" : "off"}`}>${job.running ? "running" : job.enabled ? "on" : "off"}</span>
             </div>
             <div class="schedule-job-meta">
-                <code>${job.cron}</code><span>${job.timezone}</span><span>${projectName(projects, job.project_id)}</span>
+                ${cronText(job.cron) ? html`<span class="schedule-cron-text" title=${job.cron}>${cronText(job.cron)}</span>` : null}<code>${job.cron}</code><span>${job.timezone}</span><span>${projectName(projects, job.project_id)}</span>
                 <span title="approvals above the threshold">approvals: ${job.approval.mode}/${job.approval.threshold}</span>
                 ${job.webhook && html`<span>webhook</span>`}
             </div>

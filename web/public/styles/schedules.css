@@ -32,6 +32,10 @@
   box-sizing: border-box;
 }
 .schedule-field textarea { resize: vertical; }
+.schedule-cron-note { color: var(--s-text-muted); font-size: 12px; }
+.schedule-cron-note.bad { color: var(--s-bad); }
+.schedule-field input[aria-invalid="true"] { border-color: var(--s-bad); }
+.schedule-cron-text { color: var(--s-text); font-weight: 600; }
 .schedule-form-actions { display: flex; justify-content: flex-end; gap: 6px; }
 
 .schedule-secret {
