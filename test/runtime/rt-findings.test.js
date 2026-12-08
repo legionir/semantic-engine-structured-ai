@@ -350,6 +350,51 @@ async function main() {
         assert.deepEqual([...progress.writtenFiles].sort(), ["src/app.js", "src/index.js"]);
     });
 
+    await test("RT-13: writes no open step names earn a plan_update reminder and a plan:stale event", () => {
+
+        const PlanRepository = require("../../agent/tools/planning/PlanRepository");
+
+        PlanRepository.savePlan({
+            ...require("../../agent/tools/planning/PlanModel").emptyPlan(),
+            phases: [{ id: "p1", name: "p", steps: [
+                { id: "s1", title: "Update index.js", status: "pending" },
+                { id: "s2", title: "Write the docs", status: "pending" }
+            ] }]
+        });
+
+        const emitted = [];
+        const h = { events: { emit: (type, payload) => emitted.push({ type, ...payload }) }, logLine: (scope, line) => { if (/failed|skipped/.test(line)) throw new Error(line); } };
+        const progress = {};
+        const write = file => ({
+            h, scope: null, progress,
+            toolCalls: [{ id: file, name: "fs_write", arguments: { path: file } }],
+            results: [{ id: file, name: "fs_write", success: true, result: { path: file } }]
+        });
+
+        /* a write a step names syncs it and never reminds */
+        assert.equal(Sync.observeToolResults(write("src/index.js")), null);
+        /* one stray file is not yet a stale plan */
+        assert.equal(Sync.observeToolResults(write("lib/cache.js")), null);
+
+        const reminder = Sync.observeToolResults(write("lib/store.js"));
+        assert.ok(reminder, "the second stray file earns the reminder");
+        assert.equal(reminder.role, "user");
+        assert.equal(reminder.runtime, true);
+        const notice = JSON.parse(reminder.content);
+        assert.equal(notice.notice, "plan_stale");
+        assert.deepEqual(notice.files, ["lib/cache.js", "lib/store.js"]);
+        assert.deepEqual(notice.open_steps.map(step => step.id), ["s2"], "index.js closed s1");
+        assert.match(notice.instruction, /plan_update/);
+        assert.deepEqual(emitted.filter(event => event.type === "plan:stale").map(event => [event.files.length, event.open_steps]), [[2, 1]]);
+
+        /* the count starts over, and a run gets two reminders at most */
+        assert.equal(Sync.observeToolResults(write("lib/a1.js")), null);
+        assert.ok(Sync.observeToolResults(write("lib/a2.js")));
+        Sync.observeToolResults(write("lib/a3.js"));
+        assert.equal(Sync.observeToolResults(write("lib/a4.js")), null);
+        assert.equal(emitted.filter(event => event.type === "plan:stale").length, 2);
+    });
+
     await test("delegation completion marks its assigned plan step done or blocked", () => {
 
         const PlanRepository = require("../../agent/tools/planning/PlanRepository");

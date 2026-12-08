@@ -175,7 +175,9 @@ function Step({ step, open }) {
                 ${step.agent && step.agent !== "main_agent" ? html`<span class="step-agent">${step.agent}</span>` : null}
                 ${step.exitCode ? html`<span class="step-exit">exit ${step.exitCode}</span>` : null}
             </span>
-            ${step.detail ? html`<span class="step-detail" title=${step.detail}>${step.detail}</span>` : null}
+            ${step.kind === "interim"
+                ? html`<span class="step-interim">${step.text}</span>`
+                : step.detail ? html`<span class="step-detail" title=${step.detail}>${step.detail}</span>` : null}
             ${step.error ? html`<span class="step-error">${step.error}</span>` : null}
         </${Body}>
         <span class="step-time">${step.status === "running" ? "…" : seconds(step.duration)}</span>

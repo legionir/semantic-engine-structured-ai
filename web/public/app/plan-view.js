@@ -17,7 +17,7 @@ export function planSummary(plan) {
         return "";
     }
 
-    return `${plan.done || 0}/${plan.steps || 0} done${plan.blocked ? ` · ${plan.blocked} blocked` : ""}`;
+    return `${plan.done || 0}/${plan.steps || 0} done${plan.blocked ? ` · ${plan.blocked} blocked` : ""}${plan.stale ? " · stale" : ""}`;
 }
 
 
@@ -73,7 +73,13 @@ export function Plan({ plan }) {
         ? activeIndex
         : Math.max(0, phases.findIndex(phase => !["done", "skipped"].includes(phase.status || "pending")));
 
+    const stale = plan.stale && Array.isArray(plan.stale.files) ? plan.stale.files : null;
+
     return html`
+        ${stale ? html`<p class="plan-stale" role="status">
+            <span class="badge warn">stale</span>
+            <span>${`Files written that no open step names: ${stale.join(", ")}. The agent was asked to update the plan.`}</span>
+        </p>` : null}
         ${plan.objective ? html`<p class="plan-objective">${plan.objective}</p>` : null}
         ${phases.map((phase, index) => html`<${Phase}
             key=${phase.id || `phase-${index}`}

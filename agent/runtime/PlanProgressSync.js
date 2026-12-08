@@ -34,9 +34,13 @@ const PlanRepository = require("../tools/planning/PlanRepository");
 const PlanModel = require("../tools/planning/PlanModel");
 const WriteTools = require("./WriteTools");
 
-/* file names shorter than this are too generic to match a step on */
+/* file names shorter than this are too generic to match a step on;
+   RT-13: unmatched written files before Main is reminded to update the
+   plan, and how many reminders one run gets */
 const LIMITS = Object.freeze({
-    minPathChars: 4
+    minPathChars: 4,
+    staleAfterFiles: 2,
+    staleNotices: 2
 });
 
 const MIN_PATH_CHARS = LIMITS.minPathChars;
@@ -337,9 +341,62 @@ function syncDelegationResults(delegations, results, events, logLine) {
 
 
 /*
+| RT-13: written paths that no open step names at all (not ambiguous:
+| none). After LIMITS.staleAfterFiles of them the plan is falling behind
+| the work, so Main gets a plan_update reminder and the console a
+| plan:stale badge. A run gets LIMITS.staleNotices reminders at most.
+*/
+function staleNotice({ h, paths, progress }) {
+
+    if (!progress || paths.length === 0 || (progress.planStaleNotices || 0) >= LIMITS.staleNotices) {
+        return null;
+    }
+
+    const plan = loadPlanCached();
+
+    if (!plan || !Array.isArray(plan.phases)) return null;
+
+    const open = PlanModel.allSteps(plan).filter(step => step.status === "pending" || step.status === "in_progress");
+
+    if (open.length === 0) return null;
+
+    if (!(progress.unmatchedWrites instanceof Set)) progress.unmatchedWrites = new Set();
+
+    for (const written of paths) {
+        if (!open.some(step => matchesStep(written, step))) progress.unmatchedWrites.add(written);
+    }
+
+    if (progress.unmatchedWrites.size < LIMITS.staleAfterFiles) return null;
+
+    const files = [...progress.unmatchedWrites].slice(0, 8);
+    const steps = open.slice(0, 8).map(step => ({ id: step.id, title: step.title || "", status: step.status }));
+
+    progress.unmatchedWrites = new Set();
+    progress.planStaleNotices = (progress.planStaleNotices || 0) + 1;
+
+    h.events.emit("plan:stale", { files, open_steps: open.length });
+
+    return {
+        role: "user", runtime: true,
+        content: JSON.stringify({
+            type: "runtime_notice",
+            notice: "plan_stale",
+            files,
+            open_steps: steps,
+            instruction:
+                `These written files match no open plan step: ${files.join(", ")}. ` +
+                "Call plan_update to record the step this work belongs to (in_progress, or done with evidence), " +
+                "or add a step for it, so the plan shows the progress that was really made."
+        })
+    };
+}
+
+
+/*
 | One call from the main agent's tool-result path. Errors are swallowed
 | here, the way the tools path treats every best-effort side quest. The
 | direct-write warning is RunState's runtime_notice, not a second event.
+| Returns the RT-13 plan_update reminder to append, or null.
 */
 function observeToolResults({ h, scope, toolCalls, results, progress }) {
 
@@ -349,7 +406,7 @@ function observeToolResults({ h, scope, toolCalls, results, progress }) {
             progress.writtenFiles = new Set();
         }
 
-        syncAfterTools({
+        const synced = syncAfterTools({
             toolCalls,
             results,
             events: h.events,
@@ -357,9 +414,12 @@ function observeToolResults({ h, scope, toolCalls, results, progress }) {
             writtenSoFar: progress ? progress.writtenFiles : undefined
         });
 
+        return synced ? null : staleNotice({ h, paths: writtenPaths(toolCalls, results), progress });
+
     } catch (syncError) {
 
         h.logLine(scope, `Plan progress sync failed: ${syncError.message}`);
+        return null;
     }
 }
 

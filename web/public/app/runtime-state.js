@@ -169,6 +169,16 @@ export function reduce(state, event) {
             regions.add("run").add("tree");
             break;
 
+        /* RT-13: written files no open step names; the next plan the run
+           sends (any event carrying event.plan) replaces this one and so
+           clears the mark */
+        case "plan:stale":
+            if (state.plan && state.plan.exists) {
+                state.plan = { ...state.plan, stale: { files: event.files || [], at: event.at || Date.now() } };
+                regions.add("plan").add("run");
+            }
+            break;
+
         case "approval:request":
             state.approvals.set(event.id, event);
             regions.add("approvals");

@@ -134,7 +134,8 @@ async function processToolCall(ctx) {
 
     /* RT-18/R18: plan progress sync; RT-17/R4: direct main write warns once */
     if (ctx.kind === "main") {
-        PlanProgressSync.observeToolResults({ h, scope, toolCalls, results, progress });
+        const planReminder = PlanProgressSync.observeToolResults({ h, scope, toolCalls, results, progress });
+        if (planReminder) messages.push(planReminder);
     }
 
     /* R3: corrective guidance goes in from the second identical failure, so

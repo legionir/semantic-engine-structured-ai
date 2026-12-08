@@ -306,6 +306,7 @@ async function main() {
     await require("./e2e-cases/10-agent-hooks-use-registered-profiles-and")(ctx);
     await require("./e2e-cases/11-auto-tool-protocol-is-learned")(ctx);
     await require("./e2e-cases/12-a-deferred-tool-runs-when-called")(ctx);
+    await require("./e2e-cases/13-a-plan-only-request-then-execution")(ctx);
 
 
     const failed =

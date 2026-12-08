@@ -52,6 +52,7 @@ const EVENT_TYPES = Object.freeze([
     "plan:autoroute:end",
     "plan:autoroute:start",
     "plan:step_synced",
+    "plan:stale",
     "policy:decision",
     "process:orphans",
     "project:clone",
