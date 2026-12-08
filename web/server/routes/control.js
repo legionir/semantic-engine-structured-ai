@@ -18,8 +18,21 @@ const consoleAuth = core.ConsoleAuth;
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const { validateAgentOverrides } = require("../console/agent-records");
+const { assertNoBareModels } = core.BareModelRefs;
 const { listModelsDetailed, listModelCatalog, clearModelCatalogCache } = core.ModelCatalog;
 const ProviderCatalog = core.ProviderCatalog;
+
+
+/* a settings write is checked before it is stored; throws a 400 naming the key */
+function validateSettingWrite(settings, key, value) {
+    if (key === "PROVIDERS") ProviderCatalog.parse(value);
+    if (key === "AGENT_OVERRIDES") validateAgentOverrides(value);
+
+    const layer = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_FALLBACKS$/.exec(String(key));
+    if (layer) ProviderCatalog.parseRoleFallbacks(layer[1], value);
+
+    assertNoBareModels(String(key), value, settings);
+}
 
 
 /* the id of the project a run without an explicit project runs in */
@@ -336,22 +349,9 @@ module.exports = async function ControlRoutes(shared, request) {
 
         try {
 
-            /* items 14/15: a raw key or a broken list never reaches the settings */
-            if (body.reset !== true && body.key === "PROVIDERS") {
-                ProviderCatalog.parse(body.value);
-            }
-
-            /* item 38: a broken override map never reaches the settings */
-            if (body.reset !== true && body.key === "AGENT_OVERRIDES") {
-                validateAgentOverrides(body.value);
-            }
-
-            if (body.reset !== true) {
-                const layer = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_FALLBACKS$/.exec(String(body.key));
-                if (layer) {
-                    ProviderCatalog.parseRoleFallbacks(layer[1], body.value);
-                }
-            }
+            /* items 14/15/38: a raw key, a broken list or map, or a model
+               saved without its provider (PROV-1) never reaches the settings */
+            if (body.reset !== true) validateSettingWrite(runtime.settings, body.key, body.value);
 
             const value =
                 body.reset === true

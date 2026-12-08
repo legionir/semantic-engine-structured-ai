@@ -62,6 +62,7 @@ function PickerBody({ picker }) {
         ? rawGroups.flatMap(group => group.models.map(name => withPrefix(group, name)))
         : models;
     const custom = typed !== "" && !offered.includes(typed);
+    const customOffers = custom ? customValues(grouped ? rawGroups : [], typed) : [];
 
     const visibleGroups = grouped
         ? rawGroups
@@ -86,6 +87,7 @@ function PickerBody({ picker }) {
             ? withPrefix(visibleGroups[0], visibleGroups[0].models[0])
             : null
         : matches[0] || (custom ? typed : null);
+    const enterPick = firstOffer || (customOffers.length === 1 ? customOffers[0] : null);
 
     return html`<div class="model-picker">
         <input
@@ -101,7 +103,7 @@ function PickerBody({ picker }) {
             onKeyDown=${event => {
                 if (event.key !== "Enter") return;
                 event.preventDefault();
-                if (firstOffer) picker.choose(firstOffer);
+                if (enterPick) picker.choose(enterPick);
             }}
         />
         <div class="model-picker-status">
@@ -140,11 +142,11 @@ function PickerBody({ picker }) {
                         onClick=${() => picker.choose(name)}
                     >${name}</button>
                 </li>`)}
-            ${custom ? html`<li key="__custom" role="presentation">
-                <button type="button" role="option" class="model-option model-option-custom" aria-selected="false" onClick=${() => picker.choose(typed)}>
-                    ${`Use “${typed}”`}
+            ${customOffers.map(value => html`<li key=${`__custom:${value}`} role="presentation">
+                <button type="button" role="option" class="model-option model-option-custom" aria-selected="false" onClick=${() => picker.choose(value)}>
+                    ${`Use “${value}”`}
                 </button>
-            </li>` : null}
+            </li>`)}
         </ul>
         ${picker.onClear && picker.current ? html`<button
             type="button"
@@ -165,6 +167,24 @@ export function fetchedLabel(iso) {
     const today = new Date().toDateString() === at.toDateString();
 
     return today ? at.toLocaleTimeString() : at.toLocaleString();
+}
+
+
+/*
+| A typed name the lists lack (PROV-1): with provider groups it is always
+| offered as `id/name`, once per provider, unless it already starts with
+| a provider id — a grouped picker never saves a bare name. Without
+| provider groups (no PROVIDERS: the operator's own endpoint) it is kept.
+*/
+export function customValues(groups, typed) {
+
+    const prefixes = [...new Set((groups || []).map(group => group.prefix).filter(Boolean))];
+
+    if (!typed) return [];
+    if (prefixes.length === 0) return [typed];
+    if (prefixes.some(prefix => typed.startsWith(`${prefix}/`) && typed.length > prefix.length + 1)) return [typed];
+
+    return prefixes.map(prefix => `${prefix}/${typed}`);
 }
 
 

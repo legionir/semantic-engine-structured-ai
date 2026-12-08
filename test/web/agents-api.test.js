@@ -110,8 +110,12 @@ async function main() {
     runtime.settings.set("PROVIDERS", JSON.stringify([{ id: "p2", type: "openai-compatible", baseUrl: "http://127.0.0.1:9/v1", apiKey: "" }]));
     const { toolNames } = require(path.join(REPO, "web", "server", "console", "agent-records"));
     const { createServer } = require(path.join(REPO, "web", "server.js"));
+    /* PROV-1: a saved value without its provider is checked once the console listens */
+    runtime.settings.set("ENDPOINT_L3_FALLBACKS", '["stray-model"]');
     const web = createServer(runtime, { apiRateLimit: 100000 });
     const address = await web.listen(0, "127.0.0.1");
+    const migration = await web.webServer.bareModelMigration;
+    runtime.settings.reset("ENDPOINT_L3_FALLBACKS");
     const base = `http://127.0.0.1:${address.port}`;
 
     const agentsJson = path.join(REPO, "agent", "registry", "agents.json");
@@ -250,6 +254,12 @@ async function main() {
         assert.strictEqual(badModel.status, 400);
         assert.match(badModel.body.errors.model, /string/);
 
+        /* PROV-1: an override without its provider is refused, naming the key */
+        const bareModel = await api("PUT", "/api/agents/code_analysis", { model: "openrouter_p/stealth/tinsel-alpha" });
+        assert.strictEqual(bareModel.status, 400);
+        assert.match(bareModel.body.errors.model, /AGENT_OVERRIDES\[code_analysis\]\.model: .*does not name a provider/);
+        assert.match(bareModel.body.errors.model, /PROVIDERS has: p2/);
+
         const unknown = await api("PUT", "/api/agents/not-a-real-agent", { model: "p2/m5" });
         assert.strictEqual(unknown.status, 404);
 
@@ -266,6 +276,11 @@ async function main() {
             fs.readFileSync(agentsJson).equals(bytesBefore),
             "agents.json was not touched"
         );
+    });
+
+    await test("PROV-1: the console checks saved bare model values when it starts listening", async () => {
+        /* p2's list cannot load here (port 9): the value is kept, not guessed or cleared */
+        assert.deepStrictEqual(migration.map(item => [item.at, item.outcome]), [["ENDPOINT_L3_FALLBACKS[0]", "deferred"]]);
     });
 
     await test("the settings endpoint refuses a broken override map before writing it (item 38)", async () => {
@@ -296,19 +311,39 @@ async function main() {
         assert.strictEqual(seen.body.agent.effective_model, "p2/m5", "the settings write is live");
         assert.strictEqual(seen.body.agent.model_error, null, "a resolving override has no warning");
 
-        /* an override saved as a bare ref whose first segment is not a
-           provider id is surfaced with a fix, not only at run time */
+        /* PROV-1: the settings route refuses a bare ref, naming the key */
         const stale = await api("POST", "/api/settings", {
             key: "AGENT_OVERRIDES",
             value: '{"code_analysis":{"model":"openrouter_p/stealth/tinsel-alpha"}}'
         });
-        assert.strictEqual(stale.status, 200);
+        assert.strictEqual(stale.status, 400);
+        assert.match(stale.body.error, /^AGENT_OVERRIDES\[code_analysis\]\.model: "openrouter_p\/stealth\/tinsel-alpha" does not name a provider/);
+        assert.strictEqual(runtime.settings.get("AGENT_OVERRIDES"), '{"code_analysis":{"model":"p2/m5"}}', "nothing was written");
+
+        /* one saved before that check (written straight to the store) is
+           still surfaced with a fix, not only at run time */
+        runtime.settings.set("AGENT_OVERRIDES", '{"code_analysis":{"model":"openrouter_p/stealth/tinsel-alpha"}}');
         const flagged = await api("GET", "/api/agents/code_analysis");
         assert.match(flagged.body.agent.model_error, /unknown provider id "openrouter_p"/);
         assert.match(flagged.body.agent.model_error, /Choose the model again/);
 
         const cleared = await api("POST", "/api/settings", { key: "AGENT_OVERRIDES", reset: true });
         assert.strictEqual(cleared.status, 200);
+
+        /* the layer models and their fallbacks: the same 400, naming the key */
+        const layer = await api("POST", "/api/settings", { key: "ENDPOINT_L2_MODEL", value: "openrouter_p/stealth/tinsel-alpha" });
+        assert.strictEqual(layer.status, 400);
+        assert.match(layer.body.error, /^ENDPOINT_L2_MODEL: .*does not name a provider/);
+        const plain = await api("POST", "/api/settings", { key: "ENDPOINT_L2_MODEL", value: "gpt-4o" });
+        assert.strictEqual(plain.status, 400, "a plain name with no explicit endpoint names no provider either");
+        assert.match(plain.body.error, /^ENDPOINT_L2_MODEL: "gpt-4o"/);
+        const fallback = await api("POST", "/api/settings", { key: "ENDPOINT_MAIN_FALLBACKS", value: '["p2/m5","default/m6"]' });
+        assert.strictEqual(fallback.status, 400);
+        assert.match(fallback.body.error, /^ENDPOINT_MAIN_FALLBACKS\[1\]: "default\/m6" does not name a provider/);
+        assert.strictEqual(runtime.settings.sourceOf("ENDPOINT_L2_MODEL"), "environment", "nothing was written");
+        const qualified = await api("POST", "/api/settings", { key: "ENDPOINT_MAIN_FALLBACKS", value: '["p2/m5"]' });
+        assert.strictEqual(qualified.status, 200, "a qualified ref saves");
+        assert.strictEqual((await api("POST", "/api/settings", { key: "ENDPOINT_MAIN_FALLBACKS", reset: true })).status, 200);
 
         const back = await api("GET", "/api/agents/code_analysis");
         assert.strictEqual(back.body.agent.effective_model, "test-model");

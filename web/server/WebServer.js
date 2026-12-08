@@ -207,7 +207,14 @@ class WebServer {
     listen(port, host) {
 
         return new Promise(resolve => {
-            this.server.listen(port, host, () => resolve(this.server.address()));
+            this.server.listen(port, host, () => {
+                /* PROV-1: saved model values without a provider are
+                   qualified or cleared once, after the console is up */
+                this.bareModelMigration = core.BareModelRefs
+                    .migrateBareModelSettings({ settings: this.runtime.settings })
+                    .catch(core.LogStore.logs.failed("settings", "bare model migration"));
+                resolve(this.server.address());
+            });
         });
     }
 

@@ -250,10 +250,9 @@ module.exports = async function AgentRoutes(shared, request) {
                 if (typeof body.model !== "string") errors.model = "Model must be a string.";
                 else {
                     try {
-                        core.ProviderCatalog.resolveRef(
-                            body.model,
-                            core.ProviderCatalog.parse(runtime.settings.get("PROVIDERS")),
-                            { primaryEndpoint: core.ProviderResolution.hasPrimaryEndpoint(runtime.settings) }
+                        /* PROV-1: an override always names its provider */
+                        core.BareModelRefs.assertNoBareModels(
+                            "AGENT_OVERRIDES", JSON.stringify({ [name]: { model: body.model } }), runtime.settings
                         );
                     } catch (error) {
                         errors.model = error.message;
