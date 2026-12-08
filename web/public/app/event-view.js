@@ -42,6 +42,7 @@ export function rowClass(event) {
         type === "run:wrapup" ||
         type === "run:deadline" ||
         type === "run:malformed" ||
+        type === "plan:stale" ||
         type === "response:repaired" ||
         type.startsWith("approval") ||
         event.decision === "require_approval"
@@ -406,6 +407,9 @@ function describeEventText(event) {
 
         case "run:interim_final":
             return `interim answer, ${event.open_steps} open steps left: ${shorten(event.response || "", 60)}`;
+
+        case "plan:stale":
+            return `plan stale: ${(event.files || []).length} files match no open step (${shorten((event.files || []).join(", "), 60)})`;
 
         case "run:plan_only_detected":
             return "plan-only request: the run starts in plan mode";

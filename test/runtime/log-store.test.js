@@ -211,6 +211,7 @@ async function main() {
         assert.deepEqual([failed.level, failed.source, failed.message], ["error", "run", "Run failed: fetch failed"]);
         assert.equal(entryForEvent({ type: "run:error", message: "stopped", cancelled: true }).level, "warn");
         assert.equal(entryForEvent({ type: "tool:end", name: "read_file", success: true }), null);
+        assert.equal(entryForEvent({ type: "plan:stale", files: ["a.js", "b.js"], open_steps: 2 }).level, "warn"); /* RT-13 */
         /* RT-02: both reach the operator's log */
         assert.match(entryForEvent({ type: "run:interim_final", open_steps: 2, attempt: 1, run_id: "r" }).message, /Interim answer delivered; the run continues with 2 open plan step/);
         assert.match(entryForEvent({ type: "run:plan_only_detected", task: "only the plan", marker: "m" }).message, /Plan-only request detected: the run starts in plan mode \(only the plan\)/);

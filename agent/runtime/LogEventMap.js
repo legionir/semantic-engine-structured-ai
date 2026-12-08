@@ -60,6 +60,14 @@ const MAPPERS = {
         details: context(event, { attempt: event.attempt })
     }),
 
+    /* RT-13: the run's writes outran the plan; Main was reminded */
+    "plan:stale": event => ({
+        level: "warn",
+        source: "run",
+        message: `Plan is stale: ${(event.files || []).length} written file(s) match no open step; plan_update requested`,
+        details: context(event, { files: event.files, open_steps: event.open_steps })
+    }),
+
     "run:plan_only_detected": event => ({
         level: "info",
         source: "run",

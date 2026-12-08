@@ -132,6 +132,8 @@ async function main() {
 
     await runScenario("./scenarios/interim-final", { test, card, console_ });
 
+    await runScenario("./scenarios/plan-stale", { test, console_ });
+
     console.log("\nskills: the Skills panel and /skill");
 
     await runScenario("./scenarios/skills", { test, backdrops, console_ });
