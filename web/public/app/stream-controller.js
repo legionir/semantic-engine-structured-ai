@@ -18,9 +18,9 @@ import { refreshSystemWarnings, updateChanged } from "./system-view.js";
 import { refreshInterrupted } from "./interrupted-controller.js";
 import { onMcpEvent } from "./mcp-controller.js";
 import { authenticatedUrl } from "./auth-transport.js";
-import { nextDelay } from "./backoff.js";
+import { reconnectDelay } from "./backoff.js";
 import { restoreScroll } from "./project-switch.js";
-import { loadGatewayHealth } from "./health-controller.js";
+import { loadGatewayHealth, probeServer } from "./health-controller.js";
 import { refreshSchedules } from "./schedules-controller.js";
 import { notifyError } from "./console-core.js";
 
@@ -98,6 +98,7 @@ function apply(event) {
 
         if (state.reconnecting) {
             state.reconnecting = false;
+            state.reconnectBanner = false;
             touch("run", "header");
         }
 
@@ -163,15 +164,49 @@ function streamUrl() {
 
 
 /* the browser gave up on a stream (an error status): the page retries on
-   the backoff schedule (UI-5.3), jittered so clients do not re-sync */
-function scheduleReconnect() {
+   the backoff schedule (UI-5.3), jittered so clients do not re-sync, and
+   never sooner than the server asked (a 429's Retry-After, S2-4) */
+async function scheduleReconnect() {
+
+    clearTimeout(retryTimer);
+    const attempt = retryAttempt;
+    retryAttempt = Math.min(retryAttempt + 1, 10);
+
+    const asked = await probeServer();
+
+    /* the page connected again while it asked (a tab shown again) */
+    if (state.eventSource) return;
 
     clearTimeout(retryTimer);
     retryTimer = setTimeout(() => {
         retryTimer = null;
         if (typeof document === "undefined" || !document.hidden) connect();
-    }, nextDelay(retryAttempt));
-    retryAttempt = Math.min(retryAttempt + 1, 10);
+    }, reconnectDelay(attempt, asked));
+}
+
+
+/*
+| S2-4 / B4: the link to the server is its own state, not the server's
+| health. A drop marks the page reconnecting at once (the health chip
+| dims, the agent pill is "last known"); only a drop that lasts
+| (reconnectBannerMs, 3 s) shows the calm "Reconnecting…" banner, so a
+| blip never flickers one.
+*/
+let bannerTimer = null;
+
+function markReconnecting() {
+
+    if (!state.reconnecting) {
+        state.reconnecting = true;
+        clearTimeout(bannerTimer);
+        bannerTimer = setTimeout(() => {
+            if (!state.reconnecting) return;
+            state.reconnectBanner = true;
+            touch("header");
+        }, state.reconnectBannerMs ?? 3000);
+    }
+
+    touch("run", "header");
 }
 
 
@@ -299,13 +334,12 @@ export function connect() {
             return;
         }
 
-        state.reconnecting = true;
-        touch("run", "header");
+        markReconnecting();
 
         /* a dropped connection the browser retries itself (with Last-Event-ID) */
         if (source.readyState === 2) {
             disconnect();
-            scheduleReconnect();
+            void scheduleReconnect();
         }
     };
 }

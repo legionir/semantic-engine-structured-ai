@@ -8,7 +8,8 @@
 | A busy run fills the event buffer; trimming must not take a turn's steps
 | or its "files changed" button with it. A browser that reconnects names
 | the last event it drew and gets only what is new; the server and the
-| browser trim by the same rule and the same cap.
+| browser trim by the same rule and the same cap. A client over the API
+| rate limit is told when to come back (S2-4 / B4).
 |--------------------------------------------------------------------------
 */
 
@@ -250,6 +251,24 @@ async function main() {
             assert.ok(Date.now() - started < 5000, "the API answers while the streams are open");
         } finally {
             controllers.forEach(controller => controller.abort());
+        }
+    });
+
+    test("S2-4 / B4: a rate-limited client is told when to come back (Retry-After)", async () => {
+
+        const limited = createServer(runtime, { apiRateLimit: 2 });
+        const at = await limited.listen(0, "127.0.0.1");
+        try {
+            const ask = () => fetch(`http://127.0.0.1:${at.port}/api/health`, { headers: { authorization: `Bearer ${limited.token}` } });
+            assert.equal((await ask()).status, 200);
+            assert.equal((await ask()).status, 200);
+            const refused = await ask();
+            assert.equal(refused.status, 429);
+            const seconds = Number(refused.headers.get("retry-after"));
+            assert.ok(Number.isInteger(seconds) && seconds >= 1 && seconds <= 60, `Retry-After is the rest of the window (${seconds}s)`);
+            assert.equal((await refused.json()).retry_after_s, seconds);
+        } finally {
+            await limited.close?.();
         }
     });
 

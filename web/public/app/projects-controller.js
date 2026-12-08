@@ -35,24 +35,21 @@ function paintGatewayHealth() {
 
     if (!chip) return;
 
-    /* the browser's link to the server: lost, the chip says so (the agent's
-       own state stays in the status pill) */
+    /* S2-4 / B4: the chip is the server's health; the browser's link to
+       the server is its own state. Lost, the chip keeps the last known
+       health, dimmed, and the banner below the header says reconnecting. */
     chip.classList.toggle("link-down", Boolean(state.reconnecting));
-    if (state.reconnecting) {
-        chip.textContent = "reconnecting";
-        chip.title = "Lost the connection to the server; reconnecting…";
-        return;
-    }
-    chip.title = "Server health; this browser is connected";
-
-    /* until the first answer the chip keeps the page's placeholder */
-    if (!state.gatewayHealth) {
-        if (chip.textContent === "reconnecting") chip.textContent = "—";
-        return;
-    }
 
     const health = state.gatewayHealth;
-    const status = health.status || health.gateway?.status || "unknown";
+    const status = health ? health.status || health.gateway?.status || "unknown" : null;
+
+    chip.title = state.reconnecting
+        ? `Lost the connection to the server; reconnecting…${status ? ` Last known health: ${status}.` : ""}`
+        : "Server health; this browser is connected";
+
+    /* until the first answer the chip keeps the page's placeholder */
+    if (!health) return;
+
     const tone = status === "ok" ? "health-ok" : status === "down" ? "health-down" : "health-degraded";
 
     chip.textContent = status;
@@ -61,6 +58,19 @@ function paintGatewayHealth() {
     chip.href = state.currentProjectId
         ? `/projects/${encodeURIComponent(state.currentProjectId)}?tab=overview`
         : "/api/health";
+}
+
+
+/* the calm "Reconnecting…" line under the header, once a drop has lasted */
+function paintConnectionBanner() {
+
+    const banner = el("connectionBanner");
+
+    if (!banner) return;
+
+    const show = Boolean(state.reconnecting && state.reconnectBanner);
+
+    if (banner.hidden === show) banner.hidden = !show;
 }
 
 
@@ -78,6 +88,7 @@ export function bindProjectHeader() {
     });
 
     bind(["header", "projects"], paintGatewayHealth);
+    bind(["header"], paintConnectionBanner);
 }
 
 

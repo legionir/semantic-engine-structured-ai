@@ -8,6 +8,7 @@
 |   /console?open=new-task      the task box, focused
 |   /console?open=new-project   the New project dialog
 |   /console?open=terminal      the terminal
+|   /console?open=llm-settings  the LLM settings (Home's "Connect a model")
 |
 | Each does what the console's own button does. The parameter is removed
 | from the address once acted on (replaceState), so a reload or Back does
@@ -21,7 +22,8 @@ import { el } from "./console-core.js";
 export const DEEP_LINKS = Object.freeze({
     "new-task": () => el("task")?.focus(),
     "new-project": () => el("newProjectButton")?.click(),
-    terminal: () => el("terminalButton")?.click()
+    terminal: () => el("terminalButton")?.click(),
+    "llm-settings": () => el("llmSettingsButton")?.click()
 });
 
 

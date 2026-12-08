@@ -15,7 +15,8 @@
 | name follows) and the tokens it used, small: "12.4k in · 380 out"
 | ("~" when estimated). A step's tokens sit on its execution block,
 | or on its reasoning when it had no block; a turn's answer shows the
-| whole turn's. The tooltip has the exact numbers. Only the newest reasoning block is open: when another one
+| whole turn's. The tooltip has the exact numbers. A reasoning block shows
+| a few lines with More / Less (thinking-clamp.js). Only the newest reasoning block is open: when another one
 | arrives the earlier ones fold. An execution block is open while one of
 | its calls runs and folds when they have all finished, unless the
 | operator opened or closed it themselves.
@@ -31,6 +32,7 @@ import { clock, eventLabel, tokensText, tokensTitle, WHO } from "./formatters.js
 import { partialAnswer, streamingCall } from "./stream-preview.js";
 import { Markdown } from "./markdown.js";
 import { Walkthrough } from "./walkthrough-view.js";
+import { ThinkingClamp } from "./thinking-clamp.js";
 import { conversationItems, executionSteps, indexTurnEvents, messageExecutionKey, modelsOf, stepsSummary, turnChanges, usageIndex } from "./conversation-model.js";
 
 
@@ -95,7 +97,9 @@ export function Bubble({ message, rawMode = false, stamp = true, model = null, o
                 <summary title=${tokensHint || undefined}>${["Thinking", message.at ? clock(message.at) : null, authorOf(message, model),
                     message.iteration ? `iteration ${message.iteration}` : null, tokens || null].filter(Boolean).join(" · ")}</summary>
                 <div class="thinking-box">
-                    <${AgentBody} content=${content} rawMode=${showRaw} className="thinking-content message-content" />
+                    <${ThinkingClamp} text=${content}>
+                        <${AgentBody} content=${content} rawMode=${showRaw} className="thinking-content message-content" />
+                    <//>
                 </div>
             </details>
         </div>`;

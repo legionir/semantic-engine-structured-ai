@@ -56,6 +56,45 @@
 }
 .home-dot.bad { background: var(--s-bad); }
 
+/* degraded: the chip says why (the first troubled project, "+N more") */
+.home-chip.bad { border-color: var(--s-bad-line); }
+.home-chip-reason,
+.home-chip-text {
+  min-width: 0;
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-chip-reason { color: var(--s-text); }
+.home-chip-model { max-width: 100%; }
+
+/* P8: no main model yet; one calm line with the way to fix it */
+.home-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--s-warn-line);
+  border-radius: var(--r-md);
+  background: var(--s-warn-soft);
+  color: var(--s-text);
+  font-size: var(--fs-sm);
+}
+.home-banner-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-pill);
+  background: var(--s-accent);
+  color: var(--s-accent-ink);
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+}
+
 /* ---- quick actions ---- */
 
 .home-actions {

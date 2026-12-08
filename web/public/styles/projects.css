@@ -55,11 +55,21 @@
 .chip.health-ok { color: var(--s-ok); border-color: var(--s-ok-line); background: var(--s-ok-soft); }
 .chip.health-degraded { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
 .chip.health-down { color: var(--s-bad); border-color: var(--s-bad-line); background: var(--s-bad-soft); }
-/* the browser lost its link to the server: the chip says so, whatever the last health was */
-.chip.link-down,
-.chip.link-down.health-ok,
-.chip.link-down.health-degraded,
-.chip.link-down.health-down { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
+/* S2-4 / B4: the browser lost its link to the server: the chip keeps the
+   last known health in its own colour, dimmed (never an orange "ok");
+   the connection itself is the banner under the header */
+.chip.link-down { opacity: .55; border-style: dashed; }
+
+.connection-banner {
+  flex: none;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--s-line-soft);
+  background: var(--s-surface);
+  color: var(--s-text-muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+.connection-banner[hidden] { display: none; }
 
 .project-dashboard {
   display: flex;

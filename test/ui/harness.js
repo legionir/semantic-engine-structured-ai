@@ -261,9 +261,12 @@ function createFetch(defaults) {
 
         if (reply && reply.__status) {
 
+            const headers = reply.__headers || {};
+
             return {
                 ok: reply.__status >= 200 && reply.__status < 300,
                 status: reply.__status,
+                headers: { get: name => headers[String(name).toLowerCase()] ?? null },
                 json: async () => reply.body || {}
             };
         }

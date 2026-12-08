@@ -119,6 +119,7 @@ module.exports = async function RunReplay({ test, console_ }) {
         assert.strictEqual(deepLink.deepLinkOf("?open=terminal"), "terminal");
         assert.strictEqual(deepLink.deepLinkOf("?open=new-project"), "new-project");
         assert.strictEqual(deepLink.deepLinkOf("?open=new-task"), "new-task");
+        assert.strictEqual(deepLink.deepLinkOf("?open=llm-settings"), "llm-settings", "Home's Connect a model (F1-2)");
         assert.strictEqual(deepLink.deepLinkOf("?open=toString"), null, "only the named actions");
 
         const where = { pathname: location.pathname, search: location.search };
