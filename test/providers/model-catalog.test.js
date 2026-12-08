@@ -6,9 +6,9 @@ const {
     listModelCatalog,
     clearModelCatalogCache,
     modelNames,
-    requestFor,
-    catalogErrorKind
+    requestFor
 } = require("../../agent/providers/ModelCatalog");
+const { catalogErrorKind } = require("../../agent/providers/CatalogErrorKind");
 
 const fakeStore = values => ({
     get: key => values[key] ?? "",

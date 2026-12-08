@@ -19,7 +19,8 @@ const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const { validateAgentOverrides } = require("../console/agent-records");
 const { assertNoBareModels } = core.BareModelRefs;
-const { listModelsDetailed, listModelCatalog, clearModelCatalogCache, catalogErrorKind } = core.ModelCatalog;
+const { listModelsDetailed, listModelCatalog, clearModelCatalogCache } = core.ModelCatalog;
+const { catalogErrorKind } = core.CatalogErrorKind;
 const ProviderCatalog = core.ProviderCatalog;
 
 

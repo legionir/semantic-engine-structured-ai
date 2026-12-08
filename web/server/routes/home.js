@@ -149,7 +149,7 @@ async function chatModelGroups(settings, { refresh = false } = {}) {
             /* the group carries its own failure so the picker can say it
                (and what kind it was) next to that provider */
             errors[name] = String(error.message || error);
-            groups.push({ name, prefix, models: [], error: errors[name], error_kind: core.ModelCatalog.catalogErrorKind(error) });
+            groups.push({ name, prefix, models: [], error: errors[name], error_kind: core.CatalogErrorKind.catalogErrorKind(error) });
         }
     };
 
