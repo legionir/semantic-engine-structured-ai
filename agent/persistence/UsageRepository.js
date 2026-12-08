@@ -29,6 +29,7 @@ const path = require("path");
 const dataRoot = require("./DataRoot");
 const AppendQueue = require("./AppendQueue");
 const BestEffort = require("../runtime/BestEffort");
+const { summarize } = require("./UsageSummary");
 
 const privateFileMode = 0o600;
 const privateDirMode = 0o700;
@@ -38,6 +39,8 @@ const LIMITS = Object.freeze({
     maxRecords: 5000,
     /* the longest range one read scans, in days */
     maxDays: 3650,
+    /* the most turns one "this conversation" read filters on */
+    maxTurnIds: 200,
     dayMs: 24 * 60 * 60 * 1000
 });
 
@@ -124,6 +127,11 @@ function recordOf(event) {
                 no_usage: true,
                 sections: null
             };
+        }
+
+        /* M5-5: a request the user stopped is cancelled, not failed */
+        if (outcome === "aborted") {
+            return { ...base, cancelled: true, outcome, prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, estimated: false };
         }
 
         return {
@@ -266,147 +274,19 @@ function readDay(root, day) {
 }
 
 
-function addTo(group, record) {
-
-    if (!Array.isArray(group._ttfb)) Object.defineProperty(group, "_ttfb", { value: [] });
-
-    group.requests += 1;
-    group.prompt_tokens += count(record.prompt_tokens);
-    group.completion_tokens += count(record.completion_tokens);
-    group.cached_tokens += count(record.cached_tokens);
-    group.reasoning_tokens += count(record.reasoning_tokens);
-    if (record.estimated) group.estimated += 1;
-
-    /* RT-10: failures and latency travel with every grouping */
-    if (record.failed) group.failed += 1;
-
-    if (Number.isFinite(record.ttfb_ms)) {
-
-        group.ttfb_samples += 1;
-        group.ttfb_total_ms += record.ttfb_ms;
-        group.ttfb_max_ms = Math.max(group.ttfb_max_ms, record.ttfb_ms);
-        group._ttfb.push(record.ttfb_ms);
-    }
-
-    return group;
-}
-
-
-const emptyGroup = extra => {
-    const group = {
-        ...extra,
-        requests: 0,
-        prompt_tokens: 0,
-        completion_tokens: 0,
-        cached_tokens: 0,
-        reasoning_tokens: 0,
-        estimated: 0,
-        failed: 0,
-        ttfb_samples: 0,
-        ttfb_total_ms: 0,
-        ttfb_max_ms: 0
-    };
-    Object.defineProperty(group, "_ttfb", { value: [] });
-    return group;
-};
-
-
-function withTtfbMedian(group) {
-    const values = (group._ttfb || []).slice().sort((a, b) => a - b);
-    const middle = Math.floor(values.length / 2);
-    const median = values.length === 0 ? null : Math.round(
-        values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2
-    );
-    return { ...group, ttfb_median_ms: median };
-}
-
-
-function groupBy(records, keyOf, name) {
-
-    const groups = new Map();
-
-    for (const record of records) {
-        const key = keyOf(record) || "unknown";
-        if (!groups.has(key)) groups.set(key, emptyGroup({ [name]: key }));
-        addTo(groups.get(key), record);
-    }
-
-    return [...groups.values()].map(withTtfbMedian).sort((a, b) =>
-        (b.prompt_tokens + b.completion_tokens) - (a.prompt_tokens + a.completion_tokens));
-}
-
-
-/* where a request came from, in words the console shows */
-function sourceOf(record) {
-
-    if (record.agent === "reviewer") return "review";
-    if (record.agent === "summariser") return "summary";
-    if (record.run_id) return record.agent === "main_agent" ? "main agent" : "sub-agent";
-
-    return "outside a task";
-}
-
-
-/* provider and model together, the phase-2 grouping (the totals above never change) */
-function byProviderModel(records) {
-
-    const groups = new Map();
-
-    for (const record of records) {
-
-        const provider = record.provider || "unknown";
-        const model = record.model || "unknown";
-        const key = `${provider} / ${model}`;
-
-        if (!groups.has(key)) {
-            groups.set(key, { ...emptyGroup({}), provider, model, provider_model: key });
-        }
-
-        addTo(groups.get(key), record);
-    }
-
-    return [...groups.values()].map(withTtfbMedian).sort((a, b) =>
-        (b.prompt_tokens + b.completion_tokens) - (a.prompt_tokens + a.completion_tokens));
-}
-
-
-/* totals and groups of some records */
-function summarize(records) {
-
-    const totals = emptyGroup({});
-
-    for (const record of records) addTo(totals, record);
-
-    return {
-        totals: {
-            ...totals,
-            ttfb_avg_ms:
-                totals.ttfb_samples > 0
-                    ? Math.round(totals.ttfb_total_ms / totals.ttfb_samples)
-                    : null,
-            ttfb_median_ms: withTtfbMedian(totals).ttfb_median_ms
-        },
-        by_model: groupBy(records, record => record.model, "model"),
-        by_provider_model: byProviderModel(records),
-        by_agent: groupBy(records, record => record.agent, "agent"),
-        by_source: groupBy(records, sourceOf, "source"),
-        by_day: groupBy(records, record => dayOf(record.at), "day").sort((a, b) => (a.day < b.day ? 1 : -1))
-    };
-}
-
-
 /*
 | The requests of some data roots (default: the console's default
 | workspace) since `since` (ms), newest first, and their summary. A root
 | named twice is read once.
 */
-function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * LIMITS.dayMs, until = Date.now(), limit = LIMITS.maxRecords, runId = null } = {}) {
+function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * LIMITS.dayMs, until = Date.now(), limit = LIMITS.maxRecords, runId = null, turnIds = null } = {}) {
 
     const start = Math.max(Number(since) || 0, Date.now() - LIMITS.maxDays * LIMITS.dayMs);
     const end = Number(until) || Date.now();
     const first = dayOf(start);
     const last = dayOf(end);
     const records = [];
+    const turns = Array.isArray(turnIds) && turnIds.length > 0 ? new Set(turnIds) : null;
 
     for (const root of [...new Set((roots || []).filter(Boolean))]) {
 
@@ -420,6 +300,9 @@ function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * L
 
                 /* RT-10/R38: "this run" — only one run's requests */
                 if (runId && record.run_id !== runId) continue;
+
+                /* M5-5: "this conversation" — only the requests of its turns */
+                if (turns && !turns.has(record.turn_id)) continue;
 
                 records.push(record);
             }
@@ -440,17 +323,20 @@ function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * L
 }
 
 
-/* read() options from a request's ?since=&limit=&run_id= */
+/* read() options from a request's ?since=&limit=&run_id=&turn_ids=a,b */
 function queryOptions(params) {
 
     const since = Number(params && params.get("since"));
     const limit = Number(params && params.get("limit"));
     const runId = text(params && params.get("run_id"), 100);
+    const turnIds = [...new Set(String((params && params.get("turn_ids")) || "")
+        .split(",").map(id => id.trim().slice(0, 100)).filter(Boolean))].slice(0, LIMITS.maxTurnIds);
 
     return {
         ...(Number.isFinite(since) && since > 0 ? { since } : {}),
         ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
-        ...(runId ? { runId } : {})
+        ...(runId ? { runId } : {}),
+        ...(turnIds.length > 0 ? { turnIds } : {})
     };
 }
 

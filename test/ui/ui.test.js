@@ -128,6 +128,8 @@ async function main() {
 
     await runScenario("./scenarios/usage-this-run", { test, backdrops, console_ });
 
+    await runScenario("./scenarios/usage-conversation", { test, backdrops, card, console_ });
+
     await runScenario("./scenarios/thinking-clamp", { test, console_ });
 
     await runScenario("./scenarios/interim-final", { test, card, console_ });

@@ -4,7 +4,7 @@
 */
 
 import { html, mountInModal } from "./dom.js";
-import { shorten, singleLine, statusIcon, SHAPE_LABEL } from "./formatters.js";
+import { formatTokens, shorten, singleLine, statusIcon, SHAPE_LABEL } from "./formatters.js";
 import { ranAlongside } from "./execution-model.js";
 import { apiFetch } from "./auth-transport.js";
 
@@ -87,9 +87,30 @@ function Graph({ graph, run, onOpenCall }) {
 }
 
 
+/* M5-2: the node's model, layer, request count and tokens */
+function RequestBadges({ requests }) {
+
+    const tokens = requests.prompt || requests.completion
+        ? `${requests.estimated ? "~" : ""}${formatTokens(requests.prompt)} in · ${formatTokens(requests.completion)} out`
+        : null;
+    const notes = [
+        requests.failed ? `${requests.failed} failed` : null,
+        requests.cancelled ? `${requests.cancelled} cancelled` : null
+    ].filter(Boolean).join(", ");
+
+    return html`<span class="node-requests">
+        ${requests.model ? html`<span class="badge muted node-model" title=${requests.model}>${shorten(requests.model, 32)}</span>` : null}
+        ${requests.layer ? html`<span class="badge muted node-layer">${requests.layer}</span>` : null}
+        ${requests.count ? html`<span class="badge node-request-count" title=${tokens || "model requests"}>${`${requests.count} ${requests.count === 1 ? "request" : "requests"}${notes ? ` (${notes})` : ""}`}</span>` : null}
+        ${tokens ? html`<span class="badge muted node-tokens">${tokens}</span>` : null}
+    </span>`;
+}
+
+
 function AgentNode({ agent, run, onOpenCall }) {
 
-    return html`<div class=${`node depth-${agent.depth}`} style=${{ marginLeft: `${agent.depth * 16}px` }}>
+    /* the indent is a class (16px a level, capped at 5), not an inline style */
+    return html`<div class=${`node depth-${agent.depth} indent-${Math.min(agent.depth || 0, 5)}`}>
         <div class="node-head">
             <span class="node-name">${agent.name}</span>
             <span class=${`badge ${agent.status}`}>${agent.status}</span>
@@ -99,6 +120,7 @@ function AgentNode({ agent, run, onOpenCall }) {
                 ? html`<span class="badge parent">${`↳ from ${agent.parentScope || agent.parent}`}</span>`
                 : null}
             ${agent.persona ? html`<span class="badge muted">${agent.persona}</span>` : null}
+            ${agent.requests ? html`<${RequestBadges} requests=${agent.requests} />` : null}
             ${agent.task ? html`<span class="node-task">${shorten(agent.task, 80)}</span>` : null}
         </div>
         ${(agent.skills || []).map(name => html`<div class="skill" key=${`s${name}`}>${`Loaded skill ${name}`}</div>`)}
