@@ -336,6 +336,5 @@ module.exports = {
     resolveApiKey,
     rawSpecFor,
     streamUsageFor,
-    STREAM_USAGE_HOSTS,
     parseRoleFallbacks
 };
