@@ -13,7 +13,8 @@
 |   an open page hears "dashboard:changed" when a widget is saved
 |   the agent's dashboard tools use the same store
 |   the direct chat: no tools, text files as text, images as images,
-|   other binaries refused, a scoped token refused; an agent envelope in
+|   other binaries refused, a scoped token refused; Stop drops the wait
+|   (HC-4); an agent envelope in
 |   the answer is unwrapped
 |   only the orchestrator (tools "*") has the dashboard tools
 */
@@ -426,6 +427,54 @@ async function main() {
             const unpinned = await call("PUT", `/api/chats/${id}/pin`, { pinned: false });
             assert.strictEqual(unpinned.body.chat.pinned, false);
 
+            await call("DELETE", `/api/chats/${id}`);
+        } finally {
+            runtime.callAI = original;
+        }
+    });
+
+    await test("POST /api/chats/:id/stop drops the wait for an answer and frees the chat (HC-4)", async () => {
+
+        const { waitFor } = require("../helpers/wait-for");
+        const original = runtime.callAI;
+        let asked = 0;
+        let late = null;
+        runtime.callAI = () => {
+            asked += 1;
+            return new Promise(resolve => { late = resolve; });
+        };
+
+        try {
+            const created = await call("POST", "/api/chats");
+            const id = created.body.chat.id;
+
+            assert.deepStrictEqual((await call("POST", `/api/chats/${id}/stop`)).body, { stopped: false }, "nothing to stop yet");
+
+            const sending = call("POST", `/api/chats/${id}/messages`, { content: "a long question" });
+            await waitFor(() => asked === 1, { label: "the model being asked" });
+
+            const stopped = await call("POST", `/api/chats/${id}/stop`);
+            assert.strictEqual(stopped.status, 200);
+            assert.deepStrictEqual(stopped.body, { stopped: true });
+
+            const sent = await sending;
+            assert.strictEqual(sent.status, 200);
+            const last = sent.body.chat.messages.at(-1);
+            assert.strictEqual(last.role, "error");
+            assert.strictEqual(last.stopped, true);
+            assert.match(last.content, /^Stopped/);
+
+            /* a late answer is discarded, and the chat takes the next message */
+            late({ model: "test-model", choices: [{ message: { content: "too late" } }] });
+            assert.deepStrictEqual((await call("POST", `/api/chats/${id}/stop`)).body, { stopped: false }, "stopped once only");
+
+            runtime.callAI = async () => ({ model: "test-model", choices: [{ message: { content: "next answer" } }] });
+            const next = await call("POST", `/api/chats/${id}/messages`, { content: "again" });
+            assert.strictEqual(next.status, 200);
+            assert.deepStrictEqual(next.body.chat.messages.map(message => message.content).slice(-2), ["again", "next answer"]);
+            assert.ok(!next.body.chat.messages.some(message => message.content === "too late"));
+
+            assert.strictEqual((await call("POST", `/api/chats/${id}/stop`, null, { token: SCOPED })).status, 403, "a scoped token may not stop");
             await call("DELETE", `/api/chats/${id}`);
         } finally {
             runtime.callAI = original;

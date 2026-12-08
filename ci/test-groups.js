@@ -263,8 +263,10 @@ const GROUPS = [
             "test/ui/home.test.js",
             "test/ui/home-review.test.js",
             "test/ui/home-dashboard.test.js",
+            "test/ui/home-chat-stop.test.js",
             "test/ui/chat-model.test.js",
-            "test/browser/chat-scroll.test.js"
+            "test/browser/chat-scroll.test.js",
+            "test/browser/home-chat-layout.test.js"
         ]
     },
     {
