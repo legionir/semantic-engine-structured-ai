@@ -24,6 +24,7 @@ import { SkeletonRows } from "./skeleton-view.js";
 import { Toggle } from "./form-controls.js";
 import { Row, settingMatches } from "./settings-view.js";
 import { ProvidersSection, isLayerModelSetting } from "./providers-view.js";
+import { modelErrorText } from "../ui/model-errors.js";
 
 
 const GROUP_ORDER = [
@@ -101,6 +102,26 @@ function LayersSection({ layers, status, catalog, catalogLoading, term, onSave, 
             onClear=${onClear}
             onModels=${onModels}
         />`)}</div>
+    </div>`;
+}
+
+
+/*
+| The model list failed to load: said once for the whole page, with what
+| to do about it and a Retry, instead of under every model row.
+*/
+function ModelListBanner({ catalog, catalogLoading, onModels }) {
+
+    if (!catalog?.error) return null;
+
+    return html`<div class="model-list-banner" role="alert" data-kind=${catalog.kind || "unknown"}>
+        <p>${modelErrorText(catalog.error, catalog.kind)}</p>
+        ${onModels ? html`<button
+            type="button"
+            class="ghost model-list-retry"
+            disabled=${Boolean(catalogLoading)}
+            onClick=${() => onModels({ refresh: true })}
+        >${catalogLoading ? "Retrying…" : "Retry"}</button>` : null}
     </div>`;
 }
 
@@ -276,6 +297,7 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, loading 
             placeholder="filter settings and policy"
             onInput=${event => onFilter(event.currentTarget.value.trim().toLowerCase())}
         />
+        ${hasLlmSections ? html`<${ModelListBanner} catalog=${catalog} catalogLoading=${catalogLoading} onModels=${onModels} />` : null}
         ${hasLlmSections ? html`<div class="llm-sections">
             <${ProvidersSection} setting=${providers} term=${term} onSave=${onSave} />
             <${LayersSection}

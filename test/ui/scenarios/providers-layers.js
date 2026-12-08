@@ -517,6 +517,32 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         }
     });
 
+    await test("C3-3: a failed model catalog is one banner with its kind's advice and Retry, not a message under every row", async () => {
+        try {
+            console_.reply("GET /api/settings", { settings: settingsList() });
+            console_.reply("/api/models", { __status: 502, body: { error: "The p1 model endpoint returned HTTP 401.", kind: "auth", roles: [] } });
+            /* a saved catalog-config key drops the cached catalog */
+            await controller.saveSetting(baseUrl, { value: String(baseUrl.value ?? "") });
+
+            const dialog = await openLlm();
+            await waitFor(() => dialog.querySelector(".model-list-banner"), { label: "the model list banner" });
+            const banners = dialog.querySelectorAll(".model-list-banner");
+            assert.equal(banners.length, 1, "said once for the page");
+            assert.match(banners[0].textContent, /Could not load models: The p1 model endpoint returned HTTP 401\. The provider refused the API key/);
+            assert.equal(banners[0].dataset.kind, "auth");
+            const hints = [...dialog.querySelectorAll(".setting .hint")].map(node => node.textContent);
+            assert.ok(!hints.some(text => /Could not load models/.test(text)), "no row repeats the failure");
+
+            console_.reply("/api/models", { models: ["auto-switch"], byRole: { MAIN: ["auto-switch"], L1: ["auto-switch"] }, errors: {} });
+            const before = console_.posted.filter(item => item.url === "/api/models?refresh=1").length;
+            button(banners[0], "Retry").dispatch("click");
+            await waitFor(() => !dialog.querySelector(".model-list-banner"), { label: "the banner goes once the list loads" });
+            assert.equal(console_.posted.filter(item => item.url === "/api/models?refresh=1").length, before + 1, "Retry refetches past the cache");
+        } finally {
+            await closeAll();
+        }
+    });
+
     /* leave the replies the later scenarios found */
     console_.reply("GET /api/settings", { settings: originalSettings });
 };

@@ -405,3 +405,29 @@ button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
 }
 .effective-model.is-unset .effective-model-name { color: var(--s-warn); font-family: var(--sans); }
 .effective-source { flex: none; font-size: 11px; color: var(--s-text-muted); }
+
+/* C3-3: a provider group with no models says why (loading, failed, empty) */
+.model-picker-group-state {
+  display: block;
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--s-text-faint);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.model-picker-group-state.is-error { color: var(--s-warn); }
+.model-picker-group-retry { margin-inline-start: var(--sp-2); min-height: var(--tap-min); }
+
+/* the model list failed: one banner for the whole settings page */
+.model-list-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--s-warn-line);
+  background: var(--s-warn-soft);
+  border-radius: var(--r-md);
+}
+.model-list-banner p { flex: 1; margin: 0; font-size: var(--fs-sm); }
+.model-list-retry { flex: none; min-height: var(--tap-min); }

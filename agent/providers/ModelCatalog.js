@@ -339,6 +339,7 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
 
     const byRole = Object.create(null);
     const errors = Object.create(null);
+    const errorKinds = Object.create(null);
     const statuses = Object.create(null);
     const fetchedAt = Object.create(null);
     let mainModels = [];
@@ -350,6 +351,7 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
         fetchedAt.MAIN = listing.fetchedAt;
     } catch (error) {
         errors.MAIN = error.message;
+        errorKinds.MAIN = catalogErrorKind(error);
         statuses.MAIN = error.status || 502;
         byRole.MAIN = [];
     }
@@ -369,6 +371,7 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
             byRole[role] = mainModels;
             if (fetchedAt.MAIN) fetchedAt[role] = fetchedAt.MAIN;
             if (errors.MAIN) errors[role] = errors.MAIN;
+            if (errorKinds.MAIN) errorKinds[role] = errorKinds.MAIN;
             return;
         }
 
@@ -380,6 +383,7 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
             /* a role whose own provider failed shows its error and no
                list — never MAIN's list, which belongs to another provider */
             errors[role] = error.message;
+            errorKinds[role] = catalogErrorKind(error);
             statuses[role] = error.status || 502;
             byRole[role] = [];
         }
@@ -390,11 +394,46 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
         const status = allStatuses.length > 0 && allStatuses.every(code => code === 400) ? 400 : 502;
         throw Object.assign(
             new Error(errors.MAIN || Object.values(errors)[0] || "No model catalog is available."),
-            { status, errors: { ...errors } }
+            { status, errors: { ...errors }, kind: errorKinds.MAIN || Object.values(errorKinds)[0] || "unknown", error_kinds: { ...errorKinds } }
         );
     }
 
-    return { models: mainModels, byRole, errors, fetched_at: fetchedAt };
+    return { models: mainModels, byRole, errors, error_kinds: errorKinds, fetched_at: fetchedAt };
+}
+
+
+/*
+| What kind of failure a model-list load was (C3-3 / G6-2): the picker
+| says what to fix instead of showing the raw message alone.
+|   auth          the provider refused the key (HTTP 401/403)
+|   not_found     no model list at that URL (HTTP 404)
+|   rate_limited  HTTP 429
+|   upstream      the provider failed (HTTP 5xx)
+|   bad_response  the endpoint answered, but not with a model list
+|   unreachable   no answer: refused, DNS, timeout, reset
+|   config        our own settings are incomplete or wrong (status 400)
+|   unknown       anything else
+*/
+function catalogErrorKind(error) {
+
+    if (!error) return "unknown";
+    if (typeof error.kind === "string" && error.kind) return error.kind;
+
+    const upstream = Number(error.upstreamStatus) || 0;
+
+    if (upstream === 401 || upstream === 403) return "auth";
+    if (upstream === 404) return "not_found";
+    if (upstream === 429) return "rate_limited";
+    if (upstream >= 500) return "upstream";
+    if (upstream) return "unknown";
+
+    const text = `${error.code || ""} ${error.name || ""} ${error.message || ""} ${error.cause?.code || ""}`;
+
+    if (/did not return valid JSON|no model list/i.test(text)) return "bad_response";
+    if (/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|EHOSTUNREACH|ENETUNREACH|AbortError|TimeoutError|timed? ?out|fetch failed|socket hang up/i.test(text)) return "unreachable";
+    if (Number(error.status) === 400 || error.code === "no_endpoint") return "config";
+
+    return "unknown";
 }
 
 
@@ -408,6 +447,7 @@ module.exports = {
     listModelsDetailed,
     listModelCatalog,
     clearModelCatalogCache,
+    catalogErrorKind,
     modelNames,
     requestFor,
     ROLES,

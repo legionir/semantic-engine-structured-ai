@@ -19,7 +19,7 @@ const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const { validateAgentOverrides } = require("../console/agent-records");
 const { assertNoBareModels } = core.BareModelRefs;
-const { listModelsDetailed, listModelCatalog, clearModelCatalogCache } = core.ModelCatalog;
+const { listModelsDetailed, listModelCatalog, clearModelCatalogCache, catalogErrorKind } = core.ModelCatalog;
 const ProviderCatalog = core.ProviderCatalog;
 
 
@@ -311,7 +311,7 @@ module.exports = async function ControlRoutes(shared, request) {
             }
         } catch (error) {
             const roles = typeof runtime.endpointOverview === "function" ? runtime.endpointOverview() : [];
-            sendJson(res, error.status || 502, { error: error.message, roles });
+            sendJson(res, error.status || 502, { error: error.message, kind: catalogErrorKind(error), roles });
         }
         return true;
     }

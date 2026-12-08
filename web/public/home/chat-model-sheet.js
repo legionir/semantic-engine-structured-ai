@@ -17,6 +17,7 @@ import { createSheet } from "../ui/sheet.js";
 import { listRow } from "../ui/list-row.js";
 import { icon } from "../ui/icon.js";
 import { modelValue, checkModelChoice, strayLabel } from "./chat-models.js";
+import { modelErrorText } from "../ui/model-errors.js";
 
 
 /* the chip's text: the last path segment, the full value in its title */
@@ -40,7 +41,7 @@ function heading(text) {
 }
 
 
-export function openModelSheet({ model, groups, onPick, onRefresh, trigger }) {
+export function openModelSheet({ model, groups, error = null, onPick, onRefresh, trigger }) {
 
     /* PROV-1: only a provider's group (a prefix) offers rows, so a row
        always saves `prefix/model` — never a bare name */
@@ -58,6 +59,13 @@ export function openModelSheet({ model, groups, onPick, onRefresh, trigger }) {
         await sheet.close();
         onPick(value);
     };
+
+    async function refreshNow() {
+        if (acted || !onRefresh) return;
+        acted = true;
+        await sheet.close();
+        onRefresh();
+    }
 
     const row = (title, value, subtitle = "") => {
         const item = listRow({ title, subtitle, onClick: () => pick(value) });
@@ -109,11 +117,37 @@ export function openModelSheet({ model, groups, onPick, onRefresh, trigger }) {
         for (const name of group.models) list.append(row(name, modelValue(group, name)));
     }
 
+    /* C3-3: how the list stands — loading, the whole request failed,
+       one provider failed, or no provider at all — each says what to do */
+    const retry = () => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "chat-model-retry";
+        button.textContent = "Retry";
+        button.addEventListener("click", refreshNow);
+        return button;
+    };
+    const status = (className, text, withRetry) => {
+        const note = document.createElement("div");
+        note.className = `home-muted ${className}`;
+        note.setAttribute("role", className === "chat-model-loading" ? "status" : "alert");
+        const line = document.createElement("p");
+        line.textContent = text;
+        note.append(line);
+        if (withRetry && onRefresh) note.append(retry());
+        return note;
+    };
+
+    if (error) {
+        list.prepend(status("chat-model-error", modelErrorText(error.message, error.kind), true));
+    } else if (groups === null || groups === undefined) {
+        list.append(status("chat-model-loading", "Loading models…", false));
+    } else if (!groups.some(group => group.prefix)) {
+        list.append(status("chat-model-empty", "No provider is configured yet — add one in LLM Settings.", false));
+    }
+
     for (const group of failed) {
-        const note = document.createElement("p");
-        note.className = "home-muted chat-model-failed";
-        note.textContent = `${group.name}: the model list could not be loaded (${group.error}).`;
-        list.append(note);
+        list.append(status("chat-model-failed", modelErrorText(group.error, group.error_kind, `${group.name}: the model list could not be loaded`), true));
     }
 
     const empty = document.createElement("p");
@@ -127,12 +161,7 @@ export function openModelSheet({ model, groups, onPick, onRefresh, trigger }) {
         refresh.type = "button";
         refresh.className = "chat-model-refresh";
         refresh.textContent = "Refresh model list";
-        refresh.addEventListener("click", async () => {
-            if (acted) return;
-            acted = true;
-            await sheet.close();
-            onRefresh();
-        });
+        refresh.addEventListener("click", refreshNow);
         body.append(refresh);
     }
 

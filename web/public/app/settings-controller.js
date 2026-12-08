@@ -43,7 +43,7 @@ function loadModelCatalog({ refresh = false } = {}) {
                 state.modelRoles = payload.roles;
             }
             if (!response.ok) {
-                throw new Error(payload.error || `Model endpoint returned HTTP ${response.status}.`);
+                throw Object.assign(new Error(payload.error || `Model endpoint returned HTTP ${response.status}.`), { kind: payload.kind || null });
             }
             if (!Array.isArray(payload.models) || !payload.byRole) {
                 throw new Error(payload.error || "Model endpoint returned an invalid catalog.");
@@ -63,7 +63,7 @@ function loadModelCatalog({ refresh = false } = {}) {
             entry.expiresAt = Date.now() + 10_000;
             if (state.modelCatalog === entry) {
                 state.modelCatalogLoading = false;
-                state.modelCatalogResult = { error: error.message };
+                state.modelCatalogResult = { error: error.message, kind: error.kind || null };
                 touch("settings");
             }
             throw error;

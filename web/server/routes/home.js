@@ -146,8 +146,10 @@ async function chatModelGroups(settings, { refresh = false } = {}) {
                 fetched_at: listing.fetchedAt
             });
         } catch (error) {
+            /* the group carries its own failure so the picker can say it
+               (and what kind it was) next to that provider */
             errors[name] = String(error.message || error);
-            groups.push({ name, prefix, models: [] });
+            groups.push({ name, prefix, models: [], error: errors[name], error_kind: core.ModelCatalog.catalogErrorKind(error) });
         }
     };
 

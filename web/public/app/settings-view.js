@@ -28,6 +28,7 @@ import { html } from "./dom.js";
 import { pickControl, RadioCards, Segmented, Toggle } from "./form-controls.js";
 import { openModelPicker } from "./model-picker.js";
 import { isLayerModelSetting, layerPickerGroups, unknownProviderRef } from "./providers-view.js";
+import { modelErrorText } from "../ui/model-errors.js";
 
 
 /*
@@ -141,10 +142,11 @@ function hintText(setting, status, catalog, catalogLoading = false) {
         if (unknown) {
             return `No provider named “${unknown}” exists in PROVIDERS, so this model cannot route. Pick one from a provider group, or clear the value.`;
         }
-        if (catalog?.error) return `Could not load models: ${catalog.error}`;
+        /* the failure itself is said once, in the banner above (ModelListBanner) */
+        if (catalog?.error) return "The model list is unavailable — see the message above.";
         if (isLayerModelSetting(setting)) {
             const roleError = catalog?.catalog?.errors?.[modelRole(setting.key)];
-            if (roleError) return `The provider for this layer could not be reached: ${roleError}`;
+            if (roleError) return modelErrorText(roleError, catalog?.catalog?.error_kinds?.[modelRole(setting.key)], "This layer's model list could not be loaded");
         }
         if (catalogLoading && !catalog) return "Loading available models…";
     }
@@ -190,6 +192,7 @@ function pickerList(setting) {
         models: modelOptions(setting, catalog).filter(Boolean),
         loading: loading && !catalog,
         error: catalog?.error || catalog?.catalog?.errors?.[modelRole(setting.key)] || null,
+        errorKind: catalog?.error ? catalog.kind : catalog?.catalog?.error_kinds?.[modelRole(setting.key)] || null,
         fetchedAt: catalog?.catalog?.fetched_at?.[modelRole(setting.key)] || null
     };
 }

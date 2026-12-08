@@ -24,6 +24,7 @@
 
 import { effect, h, html, render, untracked } from "./dom.js";
 import { watch } from "./store.js";
+import { modelErrorText } from "../ui/model-errors.js";
 
 
 /* names containing every word of `query` */
@@ -51,9 +52,23 @@ function groupMatches(group, query) {
 }
 
 
+/* a provider group with no models yet: loading, failed (why, and Retry), or empty */
+function GroupState({ group, picker }) {
+
+    if (group.error) {
+        return html`<span class="model-picker-group-state is-error" role="status">
+            ${modelErrorText(group.error, group.errorKind, "Could not load this provider's models")}
+            ${picker.onRefresh ? html`<button type="button" class="ghost model-picker-group-retry" onClick=${() => picker.refresh()}>Retry</button>` : null}
+        </span>`;
+    }
+
+    return html`<span class="model-picker-group-state" role="status">${group.loading ? "Loading models…" : "This provider lists no models."}</span>`;
+}
+
+
 function PickerBody({ picker }) {
 
-    const { models = [], loading = false, error = null, fetchedAt = null } = picker.list() || {};
+    const { models = [], loading = false, error = null, errorKind = null, fetchedAt = null } = picker.list() || {};
     const typed = picker.query.trim();
     const rawGroups = picker.groups ? picker.groups() : null;
     const grouped = Array.isArray(rawGroups) && rawGroups.length > 0;
@@ -73,9 +88,11 @@ function PickerBody({ picker }) {
     const groupedCount = visibleGroups.reduce((sum, group) => sum + group.models.length, 0);
     const shownCount = grouped ? groupedCount : matches.length;
 
+    const groupsLoading = grouped && rawGroups.every(group => group.models.length === 0 && group.loading);
+
     const note = error
-        ? `Could not load the model list: ${error}`
-        : loading && models.length === 0 && !grouped
+        ? modelErrorText(error, errorKind, "Could not load the model list")
+        : (loading && models.length === 0 && !grouped) || groupsLoading
             ? "Loading models…"
             : shownCount === 0 && !custom
                 ? "No model matches."
@@ -114,12 +131,13 @@ function PickerBody({ picker }) {
                 title="Fetch the model list from the provider again"
                 disabled=${Boolean(loading)}
                 onClick=${() => picker.refresh()}
-            >${loading ? "Refreshing…" : "Refresh"}</button>` : null}
+            >${loading ? "Refreshing…" : error ? "Retry" : "Refresh"}</button>` : null}
         </div>
         <ul class="model-picker-list" role="listbox" aria-label="Models">
             ${grouped
                 ? visibleGroups.map(group => html`<li key=${group.name} role="presentation" class="model-picker-group">
                     <span class="model-picker-group-name">${group.name}</span>
+                    ${group.models.length === 0 ? html`<${GroupState} group=${group} picker=${picker} />` : null}
                 </li>
                 ${group.models.map(name => {
                     const value = withPrefix(group, name);
