@@ -128,6 +128,8 @@ async function main() {
 
     await runScenario("./scenarios/usage-this-run", { test, backdrops, console_ });
 
+    await runScenario("./scenarios/thinking-clamp", { test, console_ });
+
     console.log("\nskills: the Skills panel and /skill");
 
     await runScenario("./scenarios/skills", { test, backdrops, console_ });
@@ -139,6 +141,8 @@ async function main() {
     console.log("\nserver health chip");
 
     await runScenario("./scenarios/health-chip", { test, backdrops, console_ });
+
+    await runScenario("./scenarios/connection-state", { test, console_ });
 
     console.log("\nviews outside the chat (no text direction)");
 

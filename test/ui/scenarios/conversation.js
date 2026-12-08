@@ -889,8 +889,9 @@ module.exports = async function Conversation({ test, card, console_ }) {
         await new Promise(resolve => setTimeout(resolve, 0));
         assert.equal(pill.textContent, "task failed", "the agent pill never says reconnecting");
         assert.ok(pill.classList.contains("stale"), "it is the last known state");
-        assert.equal(chip.textContent, "reconnecting", "the connection is the health chip's");
-        assert.ok(chip.classList.contains("link-down"));
+        assert.notEqual(chip.textContent, "reconnecting", "S2-4: the chip keeps the server's health; the link is its own state");
+        assert.ok(chip.classList.contains("link-down"), "dimmed while the link is down");
+        assert.match(chip.title, /reconnecting/);
 
         console_.send({ type: "run:status", status: "idle" });
         assert.equal(chip.classList.contains("link-down"), false, "an event arrived: connected again");

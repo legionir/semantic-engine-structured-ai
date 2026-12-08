@@ -4,14 +4,15 @@
 | HTTP response serializers — EXECUTION_PLAN Phase 23
 */
 
-function sendJson(res, status, value) {
+function sendJson(res, status, value, headers = {}) {
 
     const payload = JSON.stringify(value);
 
     res.writeHead(status, {
         "content-type": "application/json; charset=utf-8",
         "cache-control": "no-store",
-        "content-length": Buffer.byteLength(payload)
+        "content-length": Buffer.byteLength(payload),
+        ...headers
     });
 
     res.end(payload);

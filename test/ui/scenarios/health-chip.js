@@ -34,7 +34,8 @@ module.exports = async function HealthChip({ test, backdrops, console_ }) {
         console_.reply("/api/health", degraded);
         console_.streams.filter(stream => !stream.closed && String(stream.url).startsWith("/api/events")).at(-1).onerror();
         await settle();
-        assert.equal(chip().textContent, "reconnecting");
+        assert.equal(chip().textContent, "ok", "S2-4: the last known health stays while reconnecting");
+        assert.ok(chip().classList.contains("link-down"));
         console_.snapshot({ status: "idle", turns: 0, messages: [], events: [], approvals: [] });
         await settle();
         assert.equal(chip().textContent, "degraded", "the chip was read again after the reconnect");

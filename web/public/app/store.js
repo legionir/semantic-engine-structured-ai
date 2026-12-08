@@ -134,6 +134,8 @@ export function createState() {
         composerPlanMode: false,
         autoContinue: false,
         reconnecting: false,
+        /* S2-4: the drop has lasted long enough to say so in a banner */
+        reconnectBanner: false,
 
         /* historyState */
         session: null,

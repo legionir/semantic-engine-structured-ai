@@ -4,9 +4,11 @@
 |--------------------------------------------------------------------------
 |
 | What the mockup's Home screen adds around the widgets: a greeting, the
-| server's state as chips (/api/health), four quick actions, and the
-| Continue card for the conversation worth going back to (/api/conversations,
-| with the plan's step progress the server now reports).
+| server's state as chips (/api/health, with the cause when it is
+| degraded), the main model (/api/models/effective; a "Connect a model"
+| banner when none is set), four quick actions, and the Continue card for
+| the conversation worth going back to (/api/conversations, with the
+| plan's step progress the server now reports).
 |--------------------------------------------------------------------------
 */
 
@@ -17,6 +19,8 @@ import { api, html } from "./api.js";
 
 const state = {
     health: null,
+    /* the MAIN role's model: null until read (or when this token may not read it) */
+    main: null,
     conversations: [],
     loaded: false
 };
@@ -56,21 +60,56 @@ export function ago(at, now = Date.now()) {
 }
 
 
+/* why the server is degraded, from its projects: "alpha down: crashed"
+   for one, "+N more" when several are; "" when nothing says */
+export function degradedReason(health) {
+
+    const problems = Object.values(health?.projects || {})
+        .filter(item => item && (item.status === "down" || item.status === "degraded"))
+        .sort((a, b) => (a.status === "down" ? 0 : 1) - (b.status === "down" ? 0 : 1));
+
+    if (problems.length === 0) return "";
+
+    const first = problems[0];
+    const error = first.last_error ? String(first.last_error.message || first.last_error) : "";
+    const text = `${first.project_id} ${first.status}${error ? `: ${error}` : ""}`;
+
+    return problems.length > 1 ? `${text} (+${problems.length - 1} more)` : text;
+}
+
+
+/* the MAIN role's model from /api/models/effective: { model, error } */
+export function mainModelOf(payload) {
+
+    const main = (Array.isArray(payload?.roles) ? payload.roles : []).find(role => role.role === "MAIN");
+
+    return { model: main?.model || "", error: main?.error || "" };
+}
+
+
 function StatusChips() {
 
     const health = state.health;
+    const main = state.main;
 
-    if (!health) return null;
+    if (!health && !main) return null;
 
-    const runs = health.gateway?.active_runs;
-    const sandbox = health.sandbox;
+    const runs = health?.gateway?.active_runs;
+    const sandbox = health?.sandbox;
+    const reason = health && health.status !== "ok" ? degradedReason(health) : "";
 
     return html`
         <div class="home-chips" role="list" aria-label="Server state">
-            <span class="home-chip" role="listitem">
-                <span class=${`home-dot ${health.status === "ok" ? "ok" : "bad"}`} aria-hidden="true"></span>
-                ${health.status === "ok" ? "Server healthy" : "Server degraded"}
-            </span>
+            ${health && html`
+                <span class=${`home-chip${health.status === "ok" ? "" : " bad"}`} role="listitem" title=${reason || undefined}>
+                    <span class=${`home-dot ${health.status === "ok" ? "ok" : "bad"}`} aria-hidden="true"></span>
+                    ${health.status === "ok" ? "Server healthy" : "Server degraded"}
+                    ${reason && html`<span class="home-chip-reason">${`· ${reason}`}</span>`}
+                </span>`}
+            ${main?.model && html`
+                <span class="home-chip home-chip-model" role="listitem" title=${`Main model: ${main.model}`}>
+                    <span class="home-chip-text">${main.model}</span>
+                </span>`}
             ${sandbox?.mode && html`
                 <span class="home-chip" role="listitem" title=${`Sandbox: ${sandbox.mode}${sandbox.network ? ` · network ${sandbox.network}` : ""}`}>
                     Sandbox ${sandbox.mode}
@@ -166,6 +205,19 @@ function ContinueCard() {
 }
 
 
+/* P8: no model set for the main role, so nothing can run yet */
+function ConnectModel() {
+
+    if (!state.main || state.main.model) return null;
+
+    return html`
+        <div class="home-banner" role="status">
+            <span>${state.main.error ? `The main model is not usable: ${state.main.error}` : "No model is connected yet."}</span>
+            <a class="home-banner-action" href="/console?open=llm-settings">Connect a model</a>
+        </div>`;
+}
+
+
 function Dashboard() {
 
     return html`
@@ -174,6 +226,7 @@ function Dashboard() {
             <p class="home-greeting-ask">${greeting().ask}</p>
         </header>
         <${StatusChips} />
+        <${ConnectModel} />
         <${QuickActions} />
         <${ContinueCard} />
         ${!state.loaded && html`<p class="home-muted">Loading…</p>`}`;
@@ -192,12 +245,15 @@ export async function mountDashboard(element, { onShowTab = null } = {}) {
     showTab = onShowTab;
     draw();
 
-    const [health, conversations] = await Promise.allSettled([
+    const [health, conversations, models] = await Promise.allSettled([
         api("/api/health"),
-        api("/api/conversations")
+        api("/api/conversations"),
+        /* admin only: a scoped token shows neither the chip nor the banner */
+        api("/api/models/effective")
     ]);
 
     if (health.status === "fulfilled") state.health = health.value;
+    state.main = models.status === "fulfilled" ? mainModelOf(models.value) : null;
     if (conversations.status === "fulfilled") {
         state.conversations = Array.isArray(conversations.value.conversations)
             ? conversations.value.conversations

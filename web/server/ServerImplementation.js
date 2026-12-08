@@ -173,10 +173,8 @@ function createServer(runtime, options = {}) {
     const { api: apiRateLimiter, login: loginRateLimiter, terminal: terminalRateLimiter } =
         createRateLimiters(options.apiRateLimit, () => runtime.settings.get("TRUSTED_PROXIES"));
 
-    function allowApiRequest(req, pathname) {
-        return req.method === "POST" && TERMINAL_IO.test(pathname)
-            ? terminalRateLimiter.allow(req)
-            : apiRateLimiter.allow(req);
+    function limiterFor(req, pathname) {
+        return req.method === "POST" && TERMINAL_IO.test(pathname) ? terminalRateLimiter : apiRateLimiter;
     }
 
     function issuePasswordSession() {
@@ -405,8 +403,10 @@ function createServer(runtime, options = {}) {
             const isApiRequest = pathname.startsWith("/api/");
 
             /* a schedule's webhook (/hooks/) has no token, so it counts here too */
-            if ((isApiRequest || pathname.startsWith("/hooks/")) && !allowApiRequest(req, pathname)) {
-                sendJson(res, 429, { error: "console API rate limit exceeded" });
+            /* S2-4 / B4: a refused client is told when to come back (Retry-After) */
+            if ((isApiRequest || pathname.startsWith("/hooks/")) && !limiterFor(req, pathname).allow(req)) {
+                const seconds = Math.max(1, Math.ceil(limiterFor(req, pathname).retryAfterMs(req) / 1000));
+                sendJson(res, 429, { error: "console API rate limit exceeded", retry_after_s: seconds }, { "retry-after": String(seconds) });
                 return;
             }
 
