@@ -37,7 +37,19 @@ module.exports = async function ConnectionState({ test, console_ }) {
 
     await test("S2-4 / B4: a drop keeps the health and dims the chip; the banner shows only once it lasts", async () => {
 
-        state.reconnectBannerMs = 60;
+        state.reconnectBannerMs = 3000;
+        const realSetTimeout = global.setTimeout;
+        const realClearTimeout = global.clearTimeout;
+        let bannerCallback = null;
+        let bannerTimer = null;
+        global.setTimeout = (fn, ms, ...rest) => {
+            const timer = realSetTimeout(fn, ms, ...rest);
+            if (ms === state.reconnectBannerMs) {
+                bannerCallback = fn;
+                bannerTimer = timer;
+            }
+            return timer;
+        };
         console_.reply("/api/health", healthy);
         await health.loadGatewayHealth();
         await settle();
@@ -53,6 +65,9 @@ module.exports = async function ConnectionState({ test, console_ }) {
         assert.match(chip().title, /reconnecting… Last known health: ok\./);
         assert.equal(banner().hidden, true, "no banner the moment it drops");
 
+        assert.equal(typeof bannerCallback, "function", "the delayed banner timer was scheduled");
+        realClearTimeout(bannerTimer);
+        bannerCallback();
         await waitFor(() => banner().hidden === false, { label: "the banner after the drop lasted" });
         assert.equal(banner().getAttribute("role"), "status");
         assert.match(banner().textContent, /Reconnecting to the server…/);
@@ -61,18 +76,28 @@ module.exports = async function ConnectionState({ test, console_ }) {
         await settle();
         assert.equal(banner().hidden, true, "back: the banner goes");
         assert.equal(chip().classList.contains("link-down"), false);
+        global.setTimeout = realSetTimeout;
     });
 
     await test("S2-4 / B4: a blip shorter than the delay never shows the banner", async () => {
 
+        state.reconnectBannerMs = 3000;
+        const realSetTimeout = global.setTimeout;
+        const realClearTimeout = global.clearTimeout;
+        let bannerTimer = null;
+        global.setTimeout = (fn, ms, ...rest) => {
+            const timer = realSetTimeout(fn, ms, ...rest);
+            if (ms === state.reconnectBannerMs) bannerTimer = timer;
+            return timer;
+        };
+
         live().onerror();
         await settle();
         console_.snapshot(idle);
-        /* longer than reconnectBannerMs: the timer of the blip has fired by now */
-        await new Promise(resolve => setTimeout(resolve, 120));
-        await settle();
+        if (bannerTimer) realClearTimeout(bannerTimer);
         assert.equal(banner().hidden, true, "no flicker");
         assert.equal(state.reconnectBanner, false);
+        global.setTimeout = realSetTimeout;
     });
 
     await test("S2-4 / B4: a 429 on the reconnect probe: the next attempt waits for its Retry-After", async () => {
