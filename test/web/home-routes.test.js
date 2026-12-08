@@ -363,6 +363,22 @@ async function main() {
             assert.ok(!Number.isNaN(Date.parse(group.fetched_at)), "the group says when it was fetched");
             assert.ok(listed.body.errors, "errors are reported per group, not fatal");
 
+            /* C3-3: a provider whose list fails carries its error and its kind on its own group */
+            settings.set("PROVIDERS", JSON.stringify([
+                { id: "pp", type: "openai-compatible", baseUrl: providerUrl, apiKey: "" },
+                { id: "gone", type: "openai-compatible", baseUrl: "http://127.0.0.1:9/v1", apiKey: "" }
+            ]));
+            const partial = await call("GET", "/api/chats/models?refresh=1");
+            assert.strictEqual(partial.status, 200);
+            const gone = partial.body.groups.find(item => item.name === "gone");
+            assert.deepStrictEqual(gone.models, []);
+            assert.ok(gone.error, "the failed group says why");
+            assert.strictEqual(gone.error_kind, "unreachable");
+            assert.deepStrictEqual(partial.body.groups.find(item => item.name === "pp").models, ["pick-a", "pick-b"], "the other provider still lists");
+            settings.set("PROVIDERS", JSON.stringify([
+                { id: "pp", type: "openai-compatible", baseUrl: providerUrl, apiKey: "" }
+            ]));
+
             const refreshed = await call("GET", "/api/chats/models?refresh=1");
             assert.strictEqual(refreshed.status, 200);
             assert.ok(Date.parse(refreshed.body.groups[0].fetched_at) >= Date.parse(group.fetched_at), "refresh fetches again");

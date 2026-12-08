@@ -13,8 +13,8 @@
 */
 
 import { apiFetch } from "./auth-transport.js";
-import { notifyError } from "./console-core.js";
 import { confirmDialog } from "./operator-api.js";
+import { notify, isNetworkError } from "../ui/notify.js";
 
 
 let signingOut = false;
@@ -51,7 +51,9 @@ export async function signOut({ confirm = true, reload = target => globalThis.lo
         if (!response.ok) throw new Error(`request failed (${response.status})`);
     } catch (error) {
         signingOut = false;
-        notifyError(`Sign out failed: ${error.message || "network error"}. You are still signed in.`);
+        notify(`Sign out failed: ${error.message || "network error"}. You are still signed in.`, {
+            retry: isNetworkError(error) ? () => signOut({ confirm: false, reload }) : null
+        });
         return false;
     }
 

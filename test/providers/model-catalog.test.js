@@ -8,6 +8,7 @@ const {
     modelNames,
     requestFor
 } = require("../../agent/providers/ModelCatalog");
+const { catalogErrorKind } = require("../../agent/providers/CatalogErrorKind");
 
 const fakeStore = values => ({
     get: key => values[key] ?? "",
@@ -140,6 +141,28 @@ async function main() {
     assert.deepStrictEqual(providerCatalog.byRole.L2, ["test-model", "zzz"], "a layer without its own model inherits MAIN");
     assert.deepStrictEqual(providerCatalog.byRole.SUMMARY, ["test-model", "zzz"], "SUMMARY inherits MAIN too");
     assert.equal(Object.keys(providerCatalog.errors).length, 0, "no layer reports an endpoint error");
+
+    /* C3-3: a failed list says what kind of failure it was */
+    assert.equal(catalogErrorKind({ status: 502, upstreamStatus: 401 }), "auth");
+    assert.equal(catalogErrorKind({ status: 502, upstreamStatus: 403 }), "auth");
+    assert.equal(catalogErrorKind({ status: 502, upstreamStatus: 404 }), "not_found");
+    assert.equal(catalogErrorKind({ status: 502, upstreamStatus: 429 }), "rate_limited");
+    assert.equal(catalogErrorKind({ status: 502, upstreamStatus: 503 }), "upstream");
+    assert.equal(catalogErrorKind(new Error("The p1 model endpoint did not return valid JSON.")), "bad_response");
+    assert.equal(catalogErrorKind(Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:9"), { code: "ECONNREFUSED" })), "unreachable");
+    assert.equal(catalogErrorKind(new Error("request timed out after 20000 ms")), "unreachable");
+    assert.equal(catalogErrorKind({ status: 400, message: "Role L1 has no model and no endpoint" }), "config");
+    assert.equal(catalogErrorKind(new Error("something odd")), "unknown");
+    assert.equal(catalogErrorKind({ kind: "auth", message: "x" }), "auth", "a kind already set is kept");
+
+    const refused = await listModelCatalog({
+        settingsStore: fakeStore({ AGENT_PROVIDER: "openai-compatible", AGENT_BASE_URL: "https://down.example/v1", AGENT_API_KEY: "k" }),
+        transport: { request: async () => ({ status: 401, text: async () => "{}" }) },
+        refresh: true
+    }).then(() => null, error => error);
+    assert.ok(refused, "every role failed: the catalog throws");
+    assert.equal(refused.kind, "auth", "the thrown catalog error carries its kind");
+    assert.equal(refused.error_kinds.MAIN, "auth");
 
     console.log("  ok   model catalog normalizes provider responses and fetches layer models over the configured transport");
     console.log("  ok   a Provider/Model reference lists from that provider with no primary endpoint at all");

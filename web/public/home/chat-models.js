@@ -80,3 +80,21 @@ export function strayLabel(check) {
 
     return `⚠ ${name} (not in any provider)`;
 }
+
+
+/*
+| The picker's groups from /api/chats/models (C3-3): never throws. A whole
+| request that fails comes back as `error` ({ message, kind }) so the sheet
+| can say so with a Retry instead of an empty list; a single provider's
+| failure stays on its own group (group.error, group.error_kind).
+*/
+export async function fetchModelGroups(api, { refresh = false } = {}) {
+
+    try {
+        const { groups } = await api(`/api/chats/models${refresh ? "?refresh=1" : ""}`);
+        return { groups: Array.isArray(groups) ? groups : [], error: null };
+    } catch (error) {
+        const kind = error.status === 401 || error.status === 403 ? "auth" : error.status ? "upstream" : "unreachable";
+        return { groups: null, error: { message: String(error.message || "request failed"), kind } };
+    }
+}

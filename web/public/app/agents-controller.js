@@ -15,13 +15,14 @@
 | and where it comes from (item 36). Mutations reload and repaint.
 */
 
-import { el, notifyError } from "./console-core.js";
+import { el } from "./console-core.js";
 import { createSheet } from "../ui/sheet.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { Markdown } from "./markdown.js";
 import { render } from "./dom.js";
 import { renderAgentsList } from "./agents-list-view.js";
+import { notify, isNetworkError } from "../ui/notify.js";
 
 const ui = { modal: null, body: null, data: null, view: "list", group: null, name: null, projectId: null, edit: null, projects: [], flash: null };
 
@@ -172,7 +173,7 @@ async function afterMutation(text, view) {
     try {
         await reload();
     } catch (error) {
-        notifyError(error.message);
+        notify(error.message);
     }
     if (ui.modal) ui.modal.setSubtitle(subtitleText());
     ui.flash = { text, isError: false };
@@ -420,7 +421,7 @@ export async function openAgentsModal() {
     try {
         await reload();
     } catch (error) {
-        notifyError(error.message);
+        notify(error.message, { retry: isNetworkError(error) ? openAgentsModal : null });
         return null;
     }
 

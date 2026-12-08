@@ -207,7 +207,34 @@
   cursor: pointer;
 }
 
-.chat-model-failed { margin: var(--sp-2) 0; }
+/* C3-3: loading / failed / empty states in the model sheet */
+.chat-model-failed,
+.chat-model-error,
+.chat-model-loading,
+.chat-model-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0;
+}
+.chat-model-failed p,
+.chat-model-error p,
+.chat-model-loading p,
+.chat-model-empty p { flex: 1; margin: 0; }
+.chat-model-error { color: var(--s-warn); }
+
+.chat-model-retry {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  border: 0;
+  background: none;
+  color: var(--s-accent);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
 
 .chat-composer .chat-tool {
   width: 44px;

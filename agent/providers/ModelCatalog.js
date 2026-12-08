@@ -1,5 +1,6 @@
 "use strict";
 
+const { catalogErrorKind } = require("./CatalogErrorKind");
 const crypto = require("crypto");
 const settings = require("../config");
 const { httpTransport } = require("./HttpTransport");
@@ -339,6 +340,7 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
 
     const byRole = Object.create(null);
     const errors = Object.create(null);
+    const kinds = Object.create(null);
     const statuses = Object.create(null);
     const fetchedAt = Object.create(null);
     let mainModels = [];
@@ -350,6 +352,7 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
         fetchedAt.MAIN = listing.fetchedAt;
     } catch (error) {
         errors.MAIN = error.message;
+        kinds.MAIN = catalogErrorKind(error);
         statuses.MAIN = error.status || 502;
         byRole.MAIN = [];
     }
@@ -369,6 +372,7 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
             byRole[role] = mainModels;
             if (fetchedAt.MAIN) fetchedAt[role] = fetchedAt.MAIN;
             if (errors.MAIN) errors[role] = errors.MAIN;
+            if (kinds.MAIN) kinds[role] = kinds.MAIN;
             return;
         }
 
@@ -380,6 +384,7 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
             /* a role whose own provider failed shows its error and no
                list — never MAIN's list, which belongs to another provider */
             errors[role] = error.message;
+            kinds[role] = catalogErrorKind(error);
             statuses[role] = error.status || 502;
             byRole[role] = [];
         }
@@ -390,11 +395,11 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
         const status = allStatuses.length > 0 && allStatuses.every(code => code === 400) ? 400 : 502;
         throw Object.assign(
             new Error(errors.MAIN || Object.values(errors)[0] || "No model catalog is available."),
-            { status, errors: { ...errors } }
+            { status, errors: { ...errors }, kind: Object.values(kinds)[0], error_kinds: kinds }
         );
     }
 
-    return { models: mainModels, byRole, errors, fetched_at: fetchedAt };
+    return { models: mainModels, byRole, errors, error_kinds: kinds, fetched_at: fetchedAt };
 }
 
 

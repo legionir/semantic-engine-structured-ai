@@ -11,13 +11,14 @@ import { state, touch } from "./store.js";
 import { bind, html, mountInModal } from "./dom.js";
 import { NewProjectForm, ProjectsManager } from "./project-view.js";
 import { CloneForm, loadCloneContext, startClone, suggestedFolder } from "./project-clone.js";
-import { el, failureText, notifyError } from "./console-core.js";
+import { el, failureText } from "./console-core.js";
 import { navigateConsole, projectById } from "./project-routing.js";
 import { renderAttachments } from "./composer-controller.js";
 import { startHealth } from "./health-controller.js";
 import { applyProjectRoute, bindProjectHeader, closeProjectDashboard, loadProjects, openProjectDashboard, setCurrentProject } from "./projects-controller.js";
 import { apiFetch } from "./auth-transport.js";
 import { isSheetPopState } from "../ui/sheet.js";
+import { notify } from "../ui/notify.js";
 
 
 /* the task scope the composer sends to: one project (or the default) or several */
@@ -283,11 +284,11 @@ function openProjectsManager() {
             try {
                 const response = await apiFetch(`/api/projects/${encodeURIComponent(project.id)}`, { method: "DELETE" });
                 if (!response.ok) {
-                    notifyError(await failureText(response, `${name} was not deleted`));
+                    notify(await failureText(response, `${name} was not deleted`));
                     return;
                 }
             } catch (error) {
-                notifyError(`${name} was not deleted: ${error.message || "network error"}`);
+                notify(`${name} was not deleted: ${error.message || "network error"}`, { retry: () => actions.remove(project) });
                 return;
             }
 

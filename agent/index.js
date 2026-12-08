@@ -52,6 +52,7 @@ const MODULES = {
     Layout: "./projects/Layout",
     BareModelRefs: "./providers/BareModelRefs",
     ModelCatalog: "./providers/ModelCatalog",
+    CatalogErrorKind: "./providers/CatalogErrorKind",
     ProviderCatalog: "./providers/ProviderCatalog",
     ProviderResolution: "./providers/ProviderResolution",
     MarkdownAgents: "./registry/MarkdownAgents",

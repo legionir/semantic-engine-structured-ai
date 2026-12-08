@@ -64,9 +64,10 @@ export function pushMessage(message) {
 
 
 /*
-| A request the operator made failed. The conversation is where the
-| console has always reported that ("Could not start …"), so failures of
-| every action are reported the same way.
+| A failure that belongs to the conversation (a task that was not sent or
+| started, a scheduled job's run, a slash command the composer refused)
+| is reported in it. A failed operation (a setting, a delete, clear, stop,
+| sign out…) is a toast instead: ui/notify.js.
 */
 export function notifyError(text) {
 

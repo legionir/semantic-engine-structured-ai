@@ -58,6 +58,7 @@ import { openAgentsModal } from "./agents-controller.js";
 import { initMobileTabs } from "./mobile-tabs.js";
 import { initOptionsSheet } from "./options-sheet.js";
 import { installSegmentScroll } from "../ui/segment.js";
+import { notify, isNetworkError } from "../ui/notify.js";
 
 
 function clearComposerInput() {
@@ -116,7 +117,7 @@ async function cancelCurrentRun() {
     } catch (error) {
         state.stopPending = false;
         touch("run");
-        notifyError(error.message || "Stop request failed.");
+        notify(error.message || "Stop request failed.", { retry: isNetworkError(error) ? cancelCurrentRun : null });
     }
 }
 
@@ -140,7 +141,7 @@ el("runButton").addEventListener("click", event => {
 });
 
 
-el("clearButton").addEventListener("click", async () => {
+async function clearConversation() {
 
     try {
         /* a project's tab starts its own conversation afresh */
@@ -150,13 +151,16 @@ el("clearButton").addEventListener("click", async () => {
             { method: "POST" }
         );
         if (!response.ok) {
-            notifyError(await failureText(response, "The conversation was not cleared"));
+            notify(await failureText(response, "The conversation was not cleared"));
             return;
         }
     } catch (error) {
-        notifyError(`The conversation was not cleared: ${error.message || "network error"}`);
+        notify(`The conversation was not cleared: ${error.message || "network error"}`, { retry: clearConversation });
     }
-});
+}
+
+
+el("clearButton").addEventListener("click", clearConversation);
 
 
 el("autoContinue").addEventListener("change", event => changeAutoContinue(event.target.checked));

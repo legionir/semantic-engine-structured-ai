@@ -133,16 +133,17 @@ export function loadProviderModels(id, { refresh = false } = {}) {
 
     /* while a list loads, an earlier SUCCESSFUL list stays on screen; a
        failure never leaves an empty list looking like "no models" */
-    state.providerModels[id] = { models: cached?.models || [], error: null, loading: true, expiresAt: 0, fetchedAt: cached?.fetchedAt || null };
+    state.providerModels[id] = { models: cached?.models || [], error: null, errorKind: null, loading: true, expiresAt: 0, fetchedAt: cached?.fetchedAt || null };
 
     apiFetch(`/api/models?provider=${encodeURIComponent(id)}${refresh ? "&refresh=1" : ""}`)
         .then(async response => {
             const payload = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
-            if (!Array.isArray(payload.models)) throw new Error("the endpoint sent no model list");
+            if (!response.ok) throw Object.assign(new Error(payload.error || `HTTP ${response.status}`), { kind: payload.kind || null });
+            if (!Array.isArray(payload.models)) throw Object.assign(new Error("the endpoint sent no model list"), { kind: "bad_response" });
             state.providerModels[id] = {
                 models: payload.models,
                 error: null,
+                errorKind: null,
                 loading: false,
                 expiresAt: Date.now() + 60000,
                 fetchedAt: payload.fetched_at || new Date().toISOString()
@@ -152,6 +153,7 @@ export function loadProviderModels(id, { refresh = false } = {}) {
             state.providerModels[id] = {
                 models: state.providerModels[id]?.models || [],
                 error: error.message || "could not load models",
+                errorKind: error.kind || null,
                 loading: false,
                 expiresAt: Date.now() + 10000,
                 fetchedAt: state.providerModels[id]?.fetchedAt || null
@@ -200,7 +202,15 @@ export function layerPickerGroups(setting, catalog) {
             loadProviderModels(entry.id);
         }
 
-        groups.push({ name: entry.id, prefix: entry.id, models: list ? [...list.models] : [] });
+        /* the group says how its list stands: loading, failed (and why), or loaded */
+        groups.push({
+            name: entry.id,
+            prefix: entry.id,
+            models: list ? [...list.models] : [],
+            loading: !list || Boolean(list.loading),
+            error: list?.error || null,
+            errorKind: list?.errorKind || null
+        });
     }
 
     /* the value in effect always has a home in its own group; a bare

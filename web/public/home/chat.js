@@ -20,7 +20,7 @@ import { render } from "../vendor/preact.module.js";
 import { api, html, storageGet, storageSet } from "./api.js";
 import { MessageLog, ChatSidebar } from "./chat-view.js";
 import { Composer, hugViewport } from "./chat-composer.js";
-import { checkModelChoice } from "./chat-models.js";
+import { checkModelChoice, fetchModelGroups } from "./chat-models.js";
 import { openConversationSheet, openChatMenuSheet } from "./chat-sheet.js";
 import { openModelSheet, shortModel } from "./chat-model-sheet.js";
 import { readFiles } from "./chat-files.js";
@@ -46,7 +46,8 @@ const state = {
     loaded: false,
     failed: null,
     model: storageGet(MODEL_KEY) || "",
-    modelGroups: null
+    modelGroups: null,
+    modelsError: null
 };
 
 let container = null;
@@ -80,13 +81,10 @@ async function refreshList() {
    list. `refresh` asks the server to fetch the lists again now. */
 async function loadModels({ refresh = false } = {}) {
 
-    try {
-        const { groups } = await api(`/api/chats/models${refresh ? "?refresh=1" : ""}`);
-        state.modelGroups = Array.isArray(groups) ? groups : [];
-    } catch {
-        state.modelGroups = state.modelGroups || [];
-        return;
-    }
+    const { groups, error } = await fetchModelGroups(api, { refresh });
+    state.modelsError = error;
+    state.modelGroups = groups || state.modelGroups || [];
+    if (error) return;
 
     /* a choice saved bare by the old "default" group gets its provider prefix back (chat-models.js) */
     const check = state.model ? checkModelChoice(state.model, state.modelGroups) : null;
@@ -376,6 +374,7 @@ function openModels(event) {
     openModelSheet({
         model: state.model,
         groups: state.modelGroups,
+        error: state.modelsError,
         onPick: setModel,
         onRefresh: () => setModel(REFRESH_MODELS),
         trigger: event.currentTarget

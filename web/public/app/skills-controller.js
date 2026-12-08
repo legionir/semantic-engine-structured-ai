@@ -15,9 +15,10 @@
 */
 
 import { state, touch } from "./store.js";
-import { el, notifyError } from "./console-core.js";
+import { el } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
 import { writeTaskDraft } from "./composer-controller.js";
+import { notify, isNetworkError } from "../ui/notify.js";
 
 
 const cache = { key: null, at: 0, data: null, pending: null };
@@ -326,7 +327,7 @@ export async function openSkillsModal() {
     try {
         data = await loadSkills({ force: true });
     } catch (error) {
-        notifyError(error.message);
+        notify(error.message, { retry: isNetworkError(error) ? openSkillsModal : null });
         return null;
     }
 

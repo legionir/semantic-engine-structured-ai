@@ -53,6 +53,9 @@ const backdrops = () =>
 const errorBubbles = () =>
     [...byId("chat").querySelectorAll(".bubble")].filter(bubble => bubble.className.includes("error"));
 
+/* a failed operation is a toast (ui/notify.js), not a chat bubble */
+const errorToasts = () => [...document.querySelectorAll(".s-toast.s-toast-error")];
+
 
 /* one broken scenario file must not take the whole runner down with it */
 async function runScenario(name, ctx) {
@@ -102,7 +105,7 @@ async function behaviour() {
 
     await runScenario("./scenarios/rendering", { test, console_, settle, byId, card, requests });
 
-    await runScenario("./scenarios/failures", { test, console_, settle, byId, card, backdrops, errorBubbles, Modal });
+    await runScenario("./scenarios/failures", { test, console_, settle, byId, card, backdrops, errorBubbles, errorToasts, Modal });
 }
 
 

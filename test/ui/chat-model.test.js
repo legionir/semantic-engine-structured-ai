@@ -192,6 +192,91 @@ async function main() {
         assert.strictEqual(partial.value, STALE);
     });
 
+    await test("C3-3: the model sheet says loading, a failed request (with Retry), a failed provider and no provider", async () => {
+
+        const { openModelSheet } = await load("home/chat-model-sheet.js");
+        const { fetchModelGroups } = await load("home/chat-models.js");
+        const open = async options => {
+            const sheet = openModelSheet({ model: "", onPick: () => {}, trigger: null, ...options });
+            await waitFor(() => document.querySelector(".chat-model-sheet"), { label: "the model sheet" });
+            return { sheet, body: document.querySelector(".chat-model-sheet") };
+        };
+
+        /* still loading: groups not here yet */
+        let { sheet, body } = await open({ groups: null, onRefresh: null });
+        assert.match(body.querySelector(".chat-model-loading").textContent, /Loading models/);
+        await sheet.close();
+        await waitFor(() => !document.querySelector(".chat-model-sheet"), { label: "closed" });
+
+        /* the whole request failed: the error, what to do, and a Retry that refreshes */
+        const failure = await fetchModelGroups(async () => { throw new TypeError("Failed to fetch"); });
+        assert.strictEqual(failure.groups, null);
+        assert.strictEqual(failure.error.kind, "unreachable");
+        let refreshed = 0;
+        ({ sheet, body } = await open({ groups: [], error: failure.error, onRefresh: () => { refreshed += 1; } }));
+        const banner = body.querySelector(".chat-model-error");
+        assert.match(banner.textContent, /Could not load models: Failed to fetch\. The endpoint could not be reached/);
+        assert.strictEqual(body.querySelector(".chat-model-empty"), null, "a failure is never shown as an empty list");
+        banner.querySelector(".chat-model-retry").dispatch("click");
+        await waitFor(() => refreshed === 1, { label: "Retry refreshed the list" });
+        await waitFor(() => !document.querySelector(".chat-model-sheet"), { label: "closed on Retry" });
+
+        /* one provider failed (the server's group shape): its own note, kind hint and Retry */
+        ({ sheet, body } = await open({
+            groups: [GROUPS[1], { name: "down", prefix: "down", models: [], error: "The down model endpoint returned HTTP 401.", error_kind: "auth" }],
+            onRefresh: () => {}
+        }));
+        const note = body.querySelector(".chat-model-failed");
+        assert.match(note.textContent, /^down: the model list could not be loaded: The down model endpoint returned HTTP 401\. The provider refused the API key/);
+        assert.ok(note.querySelector(".chat-model-retry"));
+        assert.ok(body.querySelector(".s-row[data-value='openai/gpt-4o']"), "the working provider still lists");
+        await sheet.close();
+        await waitFor(() => !document.querySelector(".chat-model-sheet"), { label: "closed" });
+
+        /* loaded, but no provider at all */
+        ({ sheet, body } = await open({ groups: [], onRefresh: null }));
+        assert.match(body.querySelector(".chat-model-empty").textContent, /No provider is configured yet/);
+        await sheet.close();
+    });
+
+    await test("C3-3: the settings picker shows each provider group's state, with Retry on a failure", async () => {
+
+        global.Modal = require(path.join(PUBLIC, "modal.js"));
+        const { openModelPicker } = await load("app/model-picker.js");
+        let refreshed = 0;
+        const handle = openModelPicker({
+            title: "Main model",
+            current: "",
+            list: () => ({ models: [], loading: false, error: null }),
+            groups: () => [
+                { name: "ok", prefix: "ok", models: ["m1"], loading: false, error: null },
+                { name: "slow", prefix: "slow", models: [], loading: true, error: null },
+                { name: "bad", prefix: "bad", models: [], loading: false, error: "The bad model endpoint returned HTTP 404.", errorKind: "not_found" },
+                { name: "none", prefix: "none", models: [], loading: false, error: null }
+            ],
+            regions: [],
+            onChoose: () => {},
+            onRefresh: () => { refreshed += 1; }
+        });
+        await waitFor(() => document.querySelector(".model-picker"), { label: "the picker" });
+        const states = [...document.querySelectorAll(".model-picker-group-state")].map(node => node.textContent.trim());
+        assert.strictEqual(states.length, 3, JSON.stringify(states));
+        assert.match(states[0], /Loading models/);
+        assert.match(states[1], /HTTP 404\. The endpoint has no model list at this URL/);
+        assert.match(states[2], /lists no models/);
+        document.querySelector(".model-picker-group-retry").dispatch("click");
+        assert.strictEqual(refreshed, 1, "Retry fetches the lists again");
+        if (handle && typeof handle.close === "function") handle.close();
+    });
+
+    await test("C3-3: modelErrorText puts the provider message first, then what to do for its kind", async () => {
+
+        const { modelErrorText, modelErrorHint } = await load("ui/model-errors.js");
+        assert.strictEqual(modelErrorText("HTTP 401.", "auth"), "Could not load models: HTTP 401. The provider refused the API key — check it in LLM Settings → Providers.");
+        assert.strictEqual(modelErrorHint("unknown"), "");
+        assert.strictEqual(modelErrorText("odd", "config", "Lead"), "Lead: odd.");
+    });
+
     const failed = results.filter(item => !item.ok);
     console.log(`\n${results.length - failed.length}/${results.length} passed`);
     process.exit(failed.length === 0 ? 0 : 1);

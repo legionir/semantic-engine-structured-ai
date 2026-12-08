@@ -12,10 +12,11 @@ import { state, touch } from "./store.js";
 import { mountInModal } from "./dom.js";
 import { APPROVAL_MODES, controlKind, isLlmSetting, isModelSetting, modelCatalogConfigChanged } from "./settings-view.js";
 import { SettingsBody } from "./settings-body.js";
-import { failureText, notifyError } from "./console-core.js";
+import { failureText } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { forgetProviderModels } from "./providers-view.js";
+import { notify } from "../ui/notify.js";
 
 
 /* one aggregate request per catalog; a failure is kept for 10 s so a
@@ -42,7 +43,7 @@ function loadModelCatalog({ refresh = false } = {}) {
                 state.modelRoles = payload.roles;
             }
             if (!response.ok) {
-                throw new Error(payload.error || `Model endpoint returned HTTP ${response.status}.`);
+                throw Object.assign(new Error(payload.error || `Model endpoint returned HTTP ${response.status}.`), { kind: payload.kind || null });
             }
             if (!Array.isArray(payload.models) || !payload.byRole) {
                 throw new Error(payload.error || "Model endpoint returned an invalid catalog.");
@@ -62,7 +63,7 @@ function loadModelCatalog({ refresh = false } = {}) {
             entry.expiresAt = Date.now() + 10_000;
             if (state.modelCatalog === entry) {
                 state.modelCatalogLoading = false;
-                state.modelCatalogResult = { error: error.message };
+                state.modelCatalogResult = { error: error.message, kind: error.kind || null };
                 touch("settings");
             }
             throw error;
@@ -357,12 +358,12 @@ async function saveRuntimePolicy({ url, body, apply, revert, label }) {
         if (!response.ok) {
             revert();
             touch("header");
-            notifyError(await failureText(response, `${label} was not changed`));
+            notify(await failureText(response, `${label} was not changed`));
         }
     } catch (error) {
         revert();
         touch("header");
-        notifyError(`${label} was not changed: ${error.message || "network error"}`);
+        notify(`${label} was not changed: ${error.message || "network error"}`, { retry: () => saveRuntimePolicy({ url, body, apply, revert, label }) });
     }
 }
 
