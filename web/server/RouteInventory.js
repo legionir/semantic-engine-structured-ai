@@ -105,6 +105,7 @@ const ROUTES = Object.freeze([
     ["GET", "/api/chats/:id"],
     ["DELETE", "/api/chats/:id"],
     ["POST", "/api/chats/:id/messages"],
+    ["POST", "/api/chats/:id/stop"],
     ["GET", "/api/preview"],
     ["POST", "/api/preview/links"],
     ["POST", "/api/preview/tunnels"],

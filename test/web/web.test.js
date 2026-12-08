@@ -1,3 +1,4 @@
+const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
 const http = require("http");
@@ -456,8 +457,24 @@ async function main() {
     await runScenario("./web-cases/02-a-loop-is-reported-as-an", ctx);
     await runScenario("./web-cases/03-a-second-task-is-refused-while", ctx);
     await runScenario("./web-cases/04-reasoning-reaches-a-live-console-not", ctx);
-    await runScenario("./web-cases/05-discussion", ctx);
 
+    await test("HC-4: the direct-chat Stop route reports an idle chat without changing it", async () => {
+
+        const created = await request("POST", "/api/chats", {});
+        assert.equal(created.status, 201);
+        assert.ok(created.body.chat.id);
+
+        const stopped = await request("POST", `/api/chats/${created.body.chat.id}/stop`, {});
+        assert.equal(stopped.status, 200);
+        assert.deepStrictEqual(stopped.body, { stopped: false });
+
+        const unchanged = await request("GET", `/api/chats/${created.body.chat.id}`);
+        assert.equal(unchanged.status, 200);
+        assert.equal(unchanged.body.chat.pending, false);
+        assert.deepStrictEqual(unchanged.body.chat.messages, []);
+    });
+
+    await runScenario("./web-cases/05-discussion", ctx);
 
     const failed =
         results.filter(item => !item.ok);

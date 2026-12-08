@@ -17,6 +17,7 @@
 |   PUT    /api/chats/:id/pin                 {pinned} — the sheet's PINNED group
 |   DELETE /api/chats/:id                     delete it
 |   POST   /api/chats/:id/messages            {content, attachments, model} → answer
+|   POST   /api/chats/:id/stop                stop waiting for the answer (HC-4)
 |
 | Widgets are read by any signed-in token and changed only with the admin
 | token (a widget makes the server fetch a URL). The direct chat spends
@@ -33,7 +34,7 @@ const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 
 const WIDGET_PATH = /^\/api\/dashboard\/widgets\/([^/]+)(\/data)?$/;
-const CHAT_PATH = /^\/api\/chats\/([^/]+)(\/pin|\/messages)?$/;
+const CHAT_PATH = /^\/api\/chats\/([^/]+)(\/pin|\/messages|\/stop)?$/;
 
 
 async function jsonBody(req, maxBytes) {
@@ -206,6 +207,11 @@ async function chatRoutes(ctx, request) {
         const chat = await DirectChat.setPinned(id, body.pinned === true);
 
         sendJson(res, 200, { chat });
+        return true;
+    }
+
+    if (match[2] === "/stop" && req.method === "POST") {
+        sendJson(res, 200, { stopped: DirectChat.stop(id) });
         return true;
     }
 

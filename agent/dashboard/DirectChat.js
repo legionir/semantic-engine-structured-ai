@@ -13,7 +13,8 @@
 | An image is sent to the model as an image (unless MODEL_IMAGE_INPUT is
 | off); a text file is placed in the message as text. Attachments stay
 | in the file so later turns still see them, and are left out of what the
-| browser reads back, which needs only their names and sizes.
+| browser reads back, which needs only their names and sizes. Stop (HC-4)
+| drops the wait for an answer and frees the chat.
 */
 
 const crypto = require("crypto");
@@ -34,7 +35,8 @@ const SYSTEM_PROMPT = [
     "Answer in the language the user writes in. Use Markdown when it helps (lists, code blocks), and keep answers as short as the question allows."
 ].join(" ");
 
-const pending = new Set();
+/* the chats waiting for an answer, each with the Stop that drops it (HC-4) */
+const pending = new Map();
 
 /*
 | Review #11: every read-modify-write of one chat file runs under that
@@ -356,6 +358,18 @@ function unwrapEnvelope(text) {
 }
 
 
+/* a saved choice whose first segment is no provider: say how to fix it */
+function failureText(error, chosen) {
+
+    const unknownProvider = error && (error.code === "unknown_provider" || /unknown provider/i.test(String(error.message || "")));
+    const hint = unknownProvider && chosen
+        ? ` The saved model "${chosen.slice(0, 120)}" does not name a configured provider: choose the model again from the picker.`
+        : "";
+
+    return `The model request failed: ${String(error?.message || error).slice(0, 500)}${hint}`;
+}
+
+
 /*
 | Adds the user's message, asks the model and adds its answer. While the
 | model is answering the chat is marked pending; a second message is
@@ -396,7 +410,8 @@ async function send(id, input, deps) {
     }
 
     chat.updated_at = now;
-    pending.add(id);
+    const stopper = new AbortController();
+    pending.set(id, stopper);
 
     try {
 
@@ -419,7 +434,9 @@ async function send(id, input, deps) {
 
         try {
 
-            const response = await callAI({
+            /* HC-4: Stop drops the wait; a late answer is discarded */
+            const stopped = new Promise((resolve, reject) => stopper.signal.addEventListener("abort", () => reject(Object.assign(new Error("stopped"), { stopped: true }))));
+            const response = await Promise.race([stopped, callAI({
                 messages: [
                     { role: "system", content: SYSTEM_PROMPT },
                     ...history.map(message => ({ role: message.role, content: modelContent(message, imagesAllowed) }))
@@ -429,7 +446,7 @@ async function send(id, input, deps) {
                 responseFormat: null,
                 role: "MAIN",
                 scope: "chat"
-            });
+            })]);
 
             reply = {
                 role: "assistant",
@@ -439,14 +456,9 @@ async function send(id, input, deps) {
 
         } catch (error) {
 
-            /* a choice saved before the picker named its provider (or one
-               whose provider was removed) reads its first segment as a
-               provider id: say how to fix it, not only what broke */
-            const unknownProvider = error && (error.code === "unknown_provider" || /unknown provider/i.test(String(error.message || "")));
-            const hint = unknownProvider && chosen
-                ? ` The saved model "${chosen.slice(0, 120)}" does not name a configured provider: choose the model again from the picker.`
-                : "";
-            reply = { role: "error", content: `The model request failed: ${String(error.message || error).slice(0, 500)}${hint}`, model };
+            reply = error && error.stopped
+                ? { role: "error", content: "Stopped: the answer was not waited for.", stopped: true, model }
+                : { role: "error", content: failureText(error, chosen), model };
         }
 
         chat.messages.push({ id: `m-${crypto.randomBytes(4).toString("hex")}`, ...reply, at: new Date().toISOString() });
@@ -462,6 +474,18 @@ async function send(id, input, deps) {
 }
 
 
+/* HC-4: Stop the answer a chat is waiting for; false when it waits for none */
+function stop(id) {
+
+    const stopper = pending.get(id);
+
+    if (!stopper) return false;
+
+    stopper.abort();
+    return true;
+}
+
+
 module.exports = {
     ID_PATTERN,
     chatsDir,
@@ -471,5 +495,6 @@ module.exports = {
     setPinned,
     remove,
     send,
+    stop,
     unwrapEnvelope
 };
