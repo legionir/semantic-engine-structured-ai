@@ -296,3 +296,59 @@
 @media (pointer: coarse) {
   .chat-input { font-size: 16px; }
 }
+
+/* HC-4: Send becomes Stop while the model answers */
+.chat-composer .chat-tool.stop {
+  border-color: var(--s-line);
+  background: var(--s-surface-3);
+  color: var(--s-text);
+}
+
+.chat-composer .chat-tool.stop::before {
+  --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='6' width='12' height='12' rx='2' fill='%23fff'/%3E%3C/svg%3E");
+}
+
+.chat-composer .chat-tool.stop:disabled { opacity: .5; cursor: default; }
+
+/* HC-4: the error is a compact banner directly above the composer row */
+.chat-main > .chat-error {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  box-sizing: border-box;
+  padding: 0 0 0 var(--sp-3);
+  border: 1px solid var(--s-bad-line);
+  border-radius: var(--r-md);
+  background: var(--s-bad-soft);
+}
+
+.chat-error-text { flex: 1; min-width: 0; padding-block: var(--sp-2); }
+.chat-error .chat-retry { flex: none; margin: 0; }
+
+/* HC-4: the typing indicator replaces the "Thinking…" bubble */
+.bubble.typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+}
+
+.bubble.typing > span {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--s-text-muted);
+  animation: chat-typing 1.2s ease-in-out infinite;
+}
+
+.bubble.typing > span:nth-child(2) { animation-delay: .15s; }
+.bubble.typing > span:nth-child(3) { animation-delay: .3s; }
+
+@keyframes chat-typing {
+  0%, 60%, 100% { opacity: .3; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble.typing > span { animation: none; opacity: .6; }
+}

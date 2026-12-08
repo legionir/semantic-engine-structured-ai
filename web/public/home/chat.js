@@ -18,7 +18,7 @@
 
 import { render } from "../vendor/preact.module.js";
 import { api, html, storageGet, storageSet } from "./api.js";
-import { MessageLog, when } from "./chat-view.js";
+import { MessageLog, ChatSidebar } from "./chat-view.js";
 import { Composer, hugViewport } from "./chat-composer.js";
 import { checkModelChoice } from "./chat-models.js";
 import { openConversationSheet, openChatMenuSheet } from "./chat-sheet.js";
@@ -41,6 +41,7 @@ const state = {
     chat: null,
     files: [],
     sending: false,
+    stopping: false,
     error: "",
     loaded: false,
     failed: null,
@@ -285,10 +286,32 @@ async function doSend(content, files, textarea = null) {
         }
     } finally {
         state.sending = false;
+        state.stopping = false;
     }
 
     draw();
     scrollToEnd();
+}
+
+
+/* HC-4: Stop asks the server to drop the wait; the send in flight then
+   comes back with the chat and its "Stopped" note */
+async function stopSend() {
+
+    const id = state.chat?.id;
+
+    if (!state.sending || state.stopping || !id) return;
+
+    state.stopping = true;
+    draw();
+
+    try {
+        await api(`/api/chats/${encodeURIComponent(id)}/stop`, { method: "POST", body: {} });
+    } catch (error) {
+        state.stopping = false;
+        state.error = error.message;
+        draw();
+    }
 }
 
 
@@ -378,21 +401,8 @@ function Chat() {
     const messages = chat ? chat.messages : [];
 
     return html`
-        <aside class="chat-sidebar" aria-label="Chats">
-            <button type="button" class="chat-new" onClick=${newChat}>New chat</button>
-            <ul class="chat-list">
-                ${state.chats.map(item => html`
-                    <li key=${item.id}>
-                        <button type="button" class=${`chat-list-item${chat && chat.id === item.id ? " active" : ""}`}
-                            aria-current=${chat && chat.id === item.id ? "true" : undefined}
-                            onClick=${() => openChat(item.id)}>
-                            <span class="chat-list-title">${item.title}</span>
-                            <span class="chat-list-meta">${when(item.updated_at)}</span>
-                        </button>
-                    </li>`)}
-            </ul>
-            ${state.loaded && state.chats.length === 0 && html`<p class="home-muted">No chats yet.</p>`}
-        </aside>
+        <${ChatSidebar} chats=${state.chats} current=${chat ? chat.id : null} loaded=${state.loaded}
+            onNew=${newChat} onOpen=${openChat} />
 
         <div class="chat-main">
         <header class="chat-head">
@@ -430,9 +440,11 @@ function Chat() {
 
         <${Composer}
             sending=${state.sending}
+            stopping=${state.stopping}
             error=${state.error}
             files=${state.files}
             onSend=${sendFromComposer}
+            onStop=${stopSend}
             onRetry=${state.failed ? retry : null}
             onRemoveFile=${removeFile}
             onAddFiles=${addFiles}

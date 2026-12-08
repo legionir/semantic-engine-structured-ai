@@ -31,14 +31,14 @@ function autogrow(event) {
 }
 
 
-export function Composer({ sending, error, files, onSend, onRetry, onRemoveFile, onAddFiles, onKeyDown, onPaste }) {
+/*
+| HC-4: the draft files, then the error as a compact banner directly above
+| the composer row (where the eye already is), then the row itself. While
+| a message is out Send becomes Stop, which drops the wait for the answer.
+*/
+export function Composer({ sending, stopping = false, error, files, onSend, onStop = null, onRetry, onRemoveFile, onAddFiles, onKeyDown, onPaste }) {
 
     return html`
-        ${error && html`
-            <p class="chat-error" role="alert">${error}
-                ${onRetry && html`<button type="button" class="chat-retry" onClick=${onRetry}>Retry</button>`}
-            </p>`}
-
         ${files.length > 0 && html`
             <ul class="chat-files chat-draft-files" aria-label="Files to send">
                 ${files.map((file, index) => html`
@@ -47,6 +47,12 @@ export function Composer({ sending, error, files, onSend, onRetry, onRemoveFile,
                             onClick=${() => onRemoveFile(index)}>×</button>
                     </li>`)}
             </ul>`}
+
+        ${error && html`
+            <div class="chat-error" role="alert">
+                <span class="chat-error-text">${error}</span>
+                ${onRetry && html`<button type="button" class="chat-retry" onClick=${onRetry}>Retry</button>`}
+            </div>`}
 
         <form class="chat-composer" onSubmit=${event => {
             event.preventDefault();
@@ -60,7 +66,10 @@ export function Composer({ sending, error, files, onSend, onRetry, onRemoveFile,
             <textarea class="chat-input" rows="1" placeholder="Message the model…" aria-label="Message"
                 onInput=${autogrow}
                 onKeyDown=${onKeyDown} onPaste=${onPaste}></textarea>
-            <button type="submit" class="chat-tool send" title="Send" aria-label="Send" disabled=${sending}></button>
+            ${sending && onStop
+                ? html`<button type="button" class="chat-tool stop" title="Stop" aria-label="Stop answering"
+                    disabled=${stopping} onClick=${onStop}></button>`
+                : html`<button type="submit" class="chat-tool send" title="Send" aria-label="Send" disabled=${sending}></button>`}
         </form>`;
 }
 

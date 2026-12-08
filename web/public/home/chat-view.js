@@ -60,6 +60,38 @@ export function MessageLog({ messages, sending, empty, onScroll }) {
             onScroll=${onScroll}>
             ${messages.length === 0 && empty}
             ${messages.map(message => html`<${Message} key=${message.id} message=${message} />`)}
-            ${sending && html`<div class="chat-message assistant"><div class="bubble pending">Thinking…</div></div>`}
+            ${sending && html`<${Typing} />`}
         </div>`;
+}
+
+
+/* HC-4: three dots while the model answers, announced once as a status */
+export function Typing() {
+
+    return html`
+        <div class="chat-message assistant chat-typing" role="status" aria-label="The model is answering">
+            <div class="bubble typing" aria-hidden="true"><span></span><span></span><span></span></div>
+        </div>`;
+}
+
+
+/* the wide-screen list of chats beside the conversation */
+export function ChatSidebar({ chats, current, loaded, onNew, onOpen }) {
+
+    return html`
+        <aside class="chat-sidebar" aria-label="Chats">
+            <button type="button" class="chat-new" onClick=${onNew}>New chat</button>
+            <ul class="chat-list">
+                ${chats.map(item => html`
+                    <li key=${item.id}>
+                        <button type="button" class=${`chat-list-item${current === item.id ? " active" : ""}`}
+                            aria-current=${current === item.id ? "true" : undefined}
+                            onClick=${() => onOpen(item.id)}>
+                            <span class="chat-list-title">${item.title}</span>
+                            <span class="chat-list-meta">${when(item.updated_at)}</span>
+                        </button>
+                    </li>`)}
+            </ul>
+            ${loaded && chats.length === 0 && html`<p class="home-muted">No chats yet.</p>`}
+        </aside>`;
 }
