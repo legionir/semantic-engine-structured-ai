@@ -397,7 +397,7 @@ async function main() {
 
         const report = await runner.runHooks(
             "before_task",
-            runner.executionContext(),
+            await runner.executionContext(),
             run.main_agent_definition
         );
 
@@ -488,7 +488,7 @@ async function main() {
 
         const report = await runner.runHooks(
             "after_task",
-            runner.executionContext(),
+            await runner.executionContext(),
             run.main_agent_definition
         );
 
@@ -583,7 +583,7 @@ async function main() {
 
         const first = await runner.runHooks(
             "before_task",
-            runner.executionContext(),
+            await runner.executionContext(),
             run.main_agent_definition
         );
         assert.equal(first.stopped, true);
@@ -592,7 +592,7 @@ async function main() {
         /* a later phase must short-circuit instead of dispatching its hooks */
         const second = await runner.runHooks(
             "after_task",
-            runner.executionContext(),
+            await runner.executionContext(),
             run.main_agent_definition
         );
         assert.equal(second.stopped, true);

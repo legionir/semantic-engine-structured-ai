@@ -82,7 +82,7 @@ class HookExecution {
                 );
 
             paths =
-                this.toolRuntime.telemetry.dirtyFiles(this.currentRun()?.id || null);
+                await this.toolRuntime.telemetry.dirtyFiles(this.currentRun()?.id || null);
 
             if (paths.length === 0) {
                 paths = dirtyPathsFromStatus(status.stdout);

@@ -167,7 +167,7 @@ async function main() {
 
     await test("telemetry, repository detection, review and snapshots run no planted program", async () => {
         clearMarks();
-        require("../../agent/runtime/Telemetry")._gitStatusMap(workspace);
+        await require("../../agent/runtime/Telemetry")._gitStatusMap(workspace);
         const { RepositoryDetector } = require("../../agent/runtime/RepositoryDetector");
         const detected = await new RepositoryDetector({ timeoutMs: 10000 }).refresh(workspace);
         assert.equal(detected.type, "git");
@@ -175,6 +175,37 @@ async function main() {
         assert.ok(JSON.stringify(diff).includes("three"));
         await require("../../agent/runtime/RunSnapshots").capture(workspace, "safegit1", "before").catch(() => null);
         assert.deepEqual(marks(), []);
+    });
+
+    await test("git runs beside the event loop, never blocking it (nightly slow git)", async () => {
+        if (process.platform === "win32") return;
+        /* a git that takes 250 ms per call: a blocking call freezes every
+           timer for that long, an asynchronous one lets them tick */
+        const slow = fs.mkdtempSync(path.join(os.tmpdir(), "safe-git-slow-"));
+        const real = (process.env.PATH || "").split(path.delimiter)
+            .map(dir => path.join(dir, "git"))
+            .find(file => { try { fs.accessSync(file, fs.constants.X_OK); return true; } catch { return false; } });
+        fs.writeFileSync(path.join(slow, "git"), `#!/bin/sh\nsleep 0.25\nexec "${real}" "$@"\n`, { mode: 0o755 });
+        const pathBefore = process.env.PATH;
+        process.env.PATH = `${slow}${path.delimiter}${pathBefore}`;
+        let last = Date.now();
+        let longest = 0;
+        const timer = setInterval(() => {
+            longest = Math.max(longest, Date.now() - last);
+            last = Date.now();
+        }, 5);
+        try {
+            const started = Date.now();
+            await require("../../agent/runtime/Telemetry")._gitStatusMap(workspace);
+            await SafeGit.runGit(["rev-parse", "--show-toplevel"], { cwd: workspace });
+            const elapsed = Date.now() - started;
+            assert.ok(elapsed >= 750, `the slow git was not used (${elapsed} ms)`);
+            assert.ok(longest < 200, `the event loop stood still for ${longest} ms during git`);
+        } finally {
+            clearInterval(timer);
+            process.env.PATH = pathBefore;
+            fs.rmSync(slow, { recursive: true, force: true });
+        }
     });
 
     await test("GIT_RUN_REPO_HOOKS lets the repository hooks run on commit", async () => {

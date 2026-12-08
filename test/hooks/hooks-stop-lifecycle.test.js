@@ -224,13 +224,13 @@ async function main() {
             ]
         });
 
-        const first = await runner.runHooks("before_task", runner.executionContext());
+        const first = await runner.runHooks("before_task", await runner.executionContext());
 
         assert.equal(first.stopped, true);
         assert.equal(first.stopped_by, "guard");
         assert.match(first.stop_reason, /hook guard failed with on_failure: stop/);
 
-        const second = await runner.runHooks("after_task", runner.executionContext());
+        const second = await runner.runHooks("after_task", await runner.executionContext());
 
         assert.equal(second.stopped, true, "the later phase still reports the stop");
         assert.equal(second.stopped_by, "guard", "and says which hook caused it");
@@ -262,7 +262,7 @@ async function main() {
             ]
         });
 
-        await runner.runHooks("before_task", runner.executionContext());
+        await runner.runHooks("before_task", await runner.executionContext());
 
         const finalized = await runner.applyAfterTaskHooks(
             {
@@ -295,7 +295,7 @@ async function main() {
             declarations: [hook("commit", "after_task", "report")]
         });
 
-        const report = await runner.runHooks("after_task", runner.executionContext());
+        const report = await runner.runHooks("after_task", await runner.executionContext());
         const failed = report.results.find(
             item => item.status === "failed" && item.on_failure === "stop"
         );
@@ -454,7 +454,7 @@ async function main() {
 
             const firstBefore = await runtime.runHooks(
                 "before_task",
-                runtime.hookExecutionContext()
+                await runtime.hookExecutionContext()
             );
 
             assert.equal(firstBefore.stopped, true);
@@ -472,7 +472,7 @@ async function main() {
 
             const secondBefore = await runtime.runHooks(
                 "before_task",
-                runtime.hookExecutionContext()
+                await runtime.hookExecutionContext()
             );
 
             assert.equal(

@@ -82,7 +82,7 @@ function git(cwd, argv, { env = {}, input = null, encoding = "utf8" } = {}) {
 
     return new Promise((resolve, reject) => {
 
-        const child = execGit(
+        const started = execGit(
             argv,
             {
                 cwd,
@@ -104,7 +104,7 @@ function git(cwd, argv, { env = {}, input = null, encoding = "utf8" } = {}) {
         );
 
         if (input !== null) {
-            child.stdin.end(input);
+            started.then(child => child && child.stdin.end(input));
         }
     });
 }

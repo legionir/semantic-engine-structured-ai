@@ -432,8 +432,8 @@ async function main() {
         await tools.executeTool("fs_write", { path: "prov-b.txt", content: "b" }, ctxB);
         await tools.executeTool("fs_write", { path: "prov-a.txt", content: "a" }, ctxA);
 
-        const changedB = tools.telemetry.changedFiles(ctxB.runId);
-        const changedA = tools.telemetry.changedFiles(ctxA.runId);
+        const changedB = await tools.telemetry.changedFiles(ctxB.runId);
+        const changedA = await tools.telemetry.changedFiles(ctxA.runId);
 
         assert.ok(changedB.includes("prov-b.txt"), `B lost its own change: ${JSON.stringify(changedB)}`);
         assert.ok(!changedB.includes("prov-a.txt"), "A's change leaked into B");
@@ -448,11 +448,11 @@ async function main() {
             ctxB
         );
 
-        assert.ok(tools.telemetry.changedFiles(ctxB.runId).includes("prov-abs.txt"));
+        assert.ok((await tools.telemetry.changedFiles(ctxB.runId)).includes("prov-abs.txt"));
 
         /* B's repository status is read from ROOT_B, not from the process workspace */
 
-        assert.ok(tools.telemetry.dirtyFiles(ctxB.runId).includes("prov-b.txt"));
+        assert.ok((await tools.telemetry.dirtyFiles(ctxB.runId)).includes("prov-b.txt"));
     });
 
 

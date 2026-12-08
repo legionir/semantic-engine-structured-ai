@@ -8,6 +8,8 @@
 */
 
 const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
 
 
 module.exports = async function endToEndCases(ctx) {
@@ -118,7 +120,7 @@ module.exports = async function endToEndCases(ctx) {
                                 id: `call_${number}`,
                                 name: "terminal_exec",
                                 arguments: {
-                                    command: `"${process.execPath}" -e "setTimeout(() => {}, 1500)"`
+                                    command: `"${process.execPath}" sleeper.js ${number}`
                                 },
                                 depends_on: []
                             }))
@@ -131,15 +133,18 @@ module.exports = async function endToEndCases(ctx) {
                 };
             });
 
-        const startedAt = Date.now();
+        /* each sleeper notes when it started and ended, in the workspace */
+        const sleeper = [
+            "const fs = require('fs');",
+            "const n = process.argv[2];",
+            "fs.writeFileSync('start-' + n, String(Date.now()));",
+            "setTimeout(() => fs.writeFileSync('end-' + n, String(Date.now())), 1500);"
+        ].join("\n");
 
         const run =
             await runAgent(stub.port, {
                 AGENT_APPROVAL: "auto"
-            });
-
-        const elapsed =
-            Date.now() - startedAt;
+            }, workspace => fs.writeFileSync(path.join(workspace, "sleeper.js"), sleeper));
 
         await stub.close();
 
@@ -160,11 +165,17 @@ module.exports = async function endToEndCases(ctx) {
             );
         }
 
-        /* three sleeps of 1500 ms in sequence take 4500 ms; the margin
-           leaves room for a slow runner (Windows CI) starting the agent */
+        /* parallel means every sleeper started before any of them ended;
+           in sequence each one starts after the previous one's 1500 ms.
+           Order, not the run's wall time: starting the agent and its git
+           snapshots cost what they cost on a slow runner. */
+        const mark = name => Number(fs.readFileSync(path.join(run.workspace, name), "utf8"));
+        const starts = [1, 2, 3].map(number => mark(`start-${number}`));
+        const ends = [1, 2, 3].map(number => mark(`end-${number}`));
+
         assert.ok(
-            elapsed < 3800,
-            `three parallel sleeps took ${elapsed} ms, they were not parallel`
+            Math.max(...starts) < Math.min(...ends),
+            `the three sleeps did not overlap (starts ${starts}, ends ${ends}); they were not parallel`
         );
 
         run.cleanup();

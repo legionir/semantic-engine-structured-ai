@@ -4,6 +4,12 @@ name: Nightly slow git
 # is fast. Every night the full suite runs with each git call slowed by
 # 0.4 s, so a test that guesses at timing instead of waiting for the
 # state fails here first.
+#
+# A turn makes a few dozen git calls one after the other (snapshots,
+# status, diff), so it really is many seconds slower here. TEST_TIME_SCALE
+# stretches the deadlines of state waits (test/helpers/wait-for.js) to
+# match; a wait still ends as soon as its state holds, and a test that
+# measures wall time instead of order still fails.
 
 on:
   schedule:
@@ -39,6 +45,8 @@ jobs:
           chmod +x "$dir/git"
           echo "$dir" >> "$GITHUB_PATH"
       - name: Run the suite
+        env:
+          TEST_TIME_SCALE: "4"
         run: |
           command -v git
           node ci/run-tests.js --out out.txt --junit junit.xml

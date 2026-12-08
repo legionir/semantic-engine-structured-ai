@@ -1,4 +1,4 @@
-const { execGitSync } = require("../tools/git/SafeGit");
+const { runGit } = require("../tools/git/SafeGit");
 const nodePath = require("path");
 
 const settings = require("../config");
@@ -85,12 +85,17 @@ function normalisePath(value, root = WORKSPACE_ROOT) {
 }
 
 
-function gitStatusMap(root = WORKSPACE_ROOT) {
+/*
+| `git status` without blocking the event loop: telemetry runs inside the
+| server beside other runs and the console's event streams, and a
+| synchronous status froze every one of them for as long as git took.
+*/
+async function gitStatusMap(root = WORKSPACE_ROOT) {
 
     try {
 
-        const output =
-            execGitSync(
+        const { stdout: output } =
+            await runGit(
                 ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
                 {
                     cwd: root,
@@ -100,12 +105,11 @@ function gitStatusMap(root = WORKSPACE_ROOT) {
                     /* the 1 MiB default overflows on a workspace with many
                        untracked files, and the change list came back empty */
                     maxBuffer: 64 * 1024 * 1024,
-                    windowsHide: true,
-                    stdio: ["ignore", "pipe", "ignore"]
+                    windowsHide: true
                 }
             );
 
-        const records = output.split("\0").filter(Boolean);
+        const records = String(output || "").split("\0").filter(Boolean);
         const status = new Map();
 
         for (let index = 0; index < records.length; index++) {
@@ -133,6 +137,27 @@ function gitStatusMap(root = WORKSPACE_ROOT) {
     } catch {
         return new Map();
     }
+}
+
+
+/* the baseline status is read in the background; anything that compares
+   with it, and every tool of the run, waits for it first */
+function captureBaseline(target, root) {
+
+    target.baseline_git = new Map();
+    target.baseline_ready = gitStatusMap(root).then(status => {
+        target.baseline_git = status;
+    });
+
+    return target.baseline_ready;
+}
+
+
+function baselineReady(runId) {
+
+    const bucket = runId ? RUN_BUCKETS.get(runId) : null;
+
+    return (bucket || STATE).baseline_ready || Promise.resolve();
 }
 
 
@@ -326,12 +351,13 @@ function record({
 }
 
 
-function changedFiles(runId = Scope.currentRunId()) {
+async function changedFiles(runId = Scope.currentRunId()) {
 
     const bucket = runId ? RUN_BUCKETS.get(runId) : null;
+    await baselineReady(runId);
     const changed = new Set(bucket ? bucket.changed_files : STATE.changed_files);
     const baseline = bucket ? bucket.baseline_git : STATE.baseline_git;
-    const current = gitStatusMap((bucket && bucket.root) || activeProjectRoot());
+    const current = await gitStatusMap((bucket && bucket.root) || activeProjectRoot());
 
     for (const [file, code] of current) {
 
@@ -353,12 +379,12 @@ function changedFiles(runId = Scope.currentRunId()) {
 }
 
 
-function dirtyFiles(runId) {
+async function dirtyFiles(runId) {
 
     /* runId is accepted so hook callers can use one provenance API; dirty
        files are the live repository view and do not depend on the bucket. */
     const bucket = runId ? RUN_BUCKETS.get(runId) : null;
-    return [...gitStatusMap((bucket && bucket.root) || activeProjectRoot()).keys()]
+    return [...(await gitStatusMap((bucket && bucket.root) || activeProjectRoot())).keys()]
         .filter(file => file !== ".agent" && !file.startsWith(".agent/"))
         .sort();
 }
@@ -396,7 +422,7 @@ async function runtimeStats(args, context) {
         uptime_ms: Date.now() - STATE.started_at,
         total_calls: view.total_calls,
         total_failures: view.total_failures,
-        files_changed: changedFiles(view === STATE ? null : runId),
+        files_changed: await changedFiles(view === STATE ? null : runId),
         file_tracking_complete: changeTrackingComplete(view === STATE ? null : runId),
         tools: perTool,
         system: systemFigures()
@@ -425,8 +451,7 @@ function reset(runId, root) {
         RUN_BUCKETS.delete(runId);
         const bucket = bucketFor(runId);
         bucket.root = root || activeProjectRoot();
-        bucket.baseline_git = gitStatusMap(bucket.root);
-        return;
+        return captureBaseline(bucket, bucket.root);
     }
 
     STATE.started_at = Date.now();
@@ -436,7 +461,7 @@ function reset(runId, root) {
     STATE.recent.length = 0;
     STATE.changed_files.clear();
     STATE.change_tracking_complete = true;
-    STATE.baseline_git = gitStatusMap();
+    return captureBaseline(STATE);
 }
 
 
@@ -458,6 +483,7 @@ module.exports = {
     executedToolNames,
     changedFiles,
     dirtyFiles,
+    baselineReady,
     changeTrackingComplete,
     record,
     reset,
