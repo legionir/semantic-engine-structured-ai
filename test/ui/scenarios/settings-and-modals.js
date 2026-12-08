@@ -538,7 +538,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
 
         /* the header is one row: the name, then health and the run status */
         const brand = document.querySelector(".brand");
-        assert.deepEqual([...brand.children].filter(child => child.tagName !== "BUTTON").map(child => child.id || child.className), ["brand-home", "gatewayHealth", "statusText"]);
+        assert.deepEqual([...brand.children].filter(child => child.tagName !== "BUTTON").map(child => child.id || child.className), ["brand-home", "gatewayHealth", "statusText", "sandboxModeChip"], "then the test-mode chip (hidden outside test mode)");
         /* the name is the logo, one image per theme, linking home */
         const logo = brand.querySelector(":scope > a.brand-home");
         assert.equal(logo.getAttribute("href"), "/");

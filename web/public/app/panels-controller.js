@@ -26,6 +26,7 @@ import { openTaskChanges } from "./changes-controller.js";
 import { openReview } from "./quality-controller.js";
 import { deleteMessage, editMessage, isRewindable } from "./message-actions.js";
 import { OutcomeView } from "./run-outcome.js";
+import { mountSandboxNotice } from "./sandbox-notice.js";
 import { apiFetch } from "./auth-transport.js";
 import { showToast } from "../ui/toast.js";
 
@@ -284,6 +285,7 @@ export function mountViews() {
 
     /* UI-2.2/2.3/2.4: the end-of-run card above the composer */
     mount(el("runOutcome"), OutcomeView, ["run", "health", "composer"]);
+    mountSandboxNotice();
 
     bind(["approvals"], () => approvals.sync());
 

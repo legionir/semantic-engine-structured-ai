@@ -102,3 +102,97 @@
     padding: 0 18px;
     font-weight: 650;
 }
+
+/*
+| RT-11/U3: how terminal commands run, above the composer before a run.
+| Test mode is bad (red), no sandbox is warn (amber).
+*/
+.sandbox-banner-host:empty {
+    display: none;
+}
+
+.sandbox-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 6px 0 10px;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--s-warn-line);
+    background: var(--s-warn-soft);
+}
+
+.sandbox-banner.tone-danger {
+    border-color: var(--s-bad-line);
+    background: var(--s-bad-soft);
+}
+
+.sandbox-banner-label {
+    font-size: var(--fs-sm);
+    color: var(--s-warn);
+}
+
+.sandbox-banner.tone-danger .sandbox-banner-label {
+    color: var(--s-bad);
+}
+
+.sandbox-banner-text {
+    flex: 1 1 240px;
+    margin: 0;
+    font-size: var(--fs-sm);
+    line-height: var(--lh-normal);
+}
+
+.sandbox-banner-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.sandbox-banner-actions button {
+    min-height: var(--tap-min);
+}
+
+/* the header's red chip while the server is in test mode */
+.chip.sandbox-mode-chip {
+    color: var(--s-bad);
+    border-color: var(--s-bad-line);
+    background: var(--s-bad-soft);
+    font-weight: var(--fw-semibold);
+}
+
+/* M5-6: System → Server: health, why it is degraded, sandbox badge */
+.system-health-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+}
+
+.system-sandbox-badge {
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    border: 1px solid var(--s-line);
+    font-size: var(--fs-xs);
+}
+
+.system-sandbox-badge.tone-ok { color: var(--s-ok); border-color: color-mix(in srgb, var(--s-ok) 45%, transparent); }
+.system-sandbox-badge.tone-warn { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
+.system-sandbox-badge.tone-bad { color: var(--s-bad); border-color: var(--s-bad-line); background: var(--s-bad-soft); font-weight: var(--fw-semibold); }
+
+.system-sandbox-warning {
+    margin: 0 0 6px;
+    padding: 8px 10px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--s-bad-line);
+    background: var(--s-bad-soft);
+    color: var(--s-bad);
+    font-size: var(--fs-sm);
+}
+
+.system-health-causes {
+    margin: 0;
+    padding-inline-start: 18px;
+    font-size: var(--fs-sm);
+}

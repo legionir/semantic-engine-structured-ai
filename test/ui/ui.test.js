@@ -160,6 +160,10 @@ async function main() {
 
     await runScenario("./scenarios/run-outcome", { test, backdrops, console_ });
 
+    console.log("\nsandbox before a run, System → Server");
+
+    await runScenario("./scenarios/sandbox-notice", { test, backdrops, console_ });
+
     console.log("\nretry, resume and deep links");
 
     await runScenario("./scenarios/run-replay", { test, backdrops, console_ });
