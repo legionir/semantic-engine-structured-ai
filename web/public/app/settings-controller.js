@@ -241,9 +241,11 @@ export async function loadSettings() {
    only take effect after a restart (fixed at startup) are not editable
    here — they live in the environment file, and the modal's promise is
    "applied on next use, no restart" */
-function mountSettings(handle, kind) {
+function mountSettings(handle, kind, filter = "") {
 
-    const ui = { filter: "" };
+    /* openSettings({ filter }) opens already filtered (the sandbox banner's action) */
+    const initial = String(filter || "").trim().toLowerCase();
+    const ui = { filter: initial, initial };
     const llm = kind === "llm";
 
     const dispose = mountInModal(
@@ -281,7 +283,7 @@ function mountSettings(handle, kind) {
 }
 
 
-export function openSettings() {
+export function openSettings({ filter = "" } = {}) {
 
     if (state.settingsModal && state.settingsModal.isOpen()) {
         return;
@@ -305,7 +307,7 @@ export function openSettings() {
     });
 
     state.settingsModal = handle;
-    view = mountSettings(handle, "general");
+    view = mountSettings(handle, "general", filter);
 
     loadSettings();
 }

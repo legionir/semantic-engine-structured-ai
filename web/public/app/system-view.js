@@ -18,6 +18,8 @@ import { apiRequest, formatBytes } from "./operator-api.js";
 import { SkeletonCards, SkeletonRows } from "./skeleton-view.js";
 import { openProcesses } from "./processes-controller.js";
 import { UpdateSection, refreshUpdate, updateActions } from "./update-view.js";
+import { ServerHealthCard } from "./system-health-view.js";
+import { loadGatewayHealth } from "./health-controller.js";
 
 
 let timer = null;
@@ -259,11 +261,13 @@ export function openSystem() {
     });
 
     dispose = mountInModal(handle, () => html`
+        ${ServerHealthCard({ health: state.gatewayHealth })}
         ${UpdateSection({ view: state.updateView || {}, actions: updateActions, live: state.update, serverChanged: Boolean(state.serverChanged) })}
         ${SystemBody({ view: system(), actions })}
-    `, ["system", "update"]);
+    `, ["system", "update", "health"]);
 
     void refresh();
+    void loadGatewayHealth();
     void refreshUpdate();
     clearInterval(timer);
     timer = setInterval(() => {

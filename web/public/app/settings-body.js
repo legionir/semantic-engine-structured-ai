@@ -295,6 +295,7 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, loading 
             class="filter"
             type="search"
             placeholder="filter settings and policy"
+            defaultValue=${ui.initial || ""}
             onInput=${event => onFilter(event.currentTarget.value.trim().toLowerCase())}
         />
         ${hasLlmSections ? html`<${ModelListBanner} catalog=${catalog} catalogLoading=${catalogLoading} onModels=${onModels} />` : null}
