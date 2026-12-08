@@ -43,6 +43,7 @@ class StreamWatchdog {
 
         this.firstTokenMs = firstTokenMs;
         this.idleMs = adaptiveIdleTimeout(provider, model, idleMs);
+        this.defaultIdleMs = this.idleMs;
         this.controller = new AbortController();
         this.signal = this.controller.signal;
         this.reason = null;
@@ -77,6 +78,14 @@ class StreamWatchdog {
         }, ms);
 
         if (typeof this.timer.unref === "function") this.timer.unref();
+    }
+
+    /* RT-09: a PROVIDERS entry's own idleTimeoutMs replaces the global
+       one for the attempt that goes to it; an attempt without one goes
+       back to the global value */
+    useIdle(ms) {
+
+        this.idleMs = Number(ms) > 0 ? Number(ms) : this.defaultIdleMs;
     }
 
     /* a chunk arrived: from now on only silence counts */

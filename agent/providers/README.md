@@ -43,7 +43,7 @@ settings below are locked by `WorkspaceTrust`.
 
 - `PROVIDER_FALLBACKS` (secret, JSON list): tried in order when the primary still fails.
 - `PROVIDERS` (JSON list): named endpoints a layer may point at. Each entry is
-  `{id, type, baseUrl, apiKey, region?, apiVersion?}`: a unique `id` of
+  `{id, type, baseUrl, apiKey, region?, apiVersion?, maxTokens?, idleTimeoutMs?, streamUsage?}`: a unique `id` of
   `[a-z0-9_-]` (no `/`; `default` is reserved), a `type` from the registry
   table above, an `http(s)` `baseUrl`, and an `apiKey` that is only ever a
   `${secret:NAME}` reference — the value lives in the SecretStore, no route
@@ -57,6 +57,25 @@ settings below are locked by `WorkspaceTrust`.
     { "id": "p-openrouter", "type": "openrouter",
       "baseUrl": "https://openrouter.ai/api/v1", "apiKey": "${secret:OPENROUTER_KEY}" }
   ]
+  ```
+
+  Per-endpoint tuning (all optional):
+  - `maxTokens` — this endpoint's output ceiling. A request never asks for
+    more, even when `MAX_RESPONSE_TOKENS` is higher, and a request without
+    a limit of its own carries it (a model with a small output window).
+  - `idleTimeoutMs` — replaces `MODEL_IDLE_TIMEOUT_MS` for attempts that go
+    to this endpoint (a slow reasoning gateway).
+  - `streamUsage` — `on`, `off` or `auto` (the default). `on` sends
+    `stream_options.include_usage` on every streamed request so the usage
+    view gets real token counts; `auto` sends it only to hosts known to
+    accept it (OpenAI, OpenRouter, DeepSeek, Together, Groq, Fireworks,
+    Mistral, xAI, Gemini's OpenAI endpoint); an endpoint that refuses it is
+    learned and the field dropped.
+
+  ```json
+  { "id": "hyper", "type": "openai-compatible", "baseUrl": "https://gateway.example/v1",
+    "apiKey": "${secret:HYPER_KEY}", "maxTokens": 8192, "idleTimeoutMs": 240000,
+    "streamUsage": "on" }
   ```
 
 - `ENDPOINT_<ROLE>_MODEL` for a role (`MAIN`, `L1`, `L2`, `L3`, `SUMMARY`) may
