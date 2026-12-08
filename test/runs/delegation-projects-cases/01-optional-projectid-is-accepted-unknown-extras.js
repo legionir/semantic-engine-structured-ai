@@ -160,6 +160,16 @@ module.exports = async function optionalProjectidIsAcceptedUnknownExtrasCases(ct
 
         stub.requests = [];
 
+        /* Concurrency is proven by order, not by wall time (a slow git
+           adds the same fixed cost to every run): A's first answer is held
+           until B's first request has arrived. Run one after the other, B
+           could only ask after A finished, so A is released by the cap and
+           B's request comes after A's answer. */
+        const order = { bFirstAt: null, aAnsweredAt: null };
+        let releaseA;
+        const bAsked = new Promise(resolve => { releaseA = resolve; });
+        const cap = setTimeout(() => releaseA(), 15000);
+
         stub.handler = (parsed) => {
 
             if (isSubAgent(parsed)) {
@@ -176,8 +186,15 @@ module.exports = async function optionalProjectidIsAcceptedUnknownExtrasCases(ct
 
                 if (!hasToolResults(parsed)) {
 
+                    if (side === "B" && order.bFirstAt === null) {
+                        order.bFirstAt = Date.now();
+                        releaseA();
+                    }
+
                     return {
-                        delayMs: side === "A" ? 250 : 0,
+                        after: side === "A"
+                            ? bAsked.then(() => { order.aAnsweredAt = Date.now(); })
+                            : null,
                         message: {
                             role: "assistant",
                             content: JSON.stringify(
@@ -276,8 +293,6 @@ module.exports = async function optionalProjectidIsAcceptedUnknownExtrasCases(ct
 
         let outcome;
 
-        const startedAt = Date.now();
-
         try {
 
             outcome = await runtime.runAgent({
@@ -288,10 +303,9 @@ module.exports = async function optionalProjectidIsAcceptedUnknownExtrasCases(ct
         } finally {
 
             events.bus.off("event", listen);
+            clearTimeout(cap);
 
         }
-
-        const elapsed = Date.now() - startedAt;
 
         assert.match(String(outcome.response.content), /synthesis/);
         assert.match(String(outcome.response.content), /finding-A/);
@@ -361,12 +375,10 @@ module.exports = async function optionalProjectidIsAcceptedUnknownExtrasCases(ct
         assert.equal(startA.project_id, recordA.id);
         assert.equal(startB.project_id, recordB.id);
 
-        /* A was delayed 250ms; if they ran sequentially the whole
-           pair of first requests would take well over 250ms plus B.
-           Concurrent execution finishes closer to the slower child. */
+        /* B asked while A's first answer was still held: both ran at once */
         assert.ok(
-            elapsed < 1800,
-            `two independent delegations took ${elapsed} ms; they were not concurrent`
+            order.bFirstAt !== null && order.aAnsweredAt !== null && order.bFirstAt <= order.aAnsweredAt,
+            `Sub-Agent B first asked at ${order.bFirstAt}, after A was answered at ${order.aAnsweredAt}; they were not concurrent`
         );
 
         const toolA =

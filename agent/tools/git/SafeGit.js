@@ -126,32 +126,40 @@ function repositoryHooksAllowed(options) {
 }
 
 
+function configCall(cwd, scope, extraArgs) {
+
+    return [
+        "git",
+        ["config", scope, "--includes", "--null", ...extraArgs],
+        {
+            cwd: cwd || process.cwd(),
+            env: gitEnvironment(),
+            encoding: "utf8",
+            timeout: 5000,
+            windowsHide: true,
+            stdio: ["ignore", "pipe", "ignore"]
+        }
+    ];
+}
+
+
+function configPairs(output) {
+
+    return String(output || "")
+        .split("\0")
+        .filter(Boolean)
+        .map(record => {
+            const at = record.indexOf("\n");
+            return at < 0 ? [record, ""] : [record.slice(0, at), record.slice(at + 1)];
+        });
+}
+
+
 /* key/value pairs of one configuration scope, includes resolved */
 function readConfig(cwd, scope, extraArgs = []) {
 
     try {
-
-        const output = execFileSync(
-            "git",
-            ["config", scope, "--includes", "--null", ...extraArgs],
-            {
-                cwd: cwd || process.cwd(),
-                env: gitEnvironment(),
-                encoding: "utf8",
-                timeout: 5000,
-                windowsHide: true,
-                stdio: ["ignore", "pipe", "ignore"]
-            }
-        );
-
-        return output
-            .split("\0")
-            .filter(Boolean)
-            .map(record => {
-                const at = record.indexOf("\n");
-                return at < 0 ? [record, ""] : [record.slice(0, at), record.slice(at + 1)];
-            });
-
+        return configPairs(execFileSync(...configCall(cwd, scope, extraArgs)));
     } catch {
         /* not a repository, or no such scope: nothing to override */
         return [];
@@ -159,14 +167,49 @@ function readConfig(cwd, scope, extraArgs = []) {
 }
 
 
+/*
+| The same read without blocking the event loop. execGit runs inside the
+| server, beside other runs and the console's streams: a synchronous read
+| froze all of them for as long as git took, so concurrent runs, parallel
+| tools and open event streams queued behind every git call (seen with a
+| slow git in the nightly suite).
+*/
+function readConfigAsync(cwd, scope, extraArgs = []) {
+
+    return new Promise(resolve => {
+        try {
+            execFile(...configCall(cwd, scope, extraArgs), (error, stdout) => resolve(error ? [] : configPairs(stdout)));
+        } catch {
+            resolve([]);
+        }
+    });
+}
+
+
 /* -c pairs that neutralize the programs the local configuration names */
 function localOverrides(cwd) {
+    return overridesFrom(readConfig(cwd, "--local", ["--list"]), () => readConfig(cwd, "--global", ["--list"]));
+}
+
+
+async function localOverridesAsync(cwd) {
+
+    const local = await readConfigAsync(cwd, "--local", ["--list"]);
+    const global = local.some(([key]) => CREDENTIAL_HELPER.test(key.toLowerCase()))
+        ? await readConfigAsync(cwd, "--global", ["--list"])
+        : [];
+
+    return overridesFrom(local, () => global);
+}
+
+
+function overridesFrom(localPairs, globalPairs) {
 
     const args = [];
     const seen = new Set();
     let credentials = false;
 
-    for (const [key, value] of readConfig(cwd, "--local", ["--list"])) {
+    for (const [key, value] of localPairs) {
 
         const lower = key.toLowerCase();
 
@@ -191,7 +234,7 @@ function localOverrides(cwd) {
            helpers are added back after it */
         args.push("-c", "credential.helper=");
 
-        for (const [key, value] of readConfig(cwd, "--global", ["--list"])) {
+        for (const [key, value] of globalPairs()) {
             if (key.toLowerCase() === "credential.helper" && value) {
                 args.push("-c", `credential.helper=${value}`);
             }
@@ -202,15 +245,16 @@ function localOverrides(cwd) {
 }
 
 
-/* the -c pairs placed before the subcommand */
-function configArgs(options = {}) {
+/* the -c pairs placed before the subcommand; `overrides` is the local
+   configuration's list when the caller already read it */
+function configArgs(options = {}, overrides = null) {
 
     const hooks = repositoryHooksAllowed(options);
 
     const args = [
         "-c", "core.fsmonitor=false",
         "-c", "protocol.ext.allow=never",
-        ...(options.localConfig === false ? [] : localOverrides(options.cwd))
+        ...(options.localConfig === false ? [] : overrides || localOverrides(options.cwd))
     ];
 
     if (!hooks) {
@@ -248,7 +292,7 @@ function subcommandIndex(argv) {
 
 
 /* the full argv with the hardening applied */
-function hardenedArgs(argv, options = {}) {
+function hardenedArgs(argv, options = {}, overrides = null) {
 
     const list = Array.isArray(argv) ? argv.map(String) : [];
     const at = subcommandIndex(list);
@@ -257,7 +301,15 @@ function hardenedArgs(argv, options = {}) {
         list.splice(at + 1, 0, "--no-ext-diff", "--no-textconv");
     }
 
-    return [...configArgs(options), ...list];
+    return [...configArgs(options, overrides), ...list];
+}
+
+
+async function hardenedArgsAsync(argv, options = {}) {
+
+    const overrides = options.localConfig === false ? [] : await localOverridesAsync(options.cwd);
+
+    return hardenedArgs(argv, options, overrides);
 }
 
 
@@ -292,14 +344,45 @@ function command(options = {}) {
 }
 
 
-/* child_process.execFile with git and the hardening */
+/*
+| child_process.execFile with git and the hardening. The local configuration
+| is read without blocking, so the git process starts a moment later: the
+| call returns a promise of the child (for a caller that writes its stdin),
+| and the callback gets the result exactly as execFile gives it.
+*/
 function execGit(argv, options = {}, callback) {
-    return execFile(command(options), hardenedArgs(argv, options), withEnvironment(options), callback);
+
+    const failed = error => {
+        if (typeof callback === "function") callback(error, "", "");
+        return null;
+    };
+
+    return hardenedArgsAsync(argv, options).then(args => {
+        try {
+            return execFile(command(options), args, withEnvironment(options), callback);
+        } catch (error) {
+            return failed(error);
+        }
+    }, failed);
 }
 
 
-function execGitSync(argv, options = {}) {
-    return execFileSync(command(options), hardenedArgs(argv, options), withEnvironment(options));
+/* execGit as a promise of { stdout, stderr }; a failure rejects with the
+   execFile error, carrying stdout and stderr */
+function runGit(argv, options = {}, { input = null } = {}) {
+
+    return new Promise((resolve, reject) => {
+
+        execGit(argv, options, (error, stdout, stderr) => {
+            if (error) {
+                reject(Object.assign(error, { stdout, stderr }));
+                return;
+            }
+            resolve({ stdout, stderr });
+        }).then(child => {
+            if (child && input !== null) child.stdin.end(input);
+        });
+    });
 }
 
 
@@ -310,12 +393,13 @@ function spawnGit(argv, options = {}) {
 
 module.exports = {
     execGit,
-    execGitSync,
+    runGit,
     spawnGit,
     hardenedArgs,
     _internal: {
         configArgs,
         localOverrides,
+        localOverridesAsync,
         subcommandIndex,
         hooksDirectory
     }

@@ -229,6 +229,10 @@ async function executeTool(
         | non-converted tool bit-identical.
         */
 
+        /* the run's baseline git status is read in the background
+           (Telemetry); no tool may change the tree before it is taken */
+        await telemetry.baselineReady(toolContext && toolContext.runId);
+
         const implementation =
             IMPLEMENTATIONS[name];
 

@@ -5,6 +5,8 @@ const http = require("http");
 const path = require("path");
 const ProcessOutputBus = require("../../agent/tools/process/ProcessOutputBus");
 const { useTestModels } = require("../helpers/test-models");
+/* TEST_TIME_SCALE stretches every deadline here (test/helpers/wait-for.js) */
+const { scaled } = require("../helpers/wait-for");
 
 /*
 | The console is tested through its own HTTP surface: the event stream,
@@ -264,8 +266,10 @@ const BUSY =
 
 async function waitFor(predicate, timeoutMs = WAIT_MS) {
 
+    const budget = scaled(timeoutMs);
+
     const deadline =
-        Date.now() + timeoutMs;
+        Date.now() + budget;
 
     for (;;) {
 
@@ -278,7 +282,7 @@ async function waitFor(predicate, timeoutMs = WAIT_MS) {
 
         if (Date.now() > deadline) {
 
-            throw new Error(`timed out after ${timeoutMs}ms waiting for a condition`);
+            throw new Error(`timed out after ${budget}ms waiting for a condition`);
         }
 
         await new Promise(
@@ -297,7 +301,7 @@ async function waitFor(predicate, timeoutMs = WAIT_MS) {
 async function settleRun() {
 
     const patient =
-        Date.now() + WAIT_MS;
+        Date.now() + scaled(WAIT_MS);
 
     for (;;) {
 
@@ -425,8 +429,11 @@ async function main() {
     const { createServer } =
         require(path.join(REPO_ROOT, "web", "server.js"));
 
+    /* the harness polls /api/state every 25-50 ms while a run lasts, so a
+       run longer than ~25 s (a slow git) used up 1000 requests a minute
+       and the next test got 429; this suite does not test the limiter */
     consoleServer =
-        createServer(runtime, { apiRateLimit: 1000 });
+        createServer(runtime, { apiRateLimit: 100000 });
 
     const address =
         await consoleServer.listen(0, "127.0.0.1");

@@ -101,7 +101,7 @@ class HookRunner {
     }
 
 
-    executionContext(extra = {}) {
+    async executionContext(extra = {}) {
 
         const plan =
             this.currentPlanSummary();
@@ -113,7 +113,7 @@ class HookRunner {
             objective: plan.objective || this.currentRun().task,
             repository: this.detectRepository(),
             files_changed:
-                this.toolRuntime.telemetry.changedFiles(runId),
+                await this.toolRuntime.telemetry.changedFiles(runId),
             file_tracking_complete:
                 this.toolRuntime.telemetry.changeTrackingComplete(runId),
             plan,
@@ -135,7 +135,7 @@ class HookRunner {
         }
 
         const context =
-            this.executionContext({
+            await this.executionContext({
                 action: action || null,
                 run_error:
                     runError

@@ -290,7 +290,7 @@ async function runAgentCore(options = {}) {
     const beforeHooks =
         await h.runHooks(
             "before_task",
-            h.hookExecutionContext(),
+            await h.hookExecutionContext(),
             mainAgentDefinition
         );
 

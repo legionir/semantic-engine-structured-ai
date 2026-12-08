@@ -797,6 +797,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `SMOKE_REQUIRED` | unset (`0`) | اگر `1` باشد، نبود credential باعث fail شدن smoke test می‌شود؛ در غیر این صورت بدون credential تست skip می‌شود. |
 | `STUB_MODEL_PORT` | `8899` | پورت `tools/stub-model-server.js`. |
 | `WEB_TEST_TIMEOUT_MS` | `15000` | سقف انتظار برخی تست‌های وب. |
+| `TEST_TIME_SCALE` | `1` | ضریب سقف انتظارِ حالت در تست‌ها (`test/helpers/wait-for.js` و `test/web/web.test.js`). workflow شبانهٔ git کند آن را `4` می‌گذارد؛ انتظاری که حالتش برقرار شود همان لحظه تمام می‌شود. |
 | `UI_TRACE` | تنظیم‌نشده | فعال‌کردن trace/debug خروجی تست‌های UI. |
 | `DEBUG_ARCHIVE` | تنظیم‌نشده | خروجی debug در تست archive/e2e. |
 | `P0_MODE` | `dual` | حالت framing در fixture تست MCP: `dual` یا `ndjson-only`. |

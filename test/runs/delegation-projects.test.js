@@ -269,7 +269,9 @@ async function startStub() {
 
             };
 
-            if (reply.delayMs) {
+            if (reply.after) {
+                Promise.resolve(reply.after).then(respond);
+            } else if (reply.delayMs) {
                 setTimeout(respond, reply.delayMs);
             } else {
                 respond();
