@@ -75,6 +75,7 @@ export function applySnapshot(state, snapshot) {
     setRunStatus(state, snapshot.status, toMs(snapshot.started_at) || wasRunning);
     syncQueuePeak(state);
     state.reconnecting = false;
+    state.reconnectBanner = false;
     state.projectLoading = false;
     state.snapshotProjectId = snapshot.project_id || null;
     /* the blocks the operator opened or closed in this project come back */

@@ -396,6 +396,10 @@ async function main() {
         const limiter = new middleware.RateLimiter({ limit: 1, windowMs: 60_000 });
         assert.equal(limiter.allow(req), true);
         assert.equal(limiter.allow(req), false);
+        /* S2-4 / B4: a refused client is told when its window resets (Retry-After) */
+        const wait = limiter.retryAfterMs(req);
+        assert.ok(wait > 59_000 && wait <= 60_000, `the rest of the window (${wait} ms)`);
+        assert.equal(new middleware.RateLimiter({ limit: 5 }).retryAfterMs(req), 0, "a client within its limit waits for nothing");
 
         /* overflow drops only expired/oldest windows — never every counter */
         const bounded = new middleware.RateLimiter({ limit: 2, windowMs: 60_000, maxKeys: 3 });

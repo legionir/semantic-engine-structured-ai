@@ -262,6 +262,7 @@ const GROUPS = [
             "test/ui/components.test.js",
             "test/ui/home.test.js",
             "test/ui/home-review.test.js",
+            "test/ui/home-dashboard.test.js",
             "test/ui/chat-model.test.js",
             "test/browser/chat-scroll.test.js"
         ]

@@ -13,6 +13,7 @@ import { state, touch } from "./store.js";
 import { html, mountInModal } from "./dom.js";
 import { apiFetch } from "./auth-transport.js";
 import { formatBytes } from "./operator-api.js";
+import { retryAfterMs } from "./backoff.js";
 
 let timer = null;
 
@@ -33,6 +34,36 @@ export async function loadGatewayHealth() {
     } catch {
         /* health is optional */
     }
+}
+
+
+/*
+| S2-4 / B4: before the page opens a dropped stream again it asks
+| /api/health. A 429 there means the server is rate limiting this client:
+| its Retry-After (ms) is returned so the reconnect waits at least that
+| long. An answer is stored as the server's health, kept apart from the
+| state of this browser's connection (state.reconnecting).
+*/
+export async function probeServer() {
+
+    try {
+
+        const response = await apiFetch("/api/health");
+
+        if (response.status === 429) {
+            return retryAfterMs(response.headers?.get?.("retry-after"));
+        }
+
+        if (response.ok) {
+            state.gatewayHealth = await response.json();
+            touch("header", "health");
+        }
+
+    } catch {
+        /* the server is unreachable: the backoff alone decides */
+    }
+
+    return 0;
 }
 
 

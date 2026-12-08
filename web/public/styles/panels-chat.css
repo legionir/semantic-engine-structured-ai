@@ -82,7 +82,27 @@
 }
 .bubble .message-content a:hover { color: var(--code-ink); }
 .bubble .message-content hr { border: 0; border-top: 1px solid var(--s-line); margin: 10px 0; }
-.bubble.thinking .thinking-content { max-height: 320px; overflow: auto; }
+/* C3-1 / U9: a few lines, then More (thinking-clamp.js); no scroller in the scroller */
+.thinking-clamp.clamped {
+  max-height: calc(var(--thinking-lines, 8) * 1.55em);
+  max-height: calc(var(--thinking-lines, 8) * 1lh);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+}
+.thinking-more {
+  min-height: var(--tap-min);
+  margin-top: 4px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--s-accent);
+  font: inherit;
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.thinking-more:hover { background: var(--s-accent-soft); }
 .bubble .raw-message-content {
   margin: 0;
   padding: 8px 10px;

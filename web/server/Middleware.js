@@ -330,6 +330,16 @@ class RateLimiter {
         live.count++;
         return live.count <= this.limit;
     }
+
+
+    /* S2-4 / B4: how long a refused client waits for its window to reset
+       (the 429's Retry-After), in milliseconds; 0 when it is not limited */
+    retryAfterMs(req, now = Date.now()) {
+
+        const live = this.windows.get(this.keyOf(req));
+
+        return live && live.count > this.limit ? Math.max(0, live.resetAt - now) : 0;
+    }
 }
 
 
