@@ -16,6 +16,13 @@
 |   apiKey    only a ${secret:NAME} reference (or empty); the value lives
 |             in the SecretStore and no route returns it
 |   region / apiVersion   optional, for bedrock / azure-openai
+|   maxTokens       optional: this endpoint's output ceiling; a request
+|                   never asks for more (RT-04: a model with a smaller
+|                   output limit than MAX_RESPONSE_TOKENS)
+|   idleTimeoutMs   optional: MODEL_IDLE_TIMEOUT_MS for this endpoint only
+|   streamUsage     optional "on" | "off" | "auto" (default): send
+|                   stream_options.include_usage on a streamed request;
+|                   auto sends it to hosts known to accept it (RT-17)
 |
 | A layer's model may be a "Provider/Model" reference: split on the FIRST
 | slash, so "p3/qwen/qwen-2.5" is provider "p3" + model "qwen/qwen-2.5".
@@ -35,6 +42,43 @@ const { providerNames } = require("./ProviderRegistry");
 
 const ID_PATTERN = /^[a-z0-9_-]+$/;
 const SECRET_REF = /^\$\{secret:[A-Za-z_][A-Za-z0-9_]*\}$/;
+const STREAM_USAGE = ["on", "off", "auto"];
+
+/*
+| Hosts whose OpenAI-compatible streaming accepts
+| stream_options.include_usage, so streamUsage "auto" sends it there.
+| Anything else gets it only with streamUsage "on"; an endpoint that
+| refuses it anyway is learned and dropped by RequestCompatibility.
+*/
+const STREAM_USAGE_HOSTS = [
+    "api.openai.com",
+    "openrouter.ai",
+    "api.deepseek.com",
+    "api.together.xyz",
+    "api.groq.com",
+    "api.fireworks.ai",
+    "api.mistral.ai",
+    "api.x.ai",
+    "generativelanguage.googleapis.com"
+];
+
+
+/* streamUsage "on" | "off" | "auto" -> true | false | undefined (adapter default) */
+function streamUsageFor(entry) {
+
+    if (entry.streamUsage === "on") return true;
+    if (entry.streamUsage === "off") return false;
+
+    let host = "";
+
+    try {
+        host = new URL(entry.baseUrl).hostname.toLowerCase();
+    } catch {
+        return undefined;
+    }
+
+    return STREAM_USAGE_HOSTS.some(known => host === known || host.endsWith(`.${known}`)) ? true : undefined;
+}
 
 
 function configError(message, status = 400) {
@@ -76,7 +120,7 @@ function validate(entry, index, seen) {
         throw configError(`${at} must be an object {id, type, baseUrl, apiKey}`);
     }
 
-    const { id, type, baseUrl, apiKey, region, apiVersion } = entry;
+    const { id, type, baseUrl, apiKey, region, apiVersion, maxTokens, idleTimeoutMs, streamUsage } = entry;
 
     if (typeof id !== "string" || !ID_PATTERN.test(id)) {
         throw configError(`${at}: id must match [a-z0-9_-] and contain no "/"`);
@@ -119,13 +163,26 @@ function validate(entry, index, seen) {
         }
     }
 
+    for (const [name, value] of [["maxTokens", maxTokens], ["idleTimeoutMs", idleTimeoutMs]]) {
+        if (value !== undefined && value !== null && !(Number.isInteger(value) && value > 0)) {
+            throw configError(`${at} ("${id}"): ${name} must be a positive whole number`);
+        }
+    }
+
+    if (streamUsage !== undefined && streamUsage !== null && !STREAM_USAGE.includes(streamUsage)) {
+        throw configError(`${at} ("${id}"): streamUsage must be one of ${STREAM_USAGE.join(", ")}`);
+    }
+
     return {
         id,
         type,
         baseUrl: baseUrl.trim(),
         apiKey: typeof apiKey === "string" ? apiKey : "",
         ...(region ? { region: String(region) } : {}),
-        ...(apiVersion ? { apiVersion: String(apiVersion) } : {})
+        ...(apiVersion ? { apiVersion: String(apiVersion) } : {}),
+        ...(maxTokens ? { maxTokens } : {}),
+        ...(idleTimeoutMs ? { idleTimeoutMs } : {}),
+        ...(streamUsage ? { streamUsage } : {})
     };
 }
 
@@ -225,6 +282,11 @@ function rawSpecFor(entry, model, store, temperature) {
 
     if (entry.region) spec.region = entry.region;
     if (entry.apiVersion) spec.apiVersion = entry.apiVersion;
+    if (entry.maxTokens) spec.maxTokens = entry.maxTokens;
+    if (entry.idleTimeoutMs) spec.idleTimeoutMs = entry.idleTimeoutMs;
+
+    const streamUsage = streamUsageFor(entry);
+    if (streamUsage !== undefined) spec.streamUsage = streamUsage;
 
     if (entry.type === "bedrock") {
         const accessKeyId = store && typeof store.get === "function" ? store.get("BEDROCK_ACCESS_KEY_ID") : undefined;
@@ -273,5 +335,7 @@ module.exports = {
     resolveRef,
     resolveApiKey,
     rawSpecFor,
+    streamUsageFor,
+    STREAM_USAGE_HOSTS,
     parseRoleFallbacks
 };

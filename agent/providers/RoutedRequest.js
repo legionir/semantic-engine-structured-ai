@@ -64,6 +64,7 @@ function createRoutedRequest(deps, helpers) {
                             live.signal
                         );
                         onRequestSlot();
+                        live.watchdog.useIdle(spec.idleTimeoutMs);
                         live.start();
                         onRequestStart();
                     },

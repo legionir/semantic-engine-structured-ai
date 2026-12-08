@@ -290,6 +290,8 @@ class OpenAICompatibleProvider extends OpenAIChatProvider {
     }
 
 
+    /* off unless the PROVIDERS entry turns it on (streamUsage "on", or
+       "auto" on a host known to accept it: ProviderCatalog.streamUsageFor) */
     streamUsage() {
         return this.spec.streamUsage !== undefined ? Boolean(this.spec.streamUsage) : false;
     }

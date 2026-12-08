@@ -111,6 +111,7 @@ const GROUPS = [
             "test/providers/streaming.test.js",
             "test/providers/model-catalog.test.js",
             "test/providers/provider-catalog.test.js",
+            "test/providers/provider-tuning.test.js",
             "test/providers/bare-model-migration.test.js",
             "test/providers/ollama-context.test.js",
             "test/providers/model-catalog-refresh.test.js",

@@ -45,6 +45,22 @@ function trimSlash(value) {
 }
 
 
+/*
+| RT-04: a PROVIDERS entry's maxTokens is that endpoint's output
+| ceiling. A request never asks for more, and a request with no limit
+| of its own carries the ceiling, so every request names one.
+*/
+function cappedMaxTokens(requested, ceiling) {
+
+    const asked = Number(requested) > 0 ? Number(requested) : 0;
+    const cap = Number(ceiling) > 0 ? Number(ceiling) : 0;
+
+    if (!cap) return asked;
+
+    return asked ? Math.min(asked, cap) : cap;
+}
+
+
 class LLMProvider {
 
     constructor(spec = {}, deps = {}) {
@@ -126,7 +142,7 @@ class LLMProvider {
                 Number.isFinite(temperature) && temperature >= 0
                     ? temperature
                     : undefined,
-            maxTokens: Number(request.maxTokens) > 0 ? Number(request.maxTokens) : 0
+            maxTokens: cappedMaxTokens(request.maxTokens, this.spec.maxTokens)
         };
     }
 
