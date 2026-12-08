@@ -942,7 +942,7 @@ Esc، Tab، `^C`، `^D`، `^Z`، `^L`، جهت‌ها، Home/End و PgUp/PgDn. C
 | `POST` | `/api/update/rollback` | `{stop_running}`: برگشت به نسخهٔ پیش از آخرین به‌روزرسانی |
 | `POST` | `/api/update/restart` | `{stop_running}`: ری‌استارت بدون تغییر |
 | `POST` | `/api/update/cancel` | لغو به‌روزرسانی پیش از ری‌استارت |
-| `GET` | `/api/snapshots` | تسک‌های ثبت‌شده با snapshot گیت (P3-09)، با `projectId` اختیاری؛ پروژهٔ بدون git پاسخ `409 NOT_A_REPOSITORY` |
+| `GET` | `/api/snapshots` | تسک‌های ثبت‌شده با snapshot گیت (P3-09)، با `projectId` اختیاری؛ پروژهٔ بدون git پاسخ `200 {git:false, runs:[]}` (C3-5) |
 | `GET` | `/api/snapshots/:runId` | فایل‌های تغییرکردهٔ یک تسک `{status, path, added, removed, decision}` و patch آن. `decision` یکی از `pending`، `accepted` یا `rejected` است |
 | `POST` | `/api/snapshots/:runId/revert` | برگرداندن کل تسک، یا فقط `paths` (رد کردن همان فایل‌ها) `{projectId?, force?, paths?}`. فایلی که بعد از تسک دوباره تغییر کرده `409 SNAPSHOT_CONFLICT` با فهرست `conflicts` می‌دهد، مگر `force: true`. فایل برگردانده‌شده `rejected` ثبت می‌شود |
 | `POST` | `/api/snapshots/:runId/decision` | پذیرفتن فایل‌های تسک یا برگرداندنشان به حالت در انتظار `{projectId?, paths, decision: accepted\|pending}`. تصمیم‌ها در پوشهٔ git (`structured-ai/reviews/<run>.json`) نگه داشته می‌شوند، نه در درخت کاری |

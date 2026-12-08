@@ -653,12 +653,28 @@ async function main() {
         assert.equal(read(path.join(WORKSPACE, "keep.txt")), "keep\nstaged\n", "an untouched file stays");
     });
 
-    await test("P3-09 a project without git answers 409 with a clear message", async () => {
+    await test("C3-5 a project without git: the Changes reads answer 200 {git:false}, a write still 409", async () => {
 
         const result = await api("GET", "/api/snapshots?projectId=prj-plain");
-        assert.equal(result.status, 409);
-        assert.equal(result.body.code, "NOT_A_REPOSITORY");
-        assert.match(result.body.error, /not a git repository/);
+        assert.equal(result.status, 200);
+        assert.equal(result.body.git, false);
+        assert.deepEqual(result.body.runs, []);
+        assert.equal(result.body.root, PLAIN);
+
+        const one = await api("GET", "/api/snapshots/run-x?projectId=prj-plain");
+        assert.equal(one.status, 200);
+        assert.equal(one.body.git, false);
+        assert.equal(one.body.run_id, "run-x");
+        assert.deepEqual(one.body.files, []);
+
+        const repo = await api("GET", "/api/snapshots");
+        assert.equal(repo.status, 200);
+        assert.equal(repo.body.git, true, "a git project says so");
+
+        const write = await api("POST", "/api/snapshots/run-x/revert", { projectId: "prj-plain", force: true });
+        assert.equal(write.status, 409);
+        assert.equal(write.body.code, "NOT_A_REPOSITORY");
+        assert.match(write.body.error, /not a git repository/);
     });
 
     await test("P3-08 the console review returns sorted structured findings and a fix task", async () => {
