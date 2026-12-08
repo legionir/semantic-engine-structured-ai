@@ -8,6 +8,8 @@ const ToolContext = require("../ToolContext");
 
 const ProcessManager = require("./ProcessManager");
 
+const TestReport = require("./TestReport");
+
 
 /*
 |--------------------------------------------------------------------------
@@ -159,7 +161,12 @@ function terminalExec(args, context) {
             return result;
         };
 
+        /* RT-19: a test command's output is tallied as it streams */
+        const tally = TestReport.isTestCommand(args.command) ? TestReport.createTally() : null;
+
         const capture = (stream, chunk) => {
+            if (tally) tally.push(chunk, stream);
+
             const other = stream === "stdout" ? "stderr" : "stdout";
             const next = trimTail(outputTail[stream] + chunk.toString(), outputLimit);
             const otherBudget = Math.max(0, outputLimit - next.length);
@@ -272,6 +279,11 @@ function terminalExec(args, context) {
                         truncateText(stderr).text,
 
                     output_truncated: outputTruncated,
+
+                    /* RT-19: exit 0 is not a green test run on its own */
+                    ...(tally && !cancelled
+                        ? { test_report: tally.finish({ exitCode: code, signal, timedOut, command: args.command }) }
+                        : {}),
 
                     success:
                         code === 0 && !timedOut && !cancelled
