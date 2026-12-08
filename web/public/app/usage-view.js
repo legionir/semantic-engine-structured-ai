@@ -22,7 +22,8 @@ export const RANGES = Object.freeze([
     { id: "today", label: "Today" },
     { id: "7", label: "7 days" },
     { id: "30", label: "30 days" },
-    { id: "90", label: "90 days" }
+    { id: "90", label: "90 days" },
+    { id: "conversation", label: "This conversation" }
 ]);
 
 export const VIEWS = Object.freeze([
@@ -32,7 +33,7 @@ export const VIEWS = Object.freeze([
     { id: "requests", label: "Requests" }
 ]);
 
-const LIMITS = Object.freeze({ shownRequests: 200, dayMs: 24 * 60 * 60 * 1000 });
+const LIMITS = Object.freeze({ shownRequests: 200, dayMs: 24 * 60 * 60 * 1000, turnIds: 200, conversationDays: 90 });
 
 
 function usage() {
@@ -44,18 +45,38 @@ function usage() {
 
 
 /* the usage of the conversation on screen: a project's, or the default workspace's */
-export function usageUrl(projectId, since, runId = null) {
+export function usageUrl(projectId, since, runId = null, turnIds = null) {
 
     const base = projectId
         ? `/api/projects/${encodeURIComponent(projectId)}/usage?since=${since}`
         : `/api/usage?since=${since}`;
+    const turns = Array.isArray(turnIds) ? `&turn_ids=${turnIds.map(encodeURIComponent).join(",")}` : "";
 
-    return runId ? `${base}&run_id=${encodeURIComponent(runId)}` : base;
+    return `${runId ? `${base}&run_id=${encodeURIComponent(runId)}` : base}${turns}`;
 }
 
 
-/* where a range starts: local midnight for Today, else N days back */
-export function rangeStart(range, now = Date.now()) {
+/* M5-5: the turns of the conversation on screen, newest last, and when it began */
+export function conversationTurns(messages) {
+
+    const ids = [];
+    let first = null;
+
+    for (const message of messages || []) {
+        if (Number.isFinite(message?.at)) first = first === null ? message.at : Math.min(first, message.at);
+        if (message?.turn_id && !ids.includes(message.turn_id)) ids.push(message.turn_id);
+    }
+
+    return { turnIds: ids.slice(-LIMITS.turnIds), since: first };
+}
+
+
+/* where a range starts: local midnight for Today, the conversation's first message, else N days back */
+export function rangeStart(range, now = Date.now(), conversationSince = null) {
+
+    if (range === "conversation") {
+        return Number.isFinite(conversationSince) ? Math.max(0, conversationSince - 60 * 1000) : now - LIMITS.conversationDays * LIMITS.dayMs;
+    }
 
     if (range === "today") {
         const midnight = new Date(now);
@@ -80,6 +101,17 @@ function Meter({ label, value, detail }) {
         <span class="value">${value}</span>
         ${detail ? html`<span class="muted">${detail}</span>` : null}
     </div>`;
+}
+
+
+/* a request that never answered: cancelled (the user stopped it) or its failure */
+function outcomeNote(record) {
+
+    const cancelled = record.cancelled === true || (record.failed && record.outcome === "aborted");
+
+    if (cancelled) return html` <span class="muted usage-cancelled" title="stopped before it answered">· cancelled</span>`;
+
+    return record.failed ? html` <span class="muted" title=${record.outcome || "failed"}>· ${record.outcome || "failed"}</span>` : null;
 }
 
 
@@ -117,7 +149,7 @@ function RequestTable({ records, truncated }) {
             <tbody>
                 ${shown.map((record, index) => html`<tr key=${`${record.at}-${index}`} class=${record.estimated ? "estimated" : ""}>
                     <td class="when">${when(record.at)}</td>
-                    <td class="name" title=${record.scope || record.agent}>${record.agent}${record.run_id ? null : html` <span class="muted">· outside a task</span>`}${record.failed ? html` <span class="muted" title=${record.outcome || "failed"}>· ${record.outcome || "failed"}</span>` : null}</td>
+                    <td class="name" title=${record.scope || record.agent}>${record.agent}${record.run_id ? null : html` <span class="muted">· outside a task</span>`}${outcomeNote(record)}</td>
                     <td class="name" title=${record.model || ""}>${record.model || "–"}</td>
                     <td class="num" title=${record.sections
                         ? `${record.prompt_tokens.toLocaleString("en-US")} input ≈ ${sectionLine(record.sections)}`
@@ -175,6 +207,7 @@ export function UsageBody({ view, actions }) {
         <div class="system-meters usage-meters">
             <${Meter} label="Requests" value=${String(totals.requests)} detail=${[
                 totals.failed ? `${totals.failed} failed (429/timeout)` : null,
+                totals.cancelled ? `${totals.cancelled} cancelled` : null,
                 totals.estimated ? `${totals.estimated} estimated` : "all reported by the endpoint",
                 ttfbDetail
             ].filter(Boolean).join(" · ")} />
@@ -220,7 +253,10 @@ async function refresh() {
     view.loading = true;
     touch("usage");
 
-    const result = await apiRequest(usageUrl(view.projectId, rangeStart(view.range), view.runId));
+    const conversation = view.range === "conversation" ? conversationTurns(state.messages) : null;
+    /* a conversation with no turn yet asks for a turn no request carries: nothing */
+    const turnIds = conversation ? (conversation.turnIds.length ? conversation.turnIds : ["none"]) : null;
+    const result = await apiRequest(usageUrl(view.projectId, rangeStart(view.range, Date.now(), conversation?.since), view.runId, turnIds));
 
     view.loading = false;
 

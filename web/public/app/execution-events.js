@@ -13,6 +13,37 @@
 import { agentNode, graphNode } from "./execution-model.js";
 
 
+/* M5-2: the agent node a model request belongs to — never a new one, so a
+   direct chat or a discussion outside the run adds nothing to the tree */
+function requestNode(state, event) {
+
+    return state.agents.get(event.scope) || state.agents.get(event.agent) || null;
+}
+
+
+/* M5-2: what one node's model requests came to: model, layer, count, tokens */
+function countRequest(node, event) {
+
+    const requests = node.requests || (node.requests = { count: 0, failed: 0, cancelled: 0, prompt: 0, completion: 0, estimated: false, model: null, layer: null });
+    const tokens = value => (Number.isFinite(value) && value > 0 ? value : 0);
+
+    if (event.type === "request:start") {
+        requests.model = event.model || requests.model;
+        requests.layer = event.role || requests.layer;
+        return;
+    }
+
+    requests.count += 1;
+    if (event.outcome === "aborted") requests.cancelled += 1;
+    else if (event.outcome && event.outcome !== "answered") requests.failed += 1;
+    requests.prompt += tokens(event.prompt_tokens);
+    requests.completion += tokens(event.completion_tokens);
+    requests.estimated = requests.estimated || event.estimated === true;
+    requests.model = event.model || requests.model;
+    requests.layer = event.role || requests.layer;
+}
+
+
 export function reduceExecution(state, event) {
 
     switch (event.type) {
@@ -181,6 +212,14 @@ export function reduceExecution(state, event) {
                 repeats: problems.length,
                 signature: `answer claimed work that never ran: ${problems.join("; ")}`
             });
+            return true;
+        }
+
+        case "request:start":
+        case "request:end": {
+            const node = requestNode(state, event);
+            if (!node) return false;
+            countRequest(node, event);
             return true;
         }
 

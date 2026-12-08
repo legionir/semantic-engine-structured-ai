@@ -219,7 +219,8 @@ const GROUPS = [
             "test/persistence/retention.test.js",
             "test/persistence/session-size.test.js",
             "test/persistence/append-path.test.js",
-            "test/persistence/settings-overrides.test.js"
+            "test/persistence/settings-overrides.test.js",
+            "test/persistence/usage-conversation.test.js"
         ]
     },
     {

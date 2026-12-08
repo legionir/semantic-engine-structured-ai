@@ -175,6 +175,7 @@
 
 .node { border-left: 2px solid var(--s-line); padding-left: 12px; margin: 6px 0 6px 4px; }
 .node.depth-0 { border-left-color: var(--s-accent); }
+.node.indent-0 { margin-left: 0; } .node.indent-1 { margin-left: 16px; } .node.indent-2 { margin-left: 32px; } .node.indent-3 { margin-left: 48px; } .node.indent-4 { margin-left: 64px; } .node.indent-5 { margin-left: 80px; }
 
 .node-head {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -182,6 +183,7 @@
 }
 .node-name { font-weight: 650; }
 .node-task { color: var(--s-text-muted); font-size: 12px; }
+.node-requests { display: contents; }
 
 .badge {
   font-size: 11px;
