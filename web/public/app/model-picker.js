@@ -137,6 +137,9 @@ function PickerBody({ picker }) {
             ${grouped
                 ? visibleGroups.map(group => html`<li key=${group.name} role="presentation" class="model-picker-group">
                     <span class="model-picker-group-name">${group.name}</span>
+                    ${group.test ? html`<span class=${`model-picker-group-latency${group.test.ok ? "" : " is-error"}`} title="the provider's last Test in LLM settings">
+                        ${group.test.ok ? `last test ${group.test.ms} ms` : "last test failed"}
+                    </span>` : null}
                     ${group.models.length === 0 ? html`<${GroupState} group=${group} picker=${picker} />` : null}
                 </li>
                 ${group.models.map(name => {

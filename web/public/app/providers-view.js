@@ -3,7 +3,7 @@ import { state, touch } from "./store.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { showToast } from "../ui/toast.js";
-import { ID_PATTERN, isLayerModelSetting, parseProviders, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
+import { ID_PATTERN, recordProviderTest, isLayerModelSetting, parseProviders, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
 export { isLayerModelSetting, parseProviders, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
 /* --------------------------- the section --------------------------- */
 
@@ -23,16 +23,22 @@ async function runTest(id) {
     testStatus.set(id, "testing…");
     touch("settings");
 
+    /* G6-2: the round trip is kept and shown in the model picker */
+    const started = Date.now();
+
     try {
         const response = await apiFetch(`/api/models?provider=${encodeURIComponent(id)}`);
         const payload = await response.json().catch(() => ({}));
+        const ms = Date.now() - started;
+        recordProviderTest(id, { ms, ok: response.ok });
         testStatus.set(
             id,
             response.ok
-                ? `${Array.isArray(payload.models) ? payload.models.length : 0} models`
+                ? `${Array.isArray(payload.models) ? payload.models.length : 0} models · ${ms} ms`
                 : (payload.error || `HTTP ${response.status}`)
         );
     } catch (error) {
+        recordProviderTest(id, { ms: Date.now() - started, ok: false });
         testStatus.set(id, error.message || "the endpoint did not answer");
     }
 

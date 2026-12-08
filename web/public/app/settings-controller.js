@@ -17,6 +17,7 @@ import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { forgetProviderModels } from "./providers-view.js";
 import { notify } from "../ui/notify.js";
+import { loadLayerAgents } from "./layer-agents.js";
 
 
 /* one aggregate request per catalog; a failure is kept for 10 s so a
@@ -256,6 +257,7 @@ function mountSettings(handle, kind, filter = "") {
             status: state.settingsStatus,
             catalog: state.modelCatalogResult,
             roles: state.modelRoles,
+            agents: llm ? state.layerAgents : null,
             loading: state.settingsLoading,
             catalogLoading: state.modelCatalogLoading,
             policy: llm ? null : {
@@ -338,6 +340,7 @@ export function openLlmSettings() {
     view = mountSettings(handle, "llm");
 
     loadSettings();
+    void loadLayerAgents();
 }
 
 

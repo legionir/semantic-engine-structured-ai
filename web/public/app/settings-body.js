@@ -25,6 +25,7 @@ import { Toggle } from "./form-controls.js";
 import { Row, settingMatches } from "./settings-view.js";
 import { ProvidersSection, isLayerModelSetting } from "./providers-view.js";
 import { modelErrorText } from "../ui/model-errors.js";
+import { LayerAgents } from "./layer-agents.js";
 
 
 const GROUP_ORDER = [
@@ -80,7 +81,7 @@ const LAYER_ENDPOINT_RE = /^ENDPOINT_(?:MAIN|L1|L2|L3|SUMMARY)_(?:BASE_URL|API_K
 | grouped by provider (default, then one group per PROVIDERS entry), so
 | a choice saves as `id/model` and the next run uses that provider.
 */
-function LayersSection({ layers, status, catalog, catalogLoading, term, onSave, onReset, onClear, onModels }) {
+function LayersSection({ layers, agents, status, catalog, catalogLoading, term, onSave, onReset, onClear, onModels }) {
 
     const show = layers.length > 0 && (
         term === "" ||
@@ -101,7 +102,8 @@ function LayersSection({ layers, status, catalog, catalogLoading, term, onSave, 
             onReset=${onReset}
             onClear=${onClear}
             onModels=${onModels}
-        />`)}</div>
+        />
+        <${LayerAgents} key=${`${setting.key}:agents`} role=${setting.key.replace(/^ENDPOINT_|_MODEL$/g, "")} view=${agents} />`)}</div>
     </div>`;
 }
 
@@ -259,7 +261,7 @@ function PolicyRow({ policy, term }) {
 | never receives endpoint groups (isLlmSetting splits the list), so only
 | its own groups and the policy row are drawn there.
 */
-export function SettingsBody({ list, ui, status, catalog, roles = null, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels }) {
+export function SettingsBody({ list, ui, status, catalog, roles = null, agents = null, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels }) {
 
     const term = ui.filter;
 
@@ -303,6 +305,7 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, loading 
             <${ProvidersSection} setting=${providers} term=${term} onSave=${onSave} />
             <${LayersSection}
                 layers=${layers}
+                agents=${agents}
                 status=${status}
                 catalog=${catalog}
                 catalogLoading=${catalogLoading}
