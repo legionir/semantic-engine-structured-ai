@@ -1,0 +1,72 @@
+/*
+| Empty state, banner, field and status chip (F0-3 / P7, P8, P10, P11) —
+| token-only. Actions keep the 44px touch target; inputs are 48px.
+*/
+
+.s-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-8) var(--sp-4);
+  text-align: center;
+  color: var(--s-text-muted);
+}
+.s-empty-icon { color: var(--s-text-muted); }
+.s-empty-title { margin: 0; color: var(--s-text); font-size: var(--fs-md); font-weight: 650; }
+.s-empty-body { margin: 0; max-width: 36ch; font-size: var(--fs-sm); }
+.s-empty-action { min-height: var(--tap-min); margin-top: var(--sp-2); }
+
+.s-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--s-line-soft);
+  border-radius: var(--r-md);
+  background: var(--s-surface-2);
+  color: var(--s-text);
+  font-size: var(--fs-sm);
+}
+.s-banner--warn { background: var(--s-warn-soft); border-color: var(--s-warn-line); }
+.s-banner--danger { background: var(--s-bad-soft); border-color: var(--s-bad-line); color: var(--s-bad); font-weight: 600; }
+.s-banner-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.s-banner-action,
+.s-banner-dismiss {
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.s-field { display: grid; gap: var(--sp-1); }
+.s-field-label { font-size: var(--fs-sm); font-weight: 600; color: var(--s-text); }
+.s-field-row { display: flex; gap: var(--sp-2); align-items: stretch; }
+.s-field-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-md);
+  background: var(--s-bg);
+  color: var(--s-text);
+  font: inherit;
+}
+.s-field-input[aria-invalid="true"] { border-color: var(--s-bad); }
+.s-field-toggle { min-height: 48px; min-width: var(--tap-min); padding: 0 var(--sp-3); border: 1px solid var(--s-line); border-radius: var(--r-md); background: var(--s-surface-2); color: var(--s-text); font: inherit; cursor: pointer; }
+.s-field-note { margin: 0; font-size: var(--fs-xs); color: var(--s-text-muted); }
+.s-field-note.is-error { color: var(--s-bad); }
+
+.s-status { gap: var(--sp-1); }
+.s-status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.s-status--accent { color: var(--s-accent); }
+.s-status--ok { color: var(--s-ok); }
+.s-status--warn { color: var(--s-warn); }
+.s-status--bad { color: var(--s-bad); }
+.s-status--neutral { color: var(--s-text-muted); }
