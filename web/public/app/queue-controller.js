@@ -12,6 +12,7 @@ import { state, touch } from "./store.js";
 import { failureText, notifyError, pushMessage, setStatus } from "./console-core.js";
 import { projectById } from "./project-routing.js";
 import { apiFetch } from "./auth-transport.js";
+import { notify } from "../ui/notify.js";
 
 
 export function labelChatForProject(projectId) {
@@ -211,7 +212,7 @@ async function queueRequest(path, method, body, failureLabel) {
         });
 
         if (!response.ok) {
-            notifyError(await failureText(response, failureLabel));
+            notify(await failureText(response, failureLabel));
             return null;
         }
 
@@ -219,7 +220,7 @@ async function queueRequest(path, method, body, failureLabel) {
 
     } catch (error) {
 
-        notifyError(`${failureLabel}: ${error.message || "network error"}`);
+        notify(`${failureLabel}: ${error.message || "network error"}`, { retry: () => queueRequest(path, method, body, failureLabel) });
         return null;
     }
 }
@@ -237,7 +238,7 @@ export const messageQueueActions = Object.freeze({
         const value = String(text || "").trim();
 
         if (value === "") {
-            notifyError("A queued message cannot be empty; delete it instead.");
+            notify("A queued message cannot be empty; delete it instead.");
             return;
         }
 

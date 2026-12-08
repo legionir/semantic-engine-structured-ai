@@ -14,9 +14,10 @@ import { reduce } from "./runtime-state.js";
 import { resetRun } from "./execution-model.js";
 import { normalizeConversationMessages } from "./conversation-model.js";
 import { groupSessions, historySubtitle, Sessions } from "./history-view.js";
-import { failureText, notifyError } from "./console-core.js";
+import { failureText } from "./console-core.js";
 import { confirmDialog } from "./operator-api.js";
 import { apiFetch } from "./auth-transport.js";
+import { notify } from "../ui/notify.js";
 
 
 let historyRequest = 0;
@@ -175,7 +176,7 @@ function historyFailure(message) {
         state.history.error = message;
         touch("history");
     } else {
-        notifyError(message);
+        notify(message);
     }
 }
 

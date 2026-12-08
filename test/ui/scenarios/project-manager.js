@@ -19,7 +19,8 @@ module.exports = async function ProjectManager({ test, backdrops, console_ }) {
     const modal = () => backdrops().at(-1);
     const button = (root, label) => [...root.querySelectorAll("button")].find(item => item.textContent === label);
     const posts = pattern => console_.posted.filter(item => item.method !== "GET" && pattern.test(item.url));
-    const errors = () => [...byId("chat").querySelectorAll(".bubble")].filter(b => b.className.includes("error"));
+    /* a failed operation is a toast (ui/notify.js) */
+    const errors = () => [...document.querySelectorAll(".s-toast.s-toast-error")];
     const PROJECTS = [
         { id: "prj-a", name: "Alpha", rootPath: "/tmp/a" },
         { id: "prj-b", name: "Beta", rootPath: "/tmp/b" }

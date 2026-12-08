@@ -49,3 +49,8 @@
 .s-toast-action:active {
   background: var(--s-accent-soft);
 }
+
+/* an operation that failed (ui/notify.js): an edge in the danger colour */
+.s-toast-error {
+  border-inline-start: 3px solid var(--s-bad);
+}

@@ -711,7 +711,8 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
             await new Promise(resolve => setTimeout(resolve, 20));
             assert.equal(logoutPosts().length, 1);
             assert.equal(reloads.length, 0, "no reload when the server did not sign out");
-            assert.match(document.getElementById("chat").textContent, /Sign out failed: request failed \(500\)/);
+            assert.match([...document.querySelectorAll(".s-toast-error")].at(-1).textContent, /Sign out failed: request failed \(500\)/);
+            assert.doesNotMatch(document.getElementById("chat").textContent, /Sign out failed/, "not in the conversation");
 
             /* confirmed: POST /auth/logout, credentials forgotten, page reloaded without its query */
             console_.reply("POST /auth/logout", { ok: true, revoked: true });

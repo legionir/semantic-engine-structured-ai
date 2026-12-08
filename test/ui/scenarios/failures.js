@@ -10,7 +10,7 @@
 const assert = require("assert");
 
 
-module.exports = async function Failures({ test, console_, settle, byId, card, backdrops, errorBubbles, Modal }) {
+module.exports = async function Failures({ test, console_, settle, byId, card, backdrops, errorBubbles, errorToasts, Modal }) {
 
     await test("clearing the events panel clears its rows, not just the screen", async () => {
         console_.send({ type: "agent:iteration", agent: "main_agent", iteration: 1 });
@@ -170,18 +170,41 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
         select.dispatch("change");
         await settle();
         assert.equal(select.value, "prompt");
-        assert.match(errorBubbles().at(-1).textContent, /Approval mode was not changed: forbidden/);
+        assert.match(errorToasts().at(-1).textContent, /Approval mode was not changed: forbidden/);
         console_.reply("/api/approval-mode", { ok: true });
     });
 
-    await test("clearing the conversation reports a failure", async () => {
+    await test("clearing the conversation reports a failure as a toast, not in the conversation", async () => {
         const before = errorBubbles().length;
+        const toasts = errorToasts().length;
         console_.reply("/api/clear", { __status: 500, body: { error: "disk full" } });
         byId("clearButton").dispatch("click");
         await settle();
-        assert.equal(errorBubbles().length, before + 1);
-        assert.match(errorBubbles().at(-1).textContent, /disk full/);
+        assert.equal(errorBubbles().length, before, "no chat bubble for a failed operation");
+        assert.equal(errorToasts().length, toasts + 1);
+        assert.match(errorToasts().at(-1).textContent, /disk full/);
+        assert.equal(errorToasts().at(-1).querySelector(".s-toast-action"), null, "an HTTP refusal offers no Retry");
         console_.reply("/api/clear", { cleared: true });
+    });
+
+    await test("a network failure toast offers Retry, and Retry runs the operation again", async () => {
+        const before = errorBubbles().length;
+        const clears = () => console_.posted.filter(call => call.url === "/api/clear").length;
+        console_.reply("/api/clear", new Error("offline"));
+        byId("clearButton").dispatch("click");
+        await settle();
+        const toast = errorToasts().at(-1);
+        assert.match(toast.textContent, /The conversation was not cleared: offline/);
+        const retry = toast.querySelector(".s-toast-action");
+        assert.ok(retry, "a network failure offers Retry");
+        assert.equal(retry.textContent, "Retry");
+        const sent = clears();
+        console_.reply("/api/clear", { cleared: true });
+        retry.dispatch("click");
+        await settle();
+        assert.equal(clears(), sent + 1, "Retry sent the request again");
+        assert.ok(!toast.isConnected, "the toast closes on Retry");
+        assert.equal(errorBubbles().length, before);
     });
 
     await test("auto-continue goes back when the server refuses the change", async () => {
@@ -192,7 +215,7 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
         box.dispatch("change");
         await settle();
         assert.equal(box.checked, before);
-        assert.match(errorBubbles().at(-1).textContent, /Auto-continue was not changed: fixed at startup/);
+        assert.match(errorToasts().at(-1).textContent, /Auto-continue was not changed: fixed at startup/);
         console_.reply("POST /api/settings", { ok: true });
     });
 

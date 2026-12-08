@@ -12,10 +12,11 @@ import { state, touch } from "./store.js";
 import { mountInModal } from "./dom.js";
 import { APPROVAL_MODES, controlKind, isLlmSetting, isModelSetting, modelCatalogConfigChanged } from "./settings-view.js";
 import { SettingsBody } from "./settings-body.js";
-import { failureText, notifyError } from "./console-core.js";
+import { failureText } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { forgetProviderModels } from "./providers-view.js";
+import { notify } from "../ui/notify.js";
 
 
 /* one aggregate request per catalog; a failure is kept for 10 s so a
@@ -357,12 +358,12 @@ async function saveRuntimePolicy({ url, body, apply, revert, label }) {
         if (!response.ok) {
             revert();
             touch("header");
-            notifyError(await failureText(response, `${label} was not changed`));
+            notify(await failureText(response, `${label} was not changed`));
         }
     } catch (error) {
         revert();
         touch("header");
-        notifyError(`${label} was not changed: ${error.message || "network error"}`);
+        notify(`${label} was not changed: ${error.message || "network error"}`, { retry: () => saveRuntimePolicy({ url, body, apply, revert, label }) });
     }
 }
 

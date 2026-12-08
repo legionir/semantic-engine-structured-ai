@@ -14,11 +14,12 @@
 */
 
 import { state } from "./store.js";
-import { failureText, notifyError } from "./console-core.js";
+import { failureText } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { selectedReasoningEffort, selectedRunFlags } from "./composer-controller.js";
 import { turnChanges } from "./conversation-model.js";
+import { notify } from "../ui/notify.js";
 
 
 function rewindUrl() {
@@ -40,7 +41,7 @@ async function rewind(body, failureLabel) {
         });
 
         if (!response.ok) {
-            notifyError(await failureText(response, failureLabel));
+            notify(await failureText(response, failureLabel));
             return false;
         }
 
@@ -48,7 +49,7 @@ async function rewind(body, failureLabel) {
 
     } catch (error) {
 
-        notifyError(`${failureLabel}: ${error.message || "network error"}`);
+        notify(`${failureLabel}: ${error.message || "network error"}`, { retry: () => rewind(body, failureLabel) });
         return false;
     }
 }
