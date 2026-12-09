@@ -15,6 +15,7 @@
 |   GET    /api/chats/models                  model groups for the chat's picker
 |   GET    /api/chats/:id                     one chat
 |   PUT    /api/chats/:id/pin                 {pinned} — the sheet's PINNED group
+|   PUT    /api/chats/:id/title               {title} — rename from the sheet (F1-5)
 |   DELETE /api/chats/:id                     delete it
 |   POST   /api/chats/:id/messages            {content, attachments, model} → answer
 |   POST   /api/chats/:id/stop                stop waiting for the answer (HC-4)
@@ -34,7 +35,7 @@ const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 
 const WIDGET_PATH = /^\/api\/dashboard\/widgets\/([^/]+)(\/data)?$/;
-const CHAT_PATH = /^\/api\/chats\/([^/]+)(\/pin|\/messages|\/stop)?$/;
+const CHAT_PATH = /^\/api\/chats\/([^/]+)(\/pin|\/title|\/messages|\/stop)?$/;
 
 
 async function jsonBody(req, maxBytes) {
@@ -209,6 +210,14 @@ async function chatRoutes(ctx, request) {
         const chat = await DirectChat.setPinned(id, body.pinned === true);
 
         sendJson(res, 200, { chat });
+        return true;
+    }
+
+    if (match[2] === "/title" && req.method === "PUT") {
+
+        const body = await jsonBody(req, 4 * 1024);
+
+        sendJson(res, 200, { chat: await DirectChat.rename(id, body.title) });
         return true;
     }
 

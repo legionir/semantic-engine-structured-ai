@@ -22,7 +22,7 @@ const fs = require("fs");
 const path = require("path");
 const AtomicFile = require("../persistence/AtomicFile");
 const Settings = require("../config");
-const BestEffort = require("../runtime/BestEffort");
+const { modelContent, answerText, unwrapEnvelope, failureText } = require("./DirectChatModel");
 
 const ID_PATTERN = /^chat-[a-z0-9]{6,32}$/;
 /* fixed by the chat format: characters per message, files per message, turns sent back */
@@ -220,26 +220,37 @@ async function get(id, options = {}) {
 }
 
 
-/* the conversation sheet's PINNED group: kept across sessions in the
-   chat's own file, and prune() never drops a pinned chat */
-async function setPinned(id, pinned, options = {}) {
+/* one change to a chat's own fields, under its lock */
+async function patch(id, change, options = {}) {
 
     return withChatLock(id, async () => {
-
         const chat = await read(id, options.dataHome);
-
-        chat.pinned = pinned === true;
+        change(chat);
         await write(chat, options.dataHome);
-
         return view(chat);
     });
+}
+
+
+/* the conversation sheet's PINNED group: kept across sessions in the
+   chat's own file, and prune() never drops a pinned chat */
+const setPinned = (id, pinned, options) => patch(id, chat => { chat.pinned = pinned === true; }, options);
+
+
+/* a long press in the sheet (F1-5); the name outlives send()'s title */
+async function rename(id, title, options) {
+
+    const name = typeof title === "string" ? title.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+    if (!name) throw fail(400, "title is required");
+
+    return patch(id, chat => { chat.title = name; chat.renamed = true; }, options);
 }
 
 
 /*
 | Writes send()'s copy of the chat under the lock, keeping what other
 | writers changed in the meantime: the pin today, any field send() does not
-| own. send() owns messages, title and updated_at.
+| own. send() owns messages, title (unless renamed) and updated_at.
 */
 async function writeOwnFields(chat, dataHome) {
 
@@ -254,7 +265,7 @@ async function writeOwnFields(chat, dataHome) {
         }
 
         const merged = latest
-            ? { ...latest, messages: chat.messages, title: chat.title, updated_at: chat.updated_at }
+            ? { ...latest, messages: chat.messages, title: latest.renamed ? latest.title : chat.title, updated_at: chat.updated_at }
             : chat;
 
         await write(merged, dataHome);
@@ -303,70 +314,6 @@ function attachment(raw, maxBytes) {
     }
 
     return { name, type: type || "text/plain", size: bytes.length, kind: "text", data: content };
-}
-
-
-function modelContent(message, imagesAllowed) {
-
-    const parts = [{ type: "text", text: message.content || "" }];
-
-    for (const file of message.attachments || []) {
-
-        if (file.kind === "text") {
-            parts.push({ type: "text", text: `\n\nAttached file ${file.name}:\n\`\`\`\n${file.data}\n\`\`\`` });
-        } else if (imagesAllowed) {
-            parts.push({ type: "image_url", image_url: { url: `data:${file.type};base64,${file.data}` } });
-        } else {
-            parts.push({ type: "text", text: `\n\n[image ${file.name} not sent: image input is off for this model]` });
-        }
-    }
-
-    return parts.length === 1 ? parts[0].text : parts;
-}
-
-
-function answerText(response) {
-
-    const content = response?.choices?.[0]?.message?.content;
-
-    if (typeof content === "string") return unwrapEnvelope(content);
-    if (Array.isArray(content)) return unwrapEnvelope(content.map(part => part?.text || "").join(""));
-
-    return "";
-}
-
-
-/*
-| A model (or gateway) used to the agent contract sometimes answers the
-| plain chat with the structured envelope anyway — {"action":"final",
-| "response":{"content":"…"}}. Show the answer inside it, not the JSON.
-| Anything else, including JSON the user asked for, is left as written.
-*/
-function unwrapEnvelope(text) {
-
-    const trimmed = text.trim();
-
-    if (!trimmed.startsWith("{") || !trimmed.includes("\"action\"")) return text;
-
-    /* not JSON after all: parseJson hands back null and the raw text stays */
-    const envelope = BestEffort.parseJson(trimmed);
-    const answer = envelope?.response?.content;
-
-    if (envelope?.action === "final" && typeof answer === "string" && answer.trim()) return answer;
-
-    return text;
-}
-
-
-/* a saved choice whose first segment is no provider: say how to fix it */
-function failureText(error, chosen) {
-
-    const unknownProvider = error && (error.code === "unknown_provider" || /unknown provider/i.test(String(error.message || "")));
-    const hint = unknownProvider && chosen
-        ? ` The saved model "${chosen.slice(0, 120)}" does not name a configured provider: choose the model again from the picker.`
-        : "";
-
-    return `The model request failed: ${String(error?.message || error).slice(0, 500)}${hint}`;
 }
 
 
@@ -493,6 +440,7 @@ module.exports = {
     create,
     get,
     setPinned,
+    rename,
     remove,
     send,
     stop,
