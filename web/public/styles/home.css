@@ -142,7 +142,7 @@ body.home-page[data-tab="chat"] .home { padding-bottom: 18px; }
   color: var(--s-text-muted);
 }
 .home-muted { color: var(--s-text-muted); font-size: 12px; margin: 0; }
-.home-muted code, .widget-problems code { font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+.home-muted code, .widget-problems code { font-family: var(--mono); font-size:var(--fs-xs); overflow-wrap: anywhere; }
 
 /* ------------------------------------------------------------ projects */
 
@@ -253,7 +253,7 @@ body.home-page[data-tab="chat"] .home { padding-bottom: 18px; }
 }
 .widget-value { min-width: 0; }
 .widget-value.lead { grid-column: 1 / -1; }
-.widget-value dt { color: var(--s-text-muted); font-size: 11.5px; }
+.widget-value dt { color: var(--s-text-muted); font-size:var(--fs-xs); }
 .widget-value dd {
   margin: 1px 0 0;
   font-weight: 650;
@@ -265,13 +265,13 @@ body.home-page[data-tab="chat"] .home { padding-bottom: 18px; }
 .widget dd.down, .widget td.down { color: var(--s-bad); }
 
 .widget-list { width: 100%; border-collapse: collapse; font-size: 13px; }
-.widget-list th { text-align: left; font-weight: 600; color: var(--s-text-muted); font-size: 11.5px; padding: 0 6px 6px 0; }
+.widget-list th { text-align: left; font-weight: 600; color: var(--s-text-muted); font-size:var(--fs-xs); padding: 0 6px 6px 0; }
 .widget-list td { padding: 6px 6px 6px 0; border-top: 1px solid var(--s-line-soft); overflow-wrap: anywhere; }
 
 .widget-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .widget-empty { margin: 0; color: var(--s-text-muted); font-size: 12.5px; }
 .widget-error, .chat-error { margin: 0; color: var(--s-bad); font-size: 12.5px; overflow-wrap: anywhere; }
-.widget-stale { margin: 0; color: var(--s-warn); font-size: 11.5px; }
+.widget-stale { margin: 0; color: var(--s-warn); font-size:var(--fs-xs); }
 .widget-problems ul { margin: 0; padding-left: 18px; color: var(--s-text-muted); font-size: 12.5px; }
 .home-empty p { margin: 0; color: var(--s-text-muted); }
 

@@ -64,7 +64,7 @@
 .schedule-job.off { opacity: .7; }
 .schedule-job-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .schedule-job-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.schedule-state { font-size: 11px; padding: 1px 8px; border: 1px solid var(--s-line); border-radius: var(--r-pill); color: var(--s-text-muted); }
+.schedule-state { font-size:var(--fs-xs); padding: 1px 8px; border: 1px solid var(--s-line); border-radius: var(--r-pill); color: var(--s-text-muted); }
 .schedule-state.on { color: var(--s-ok); }
 .schedule-state.running { color: var(--s-accent); }
 .schedule-job-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--s-text-muted); font-size: 12px; min-width: 0; }

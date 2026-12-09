@@ -3,7 +3,7 @@
 .discussion { display: flex; flex-direction: column; gap: 10px; }
 
 .discussion-status {
-  font-family: var(--mono); font-size: 11px; color: var(--s-accent);
+  font-family: var(--mono); font-size:var(--fs-xs); color: var(--s-accent);
   border-bottom: 1px solid var(--s-line-soft); padding-bottom: 6px;
 }
 
@@ -11,7 +11,7 @@
 
 .discussion-persona-head {
   display: flex; align-items: center; gap: 8px;
-  font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase;
+  font-size:var(--fs-xs); font-weight: 650; letter-spacing: .08em; text-transform: uppercase;
   color: var(--s-text-muted);
 }
 
@@ -27,7 +27,7 @@
   display: flex; align-items: center; gap: 6px; min-height: 42px;
   background: var(--s-surface-2); border: 1px solid var(--s-line);
   border-radius: 6px; padding: 6px 9px; cursor: pointer;
-  font-family: var(--mono); font-size: 11px;
+  font-family: var(--mono); font-size:var(--fs-xs);
   transition: border-color .18s var(--ease), background .18s var(--ease), transform .18s var(--ease);
 }
 
@@ -39,7 +39,7 @@
 .discussion-persona:hover { border-color: var(--s-accent); background: var(--s-accent-soft); transform: translateY(-1px); }
 
 .discussion-round-head {
-  margin: 8px 0 0; font-size: 11px; font-weight: 650; letter-spacing: .08em;
+  margin: 8px 0 0; font-size:var(--fs-xs); font-weight: 650; letter-spacing: .08em;
   text-transform: uppercase; color: var(--s-text-muted);
   border-top: 1px solid var(--s-line-soft); padding-top: 8px;
 }
@@ -53,7 +53,7 @@
 
 .discussion-message > summary {
   cursor: pointer; padding: 6px 11px;
-  font-family: var(--mono); font-size: 11px; color: var(--s-text);
+  font-family: var(--mono); font-size:var(--fs-xs); color: var(--s-text);
 }
 
 .discussion-message-body {
@@ -71,7 +71,7 @@
 }
 
 .discussion-observer p { margin: 3px 0; }
-.discussion-observer .muted { color: var(--s-text-muted); font-size: 11px; }
+.discussion-observer .muted { color: var(--s-text-muted); font-size:var(--fs-xs); }
 
 .discussion-report {
   border-top: 1px solid var(--s-line-soft); padding-top: 10px;
@@ -79,7 +79,7 @@
 
 .discussion-report h3 { margin: 0 0 8px; font-size: 14px; font-weight: 650; }
 .discussion-report h4 {
-  margin: 12px 0 4px; font-size: 11px; font-weight: 650; letter-spacing: .08em;
+  margin: 12px 0 4px; font-size:var(--fs-xs); font-weight: 650; letter-spacing: .08em;
   text-transform: uppercase; color: var(--s-text-muted);
 }
 
@@ -108,7 +108,7 @@
 }
 
 .discussion-field-label {
-  font-size: 11px;
+  font-size:var(--fs-xs);
   font-weight: 650;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -187,14 +187,14 @@ button.ghost.active {
 .clone-progress.succeeded { border-color: rgba(110, 210, 150, .45); }
 .clone-status { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .clone-progress progress { width: 100%; height: 8px; }
-.clone-output { margin: 0; max-height: 120px; overflow: auto; font-family: var(--mono); font-size: 11px; color: var(--s-text-muted); white-space: pre-wrap; word-break: break-word; }
+.clone-output { margin: 0; max-height: 120px; overflow: auto; font-family: var(--mono); font-size:var(--fs-xs); color: var(--s-text-muted); white-space: pre-wrap; word-break: break-word; }
 @media (min-width: 640px) { .clone-row { grid-template-columns: 1fr 1fr; } }
 
 /* System resources (roadmap P1-07) */
 .system-view { display: grid; gap: 14px; }
 .system-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px; }
 .system-meter { border: 1px solid var(--s-line); border-radius: 10px; padding: 10px 12px; background: var(--s-surface-2); display: grid; gap: 6px; min-width: 0; }
-.system-meter .label { font-family: var(--mono); font-size: 11px; color: var(--s-text-muted); min-width: 0; overflow-wrap: anywhere; }
+.system-meter .label { font-family: var(--mono); font-size:var(--fs-xs); color: var(--s-text-muted); min-width: 0; overflow-wrap: anywhere; }
 .system-meter .value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
 .system-meter .muted { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
 .system-meter.warning { border-color: var(--s-warn-line); }
@@ -204,7 +204,7 @@ button.ghost.active {
 .system-processes { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 12px; }
 .system-processes th, .system-processes td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--s-line); vertical-align: top; }
 .system-processes td.command { font-family: var(--mono); word-break: break-all; }
-#systemButton.alert { border-color: var(--s-warn-line); color: #f0b04a; }
+#systemButton.alert { border-color: var(--s-warn-line); color: var(--s-warn); }
 
 /* Token usage (More → Usage) */
 .usage-view { display: grid; gap: 12px; }
@@ -238,11 +238,11 @@ button.ghost.active {
   min-height: 28px; padding: 3px 9px; margin: 0;
   border: 1px solid var(--s-line); border-radius: 7px;
   background: var(--s-surface-2); color: var(--s-text);
-  font: inherit; font-size: 11.5px; line-height: 1.2; cursor: pointer;
+  font: inherit; font-size:var(--fs-xs); line-height: 1.2; cursor: pointer;
 }
 .run-options .raw-toggle:hover { border-color: var(--s-accent); }
-.run-options input[type="number"] { width: 72px; min-height: 28px; padding: 3px 7px; border: 1px solid var(--s-line); border-radius: 7px; background: var(--s-surface-2); color: var(--s-text); font: inherit; font-size: 11.5px; }
-.run-note { display: inline-flex; gap: 8px; align-items: center; color: var(--s-text-muted); font-size: 11px; }
+.run-options input[type="number"] { width: 72px; min-height: 28px; padding: 3px 7px; border: 1px solid var(--s-line); border-radius: 7px; background: var(--s-surface-2); color: var(--s-text); font: inherit; font-size:var(--fs-xs); }
+.run-note { display: inline-flex; gap: 8px; align-items: center; color: var(--s-text-muted); font-size:var(--fs-xs); }
 .run-note .run-cap-reached { color: var(--s-bad); }
 .run-note .run-context.full,
 .run-note .run-degraded { color: var(--s-warn); }
@@ -261,7 +261,7 @@ button.ghost.active {
 /* a danger action is solid red with white text — including on hover and
    in its ghost form, so the label never takes the background's colour */
 button.danger { background: var(--s-bad); color: var(--s-accent-ink); border-color: var(--s-bad); }
-button.danger:hover { color: #fff; }
+button.danger:hover { color: var(--s-accent-ink); }
 button.ghost.danger,
 button.ghost.danger:hover { background: var(--s-bad); color: var(--s-accent-ink); border-color: var(--s-bad); }
 .review-form { display: flex; flex-wrap: wrap; gap: 8px; }

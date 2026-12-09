@@ -102,10 +102,10 @@
       <button type="button" id="previewButton" class="chip button" title="open an app running on this server by path, subdomain or tunnel, and test its API">Preview</button>
       <button type="button" id="schedulesButton" class="chip button" title="tasks that run on their own: on a cron schedule or from a webhook">Schedules</button>
       <span class="bar-nav-sep" role="separator" aria-label="Monitor" data-label="Monitor"></span>
-      <button type="button" id="planButton" class="chip button" title="open the plan">Plan</button>
-      <button type="button" id="executionButton" class="chip button" title="open the agent execution tree">Execution</button>
-      <button type="button" id="eventsButton" class="chip button" title="open the event log">Events</button>
-      <button type="button" id="logsButton" class="chip button" title="application log: AI request errors, failures, crashes">Logs <span id="logsBadge" class="logs-badge" hidden>0</span></button>
+      <button type="button" id="planButton" class="chip button" data-testid="tab-plan" title="open the plan">Plan</button>
+      <button type="button" id="executionButton" class="chip button" data-testid="tab-run" title="open the agent execution tree">Execution</button>
+      <button type="button" id="eventsButton" class="chip button" data-testid="tab-events" title="open the event log">Events</button>
+      <button type="button" id="logsButton" class="chip button" data-testid="tab-logs" title="application log: AI request errors, failures, crashes">Logs <span id="logsBadge" class="logs-badge" hidden>0</span></button>
       <button type="button" id="usageButton" class="chip button" title="tokens of each model request: by model, agent and day, with a CSV export">Usage</button>
       <button type="button" id="systemButton" class="chip button" title="CPU, memory, disk, runs and background processes">System</button>
       <span class="bar-nav-sep" role="separator" aria-label="Configure" data-label="Configure"></span>
