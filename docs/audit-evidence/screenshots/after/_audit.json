@@ -1,0 +1,834 @@
+[
+ {
+  "file": "light-360-home-dashboard.png",
+  "theme": "light",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "Weather · Newark 120x18",
+   "Refresh Weather · Ne 30x30",
+   "Bitcoin 48x18",
+   "Refresh Bitcoin 30x30"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "file": "light-360-home-chat.png",
+  "theme": "light",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [
+   "s-chip:471"
+  ],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "light-360-home-projects.png",
+  "theme": "light",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-360-console-chat.png",
+  "theme": "light",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "light-360-console-terminal.png",
+  "theme": "light",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Font and size 34x34",
+   "Wrap long lines 34x34",
+   "Full screen 34x34",
+   "1: cmd.exe 85x38",
+   "✕ 20x38",
+   "+ New terminal 110x38",
+   "Esc 44x38",
+   "Tab 44x38",
+   "Ctrl 50x38",
+   "Alt 44x38",
+   "^C 44x38",
+   "^D 44x38",
+   "^Z 44x38"
+  ],
+  "tinyText": 2,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-360-console-files.png",
+  "theme": "light",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Switch 67x26",
+   "Filter this folder 336x42",
+   "root 33x23",
+   "+ File 78x42",
+   "+ Folder 78x42",
+   "⇪ Upload 78x42",
+   "⇩ ZIP 78x42"
+  ],
+  "tinyText": 2,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-360-console-more.png",
+  "theme": "light",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "New conversation 158x40",
+   "New project 158x40",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-390-home-dashboard.png",
+  "theme": "light",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "Weather · Newark 120x18",
+   "Refresh Weather · Ne 30x30",
+   "Bitcoin 48x18",
+   "Refresh Bitcoin 30x30"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "light-390-home-chat.png",
+  "theme": "light",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [
+   "s-chip:471"
+  ],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "light-390-home-projects.png",
+  "theme": "light",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-390-console-chat.png",
+  "theme": "light",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "light-390-console-terminal.png",
+  "theme": "light",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [
+   "terminal-key:412"
+  ],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Font and size 34x34",
+   "Wrap long lines 34x34",
+   "Full screen 34x34",
+   "1: cmd.exe 85x38",
+   "✕ 20x38",
+   "+ New terminal 110x38",
+   "Terminal input 7x68",
+   "Esc 44x38",
+   "Tab 44x38",
+   "Ctrl 50x38",
+   "Alt 44x38",
+   "^C 44x38",
+   "^D 44x38"
+  ],
+  "tinyText": 6,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-390-console-files.png",
+  "theme": "light",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Switch 67x26",
+   "Filter this folder 366x42",
+   "root 33x23",
+   "+ File 86x42",
+   "+ Folder 86x42",
+   "⇪ Upload 86x42",
+   "⇩ ZIP 86x42",
+   "↻ Refresh 86x42"
+  ],
+  "tinyText": 2,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-390-console-more.png",
+  "theme": "light",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "New conversation 173x40",
+   "New project 173x40",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-412-home-dashboard.png",
+  "theme": "light",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "Weather · Newark 120x18",
+   "Refresh Weather · Ne 30x30",
+   "Bitcoin 48x18",
+   "Refresh Bitcoin 30x30"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "light-412-home-chat.png",
+  "theme": "light",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [
+   "s-chip:471"
+  ],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "light-412-home-projects.png",
+  "theme": "light",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-412-console-chat.png",
+  "theme": "light",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "light-412-console-terminal.png",
+  "theme": "light",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Font and size 34x34",
+   "Wrap long lines 34x34",
+   "Full screen 34x34",
+   "1: cmd.exe 85x38",
+   "✕ 20x38",
+   "+ New terminal 110x38",
+   "Terminal input 7x68",
+   "Esc 44x38",
+   "Tab 44x38",
+   "Ctrl 50x38",
+   "Alt 44x38",
+   "^C 44x38",
+   "^D 44x38"
+  ],
+  "tinyText": 6,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-412-console-files.png",
+  "theme": "light",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Switch 67x26",
+   "Filter this folder 388x42",
+   "root 33x23",
+   "+ File 91x42",
+   "+ Folder 91x42",
+   "⇪ Upload 91x42",
+   "⇩ ZIP 91x42",
+   "↻ Refresh 91x42"
+  ],
+  "tinyText": 2,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "light-412-console-more.png",
+  "theme": "light",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "New conversation 184x40",
+   "New project 184x40",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-360-home-dashboard.png",
+  "theme": "dark",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "Weather · Newark 120x18",
+   "Refresh Weather · Ne 30x30",
+   "Bitcoin 48x18",
+   "Refresh Bitcoin 30x30"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "dark-360-home-chat.png",
+  "theme": "dark",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [
+   "s-chip:471"
+  ],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "dark-360-home-projects.png",
+  "theme": "dark",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-360-console-chat.png",
+  "theme": "dark",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "dark-360-console-terminal.png",
+  "theme": "dark",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Font and size 34x34",
+   "Wrap long lines 34x34",
+   "Full screen 34x34",
+   "1: cmd.exe 85x38",
+   "✕ 20x38",
+   "+ New terminal 110x38",
+   "Terminal input 7x68",
+   "Esc 44x38",
+   "Tab 44x38",
+   "Ctrl 50x38",
+   "Alt 44x38",
+   "^C 44x38",
+   "^D 44x38"
+  ],
+  "tinyText": 7,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-360-console-files.png",
+  "theme": "dark",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Switch 67x26",
+   "Filter this folder 336x42",
+   "root 33x23",
+   "+ File 78x42",
+   "+ Folder 78x42",
+   "⇪ Upload 78x42",
+   "⇩ ZIP 78x42"
+  ],
+  "tinyText": 2,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-360-console-more.png",
+  "theme": "dark",
+  "width": 360,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "New conversation 158x40",
+   "New project 158x40",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-390-home-dashboard.png",
+  "theme": "dark",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "Weather · Newark 120x18",
+   "Refresh Weather · Ne 30x30",
+   "Bitcoin 48x18",
+   "Refresh Bitcoin 30x30"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "dark-390-home-chat.png",
+  "theme": "dark",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [
+   "s-chip:471"
+  ],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "dark-390-home-projects.png",
+  "theme": "dark",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-390-console-chat.png",
+  "theme": "dark",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "dark-390-console-terminal.png",
+  "theme": "dark",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [
+   "terminal-key:412"
+  ],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Font and size 34x34",
+   "Wrap long lines 34x34",
+   "Full screen 34x34",
+   "1: cmd.exe 85x38",
+   "✕ 20x38",
+   "+ New terminal 110x38",
+   "Terminal input 7x68",
+   "Esc 44x38",
+   "Tab 44x38",
+   "Ctrl 50x38",
+   "Alt 44x38",
+   "^C 44x38",
+   "^D 44x38"
+  ],
+  "tinyText": 6,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-390-console-files.png",
+  "theme": "dark",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Switch 67x26",
+   "Filter this folder 366x42",
+   "root 33x23",
+   "+ File 86x42",
+   "+ Folder 86x42",
+   "⇪ Upload 86x42",
+   "⇩ ZIP 86x42",
+   "↻ Refresh 86x42"
+  ],
+  "tinyText": 2,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-390-console-more.png",
+  "theme": "dark",
+  "width": 390,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "New conversation 173x40",
+   "New project 173x40",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-412-home-dashboard.png",
+  "theme": "dark",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "Weather · Newark 120x18",
+   "Refresh Weather · Ne 30x30",
+   "Bitcoin 48x18",
+   "Refresh Bitcoin 30x30"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "dark-412-home-chat.png",
+  "theme": "dark",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [
+   "s-chip:471"
+  ],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "dark-412-home-projects.png",
+  "theme": "dark",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40"
+  ],
+  "tinyText": 0,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-412-console-chat.png",
+  "theme": "dark",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 0,
+  "errors": []
+ },
+ {
+  "file": "dark-412-console-terminal.png",
+  "theme": "dark",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Font and size 34x34",
+   "Wrap long lines 34x34",
+   "Full screen 34x34",
+   "1: cmd.exe 85x38",
+   "✕ 20x38",
+   "+ New terminal 110x38",
+   "Terminal input 7x68",
+   "Esc 44x38",
+   "Tab 44x38",
+   "Ctrl 50x38",
+   "Alt 44x38",
+   "^C 44x38",
+   "^D 44x38"
+  ],
+  "tinyText": 6,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-412-console-files.png",
+  "theme": "dark",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "Switch 67x26",
+   "Filter this folder 388x42",
+   "root 33x23",
+   "+ File 91x42",
+   "+ Folder 91x42",
+   "⇪ Upload 91x42",
+   "⇩ ZIP 91x42",
+   "↻ Refresh 91x42"
+  ],
+  "tinyText": 2,
+  "clipped": 1,
+  "errors": []
+ },
+ {
+  "file": "dark-412-console-more.png",
+  "theme": "dark",
+  "width": 412,
+  "hOverflow": false,
+  "offRight": [],
+  "smallTargets": [
+   "structured-ai: Home 40x40",
+   "ok 52x22",
+   "New conversation 184x40",
+   "New project 184x40",
+   "Auto\nPrompt\nDeny\nPla 66x17",
+   "Changes 82x26",
+   "Review 73x26",
+   "Command palette 36x36",
+   "Options 36x36",
+   "Attach files 36x36",
+   "Run task 36x36"
+  ],
+  "tinyText": 5,
+  "clipped": 1,
+  "errors": []
+ }
+]

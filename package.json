@@ -38,6 +38,7 @@
     "test:ci": "node ci/run-tests.js --group ci",
     "test:p0": "node ci/run-tests.js --group p0",
     "test:sandbox": "node ci/run-tests.js --group sandbox",
+    "test:visual": "node ci/visual/capture-after.js",
     "check": "node --check agent/agent.js",
     "serve": "node bin/agent.js --serve",
     "backfill:eventstore": "node bin/backfill-eventstore.js",
