@@ -26,6 +26,17 @@ const LAYER_MODEL_RE = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_MODEL$/;
 const LAYER_FALLBACK_RE = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_FALLBACKS$/;
 export const ID_PATTERN = /^[a-z0-9_-]+$/;
 
+/* G6-2: each provider's last Test — { ms, ok, at } — shown in the picker */
+const providerTests = new Map();
+
+export function recordProviderTest(id, result) {
+    providerTests.set(id, { ...result, at: Date.now() });
+}
+
+export function providerTestOf(id) {
+    return providerTests.get(id) || null;
+}
+
 const LAYER_LABELS = Object.freeze({
     MAIN: "Main",
     L1: "L1",
@@ -209,7 +220,8 @@ export function layerPickerGroups(setting, catalog) {
             models: list ? [...list.models] : [],
             loading: !list || Boolean(list.loading),
             error: list?.error || null,
-            errorKind: list?.errorKind || null
+            errorKind: list?.errorKind || null,
+            test: providerTests.get(entry.id) || null
         });
     }
 

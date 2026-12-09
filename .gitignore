@@ -38,3 +38,6 @@ deploy/workspace/
 
 # Self-update: the staged version, the previous dependencies and the state (agent/update)
 /.update/
+
+# Local MCP probe artifact (connection handshake dump); never source
+/probe-init.json

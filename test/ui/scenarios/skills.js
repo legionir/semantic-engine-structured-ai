@@ -64,6 +64,12 @@ module.exports = async function skillsCases({ test, backdrops, console_ }) {
         assert.match(dialog().textContent, /2 of 3 skills sent to the AI/);
         assert.equal(dialog().querySelectorAll(".skill-row").length, 3);
 
+        /* G6-4: the active count and the prompt budget the index uses (420 / 3000) */
+        assert.equal(dialog().querySelector(".skills-active-count").textContent, "2");
+        assert.equal(dialog().querySelector(".skills-budget-bar").value, 14);
+        assert.match(dialog().querySelector(".skills-budget-label").textContent, /Prompt budget 14%/);
+        assert.match(dialog().querySelector(".skills-reset-btn").textContent, /Restore recommended/);
+
         const row = name => dialog().querySelector(`.skill-row[data-skill="${name}"]`);
         assert.match(row("forensic-security-threat-audit").textContent, /recommended/);
         assert.match(row("forensic-security-threat-audit").textContent, /persona/);
@@ -76,32 +82,32 @@ module.exports = async function skillsCases({ test, backdrops, console_ }) {
         search.value = "";
         search.dispatch("input");
 
-        const filter = dialog().querySelector(".skills-filter");
-        filter.value = "enabled";
-        filter.dispatch("change");
+        const chip = value => dialog().querySelector(`.skills-filter [data-value="${value}"]`);
+        chip("enabled").dispatch("click");
         assert.equal(dialog().querySelectorAll(".skill-row").length, 2);
-        filter.value = "all";
-        filter.dispatch("change");
+        assert.equal(chip("enabled").getAttribute("aria-checked"), "true");
+        chip("all").dispatch("click");
 
         /* switch a library skill on */
         console_.reply("/api/skills", listing(true));
         const box = row("accessibility-wcag-audit").querySelector(".skill-enabled");
-        box.checked = true;
-        box.dispatch("change");
+        assert.equal(box.getAttribute("role"), "switch");
+        assert.equal(box.getAttribute("aria-checked"), "false");
+        box.dispatch("click");
         await sleep(20);
 
         const put = console_.posted.filter(item => item.url === "/api/skills/prompt" && item.method === "PUT").pop();
         assert.deepEqual(put.body, { name: "accessibility-wcag-audit", enabled: true });
         assert.match(dialog().textContent, /3 of 3 skills sent to the AI/);
+        assert.equal(dialog().querySelector(".skills-active-count").textContent, "3");
         assert.match(dialog().querySelector(".skills-msg").textContent, /is sent to the AI/);
 
         /* a scoped token is refused: the switch goes back */
         console_.reply("PUT /api/skills/prompt", { __status: 403, body: { error: "admin only" } });
         const gitBox = row("git").querySelector(".skill-enabled");
-        gitBox.checked = false;
-        gitBox.dispatch("change");
+        gitBox.dispatch("click");
         await sleep(20);
-        assert.equal(gitBox.checked, true);
+        assert.equal(gitBox.getAttribute("aria-checked"), "true", "the switch goes back");
         assert.match(dialog().querySelector(".skills-msg").textContent, /admin token/);
 
         /* reset */

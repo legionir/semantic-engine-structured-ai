@@ -432,6 +432,13 @@ button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
 .model-list-banner p { flex: 1; margin: 0; font-size: var(--fs-sm); }
 .model-list-retry { flex: none; min-height: var(--tap-min); }
 
+/* -- G6-2: the agents each layer runs, the last Test's latency in the picker -- */
+.layer-agents { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 10px; font-size: 12px; }
+.layer-agents .chip.layer-agent { min-height: 24px; padding: 2px 8px; font-size: 11px; font-family: var(--mono); }
+.layer-agents.is-empty .badge { flex: 0 0 auto; }
+.layer-agents-note { flex: 1 1 100%; }
+.model-picker-group-latency { margin-left: 8px; font-size: 11px; font-weight: 400; color: var(--s-text-muted); }
+.model-picker-group-latency.is-error { color: var(--s-bad); }
 /* -- Notifications page (M5-7): permission, master switch, one per kind -- */
 .notify-page { display: grid; gap: var(--sp-3); }
 .notify-permission {

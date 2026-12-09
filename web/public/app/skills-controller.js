@@ -12,6 +12,10 @@
 |   /skill  (or Skills menu)  opens the manager: search every skill and
 |                             choose which ones are sent to the AI in the
 |                             prompt's skill index (PUT /api/skills/prompt).
+|
+| G6-4: the manager heads with the active count and a bar of the prompt
+| budget the index uses; chips filter; each row is 60px with a 44px switch;
+| Restore recommended puts the shipped selection back.
 */
 
 import { state, touch } from "./store.js";
@@ -201,15 +205,17 @@ function skillRow(skill, { onToggle, onUse }) {
     row.dataset.skill = skill.name;
 
     const head = node("div", "skill-row-head");
-    const label = node("label", "skill-toggle");
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.checked = Boolean(skill.prompt_enabled);
-    box.className = "skill-enabled";
+    const label = node("span", "skill-toggle");
+    const box = node("button", "toggle skill-enabled");
+    box.type = "button";
+    box.setAttribute("role", "switch");
+    box.setAttribute("aria-checked", skill.prompt_enabled ? "true" : "false");
     box.title = "Send this skill to the AI in the skill index";
     box.setAttribute("aria-label", `Send ${skill.name} to the AI`);
-    box.addEventListener("change", () => onToggle(skill, box.checked, box));
-    label.append(box, node("span", "skill-name", skill.name));
+    box.append(node("span", "toggle-knob"));
+    box.querySelector(".toggle-knob").setAttribute("aria-hidden", "true");
+    box.addEventListener("click", () => onToggle(skill, box.getAttribute("aria-checked") !== "true", box));
+    label.append(node("span", "skill-name", skill.name));
     head.append(label);
 
     for (const badge of [skill.kind, skill.library || skill.origin, skill.recommended ? "recommended" : null].filter(Boolean)) {
@@ -220,11 +226,38 @@ function skillRow(skill, { onToggle, onUse }) {
     use.type = "button";
     use.title = `Put /skill ${skill.name} in the composer`;
     use.addEventListener("click", () => onUse(skill));
-    head.append(use);
+    head.append(use, box);
 
     row.append(head, node("p", "skill-desc", shortText(skill.description, 260)));
 
     return row;
+}
+
+
+const FILTERS = Object.freeze([
+    ["all", "All"], ["enabled", "Sent to AI"], ["recommended", "Recommended"], ["own", "Built-in & project"], ["library", "Library"]
+]);
+
+
+/* the active count and the share of the prompt budget the index uses */
+function paintStats(stats, data) {
+
+    const prompt = data.prompt || {};
+    const max = Number(prompt.max_chars) || 0;
+    const used = Number(prompt.index_chars) || 0;
+    const percent = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+
+    const count = node("div", "skills-active");
+    count.append(node("strong", "skills-active-count", String(prompt.enabled ?? 0)), node("span", "muted", ` active of ${data.skills.length}`));
+
+    const budget = node("div", `skills-budget${prompt.names_only ? " is-over" : ""}`);
+    const bar = node("progress", "skills-budget-bar");
+    bar.max = 100;
+    bar.value = percent;
+    bar.setAttribute("aria-label", "Prompt budget used by the skill index");
+    budget.append(node("span", "skills-budget-label muted", `Prompt budget ${percent}%${prompt.names_only ? " · over: some by name only" : ""}`), bar);
+
+    stats.replaceChildren(count, budget);
 }
 
 
@@ -236,18 +269,34 @@ function renderBody(body, data, handle) {
     search.setAttribute("aria-label", "Search skills");
     search.value = ui.query;
 
-    const filter = node("select", "skills-filter");
+    const filter = node("div", "skills-filter");
+    filter.setAttribute("role", "radiogroup");
     filter.setAttribute("aria-label", "Show");
-    for (const [value, text] of [["all", "All"], ["enabled", "Sent to AI"], ["recommended", "Recommended"], ["own", "Built-in & project"], ["library", "Library"]]) {
-        const option = node("option", null, text);
-        option.value = value;
-        filter.append(option);
+    const paintChips = () => {
+        for (const chip of filter.children) {
+            const on = chip.dataset.value === ui.filter;
+            chip.classList.toggle("active", on);
+            chip.setAttribute("aria-checked", on ? "true" : "false");
+        }
+    };
+    for (const [value, text] of FILTERS) {
+        const chip = node("button", "chip skills-chip", text);
+        chip.type = "button";
+        chip.setAttribute("role", "radio");
+        chip.dataset.value = value;
+        chip.addEventListener("click", () => {
+            ui.filter = value;
+            paintChips();
+            paint();
+        });
+        filter.append(chip);
     }
-    filter.value = ui.filter;
+    paintChips();
 
-    const reset = node("button", "ghost skills-reset-btn", "Reset to recommended");
+    const reset = node("button", "ghost skills-reset-btn", "Restore recommended");
     reset.type = "button";
 
+    const stats = node("div", "skills-stats");
     const summary = node("p", "muted skills-summary", summaryText(data));
     const message = node("p", "skills-msg");
     message.hidden = true;
@@ -262,13 +311,15 @@ function renderBody(body, data, handle) {
     const refresh = async () => {
         data = await loadSkills({ force: true });
         summary.textContent = summaryText(data);
+        paintStats(stats, data);
         paint();
     };
 
     const onToggle = async (skill, enabled, box) => {
         box.disabled = true;
+        box.setAttribute("aria-checked", enabled ? "true" : "false");
         const ok = await toggle(skill, enabled, say);
-        if (!ok) box.checked = !enabled;
+        if (!ok) box.setAttribute("aria-checked", enabled ? "false" : "true");
         box.disabled = false;
         if (ok) {
             say(`${skill.name} ${enabled ? "is sent" : "is no longer sent"} to the AI.`);
@@ -292,11 +343,6 @@ function renderBody(body, data, handle) {
         paint();
     });
 
-    filter.addEventListener("change", () => {
-        ui.filter = filter.value;
-        paint();
-    });
-
     reset.addEventListener("click", async () => {
         const response = await apiFetch("/api/skills/prompt/reset", { method: "POST" });
         if (!response.ok) {
@@ -308,11 +354,12 @@ function renderBody(body, data, handle) {
     });
 
     const head = node("div", "skills-modal-head");
-    head.append(search, filter, reset);
+    head.append(search, reset);
+    paintStats(stats, data);
 
     const hint = node("p", "muted skills-hint", "Checked skills are listed to the AI in every request. Any skill — checked or not — can be attached to one message with /skill <name> <message>.");
 
-    body.replaceChildren(head, summary, hint, message, list);
+    body.replaceChildren(stats, head, filter, summary, hint, message, list);
     paint();
     setTimeout(() => search.focus(), 20);
 }

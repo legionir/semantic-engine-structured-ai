@@ -71,6 +71,12 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
     });
     console_.reply("/api/models?provider=p1", { models: ["current-model", "p1-extra"] });
     console_.reply("/api/models?provider=p2", { models: ["p2-model"] });
+    /* G6-2: the agents each layer runs, as GET /api/agents reports them */
+    console_.reply("/api/agents", {
+        internal: [{ name: "main_agent", layer: "MAIN" }, { name: "coder", layer: "L1" }],
+        project: [{ name: "reviewer", layer: "L1" }],
+        personas: [{ id: "critic", name: "critic", layer: "L2" }]
+    });
     console_.reply("PUT /api/secrets/PROVIDER_p1", { secret: { name: "PROVIDER_p1" } });
 
     /* saving a catalog-config key drops the cached /api/models, so the
@@ -173,7 +179,7 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
 
         button(dialog.querySelector('[data-provider="p1"]'), "Test").dispatch("click");
         await sleep(20);
-        assert.match(dialog.querySelector('[data-provider="p1"] .hint').textContent, /2 models/);
+        assert.match(dialog.querySelector('[data-provider="p1"] .hint').textContent, /2 models · \d+ ms/, "the round trip shows (G6-2)");
 
         button(dialog.querySelector('[data-provider="p3"]'), "Test").dispatch("click");
         await sleep(20);
@@ -224,6 +230,16 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         ]);
         assert.equal(rows[0].querySelector(".model-picker-value").textContent, "p1/current-model");
 
+        /* G6-2: each layer names the agents on it, or warns that none is mapped */
+        await waitFor(() => layers.querySelector(".layer-agents"), { label: "the layer agents" });
+        const agentsOf = role => layers.querySelector(`.layer-agents[data-role="${role}"]`);
+        assert.deepEqual([...agentsOf("MAIN").querySelectorAll(".layer-agent")].map(node => node.textContent), ["main_agent"]);
+        assert.deepEqual([...agentsOf("L1").querySelectorAll(".layer-agent")].map(node => node.textContent), ["coder", "reviewer"]);
+        assert.deepEqual([...agentsOf("L2").querySelectorAll(".layer-agent")].map(node => node.textContent), ["critic"]);
+        assert.ok(agentsOf("L3").classList.contains("is-empty"));
+        assert.match(agentsOf("L3").textContent, /No agent mapped/);
+        assert.match(agentsOf("SUMMARY").textContent, /summariser/);
+
         rows[0].querySelector(".model-picker-trigger").dispatch("click");
         await sleep(30);
 
@@ -235,6 +251,13 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
 
         for (let i = 0; i < 50 && groupNames().length < 3; i++) await sleep(10);
         assert.deepEqual(groupNames(), ["p1", "p2", "p3"], "one group per provider; there is no default endpoint");
+
+        /* G6-2: the last Test's round trip sits beside its provider's name */
+        const latency = [...picker.querySelectorAll(".model-picker-group")]
+            .find(group => group.querySelector(".model-picker-group-name").textContent === "p1")
+            .querySelector(".model-picker-group-latency");
+        assert.ok(latency, "p1 was tested earlier in this scenario");
+        assert.match(latency.textContent, /last test \d+ ms/);
 
         /* the current value stays visible in its provider's group */
         const groupItems = name => {
