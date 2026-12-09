@@ -51,9 +51,31 @@
 
 .logs-workspace { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
 
-.logs-toolbar { display: flex; flex-wrap: nowrap; gap: 6px; align-items: flex-end; min-width: 0; }
-.logs-filter { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--s-text-muted); flex: 0 0 auto; min-width: 0; }
-.logs-filter select,
+.logs-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+
+/* M5-4: summary counts (each a shortcut to its level), level and source chips */
+.logs-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+button.logs-count {
+  display: grid; gap: 2px; justify-items: start; min-height: 52px; padding: 6px 10px;
+  background: var(--s-surface-2); color: var(--s-text); border: 1px solid var(--s-line-soft);
+  border-radius: var(--r-md); font: inherit; text-align: left;
+}
+button.logs-count.active { border-color: var(--s-accent); background: var(--s-accent-soft); }
+.logs-count-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.logs-count.level-error .logs-count-value { color: var(--s-bad); }
+.logs-count.level-warn .logs-count-value { color: var(--s-warn); }
+.logs-count-label { font-size: 11px; color: var(--s-text-muted); }
+.logs-chips { display: flex; gap: 4px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+button.logs-chip { flex: 0 0 auto; min-height: 32px; padding: 4px 10px; font-size: 12px; }
+button.logs-chip.active { border-color: var(--s-accent); background: var(--s-accent-soft); color: var(--s-text); }
+.logs-overflow { position: relative; }
+.logs-overflow > summary { list-style: none; cursor: pointer; }
+.logs-overflow > summary::-webkit-details-marker { display: none; }
+.logs-overflow-menu {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5; display: grid; gap: 4px; min-width: 160px; padding: 6px;
+  background: var(--s-bg-raised); border: 1px solid var(--s-line); border-radius: var(--r-md); box-shadow: 0 8px 24px var(--s-shadow-ink);
+}
+.logs-overflow-menu .button, .logs-overflow-menu button { justify-content: flex-start; width: 100%; min-height: 44px; }
 .logs-search {
   background: var(--s-surface-2);
   color: var(--s-text);
@@ -64,8 +86,7 @@
   font-size: 12px;
   min-height: 32px;
 }
-.logs-filter select { max-width: 96px; }
-.logs-search { flex: 1 1 0; min-width: 0; }
+.logs-search { flex: 1 1 200px; min-width: 0; min-height: 36px; }
 .modal-foot a.button {
   display: inline-flex;
   align-items: center;
@@ -108,11 +129,12 @@
 .log-entry.level-error { background: var(--s-bad-soft); }
 .log-entry.level-warn { background: rgba(240, 184, 76, .04); }
 
+/* two lines: time, level, source and facts; then the message */
 button.log-entry-head {
   display: grid;
-  grid-template-columns: 52px 72px minmax(0, 1fr);
-  gap: 8px;
-  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  align-items: start;
   width: 100%;
   min-height: 44px;
   padding: 8px 10px;
@@ -126,15 +148,17 @@ button.log-entry-head {
 }
 button.log-entry-head:hover { background: var(--s-surface-2); transform: none; filter: none; }
 
-.log-time { display: none; font-family: var(--mono); font-size: 11px; color: var(--s-text-muted); }
+.log-entry-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.log-time { font-family: var(--mono); font-size: 11px; color: var(--s-text-muted); white-space: nowrap; }
 .log-level { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
 .log-level.level-error { color: var(--s-bad); }
 .log-level.level-warn { color: var(--s-warn); }
 .log-level.level-info { color: var(--s-accent); }
 .log-level.level-debug { color: var(--s-text-muted); }
 .log-source { font-family: var(--mono); font-size: 11px; color: var(--s-accent-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.log-message { overflow-wrap: anywhere; }
-.log-facts { display: none; font-size: 11px; color: var(--s-text-muted); white-space: nowrap; }
+.log-message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-entry.open .log-message { white-space: normal; overflow-wrap: anywhere; }
+.log-facts { font-size: 11px; color: var(--s-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .log-entry-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .log-label { font-size: 11px; color: var(--s-text-muted); margin-bottom: 2px; }

@@ -27,7 +27,7 @@ export const COMMANDS = [
     { id: "previewButton", title: "Preview", subtitle: "Open an app on a local port by path, subdomain or tunnel; test its API", category: "Tools", keys: ["preview", "open app", "port", "tunnel", "cloudflared", "ngrok", "subdomain", "api test", "http", "request"] },
     { id: "filesButton", title: "Files", subtitle: "Browse, view, and edit project files", category: "Tools", keys: ["files", "project", "code", "browser", "editor"] },
     { id: "themeButton", title: "Theme", subtitle: "Switch between System, Light and Dark", category: "Settings", keys: ["theme", "light", "dark", "appearance", "mode"] },
-    { id: "notificationsButton", title: "Notifications", subtitle: "Toggle background browser notifications", category: "Settings", keys: ["notifications", "notify", "alert", "bell"] },
+    { id: "notificationsButton", title: "Notifications", subtitle: "Browser permission, which runs notify you, and a test notification", category: "Settings", keys: ["notifications", "notify", "alert", "bell"] },
     { id: "logoutButton", title: "Sign Out", subtitle: "Sign out of the console on this browser", category: "Account", keys: ["sign out", "logout", "log out", "exit", "leave"] },
     { id: "settingsButton", title: "Settings", subtitle: "Open runtime and agent configuration", category: "Settings", keys: ["settings", "config", "preferences", "options"] },
     { id: "approvalsButton", title: "Approvals", subtitle: "Review and respond to pending tool approvals", category: "Actions", keys: ["approvals", "pending", "confirm", "allow", "deny"] },
