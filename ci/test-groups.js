@@ -259,6 +259,7 @@ const GROUPS = [
             "test/ui/cron-text.test.js",
             "test/ui/formatters.test.js",
             "test/ui/timezone.test.js",
+            "test/ui/gallery.test.js",
             "test/ui/segment-scroll.test.js",
             "test/ui/tokens.test.js",
             "test/ui/ui.test.js",
