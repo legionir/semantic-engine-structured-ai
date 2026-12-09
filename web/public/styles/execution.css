@@ -140,7 +140,7 @@
   border: 1px solid var(--s-warn-line);
 }
 .loop.malformed { color: var(--s-warn); }
-.loop.stopped { color: var(--s-bad); background: var(--s-bad-soft); border-color: var(--s-bad-line); }
+.loop.stopped { color: var(--s-bad-strong); background: var(--s-bad-soft); border-color: var(--s-bad-line); }
 
 .chip.button, .chip.alert {
   cursor: pointer;

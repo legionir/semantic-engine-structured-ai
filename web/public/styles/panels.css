@@ -195,8 +195,8 @@
   background: var(--s-surface-2);
 }
 .badge.running, .badge.in_progress { color: var(--s-accent); border-color: var(--s-accent-line); background: var(--s-accent-soft); }
-.badge.done { color: var(--s-ok); border-color: var(--s-ok-line); background: var(--s-ok-soft); }
-.badge.failed, .badge.blocked { color: var(--s-bad); border-color: var(--s-bad-line); background: var(--s-bad-soft); }
+.badge.done { color: var(--s-ok-strong); border-color: var(--s-ok-line); background: var(--s-ok-soft); }
+.badge.failed, .badge.blocked { color: var(--s-bad-strong); border-color: var(--s-bad-line); background: var(--s-bad-soft); }
 .badge.skipped { opacity: .6; }
 .badge.warn { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
 .plan-stale { display: flex; gap: 8px; align-items: baseline; margin: 0 0 12px; font-size: var(--fs-xs); color: var(--s-text-muted); overflow-wrap: anywhere; }

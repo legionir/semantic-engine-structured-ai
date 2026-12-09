@@ -281,8 +281,8 @@
 .skills-summary,
 .skills-hint { font-size: 12px; margin: 0; }
 .skills-msg { font-size: 12px; padding: 6px 10px; border-radius: var(--r-sm); margin: 0; }
-.skills-msg.is-success { color: var(--s-ok); background: var(--s-ok-soft); border: 1px solid var(--s-ok-line); }
-.skills-msg.is-error { color: var(--s-bad); background: var(--s-bad-soft); border: 1px solid var(--s-bad-line); }
+.skills-msg.is-success { color: var(--s-ok-strong); background: var(--s-ok-soft); border: 1px solid var(--s-ok-line); }
+.skills-msg.is-error { color: var(--s-bad-strong); background: var(--s-bad-soft); border: 1px solid var(--s-bad-line); }
 .skills-list {
   list-style: none;
   margin: 0;
@@ -391,8 +391,8 @@ button.skills-chip.active { border-color: var(--s-accent); background: var(--s-a
 .agents-field-error { color: var(--s-bad); font-size: 12px; min-height: 1em; }
 .agents-hint { font-size: 12px; margin: 0; }
 .agents-msg { font-size: 12px; padding: 6px 10px; border-radius: var(--r-sm); margin: 0; }
-.agents-msg.is-success { color: var(--s-ok); background: var(--s-ok-soft); border: 1px solid var(--s-ok-line); }
-.agents-msg.is-error { color: var(--s-bad); background: var(--s-bad-soft); border: 1px solid var(--s-bad-line); }
+.agents-msg.is-success { color: var(--s-ok-strong); background: var(--s-ok-soft); border: 1px solid var(--s-ok-line); }
+.agents-msg.is-error { color: var(--s-bad-strong); background: var(--s-bad-soft); border: 1px solid var(--s-bad-line); }
 .agents-list .empty { color: var(--s-text-faint); margin: 6px 0; font-size: 13px; }
 
 /* B8 / UI-4.1: the edge fade marks hidden tabs while .mcp-tabs overflows */

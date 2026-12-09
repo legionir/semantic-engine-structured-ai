@@ -113,14 +113,14 @@
   animation: status-pill-bar 1.5s linear infinite;
   pointer-events: none;
 }
-.status-pill.done { color: var(--s-ok); border-color: var(--s-ok-line); background: var(--s-ok-soft); }
+.status-pill.done { color: var(--s-ok-strong); border-color: var(--s-ok-line); background: var(--s-ok-soft); }
 /* the last known state while the link to the server is down */
 .status-pill.stale { opacity: .55; animation: none; }
 /* a project just opened: its conversation is still on its way */
 .status-pill.loading { opacity: .7; }
 .status-pill.stale::before { display: none; }
 /* U7: a stopped run is not a failed one — stopped is a calm warn */
-.status-pill.failed { color: var(--s-bad); border-color: var(--s-bad-line); background: var(--s-bad-soft); }
+.status-pill.failed { color: var(--s-bad-strong); border-color: var(--s-bad-line); background: var(--s-bad-soft); }
 .status-pill.cancelled { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
 
 @keyframes status-pill-pulse {

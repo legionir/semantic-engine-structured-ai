@@ -172,7 +172,8 @@
         <div class="composer-row">
           <div class="composer-box">
             <div class="attachment-list" id="attachmentList" aria-live="polite"></div>
-            <textarea id="task" rows="3" placeholder="Describe a task, for example: find the slowest test and explain why. Type @ to point at a file; paste a screenshot to attach it" aria-autocomplete="list" aria-controls="mentionList" aria-expanded="false"></textarea>
+            <!-- Q7-4: combobox role — the @-mention listbox popup makes aria-expanded/controls/autocomplete legal here. -->
+            <textarea id="task" rows="3" role="combobox" placeholder="Describe a task, for example: find the slowest test and explain why. Type @ to point at a file; paste a screenshot to attach it" aria-autocomplete="list" aria-controls="mentionList" aria-expanded="false"></textarea>
             <ul id="mentionList" class="mention-list" role="listbox" aria-label="Files matching the @ mention" hidden></ul>
             <div class="composer-tools" aria-label="Task tools and mode">
               <label class="chip select composer-mode" title="Tool approval policy (auto, prompt, or deny) or Plan mode">
