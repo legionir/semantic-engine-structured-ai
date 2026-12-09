@@ -181,17 +181,19 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         const clear = modal.querySelector(".modal-foot .logs-clear");
 
         /* M5-4: no confirmation; the list empties and a toast offers Undo */
-        state.logs.undoMs = 40;
+        state.logs.undoMs = 150;
         clear.dispatch("click");
+        /* the toast is inserted synchronously: assert it before settle(), so a
+           slow runner cannot let the short Undo window expire first (Windows) */
+        const toast = [...document.querySelectorAll(".s-toast")].find(node => /Log cleared/.test(node.textContent));
+        assert.ok(toast, "a toast offers Undo");
         await settle();
         assert.equal(document.querySelector(".modal.confirm-modal"), null, "no confirmation dialog");
         assert.equal(modal.querySelectorAll(".log-entry").length, 0, "the entries leave at once");
-        const toast = [...document.querySelectorAll(".s-toast")].find(node => /Log cleared/.test(node.textContent));
-        assert.ok(toast, "a toast offers Undo");
         toast.querySelector(".s-toast-action").dispatch("click");
         await settle();
         assert.equal(modal.querySelectorAll(".log-entry").length, 4, "Undo brings them back");
-        await new Promise(resolve => setTimeout(resolve, 80));
+        await new Promise(resolve => setTimeout(resolve, 180));
         assert.equal(deletes(), 0, "an undone Clear never reaches the server");
 
         clear.dispatch("click");
