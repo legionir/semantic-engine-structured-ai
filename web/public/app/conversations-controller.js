@@ -21,10 +21,9 @@ import { mount } from "./dom.js";
 import { onConversationSummary } from "./stream-controller.js";
 import { setCurrentProject } from "./projects-controller.js";
 import { ConversationTabs, badgeOf, conversationKey, conversationName } from "./conversation-tabs-view.js";
+import { kindOf, readEnabled, readKinds, writeEnabled, writeKinds } from "./notification-prefs.js";
 import { openSwitchSheet, useSwitchSheet } from "./conversation-switch-sheet.js";
 
-
-const PREFERENCE_KEY = "structured-ai.notifications";
 
 let previous = null;
 
@@ -42,26 +41,6 @@ function notificationApi() {
     return typeof window !== "undefined" && typeof window.Notification === "function"
         ? window.Notification
         : null;
-}
-
-
-function readPreference() {
-
-    try {
-        return localStorage.getItem(PREFERENCE_KEY) === "on";
-    } catch {
-        return false;
-    }
-}
-
-
-function writePreference(enabled) {
-
-    try {
-        localStorage.setItem(PREFERENCE_KEY, enabled ? "on" : "off");
-    } catch {
-        /* a browser without storage forgets the choice on reload */
-    }
 }
 
 
@@ -105,6 +84,11 @@ function notify({ item, kind }) {
     const Api = notificationApi();
 
     if (!state.notificationsEnabled || !Api || Api.permission !== "granted" || !pageHidden()) {
+        return;
+    }
+
+    /* the operator's per-kind switches (M5-7) */
+    if (state.notifyKinds && state.notifyKinds[kindOf(kind)] === false) {
         return;
     }
 
@@ -210,9 +194,9 @@ function renderNotificationsButton() {
 }
 
 
-export async function toggleNotifications() {
+/* the Notify chip and the Notifications page's master switch */
+export async function setNotificationsEnabled(enable) {
 
-    const enable = !state.notificationsEnabled;
     const Api = notificationApi();
 
     if (enable) {
@@ -235,14 +219,74 @@ export async function toggleNotifications() {
 
         if (permission !== "granted") {
             showToast({ message: "Notifications are blocked for this page. Allow them in the browser's site settings, then turn Notify on again.", duration: 8000 });
+            touch("notifications");
             return;
         }
     }
 
-    state.notificationsEnabled = enable;
-    writePreference(enable);
+    state.notificationsEnabled = Boolean(enable);
+    writeEnabled(state.notificationsEnabled);
     renderNotificationsButton();
+    touch("notifications");
 }
+
+
+export function toggleNotifications() {
+
+    return setNotificationsEnabled(!state.notificationsEnabled);
+}
+
+
+export function setNotifyKind(id, on) {
+
+    state.notifyKinds = { ...(state.notifyKinds || readKinds()), [id]: Boolean(on) };
+    writeKinds(state.notifyKinds);
+    touch("notifications");
+}
+
+
+/* the page's "Send a test notification": shown even while the page is visible */
+export async function sendTestNotification() {
+
+    const Api = notificationApi();
+
+    if (!Api) {
+        showToast({ message: "This browser cannot show notifications.", duration: 8000 });
+        return false;
+    }
+
+    let permission = Api.permission;
+
+    if (permission === "default" && typeof Api.requestPermission === "function") {
+        try {
+            permission = await Api.requestPermission();
+        } catch {
+            permission = "denied";
+        }
+        touch("notifications");
+    }
+
+    if (permission !== "granted") {
+        showToast({ message: "Notifications are blocked for this page. Allow them in the browser's site settings first.", duration: 8000 });
+        return false;
+    }
+
+    try {
+        new Api("structured-ai: test notification", {
+            body: "Notifications work. You will get one when a conversation in the background needs you.",
+            tag: "structured-ai-test"
+        });
+    } catch {
+        showToast({ message: "The browser refused to show the notification.", duration: 8000 });
+        return false;
+    }
+
+    showToast({ message: "Test notification sent.", duration: 4000 });
+    return true;
+}
+
+
+export { notificationApi };
 
 
 function toggleMenu(open, event) {
@@ -260,7 +304,8 @@ function toggleMenu(open, event) {
 
 export function initConversations() {
 
-    state.notificationsEnabled = readPreference();
+    state.notificationsEnabled = readEnabled();
+    state.notifyKinds = readKinds();
     renderNotificationsButton();
 
     onConversationSummary(applyConversationSummary);

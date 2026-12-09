@@ -106,6 +106,8 @@ async function main() {
 
     await runScenario("./scenarios/composer-phase", { test, console_ });
 
+    await runScenario("./scenarios/notifications-page", { test, console_ });
+
     await runScenario("./scenarios/conversation-sheet", { test, console_ });
 
     console.log("\neach project keeps its own page");

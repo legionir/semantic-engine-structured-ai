@@ -36,7 +36,8 @@ import { changeApprovalMode, changeAutoContinue, loadSettings, openLlmSettings, 
 import { apiFetch } from "./auth-transport.js";
 import { connect } from "./stream-controller.js";
 import { initTaskDraft, removeAttachment, selectedReasoningEffort, submitCorrection, submitTask, writeTaskDraft } from "./composer-controller.js";
-import { initConversations, toggleNotifications } from "./conversations-controller.js";
+import { initConversations } from "./conversations-controller.js";
+import { openNotifications } from "./notifications-view.js";
 import { messageQueueActions, stopProjectQueue } from "./queue-controller.js";
 import { QueuePanel } from "./queue-view.js";
 import { mountDashboard, primeProjectFromRoute } from "./projects-controller.js";
@@ -235,7 +236,7 @@ el("executionButton").addEventListener("click", openExecutionModal);
 el("eventsButton").addEventListener("click", openEventsModal);
 el("discussionButton").addEventListener("click", openDiscussion);
 el("approvalsButton").addEventListener("click", () => approvals.open());
-el("notificationsButton").addEventListener("click", toggleNotifications);
+el("notificationsButton").addEventListener("click", openNotifications);
 
 /* Theme · System / Light / Dark (theme.js applies it before the page paints) */
 function syncThemeButton() {

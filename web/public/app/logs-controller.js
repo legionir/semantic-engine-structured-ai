@@ -14,13 +14,16 @@ import { state, touch } from "./store.js";
 import { bind, mountInModal } from "./dom.js";
 import { el } from "./console-core.js";
 import { createLogsState, LogsBody, logsSubtitle } from "./logs-view.js";
-import { apiRequest, confirmDialog, query } from "./operator-api.js";
+import { apiRequest, query } from "./operator-api.js";
+import { showToast } from "../ui/toast.js";
 import { openSideStream } from "./side-streams.js";
 
 
 let stream = null;
 let badgeTimer = null;
 let badgeDisabled = false;
+/* the timer of a Clear that still waits on its Undo */
+let pendingClear = null;
 
 
 function logs() {
@@ -184,26 +187,39 @@ const actions = {
         return refreshLogs(false);
     },
 
-    async clear() {
-        const approved = await confirmDialog("Clear the application log? The current log file is rotated, not deleted.", {
-            title: "Clear logs",
-            confirmLabel: "Clear",
-            confirmClass: "danger"
-        });
-        if (!approved) {
-            return;
-        }
-        const result = await apiRequest("/api/logs", { method: "DELETE" });
+    /* M5-4: no confirmation; the entries leave at once and a toast offers
+       Undo. The DELETE (which rotates the file) runs when it expires. */
+    clear() {
         const target = logs();
-        if (!result.ok) {
-            target.error = result.error;
-        } else {
-            target.entries = [];
-            target.expanded.clear();
-            target.summary = result.payload.summary || target.summary;
-            target.error = null;
-        }
+        if (pendingClear) return;
+        const through = maxId(target.entries);
+        target.clearedThrough = through || Number.MAX_SAFE_INTEGER;
+        target.expanded.clear();
         touch("logs");
+
+        const undo = () => {
+            clearTimeout(pendingClear);
+            pendingClear = null;
+            target.clearedThrough = 0;
+            touch("logs");
+        };
+
+        pendingClear = setTimeout(async () => {
+            pendingClear = null;
+            const result = await apiRequest("/api/logs", { method: "DELETE" });
+            if (!result.ok) {
+                target.clearedThrough = 0;
+                target.error = result.error;
+            } else {
+                target.entries = target.entries.filter(entry => entry.id > through);
+                target.summary = result.payload.summary || target.summary;
+                target.clearedThrough = 0;
+                target.error = null;
+            }
+            touch("logs");
+        }, target.undoMs);
+
+        showToast({ message: "Log cleared", actionLabel: "Undo", duration: target.undoMs, onAction: undo });
     },
 
     copy(entry) {
@@ -215,6 +231,44 @@ const actions = {
 };
 
 
+/* Download and Clear sit in a "More" menu (M5-4), a native <details> */
+function overflowMenu() {
+
+    const menu = document.createElement("details");
+    menu.className = "logs-overflow";
+
+    const summary = document.createElement("summary");
+    summary.className = "ghost button logs-overflow-toggle";
+    summary.setAttribute("aria-label", "More log actions");
+    summary.textContent = "More";
+    menu.append(summary);
+
+    const list = document.createElement("div");
+    list.className = "logs-overflow-menu";
+    list.setAttribute("role", "menu");
+
+    const download = document.createElement("a");
+    download.className = "ghost button logs-download";
+    download.href = "/api/logs/download";
+    download.setAttribute("download", "");
+    download.setAttribute("role", "menuitem");
+    download.textContent = "Download";
+    download.addEventListener("click", () => { menu.open = false; });
+
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "ghost danger logs-clear";
+    clear.setAttribute("role", "menuitem");
+    clear.textContent = "Clear";
+    clear.addEventListener("click", () => { menu.open = false; actions.clear(); });
+
+    list.append(download, clear);
+    menu.append(list);
+
+    return menu;
+}
+
+
 export async function openLogs() {
 
     if (state.logsModal && state.logsModal.isOpen()) return state.logsModal;
@@ -224,12 +278,6 @@ export async function openLogs() {
     const target = logs();
     let dispose = () => {};
 
-    const downloadLink = document.createElement("a");
-    downloadLink.className = "ghost button logs-download";
-    downloadLink.href = "/api/logs/download";
-    downloadLink.setAttribute("download", "");
-    downloadLink.textContent = "Download";
-
     const handle = Modal.open({
         title: "Logs",
         subtitle: logsSubtitle(target),
@@ -237,8 +285,7 @@ export async function openLogs() {
         className: "logs-modal",
         footer: Modal.row(
             Modal.button("Refresh", "ghost", () => actions.refresh()),
-            downloadLink,
-            Modal.button("Clear", "ghost danger", () => actions.clear())
+            overflowMenu()
         ),
         onClose: () => {
             dispose();

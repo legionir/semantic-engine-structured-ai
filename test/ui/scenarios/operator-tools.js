@@ -12,6 +12,7 @@
 const assert = require("assert");
 const path = require("path");
 const { pathToFileURL } = require("url");
+const { waitFor } = require("../../helpers/wait-for");
 
 
 const settle = async (rounds = 6) => {
@@ -122,20 +123,35 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.deepEqual(messages(), ["Retrying AI request in 600 ms (attempt 1/3)", "AI request failed: HTTP 401 from api.example (gpt)", "Run started: hi"]);
         assert.match(modal.querySelector(".logs-file").textContent, /structured-ai\.jsonl/);
         const toolbar = modal.querySelector(".logs-toolbar");
-        assert.equal(toolbar.querySelectorAll(".logs-filter").length, 2);
+        assert.equal(toolbar.querySelectorAll("[role='radiogroup']").length, 2, "level and source chips");
         assert.ok(toolbar.querySelector(".logs-search"));
         assert.equal(toolbar.querySelector(".logs-actions"), null, "actions moved to modal footer");
         const foot = modal.querySelector(".modal-foot");
         assert.ok([...foot.querySelectorAll("button")].find(button => button.textContent === "Refresh"));
-        assert.ok(foot.querySelector('a[href="/api/logs/download"]'));
-        assert.ok([...foot.querySelectorAll("button")].find(button => button.textContent === "Clear"));
+        const more = foot.querySelector("details.logs-overflow");
+        assert.ok(more, "Download and Clear sit in the overflow menu");
+        assert.ok(more.querySelector('a[href="/api/logs/download"]'));
+        assert.ok(more.querySelector("button.logs-clear"));
 
-        const level = modal.querySelector("select[aria-label='Minimum level']");
-        level.value = "error";
-        level.dispatch("change");
+        /* M5-4: summary counts, each a shortcut to its level */
+        const counts = Object.fromEntries([...modal.querySelectorAll(".logs-count")].map(node =>
+            [node.dataset.level, node.querySelector(".logs-count-value").textContent]));
+        assert.deepEqual(counts, { error: "1", warn: "1", info: "1", debug: "3" });
+        modal.querySelector(".logs-count[data-level='error']").dispatch("click");
         assert.deepEqual(messages(), ["AI request failed: HTTP 401 from api.example (gpt)"]);
-        level.value = "debug";
-        level.dispatch("change");
+        assert.equal(modal.querySelector(".logs-levels [aria-checked='true']").dataset.value, "error", "the level chip follows");
+
+        const chip = (group, value) => modal.querySelector(`.${group} [data-value='${value}']`);
+        chip("logs-levels", "debug").dispatch("click");
+        assert.equal(messages().length, 3);
+        chip("logs-sources", "run").dispatch("click");
+        assert.deepEqual(messages(), ["Run started: hi"]);
+        chip("logs-sources", "").dispatch("click");
+
+        /* two lines: the meta line, then the message */
+        const first = modal.querySelector(".log-entry .log-entry-head");
+        assert.ok(first.querySelector(".log-entry-meta .log-level"));
+        assert.equal(first.lastElementChild.className, "log-message");
 
         const search = modal.querySelector(".logs-search");
         search.value = "retrying";
@@ -151,7 +167,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.match(modal.querySelector(".log-details").textContent, /"provider": "api.example"/);
     });
 
-    await test("a live entry arrives through the log stream, and Clear empties the list after a confirmation", async () => {
+    await test("a live entry arrives through the log stream, and Clear empties the list with Undo (M5-4)", async () => {
         const modal = dialog("logs");
         const stream = console_.streams.at(-1);
         assert.equal(stream.closed, false);
@@ -161,23 +177,30 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(modal.querySelector(".log-entry .log-message").textContent, "Tool write_file failed: EACCES");
 
         server.on("DELETE", "/api/logs", () => ({ ok: true, summary: { ...summary(), total: 0 } }));
-        const clear = [...modal.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Clear");
+        const deletes = () => server.calls.filter(call => call.method === "DELETE" && call.url === "/api/logs").length;
+        const clear = modal.querySelector(".modal-foot .logs-clear");
+
+        /* M5-4: no confirmation; the list empties and a toast offers Undo */
+        state.logs.undoMs = 150;
         clear.dispatch("click");
+        /* the toast is inserted synchronously: assert it before settle(), so a
+           slow runner cannot let the short Undo window expire first (Windows) */
+        const toast = [...document.querySelectorAll(".s-toast")].find(node => /Log cleared/.test(node.textContent));
+        assert.ok(toast, "a toast offers Undo");
         await settle();
-        const declineModal = document.querySelector(".modal.confirm-modal");
-        assert.ok(declineModal, "confirmation modal opened before clearing logs");
-        [...declineModal.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Cancel").dispatch("click");
+        assert.equal(document.querySelector(".modal.confirm-modal"), null, "no confirmation dialog");
+        assert.equal(modal.querySelectorAll(".log-entry").length, 0, "the entries leave at once");
+        toast.querySelector(".s-toast-action").dispatch("click");
         await settle();
-        assert.equal(modal.querySelectorAll(".log-entry").length, 4, "declined: nothing cleared");
+        assert.equal(modal.querySelectorAll(".log-entry").length, 4, "Undo brings them back");
+        await new Promise(resolve => setTimeout(resolve, 180));
+        assert.equal(deletes(), 0, "an undone Clear never reaches the server");
 
         clear.dispatch("click");
-        await settle();
-        const acceptModal = document.querySelector(".modal.confirm-modal");
-        assert.ok(acceptModal);
-        [...acceptModal.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Clear").dispatch("click");
+        await waitFor(() => deletes() === 1, { label: "the DELETE after the Undo window" });
         await settle();
         assert.equal(modal.querySelectorAll(".log-entry").length, 0);
-        assert.ok(server.calls.some(call => call.method === "DELETE" && call.url === "/api/logs"));
+        state.logs.undoMs = 6000;
 
         close("logs");
         assert.equal(stream.closed, true, "closing the dialog closes its stream");

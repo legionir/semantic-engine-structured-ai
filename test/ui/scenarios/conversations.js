@@ -54,6 +54,19 @@ function tabFor(projectId) {
 }
 
 
+/* M5-7: the Notify chip opens the Notifications page; its master switch toggles */
+async function toggleNotify() {
+
+    document.getElementById("notificationsButton").dispatch("click");
+    await tick();
+    document.querySelector(".notify-master").dispatch("click");
+    await tick();
+    await tick();
+    [...document.querySelectorAll(".modal-close")].pop()?.dispatch("click");
+    await tick();
+}
+
+
 function setHidden(hidden) {
 
     Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
@@ -166,9 +179,7 @@ module.exports = async function Conversations({ test, console_ }) {
 
         const button = document.getElementById("notificationsButton");
 
-        button.dispatch("click");
-        await tick();
-        await tick();
+        await toggleNotify();
 
         assert.equal(button.textContent, "Notify · on");
         assert.equal(console_.storage["structured-ai.notifications"], "on");
@@ -214,8 +225,7 @@ module.exports = async function Conversations({ test, console_ }) {
         assert.equal(state.currentProjectId, "prj-a", "the notification opens its conversation");
         assert.equal(notices[1].closed, true);
 
-        button.dispatch("click");
-        await tick();
+        await toggleNotify();
 
         assert.equal(button.textContent, "Notify · off");
         assert.equal(console_.storage["structured-ai.notifications"], "off");
@@ -229,9 +239,7 @@ module.exports = async function Conversations({ test, console_ }) {
         FakeNotification.permission = "denied";
 
         try {
-            button.dispatch("click");
-            await tick();
-            await tick();
+            await toggleNotify();
 
             assert.equal(button.textContent, "Notify · off");
             assert.equal(state.messages.length, before, "no error bubble in the chat");
