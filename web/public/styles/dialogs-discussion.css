@@ -24,16 +24,28 @@
 }
 
 .discussion-persona {
-  display: flex; align-items: center; gap: 6px; min-height: 42px;
+  position: relative; display: flex; align-items: center; gap: 6px; min-height: 44px;
   background: var(--s-surface-2); border: 1px solid var(--s-line);
   border-radius: 6px; padding: 6px 9px; cursor: pointer;
   font-family: var(--mono); font-size:var(--fs-xs);
   transition: border-color .18s var(--ease), background .18s var(--ease), transform .18s var(--ease);
 }
 
+/* C3-12: the native box stays in the DOM (and tab order) but the chip is the visual control */
+.discussion-persona .persona-box {
+  position: absolute; width: 1px; height: 1px; margin: 0; padding: 0;
+  opacity: 0; pointer-events: none;
+}
+.discussion-persona:has(.persona-box:checked) {
+  border-color: var(--s-accent); background: var(--s-accent-soft);
+}
+.discussion-persona:has(.persona-box:focus-visible) {
+  outline: 2px solid var(--s-accent); outline-offset: 1px;
+}
+
 @media (min-width: 640px) {
   .discussion-personas { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-  .discussion-persona { min-height: 0; }
+  .discussion-persona { min-height: 44px; }
 }
 
 .discussion-persona:hover { border-color: var(--s-accent); background: var(--s-accent-soft); transform: translateY(-1px); }
