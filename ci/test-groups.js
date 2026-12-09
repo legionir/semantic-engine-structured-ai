@@ -85,7 +85,8 @@ const GROUPS = [
             "test/tools/process-reliability.test.js",
             "test/tools/tools.test.js",
             "test/tools/git-init.test.js",
-            "test/tools/test-report.test.js"
+            "test/tools/test-report.test.js",
+            "test/tools/fs-list-missing.test.js"
         ]
     },
     {
