@@ -17,8 +17,8 @@
 
 /* the logo: styles/brand.css */
 
-.brand .status-pill { padding: 2px 7px; font-size: 9.5px; flex: 0 0 auto; }
-.brand #gatewayHealth { padding: 2px 8px; font-size: 10.5px; flex: 0 0 auto; }
+.brand .status-pill { padding: 2px 7px; font-size: var(--fs-xs); flex: 0 0 auto; }
+.brand #gatewayHealth { padding: 2px 8px; font-size: var(--fs-xs); flex: 0 0 auto; }
 
 .mobile-menu-toggle {
   display: inline-flex;

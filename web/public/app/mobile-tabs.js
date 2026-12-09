@@ -106,7 +106,7 @@ function fillSheetProject() {
     const path = el("mobileSheetWorkspace");
 
     if (name) name.textContent = el("activeProjectName")?.textContent?.trim() || "";
-    if (path) path.textContent = el("workspace")?.textContent?.trim() || "";
+    if (path) { path.textContent = el("workspace")?.textContent?.trim() || ""; const t = el("workspace")?.getAttribute("title"); if (t) path.setAttribute("title", t); else path.removeAttribute("title"); }
 }
 
 

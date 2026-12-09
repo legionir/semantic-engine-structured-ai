@@ -56,13 +56,13 @@ async function main() {
       await page.setViewport({ width: w, height: h, isMobile: !wide, hasTouch: !wide, deviceScaleFactor: 1 });
       const errs = []; page.on("console", m => { if (m.type() === "error") errs.push(m.text().slice(0, 200)); }); page.on("pageerror", e => errs.push("PAGEERR " + String(e.message || e).slice(0, 200)));
       const audit = () => page.evaluate(() => {
-        const W = window.innerWidth; const o = { hOverflow: document.documentElement.scrollWidth > W + 1, offRight: [], smallTargets: [], tinyText: 0, clipped: 0 };
+        const W = window.innerWidth; const o = { hOverflow: document.documentElement.scrollWidth > W + 1, offRight: [], smallTargets: [], tinyText: 0, tinyEl: [], clipped: 0, clippedEl: [] };
         for (const e of document.querySelectorAll("body *")) { const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
-          if (!r.width || !r.height || s.visibility === "hidden" || s.display === "none") continue;
+          if (!r.width || !r.height || s.visibility === "hidden" || s.display === "none" || e.closest(".visually-hidden")) continue;
           if (r.right > W + 2 && r.left < W && o.offRight.length < 8) o.offRight.push(String(e.id || e.className || e.tagName).slice(0, 40) + ":" + Math.round(r.right));
           if (e.matches("button,a[href],[role=button],input,select,textarea") && (r.height < 44 || r.width < 44) && r.top < innerHeight && r.bottom > 0 && o.smallTargets.length < 15) o.smallTargets.push(((e.innerText || e.getAttribute("aria-label") || e.id || "").trim().slice(0, 20)) + ` ${Math.round(r.width)}x${Math.round(r.height)}`);
-          if (e.childNodes.length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(s.fontSize) < 12 && r.top < innerHeight) o.tinyText++;
-          if ((s.textOverflow === "ellipsis" || s.overflow === "hidden") && e.scrollWidth > e.clientWidth + 2 && e.innerText && e.innerText.trim()) { if (o.clipped < 10) o.clipped++; }
+          if (e.childNodes.length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(s.fontSize) > 0 && parseFloat(s.fontSize) < 12 && r.top < innerHeight) { if (o.tinyEl.length < 8) o.tinyEl.push(String(e.id || e.className || e.tagName).slice(0, 50) + '|' + parseFloat(s.fontSize) + 'px|' + (e.innerText || '').trim().slice(0, 30)); o.tinyText++; }
+          if ((s.textOverflow === "ellipsis" || s.overflow === "hidden") && e.scrollWidth > e.clientWidth + 2 && e.innerText && e.innerText.trim()) { if (o.clippedEl.length < 8) o.clippedEl.push(String(e.id || e.className || e.tagName).slice(0, 50) + '|' + (e.innerText || '').trim().slice(0, 40) + '|title=' + (e.getAttribute('title') || e.getAttribute('aria-label') || '')); o.clipped++; }
         } return o; });
       const shot = async name => { const file = `${theme}-${w}-${name}.png`; await sleep(900); await page.screenshot({ path: path.join(OUT, file) }); const a = await audit(); report.push({ file, theme, width: w, ...a, errors: errs.splice(0) }); };
       for (const [n, u] of PAGES) { await page.goto(B + u, { waitUntil: "load" }); await shot(n); }
