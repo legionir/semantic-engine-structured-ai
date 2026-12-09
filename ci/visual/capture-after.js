@@ -14,13 +14,15 @@ const { removeTempDirs } = require(path.join(REPO, "test", "helpers", "cleanup")
 const { useTestModels } = require(path.join(REPO, "test", "helpers", "test-models"));
 const OUT = process.argv[2] || path.join(REPO, "docs", "audit-evidence", "screenshots", "after");
 const TOKEN = "testtoken-after1";
-const WIDTHS = [360, 390, 412];
-const HEIGHTS = { 360: 800, 390: 844, 412: 915 };
+/* Q7-6: phones + tablet/desktop widths in one baseline run. */
+const WIDTHS = [360, 390, 412, 768, 1440];
+const HEIGHTS = { 360: 800, 390: 844, 412: 915, 768: 1024, 1440: 900 };
 const THEMES = ["light", "dark"];
 function findBrowser() {
-  return [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter(Boolean).find(f => { try { return fs.existsSync(f); } catch { return false; } }) || null;
+  return [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter(Boolean).find(f => f && fs.existsSync(f)) || null; // existsSync returns false (never throws) for missing paths
 }
-function loadPuppeteer() { for (const n of ["puppeteer-core", "puppeteer"]) { try { return require(n); } catch {} } return null; }
+/* optional peer: neither package is a dependency, so missing module is a normal skip, not an error. */
+function loadPuppeteer() { for (const n of ["puppeteer-core", "puppeteer"]) { try { return require(n); } catch { /* not installed: fall through to null */ } } return null; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const PAGES = [
   ["home-dashboard", "/?token=" + TOKEN],
@@ -49,8 +51,9 @@ async function main() {
     for (const theme of THEMES) { for (const w of WIDTHS) {
       const h = HEIGHTS[w];
       const page = await browser.newPage();
-      await page.evaluateOnNewDocument(t => { try { localStorage.setItem("structured-ai-theme", t); } catch {} }, theme);
-      await page.setViewport({ width: w, height: h, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+      await page.evaluateOnNewDocument(t => localStorage.setItem("structured-ai-theme", t), theme);
+      const wide = w >= 768;
+      await page.setViewport({ width: w, height: h, isMobile: !wide, hasTouch: !wide, deviceScaleFactor: 1 });
       const errs = []; page.on("console", m => { if (m.type() === "error") errs.push(m.text().slice(0, 200)); }); page.on("pageerror", e => errs.push("PAGEERR " + String(e.message || e).slice(0, 200)));
       const audit = () => page.evaluate(() => {
         const W = window.innerWidth; const o = { hOverflow: document.documentElement.scrollWidth > W + 1, offRight: [], smallTargets: [], tinyText: 0, clipped: 0 };
@@ -59,11 +62,15 @@ async function main() {
           if (r.right > W + 2 && r.left < W && o.offRight.length < 8) o.offRight.push(String(e.id || e.className || e.tagName).slice(0, 40) + ":" + Math.round(r.right));
           if (e.matches("button,a[href],[role=button],input,select,textarea") && (r.height < 44 || r.width < 44) && r.top < innerHeight && r.bottom > 0 && o.smallTargets.length < 15) o.smallTargets.push(((e.innerText || e.getAttribute("aria-label") || e.id || "").trim().slice(0, 20)) + ` ${Math.round(r.width)}x${Math.round(r.height)}`);
           if (e.childNodes.length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(s.fontSize) < 12 && r.top < innerHeight) o.tinyText++;
-          try { if ((s.textOverflow === "ellipsis" || s.overflow === "hidden") && e.scrollWidth > e.clientWidth + 2 && e.innerText && e.innerText.trim()) { if (o.clipped < 10) o.clipped++; } } catch {}
+          if ((s.textOverflow === "ellipsis" || s.overflow === "hidden") && e.scrollWidth > e.clientWidth + 2 && e.innerText && e.innerText.trim()) { if (o.clipped < 10) o.clipped++; }
         } return o; });
       const shot = async name => { const file = `${theme}-${w}-${name}.png`; await sleep(900); await page.screenshot({ path: path.join(OUT, file) }); const a = await audit(); report.push({ file, theme, width: w, ...a, errors: errs.splice(0) }); };
       for (const [n, u] of PAGES) { await page.goto(B + u, { waitUntil: "load" }); await shot(n); }
-      for (const [n, sel] of CLICKS) { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await sleep(1200); try { await page.click(sel, { timeout: 4000 }); } catch (e) { report.push({ file: `${theme}-${w}-${n}.png`, clickErr: String(e.message || e).slice(0, 120) }); } await shot(n); }
+      /* Q7-6: phones keep the bottom-tab clicks; at >=768px the console uses the
+         desktop side nav, so the mobile tab selectors do not exist — capture the
+         console once as console-wide instead of forcing clicks that cannot work. */
+      if (!wide) { for (const [n, sel] of CLICKS) { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await sleep(1200); try { await page.click(sel, { timeout: 4000 }); } catch (e) { report.push({ file: `${theme}-${w}-${n}.png`, clickErr: String(e.message || e).slice(0, 120) }); } await shot(n); } }
+      else { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await shot("console-wide"); }
       await page.close();
     } }
     fs.writeFileSync(path.join(OUT, "_audit.json"), JSON.stringify(report, null, 1));
