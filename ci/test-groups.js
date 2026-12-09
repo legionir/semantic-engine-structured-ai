@@ -263,6 +263,7 @@ const GROUPS = [
             "test/ui/no-native-dialogs.test.js",
             "test/ui/logs-view.test.js",
             "test/ui/mcp-env.test.js",
+            "test/ui/task-templates.test.js",
             "test/ui/segment-scroll.test.js",
             "test/ui/tokens.test.js",
             "test/ui/ui.test.js",
