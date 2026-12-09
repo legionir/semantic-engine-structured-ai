@@ -15,6 +15,8 @@
 |--------------------------------------------------------------------------
 */
 
+import { hugViewport } from "./viewport.js";
+
 const FOCUSABLE = [
     "a[href]", "button:not([disabled])", "input:not([disabled])",
     "select:not([disabled])", "textarea:not([disabled])",
@@ -53,6 +55,7 @@ export function createSheet({ title, content, trigger, onClose, label, className
     let dragDelta = 0;
     let historyPushed = false;
     let closing = null;
+    let disposeHug = null;
 
     function onKey(event) {
 
@@ -164,6 +167,9 @@ export function createSheet({ title, content, trigger, onClose, label, className
 
         build();
         document.body.append(backdrop);
+        /* S2-6: keep the sheet above the on-screen keyboard */
+        if (disposeHug) disposeHug();
+        disposeHug = hugViewport(panel);
 
         if (typeof history.pushState === "function") {
             history.pushState({ sSheet: true }, "");
@@ -227,6 +233,8 @@ export function createSheet({ title, content, trigger, onClose, label, className
                 if (finished) return;
                 finished = true;
                 clearTimeout(timer);
+                if (disposeHug) disposeHug();
+                disposeHug = null;
                 backdrop?.remove();
                 panel = null;
                 backdrop = null;

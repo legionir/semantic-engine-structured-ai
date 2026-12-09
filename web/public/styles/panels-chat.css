@@ -271,3 +271,6 @@ select.log-type {
 .execution-progress-bar::-webkit-progress-value { background: var(--s-accent); border-radius: inherit; }
 .execution-progress-bar::-moz-progress-bar { background: var(--s-accent); border-radius: inherit; }
 .execution-progress-bar:not([value])::-webkit-progress-bar { background: linear-gradient(90deg, var(--s-surface-2) 40%, var(--s-accent-soft) 50%, var(--s-surface-2) 60%); }
+
+/* S2-6: keyboard inset from ui/viewport.js hugViewport */
+.panel.conversation { padding-bottom: var(--kb, 0px); }

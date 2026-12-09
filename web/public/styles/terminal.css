@@ -228,3 +228,6 @@ button.terminal-style-reset { min-height: 32px; padding: 4px 12px; font-size: 12
   }
   select.terminal-style-select { font-size: 16px; }
 }
+
+/* S2-6: keyboard inset from ui/viewport.js hugViewport */
+.terminal-workspace { padding-bottom: var(--kb, 0px); }

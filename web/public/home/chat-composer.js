@@ -74,46 +74,5 @@ export function Composer({ sending, stopping = false, error, files, onSend, onSt
 }
 
 
-/*
-| Keyboard hug: with the keyboard open, `window.innerHeight - the visual
-| viewport's height` is the strip the keyboard covers. It is published as
-| --kb on the element (and `data-kb="open"` while it is non-zero); the CSS
-| turns it into bottom padding of the chat column, a real layout change,
-| so the message list shrinks and its newest message stays above the
-| composer instead of the composer being drawn over it. `onChange(inset)`
-| runs when the inset changes, for the caller to keep the list at its end.
-| A browser without visualViewport, or one honouring
-| interactive-widget=resizes-content, reports an inset of 0.
-| Returns the function that removes the listeners.
-*/
-export function hugViewport(element, onChange = null) {
-
-    const viewport = globalThis.visualViewport;
-
-    if (!viewport || !element) return () => {};
-
-    let last = null;
-
-    const apply = () => {
-        const inset = Math.max(0, Math.round(globalThis.innerHeight - viewport.height - viewport.offsetTop));
-        if (inset === last) return;
-        last = inset;
-        element.style.setProperty("--kb", `${inset}px`);
-        if (inset > 0) element.setAttribute("data-kb", "open");
-        else element.removeAttribute("data-kb");
-        globalThis.document?.body?.classList.toggle("kb-open", inset > 0);
-        if (onChange) onChange(inset);
-    };
-
-    apply();
-    viewport.addEventListener("resize", apply);
-    viewport.addEventListener("scroll", apply);
-
-    return () => {
-        viewport.removeEventListener("resize", apply);
-        viewport.removeEventListener("scroll", apply);
-        element.style.removeProperty("--kb");
-        element.removeAttribute("data-kb");
-        globalThis.document?.body?.classList.remove("kb-open");
-    };
-}
+/* Keyboard hug lives in ../ui/viewport.js (S2-6 shared helper). */
+export { hugViewport } from "../ui/viewport.js";
