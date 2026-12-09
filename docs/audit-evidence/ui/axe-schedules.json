@@ -1,0 +1,28 @@
+{
+ "light": {
+  "newJobFound": true,
+  "violations": [
+   {
+    "id": "aria-allowed-role",
+    "impact": "minor",
+    "nodes": 1,
+    "targets": [
+     "#task"
+    ]
+   }
+  ]
+ },
+ "dark": {
+  "newJobFound": true,
+  "violations": [
+   {
+    "id": "aria-allowed-role",
+    "impact": "minor",
+    "nodes": 1,
+    "targets": [
+     "#task"
+    ]
+   }
+  ]
+ }
+}

@@ -61,7 +61,8 @@
   background: transparent;
   padding: 0;
   border-radius: 0;
-  color: var(--s-text-faint);
+  /* Q7-1: faint fails 4.5:1 on the dark bar; muted passes both themes. */
+  color: var(--s-text-muted);
   font-family: var(--mono);
   font-size:var(--fs-xs);
   line-height: 1.25;

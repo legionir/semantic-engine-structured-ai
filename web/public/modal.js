@@ -20,6 +20,7 @@
 const Modal = (() => {
 
     const stack = [];
+    let modalTitleSeq = 0;
 
 
     function escape(value) {
@@ -138,6 +139,11 @@ const Modal = (() => {
             document.createElement("span");
 
         subtitleText.className = "modal-subtitle";
+
+        /* Q7-4: every dialog names itself from its visible title. */
+        modalTitleSeq += 1;
+        titleText.id = `modal-title-${modalTitleSeq}`;
+        dialog.setAttribute("aria-labelledby", titleText.id);
 
         heading.append(titleText, subtitleText);
 
