@@ -15,7 +15,7 @@ const THEMES = ["light", "dark"];
 function findBrowser() {
   return [process.env.CHROME_PATH, "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter(Boolean).find(f => f && fs.existsSync(f)) || null;
 }
-function loadPuppeteer() { for (const n of ["puppeteer-core", "puppeteer"]) { try { return require(n); } catch {} } return null; }
+function loadPuppeteer() { const missed = []; for (const n of ['puppeteer-core', 'puppeteer']) { try { return require(n); } catch (e) { missed.push(n); } } if (missed.length) console.error('puppeteer candidates not installed: ' + missed.join(', ')); return null; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function main() {
   const puppeteer = loadPuppeteer(); const exe = findBrowser();
