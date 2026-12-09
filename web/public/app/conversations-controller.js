@@ -22,6 +22,7 @@ import { onConversationSummary } from "./stream-controller.js";
 import { setCurrentProject } from "./projects-controller.js";
 import { ConversationTabs, badgeOf, conversationKey, conversationName } from "./conversation-tabs-view.js";
 import { kindOf, readEnabled, readKinds, writeEnabled, writeKinds } from "./notification-prefs.js";
+import { openSwitchSheet, useSwitchSheet } from "./conversation-switch-sheet.js";
 
 
 let previous = null;
@@ -288,7 +289,13 @@ export async function sendTestNotification() {
 export { notificationApi };
 
 
-function toggleMenu(open) {
+function toggleMenu(open, event) {
+
+    /* a phone gets the shared conversation sheet instead of the drop-down */
+    if (open && useSwitchSheet()) {
+        openSwitchSheet({ state, onSelect: openConversation, trigger: event?.currentTarget || null });
+        return;
+    }
 
     state.conversationMenuOpen = Boolean(open);
     touch("tabs");

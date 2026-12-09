@@ -25,6 +25,8 @@ import { openConversationSheet, openChatMenuSheet } from "./chat-sheet.js";
 import { openModelSheet, shortModel } from "./chat-model-sheet.js";
 import { readFiles } from "./chat-files.js";
 import { createFollower } from "./chat-follow.js";
+import { createChatActions } from "./chat-manage.js";
+import { isDeletePending } from "../ui/conversation-sheet.js";
 
 const LAST_CHAT_KEY = "structured-ai.home.chat";
 /* the model the composer's picker chose; "" (Auto) is the default */
@@ -72,7 +74,8 @@ const scrollToEnd = options => follow.toEnd(options);
 async function refreshList() {
 
     const { chats } = await api("/api/chats");
-    state.chats = Array.isArray(chats) ? chats : [];
+    /* a chat whose delete waits on its Undo stays out of the lists */
+    state.chats = (Array.isArray(chats) ? chats : []).filter(chat => !isDeletePending(chat.id));
 }
 
 
@@ -135,43 +138,10 @@ async function newChat() {
 }
 
 
-async function deleteChat() {
-
-    if (!state.chat) return;
-
-    try {
-        await api(`/api/chats/${encodeURIComponent(state.chat.id)}`, { method: "DELETE" });
-        state.chat = null;
-        storageSet(LAST_CHAT_KEY, null);
-        await refreshList();
-        if (state.chats[0]) await openChat(state.chats[0].id);
-    } catch (error) {
-        state.error = error.message;
-    }
-
-    draw();
-}
-
-
-/* the conversation sheet's PINNED group; the server keeps the flag in
-   the chat's own file and never prunes a pinned chat */
-async function togglePin() {
-
-    if (!state.chat) return;
-
-    try {
-        const { chat } = await api(`/api/chats/${encodeURIComponent(state.chat.id)}/pin`, {
-            method: "PUT",
-            body: { pinned: !(state.chat.pinned === true) }
-        });
-        state.chat = chat;
-        await refreshList();
-    } catch (error) {
-        state.error = error.message;
-    }
-
-    draw();
-}
+const { deleteChat, togglePin, renameChat } = createChatActions({
+    state, api, refreshList, openChat, draw: () => draw(),
+    forget: () => storageSet(LAST_CHAT_KEY, null)
+});
 
 
 async function addFiles(fileList) {
@@ -364,6 +334,8 @@ function openConversations(event) {
         current: state.chat?.id || null,
         onPick: openChat,
         onNew: newChat,
+        onDelete: deleteChat,
+        onRename: renameChat,
         trigger: event.currentTarget
     });
 }
@@ -388,7 +360,7 @@ function openMenu(event) {
         chat: state.chat,
         onNew: newChat,
         onPin: togglePin,
-        onDelete: deleteChat,
+        onDelete: () => deleteChat(),
         trigger: event.currentTarget
     });
 }

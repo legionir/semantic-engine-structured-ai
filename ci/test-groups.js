@@ -265,6 +265,7 @@ const GROUPS = [
             "test/ui/modules.test.js",
             "test/ui/components.test.js",
             "test/ui/feedback-components.test.js",
+            "test/ui/conversation-sheet.test.js",
             "test/ui/home.test.js",
             "test/ui/home-review.test.js",
             "test/ui/home-dashboard.test.js",

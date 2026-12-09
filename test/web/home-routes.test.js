@@ -443,6 +443,16 @@ async function main() {
             const unpinned = await call("PUT", `/api/chats/${id}/pin`, { pinned: false });
             assert.strictEqual(unpinned.body.chat.pinned, false);
 
+            /* F1-5: a long press in the sheet renames; a later send keeps the name */
+            const renamed = await call("PUT", `/api/chats/${id}/title`, { title: "  Login   race  " });
+            assert.strictEqual(renamed.status, 200, JSON.stringify(renamed.body));
+            assert.strictEqual(renamed.body.chat.title, "Login race");
+            const blank = await call("PUT", `/api/chats/${id}/title`, { title: "   " });
+            assert.strictEqual(blank.status, 400);
+            await call("POST", `/api/chats/${id}/messages`, { content: "and the fix?" });
+            const kept = await call("GET", `/api/chats/${id}`);
+            assert.strictEqual(kept.body.chat.title, "Login race", "send() does not overwrite a chosen name");
+
             await call("DELETE", `/api/chats/${id}`);
         } finally {
             runtime.callAI = original;

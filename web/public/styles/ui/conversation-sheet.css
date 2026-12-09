@@ -1,0 +1,119 @@
+/*
+| Conversation sheet (F1-5 / C3-9) — Home's chats and the Console's
+| switcher share it (web/public/ui/conversation-sheet.js). Token-only.
+*/
+
+.chat-sheet {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.chat-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.chat-sheet-search {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  margin-bottom: 0;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--s-line-soft);
+  border-radius: var(--r-md);
+  background: var(--s-surface);
+  color: var(--s-text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+
+.chat-sheet-new {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--s-line-soft);
+  border-radius: var(--r-md);
+  background: var(--s-surface);
+  color: var(--s-text);
+  cursor: pointer;
+}
+
+.chat-sheet-group {
+  margin: var(--sp-3) 0 var(--sp-1);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: .08em;
+  color: var(--s-text-faint);
+}
+
+.chat-sheet .s-row .s-row-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-sheet .s-row-current .s-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--s-accent-2);
+}
+
+.chat-sheet .s-row-leading .s-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--s-text-muted);
+}
+
+.chat-sheet-empty { padding: var(--sp-3) 0; }
+
+/* swipe left to delete: the row slides over a red strip with a bin */
+.chat-sheet-item {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-md);
+}
+
+.chat-sheet-item > .s-row {
+  position: relative;
+  background: var(--s-bg-raised);
+  touch-action: pan-y;
+  transition: transform var(--motion-base) var(--motion-ease);
+}
+
+.chat-sheet-item.is-swiping > .s-row { transition: none; }
+
+.chat-sheet-swipe {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: var(--sp-4);
+  background: var(--s-bad);
+  color: var(--s-text);
+  opacity: 0;
+}
+
+.chat-sheet-item.is-swiping > .chat-sheet-swipe { opacity: 1; }
+
+.chat-sheet-rename { padding: var(--sp-1) 0; }
+
+.chat-sheet-rename-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--s-accent);
+  border-radius: var(--r-md);
+  background: var(--s-surface);
+  color: var(--s-text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-sheet-item > .s-row { transition: none; }
+}
