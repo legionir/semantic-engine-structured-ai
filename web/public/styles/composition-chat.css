@@ -90,7 +90,7 @@
   background: var(--s-surface-2);
   border: 1px solid var(--s-line);
   border-radius: var(--r-md);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .35);
+  box-shadow: 0 10px 28px var(--s-tint-black-35);
   z-index: 20;
 }
 .mention-list[hidden] { display: none; }

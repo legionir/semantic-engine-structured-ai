@@ -179,7 +179,9 @@ const SOURCE_LABELS = Object.freeze({
 });
 
 /*
-| There is no default model: what a role runs on is the session pick
+| The "default model" is Main's layer model (the Settings hub edits it as
+| provider/model only, settings-hub.js); there is no other fallback and no
+| AGENT_MODEL: what a role runs on is the session pick
 | (Main only), else the agent's own model, else its layer, else — for
 | L1–L3 and Summary — Main's layer model ("inherited:MAIN"); an empty
 | Main refuses to run. This block shows that resolution (the runtime's
@@ -226,11 +228,11 @@ export function EffectiveModels({ roles, term = "", compact = false }) {
 | same .group > .setting row structure as all other settings. Approval mode
 | (and plan mode) lives in the composer toolbar.
 */
-function PolicyRow({ policy, term }) {
+function PolicyRow({ policy, term, away = false }) {
 
     const showUntilDone = term === "" || UNTIL_DONE_POLICY_TEXT.includes(term);
 
-    return html`<div class="group runtime-policy-settings" hidden=${!policy || !showUntilDone}>
+    return html`<div class="group runtime-policy-settings" data-hub="runtime" hidden=${!policy || !showUntilDone || away}>
         <h3>runtime policy</h3>
         <div class="group-card">
             <div class="setting policy-row kind-toggle" data-key="UNTIL_DONE" hidden=${!showUntilDone}>
@@ -264,7 +266,7 @@ function PolicyRow({ policy, term }) {
 | never receives endpoint groups (isLlmSetting splits the list), so only
 | its own groups and the policy row are drawn there.
 */
-export function SettingsBody({ list, ui, status, catalog, roles = null, agents = null, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels, onChangedOnly, onUndo, onAppearance }) {
+export function SettingsBody({ list, ui, status, catalog, roles = null, agents = null, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels, onChangedOnly, onUndo, onAppearance, hub = null, defaultModel = null, providersSetting = null, onHub, onLevel, onDefaultModel, onTheme, onDeleteLocal }) {
 
     const term = ui.filter;
 
@@ -275,9 +277,14 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
     }
     const isChanged = setting => !setting.secret && ui.seen.has(setting.key) &&
         String(setting.value ?? "") !== ui.seen.get(setting.key);
-    const shown = ui.changedOnly ? list.filter(isChanged) : list;
-    const APPEARANCE_WORDS = ["appearance", "text", "size", "motion", "haptics", "haptic", "compact", "default", "large", "larger", "system", "reduced", "full"];
-    const appearanceHit = term === "" || APPEARANCE_WORDS.some(word => word.includes(term));
+    /* the hub (settings-hub.js, loaded on first open): Basic shows the
+       everyday runtime settings only; a chip narrows to its groups */
+    const basic = Boolean(hub) && ui.level === "basic";
+    const away = id => Boolean(hub) && Boolean(ui.hub) && ui.hub !== id;
+    const changed = ui.changedOnly ? list.filter(isChanged) : list;
+    const shown = basic ? changed.filter(setting => hub.isBasic(setting)) : changed;
+    const APPEARANCE_WORDS = ["appearance", "theme", "light", "dark", "text", "size", "motion", "haptics", "haptic", "compact", "default", "large", "larger", "system", "reduced", "full"];
+    const appearanceHit = (term === "" || APPEARANCE_WORDS.some(word => word.includes(term))) && !away("appearance");
     const appearanceApi = (typeof window !== "undefined" && window.StructuredAiAppearance) || null;
     const appearance = appearanceApi ? appearanceApi.get() :
         { textScale: 100, motion: "system", haptics: true };
@@ -347,7 +354,8 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
                 ...${shared}
             />`)}
         </div>` : null}
-        ${policy ? html`<${PolicyRow} policy=${policy} term=${term} />` : null}
+        ${policy ? html`<${PolicyRow} policy=${policy} term=${term} away=${away("runtime")} />` : null}
+        ${policy && hub ? html`<${hub.HubBar} ui=${ui} onHub=${onHub} onLevel=${onLevel} />` : null}
         <div class="settings-tools">
             <label class="settings-tools-changed"><span>Changed only</span><${Toggle}
                 checked=${Boolean(ui.changedOnly)}
@@ -362,9 +370,18 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
                 onClick=${onUndo}
             >Undo${ui.undo.length ? ` (${ui.undo.length})` : ""}</button>
         </div>
-        ${policy && appearanceApi ? html`<div class="group" key="appearance" hidden=${!appearanceHit}>
+        ${policy && hub ? html`<${hub.DefaultModelRow}
+            setting=${defaultModel}
+            providers=${providersSetting}
+            status=${defaultModel ? status.get(defaultModel.key) : null}
+            ui=${ui}
+            onChoose=${onDefaultModel}
+            onModels=${onModels}
+        />` : null}
+        ${policy && appearanceApi ? html`<div class="group" key="appearance" data-hub="appearance" hidden=${!appearanceHit}>
             <h3>Appearance</h3>
             <div class="group-card">
+                ${hub ? html`<${hub.ThemeRow} onTheme=${onTheme} />` : null}
                 <div class="setting appearance-row">
                     <div class="setting-title"><span class="label">TEXT_SIZE</span></div>
                     <div class="hint">Scales the app's text; Default follows the device.</div>
@@ -396,11 +413,13 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
                 </div>
             </div>
         </div>` : null}
+        ${policy && hub ? html`<${hub.LocalDataRow} ui=${ui} onDelete=${onDeleteLocal} />` : null}
         ${loading && list.length === 0 ? html`<${SkeletonRows} count=${6} label="Loading settings…" />` : null}
         ${groupSettings(rest).map(([name, settings]) => html`<div
             class="group"
             key=${name}
-            hidden=${!settings.some(setting => settingMatches(setting, term))}
+            data-hub=${hub ? hub.hubOf(name) : undefined}
+            hidden=${!settings.some(setting => settingMatches(setting, term)) || (hub ? away(hub.hubOf(name)) : false)}
         >
             <h3>${name === "workspace" ? "project" : String(name).replace(/\./g, " · ")}</h3>
             <div class="group-card">${settings.map(setting => html`<${Row}

@@ -253,7 +253,7 @@ button.model-picker-trigger::after {
   font: inherit;
   font-size: 16px;
 }
-.model-picker-search:focus { border-color: var(--s-accent); box-shadow: 0 0 0 3px rgba(109, 155, 255, .18); outline: none; }
+.model-picker-search:focus { border-color: var(--s-accent); box-shadow: 0 0 0 3px var(--s-tint-accent-18); outline: none; }
 .model-picker-note { margin: 0; color: var(--s-text-faint); font-size:var(--fs-xs); }
 .model-picker-note.is-error { color: var(--s-warn); }
 .model-picker-list {

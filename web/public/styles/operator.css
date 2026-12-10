@@ -130,7 +130,7 @@ ul.log-list > li.wind-spacer { list-style: none; padding: 0; margin: 0; border: 
 .log-entry { border-bottom: 1px solid var(--s-line-soft); }
 .log-entry:last-child { border-bottom: none; }
 .log-entry.level-error { background: var(--s-bad-soft); }
-.log-entry.level-warn { background: rgba(240, 184, 76, .04); }
+.log-entry.level-warn { background: var(--s-tint-warn-04); }
 
 /* two lines: time, level, source and facts; then the message */
 button.log-entry-head {

@@ -27,7 +27,7 @@
   padding: 9px 11px;
   border: 1px solid var(--s-accent-line);
   border-radius: var(--r-sm);
-  background: linear-gradient(180deg, var(--s-accent-faint), rgba(109, 155, 255, .03));
+  background: linear-gradient(180deg, var(--s-accent-faint), var(--s-tint-accent-03));
 }
 .routine-title {
   color: var(--info);
@@ -76,8 +76,8 @@
 .graph-head .muted { font-size:var(--fs-xs); color: var(--s-text-muted); }
 
 .badge.shape { text-transform: lowercase; }
-.badge.shape.parallel { color: var(--info); border-color: var(--s-line); background: rgba(143, 211, 255, .08); }
-.badge.shape.sequential { color: var(--s-accent-2); border-color: var(--s-line); background: rgba(200, 182, 255, .08); }
+.badge.shape.parallel { color: var(--info); border-color: var(--s-line); background: var(--s-tint-info-08); }
+.badge.shape.sequential { color: var(--s-accent-2); border-color: var(--s-line); background: var(--s-tint-accent2-08); }
 .badge.shape.graph { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
 .badge.parent { color: var(--s-text-muted); }
 .badge.depth { color: var(--s-text-muted); }
