@@ -18,6 +18,7 @@
 
 import { apiRequest, query } from "./operator-api.js";
 import { copyText } from "./files-extras.js";
+import { createSheet } from "../ui/sheet.js";
 
 
 const ARCHIVE = /\.(zip|tar|tar\.gz|tgz|gz)$/i;
@@ -143,7 +144,7 @@ function pickDestination({ entry, verb, startDir, scoped }) {
                 return;
             }
             finish(destination);
-            handle.close("submit");
+            void sheet.close();
         };
 
         body.addEventListener("submit", event => {
@@ -151,20 +152,26 @@ function pickDestination({ entry, verb, startDir, scoped }) {
             submit();
         });
 
-        const handle = Modal.open({
+        const foot = element("div", "transfer-foot");
+        const cancel = element("button", "ghost", "Cancel");
+        cancel.type = "button";
+        cancel.addEventListener("click", () => {
+            finish(null);
+            void sheet.close();
+        });
+        const go = element("button", "", `${verb} here`);
+        go.type = "submit";
+        foot.append(cancel, go);
+        body.append(foot);
+
+        const sheet = createSheet({
             title: `${verb} ${entry.name}`,
-            size: "small",
-            className: "transfer-modal",
-            body,
-            footer: Modal.row(
-                Modal.button("Cancel", "ghost", () => {
-                    finish(null);
-                    handle.close("cancel");
-                }),
-                Modal.button(`${verb} here`, "", submit)
-            ),
+            content: body,
+            label: `${verb} ${entry.name}`,
+            className: "transfer-sheet",
             onClose: () => finish(null)
         });
+        sheet.open();
 
         void show(dir);
     });
@@ -180,7 +187,7 @@ export function openEntryMenu(entry, { dir, root, scoped, rename, remove, copied
         const button = element("button", `entry-menu-action ${className}`.trim(), text);
         button.type = "button";
         button.addEventListener("click", () => {
-            handle.close("chosen");
+            void sheet.close();
             void run();
         });
         body.append(button);
@@ -220,13 +227,13 @@ export function openEntryMenu(entry, { dir, root, scoped, rename, remove, copied
 
     action(entry.type === "directory" ? "Delete folder" : "Delete file", remove, "danger delete");
 
-    const handle = Modal.open({
+    const sheet = createSheet({
         title: entry.name,
-        subtitle: entry.path,
-        size: "small",
-        className: "entry-menu-modal",
-        body
+        content: body,
+        label: entry.path,
+        className: "entry-menu-sheet"
     });
+    sheet.open();
 
-    return handle;
+    return sheet;
 }

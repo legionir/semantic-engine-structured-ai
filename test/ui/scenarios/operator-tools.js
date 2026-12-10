@@ -582,7 +582,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         const menuFor = async name => {
             reopened.querySelector(`button[aria-label="More actions for ${name}"]`).dispatch("click");
             await settle(10);
-            return document.querySelector(".modal.entry-menu-modal");
+            return document.querySelector(".s-sheet.entry-menu-sheet");
         };
         let menu = await menuFor("src");
         assert.deepEqual([...menu.querySelectorAll(".entry-menu-action")].map(button => button.textContent),
