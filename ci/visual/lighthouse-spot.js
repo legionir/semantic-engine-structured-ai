@@ -4,7 +4,9 @@
    token, stub model) and runs the installed lighthouse CLI twice with
    simulated mobile throttling (Moto G-class default). Writes
    docs/audit-evidence/ui/lighthouse-spot.json.
-   Exit 0 always; the JSON carries pass/fail vs the >=90 bar. */
+   Exit 0 always; the JSON carries pass/fail vs the >=90 bar.
+   LH_EXTERNAL_PORT=9222: launch Chrome here via puppeteer-core and attach
+   with --port (for hosts where chrome-launcher cannot start Chrome). */
 const fs = require("fs");
 const http = require("http");
 const os = require("os");
@@ -16,6 +18,13 @@ const { removeTempDirs } = require(path.join(REPO, "test", "helpers", "cleanup")
 const { settle } = require(path.join(REPO, "agent", "runtime", "BestEffort"));
 const { useTestModels } = require(path.join(REPO, "test", "helpers", "test-models"));
 const TOKEN = "testtoken-lh1";
+/* Optional peer for external-Chrome mode (same install recipe as the
+   real-browser CI job: npm install --no-save puppeteer-core). Missing
+   module is a normal skip outside that mode, not an error. */
+let puppeteerCore = null;
+if (process.env.LH_EXTERNAL_PORT) {
+  try { puppeteerCore = require("puppeteer-core"); } catch (e) { console.error("puppeteer-core unavailable: " + (e && e.code)); }
+}
 const PAGES = [["home", "/?token=" + TOKEN], ["console", "/console?token=" + TOKEN]];
 const BAR = 90;
 function findBrowser() {
@@ -36,15 +45,28 @@ async function main() {
   const web = createServer(runtime, { token: TOKEN, apiRateLimit: 100000 });
   const addr = await web.listen(0, "127.0.0.1"); const B = "http://127.0.0.1:" + addr.port;
   await sleep(1500);
-  const out = { bar: BAR, chrome: exe, pages: {} };
+  /* External-Chrome mode for hosts where chrome-launcher cannot start Chrome
+     (it either stalls on the streaming app or crashes at startup). Chrome is
+     launched here with the proven real-browser recipe and lighthouse attaches
+     with --port instead of launching its own. */
+  const extPort = Number(process.env.LH_EXTERNAL_PORT || 0);
+  let extBrowser = null;
+  if (extPort) {
+    if (!puppeteerCore) { console.error("LH_EXTERNAL_PORT set but puppeteer-core is not installed"); process.exit(2); }
+    extBrowser = await puppeteerCore.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=" + extPort] });
+    await sleep(1500);
+  }
+  const out = { bar: BAR, chrome: exe, launcher: extPort ? "external:" + extPort : "chrome-launcher", pages: {} };
   try {
     for (const [name, p] of PAGES) {
       const jsonPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "lh-out-")), name + ".json");
-      const r = spawnSync("npx", ["--no-install", "lighthouse", B + p,
+      const lhArgs = ["--no-install", "lighthouse", B + p,
         "--only-categories=performance", "--emulated-form-factor=mobile",
         "--throttling-method=simulate", "--output=json", "--output-path=" + jsonPath,
         "--chrome-flags=--no-sandbox --disable-gpu --disable-dev-shm-usage",
-        "--max-wait-for-load=45000", "--quiet"], { encoding: "utf8", timeout: 240000, shell: true });
+        "--max-wait-for-load=45000", "--quiet"];
+      if (extPort) lhArgs.push("--port=" + extPort);
+      const r = spawnSync("npx", lhArgs, { encoding: "utf8", timeout: 240000, shell: true });
       if (r.error || r.status !== 0 || !fs.existsSync(jsonPath)) {
         out.pages[name] = { ok: false, error: ("error " + (r.error && r.error.message) + " exit " + r.status + " " + (r.stderr || r.stdout || "")).slice(0, 400) };
         continue;
@@ -60,6 +82,7 @@ async function main() {
       };
     }
   } finally {
+    if (extBrowser) await extBrowser.close();
     await settle(web.close());
     model.close();
     removeTempDirs(WS, DH);

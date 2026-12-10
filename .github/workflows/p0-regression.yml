@@ -156,8 +156,10 @@ jobs:
           git diff --exit-code -- package.json package-lock.json
 
   # Q7-5: formal Lighthouse mobile-perf numbers (Home + Console, Moto-G-class
-  # simulate). The runner's own Chrome; lighthouse is installed for this job
-  # only. lighthouse-spot.js exits 0 always; the JSON artifact carries
+  # simulate). The runner's own Chrome, launched by the script via
+  # puppeteer-core (chrome-launcher cannot start Chrome on these runners);
+  # lighthouse + puppeteer-core are installed for this job only.
+  # lighthouse-spot.js exits 0 always; the JSON artifact carries
   # pass/fail vs the >=90 bar, so this job is evidence, never a gate.
   lighthouse:
     name: Lighthouse spot check (mobile perf, Chrome)
@@ -171,8 +173,10 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npm install --no-save --ignore-scripts lighthouse
+      - run: npm install --no-save --ignore-scripts lighthouse puppeteer-core
       - name: Run Lighthouse spot check
+        env:
+          LH_EXTERNAL_PORT: "9222"
         run: |
           CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
           test -n "$CHROME_PATH" && export CHROME_PATH
