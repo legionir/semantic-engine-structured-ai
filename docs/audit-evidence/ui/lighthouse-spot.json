@@ -1,0 +1,15 @@
+{
+  "bar": 90,
+  "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "pages": {
+    "home": {
+      "ok": false,
+      "error": "error spawnSync C:\\WINDOWS\\system32\\cmd.exe ETIMEDOUT exit null "
+    },
+    "console": {
+      "ok": false,
+      "error": "error spawnSync C:\\WINDOWS\\system32\\cmd.exe ETIMEDOUT exit null "
+    }
+  },
+  "pass": false
+}
