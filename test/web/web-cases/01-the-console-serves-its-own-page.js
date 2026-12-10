@@ -59,10 +59,15 @@ module.exports = async function theConsoleServesItsOwnPageCases(ctx) {
             assert.equal(response.status, 200);
         }
 
-        /* the stylesheet is split over several files; each one linked must load as CSS */
-        const sheets = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(match => match[1]);
+        /* the stylesheet is split over several files, served to the page
+           as one bundle (static-cache.js); each one must load as CSS */
+        const linked = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(match => match[1]);
+        const sources = [...fs.readFileSync(path.join(__dirname, "..", "..", "..", "web", "public", "index.html"), "utf8")
+            .matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(match => match[1]);
+        const sheets = [...linked, ...sources];
 
-        assert.ok(sheets.length >= 3, "index.html links its stylesheets");
+        assert.deepEqual(linked, ["/styles/bundle/console.css"], "the console page links its stylesheet bundle");
+        assert.ok(sources.length >= 3, "index.html links its stylesheets");
 
         for (const sheet of sheets) {
 
@@ -96,6 +101,11 @@ module.exports = async function theConsoleServesItsOwnPageCases(ctx) {
 
             for (const match of text.matchAll(/(?:^|\n)\s*(?:import|export)\s[^;]*?from\s+"(\.{1,2}\/[^"]+)"|(?:^|\n)\s*import\s+"(\.{1,2}\/[^"]+)"/g)) {
                 queue.push(new URL(match[1] || match[2], `http://x${url}`).pathname);
+            }
+
+            /* and what loads later: console.js after the first paint, the lazy views on first use */
+            for (const match of text.matchAll(/\bimport\("(\.{1,2}\/[^"]+)"\)/g)) {
+                queue.push(new URL(match[1], `http://x${url}`).pathname);
             }
         }
 

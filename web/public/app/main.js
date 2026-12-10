@@ -1,65 +1,75 @@
 /*
  * Browser ESM entry point.
  *
- * auth-gate.js imports this file once the console is unlocked. It loads the
- * console controller, which mounts the views on the store, and exposes the
- * store and the module graph for diagnostics and extensions. There is no
- * build step: every import below is a relative URL the server serves as-is.
+ * auth-gate.js imports this file once the console is unlocked. There is no
+ * build step: every import below is a relative URL the server serves as-is,
+ * and the server preloads exactly this file's static import graph
+ * (<link rel="modulepreload">, web/server/console/static-cache.js).
+ *
+ * The load is in two steps, so the page is drawn before the whole console
+ * has arrived over the network:
+ *
+ *   1. the static imports: the store, the renderer and the conversation
+ *      (chat-mount.js), which is drawn at once;
+ *   2. the console controller (console.js), imported after that first
+ *      paint; it mounts the other views and wires the page's controls.
+ *      The views only a click opens load on that click (lazy.js).
+ *
+ * The module finishes evaluating (top-level await) once the console is
+ * wired, so an import of it still means "the console has started".
+ * test/web/console-load.test.js pins which modules stay out of step 1.
  */
 
 import "./auth-transport.js";
 import * as store from "./store.js";
-import * as runtimeState from "./runtime-state.js";
-import * as executionModel from "./execution-model.js";
-import * as conversationModel from "./conversation-model.js";
-import * as discussionModel from "./discussion-model.js";
-import * as approvalState from "./approval-state.js";
-import * as chat from "./chat.js";
-import * as execution from "./execution-view.js";
-import * as events from "./event-view.js";
-import * as plan from "./plan-view.js";
-import * as discussion from "./discussion-view.js";
-import * as composer from "./composer-view.js";
-import * as settings from "./settings-view.js";
-import * as mcp from "./mcp-view.js";
-import * as history from "./history-view.js";
-import * as projectView from "./project-view.js";
 import * as dom from "./dom.js";
+import * as chat from "./chat.js";
+import * as conversationModel from "./conversation-model.js";
 import * as formatters from "./formatters.js";
 import * as markdown from "./markdown.js";
-import * as logs from "./logs-view.js";
-import * as terminal from "./terminal-view.js";
-import * as files from "./files-view.js";
-import * as skeletonView from "./skeleton-view.js";
+import { mountChat } from "./chat-mount.js";
 
-/* The controller owns the browser wiring and mounts every view. */
-import "./console.js";
+/* step 1: the conversation, from what has already arrived */
+mountChat();
 
+/* step 2: the rest of the console (its controller mounts every other view) */
+await import("./console.js");
+
+
+/*
+ * The store and the module graph for diagnostics and extensions: the
+ * modules of the first paint as namespaces, the rest through load(name),
+ * which imports one on demand (most are loaded already by then).
+ */
+const loaders = Object.freeze({
+  runtimeState: () => import("./runtime-state.js"),
+  executionModel: () => import("./execution-model.js"),
+  discussionModel: () => import("./discussion-model.js"),
+  approvalState: () => import("./approval-state.js"),
+  execution: () => import("./execution-view.js"),
+  events: () => import("./event-view.js"),
+  plan: () => import("./plan-view.js"),
+  discussion: () => import("./discussion-view.js"),
+  composer: () => import("./composer-view.js"),
+  settings: () => import("./settings-view.js"),
+  mcp: () => import("./mcp-view.js"),
+  history: () => import("./history-view.js"),
+  projectView: () => import("./project-view.js"),
+  logs: () => import("./logs-view.js"),
+  terminal: () => import("./terminal-view.js"),
+  files: () => import("./files-view.js"),
+  skeletonView: () => import("./skeleton-view.js")
+});
 
 export const modules = Object.freeze({
   store,
-  runtimeState,
-  executionModel,
-  conversationModel,
-  discussionModel,
-  approvalState,
-  chat,
-  execution,
-  events,
-  plan,
-  discussion,
-  composer,
-  settings,
-  mcp,
-  history,
-  projectView,
   dom,
+  chat,
+  conversationModel,
   formatters,
   markdown,
-  logs,
-  terminal,
-  files,
-  skeletonView
+  names: () => Object.keys(loaders),
+  load: name => (loaders[name] ? loaders[name]() : Promise.reject(new Error(`unknown console module: ${name}`)))
 });
 
 if (typeof globalThis !== "undefined") {

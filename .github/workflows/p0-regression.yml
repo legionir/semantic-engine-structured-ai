@@ -159,9 +159,8 @@ jobs:
   # simulate). The runner's own Chrome, launched by the script via
   # puppeteer-core (chrome-launcher cannot start Chrome on these runners);
   # lighthouse + puppeteer-core are installed for this job only.
-  # lighthouse-spot.js exits 1 when Home misses the >=90 bar (gate); Console
-  # is measured but evidence-only (gate:false, tracked: console load optimisation);
-  # the JSON artifact keeps the numbers for the report. Lighthouse runs
+  # lighthouse-spot.js exits 1 when Home or Console misses the >=90 bar
+  # (gate); the JSON artifact keeps the numbers for the report. Lighthouse runs
   # signed in through a cookie header (not a ?token= link, which reloads).
   lighthouse:
     name: Lighthouse spot check (mobile perf, Chrome)
@@ -194,8 +193,8 @@ jobs:
 
   # Q7-5: Moto-G-class perf budgets measured directly (LCP/INP/CLS/TBT) because
   # the lighthouse CLI cannot drive the installed Chrome in any environment
-  # (see BC-BATCH16-REPORT.md). Gates the Q7-5 budgets on Home pages;
-  # Console is evidence-only (gate:false), like the lighthouse job.
+  # (see BC-BATCH16-REPORT.md). Gates the Q7-5 budgets on Home and Console
+  # pages, like the lighthouse job.
   perf-spot:
     name: Perf spot check (Moto-G budgets, Chrome)
     runs-on: ubuntu-latest

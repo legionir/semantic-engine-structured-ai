@@ -18,7 +18,7 @@ import { failureText } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { selectedReasoningEffort, selectedRunFlags } from "./composer-controller.js";
-import { turnChanges } from "./conversation-model.js";
+import { isRewindable, turnChanges } from "./conversation-model.js";
 import { notify } from "../ui/notify.js";
 
 
@@ -55,16 +55,9 @@ async function rewind(body, failureLabel) {
 }
 
 
-/* a message the operator sent (not a correction to a running turn) */
-export function isRewindable(message) {
-
-    return Boolean(
-        message &&
-        message.role === "user" &&
-        message.turn_id &&
-        (message.kind || "message") !== "correction"
-    );
-}
+/* a message the operator sent: isRewindable lives with the conversation
+   model so the first paint of the chat (chat-mount.js) needs no more */
+export { isRewindable };
 
 
 /* ... and only between tasks */

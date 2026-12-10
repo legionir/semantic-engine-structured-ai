@@ -17,7 +17,11 @@
 |     file version, with Vary: Accept-Encoding;
 |   - an HTML page gets <link rel="modulepreload"> for every module its
 |     entry imports statically, so the browser fetches the import graph in
-|     parallel instead of one level at a time.
+|     parallel instead of one level at a time;
+|   - the console page's stylesheets are sent as one response
+|     (styleBundle below): the page links /styles/bundle/console.css, the
+|     source files stay separate on disk and are concatenated in the
+|     page's own order, cached with an ETag like any other file.
 |--------------------------------------------------------------------------
 */
 
@@ -189,4 +193,97 @@ async function withModulePreloads(publicDir, html) {
 }
 
 
-module.exports = { COMPRESSIBLE, load, chooseEncoding, compressed, notModified, staticImports, moduleGraph, withModulePreloads };
+/*
+| One stylesheet for a page (console load optimisation). Over HTTP/1.1 the
+| console's 38 stylesheets took six or seven request rounds before the
+| first paint. The page's HTML stays the source of truth: its
+| <link rel="stylesheet" href="/..."> tags are read from the file, and the
+| page is served with one link to the bundle in their place. The bundle is
+| the files in the same order (so the cascade is unchanged), each url()
+| rewritten relative to the bundle's folder (so a proxy sub-path still
+| works), rebuilt whenever the page or any of its files changes.
+*/
+function bundlePath(name) {
+
+    return `/styles/bundle/${name}.css`;
+}
+
+
+/* the pages served with a bundle: page file -> bundle name */
+function bundledPages() {
+
+    return { "index.html": "console" };
+}
+
+
+function stylesheetLinks(html) {
+
+    return [...html.matchAll(/<link rel="stylesheet" href="(\/[^"?#]+\.css)">\n?/g)];
+}
+
+
+function rebaseUrls(css, sourceUrl, bundleUrl) {
+
+    return css.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (whole, quote, ref) => {
+        if (/^(?:data:|[a-z]+:|\/|#)/i.test(ref)) return whole;
+        const absolute = new URL(ref, `http://x${sourceUrl}`).pathname;
+        const relative = path.posix.relative(path.posix.dirname(bundleUrl), absolute);
+        return `url(${quote}${relative}${quote})`;
+    });
+}
+
+
+/* the bundle for /styles/bundle/<name>.css, or null when it is not one */
+async function styleBundle(publicDir, pathname) {
+
+    const page = Object.entries(bundledPages()).find(([, name]) => bundlePath(name) === pathname);
+    if (!page) return null;
+
+    const pageFile = path.join(publicDir, page[0]);
+    const html = await load(pageFile, await fs.promises.stat(pageFile));
+    const sources = stylesheetLinks(html.body.toString("utf8")).map(match => match[1]);
+    const parts = [];
+    const versions = [html.etag];
+
+    for (const url of sources) {
+        const target = path.resolve(publicDir, url.replace(/^\/+/, ""));
+        if (!target.startsWith(publicDir + path.sep)) continue;
+        const entry = await load(target, await fs.promises.stat(target));
+        versions.push(entry.etag);
+        parts.push(`/* ${url} */\n${rebaseUrls(entry.body.toString("utf8"), url, pathname)}\n`);
+    }
+
+    const key = `bundle:${pathname}`;
+    const version = versions.join(",");
+    const cached = files.get(key);
+
+    if (cached && cached.version === version) return cached;
+
+    const body = Buffer.from(parts.join("\n"), "utf8");
+    const entry = { target: key, version, sources, body, etag: `"${crypto.createHash("sha1").update(body).digest("base64url")}"`, encoded: new Map() };
+
+    files.set(key, entry);
+
+    return entry;
+}
+
+
+/* the page with its stylesheet links replaced by the one bundle link */
+function withStyleBundle(pageFile, html) {
+
+    const name = bundledPages()[pageFile];
+    const links = name ? stylesheetLinks(html) : [];
+
+    if (links.length < 2) return html;
+
+    let first = true;
+
+    return html.replace(/<link rel="stylesheet" href="(\/[^"?#]+\.css)">\n?/g, () => {
+        if (!first) return "";
+        first = false;
+        return `<link rel="stylesheet" href="${bundlePath(name)}">\n`;
+    });
+}
+
+
+module.exports = { COMPRESSIBLE, load, chooseEncoding, compressed, notModified, staticImports, moduleGraph, withModulePreloads, bundlePath, styleBundle, withStyleBundle, rebaseUrls };

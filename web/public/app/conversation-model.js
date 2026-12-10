@@ -473,3 +473,16 @@ export function rewindTranscript(state, event) {
         state.events = state.events.filter(item => !(item.turn_id && gone.has(item.turn_id)));
     }
 }
+
+
+/* a message the operator sent (not a correction to a running turn): the
+   ones Edit and Delete are offered on (message-actions.js) */
+export function isRewindable(message) {
+
+    return Boolean(
+        message &&
+        message.role === "user" &&
+        message.turn_id &&
+        (message.kind || "message") !== "correction"
+    );
+}
