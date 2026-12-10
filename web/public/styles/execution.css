@@ -208,8 +208,8 @@ body.modal-open { overflow: hidden; }
   border: 1px solid var(--s-line);
   color: var(--s-text-muted);
   border-radius: 8px;
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 4px 10px;
   font-size: 14px;
   font-weight: 500;
@@ -232,7 +232,7 @@ body.modal-open { overflow: hidden; }
 }
 .modal-foot[hidden] { display: none; }
 .modal-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; width: 100%; }
-.modal-foot button { min-height: 42px; }
+.modal-foot button { min-height: 44px; }
 .modal-foot .allow { background: linear-gradient(135deg, var(--s-ok), var(--s-ok-2)); }
 .modal-foot .refuse { background: linear-gradient(135deg, var(--s-bad), var(--s-bad-2)); color: var(--s-bad-ink); }
 
@@ -261,7 +261,7 @@ body.modal-open { overflow: hidden; }
   .modal-head { padding: 15px 17px; }
   .modal-body { padding: 15px 17px; }
   .modal-foot { padding: 12px 17px; }
-  .modal-foot button { min-height: 36px; }
+  .modal-foot button { min-height: 44px; }
 }
 
 .modal-prompt-form {

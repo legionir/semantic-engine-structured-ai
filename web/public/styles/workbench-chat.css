@@ -79,7 +79,7 @@ button.message-action::before {
 .files-modal .files-filter {
   flex: 0 0 auto;
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 12px;
   border-radius: var(--r-md);
   font-size: 14px;
@@ -90,7 +90,7 @@ button.message-action::before {
   gap: 8px;
   width: 100%;
 }
-.files-foot .files-toolbar button { min-height: 42px; padding: 6px 8px; font-size: 13px; }
+.files-foot .files-toolbar button { min-height: 44px; padding: 6px 8px; font-size: 13px; }
 
 @media (min-width: 640px) {
   .files-modal .files-filter { min-height: 36px; font-size: 13px; }
