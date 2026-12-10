@@ -153,7 +153,8 @@ module.exports = async function StaticInvariants({ test }) {
 
         /* console.js imports the controller and binds the click */
         const consoleJs = app("console.js");
-        assert.match(consoleJs, /import\s*\{\s*openAgentsModal\s*\}\s*from\s*"\.\/agents-controller\.js"/);
+        /* loaded on its first use (app/lazy.js) */
+        assert.match(consoleJs, /const openAgentsModal = lazy\(\(\) => import\("\.\/agents-controller\.js"\), "openAgentsModal"\)/);
         assert.match(consoleJs, /el\("agentsButton"\)\?\.addEventListener\("click", \(\) => void openAgentsModal\(\)\)/);
 
         /* the palette offers it too */

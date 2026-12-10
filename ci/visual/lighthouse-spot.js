@@ -4,8 +4,8 @@
    token, stub model) and runs the installed lighthouse CLI twice with
    simulated mobile throttling (Moto G-class default). Writes
    docs/audit-evidence/ui/lighthouse-spot.json.
-   Exits 1 when Home misses the >=90 bar (gate); Console is evidence-only
-   (gate:false). The JSON keeps every number.
+   Exits 1 when Home or Console misses the >=90 bar (gate). The JSON keeps
+   every number.
    LH_EXTERNAL_PORT=9222: launch Chrome here via puppeteer-core and attach
    with --port (for hosts where chrome-launcher cannot start Chrome). */
 const fs = require("fs");
@@ -29,11 +29,11 @@ if (process.env.LH_EXTERNAL_PORT) {
 }
 const PAGES = [["home", "/"], ["console", "/console"]];
 const BAR = 90;
-/* Only Home gates the job. Console is still measured against the same bar
-   and written to the JSON, flagged gate:false (evidence-only) until the
-   console load optimisation lands. The bar itself is unchanged. */
-const isGated = name => name === "home";
-const NON_GATING_NOTE = "tracked: console load optimisation";
+/* Both pages gate the job. Console was evidence-only (gate:false) until the
+   console load optimisation landed (a small first-paint module graph, the
+   rest loaded after it, one stylesheet bundle). The bar is unchanged. */
+const isGated = () => true;
+const NON_GATING_NOTE = "evidence-only";
 function findBrowser() {
   return [process.env.CHROME_PATH, "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter(Boolean).find(f => f && fs.existsSync(f)) || null;
 }

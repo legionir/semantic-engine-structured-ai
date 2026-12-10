@@ -352,6 +352,10 @@ async function bootConsole({ Modal, defaults }) {
 
     await import(pathToFileURL(path.join(PUBLIC_DIR, "app", "main.js")).href);
 
+    /* the views a click loads (app/lazy.js) are loaded up front here, so a
+       scenario's click opens its view in the same turn, as it always has */
+    await (await import(pathToFileURL(path.join(PUBLIC_DIR, "app", "lazy.js")).href)).loadAll();
+
     /* the newest stream still listening (a closed dialog's stream is not) */
     const live = () => [...box.opened].reverse().find(stream => !stream.closed && stream.onmessage) || box.stream;
     const deliver = event => live().onmessage({ data: JSON.stringify(event) });

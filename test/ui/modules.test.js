@@ -108,7 +108,8 @@ async function main() {
     const main = source("main.js");
     required.filter(name => name !== "main.js" && name !== "console.js")
       .forEach(name => assert.match(main, new RegExp(`(?:\\./|\\.\\./).*${name.replace(".", "\\.")}`), name));
-    assert.match(main, /import "\.\/console\.js"/);
+    /* the console controller loads after the chat's first paint (console-load.test.js) */
+    assert.match(main, /await import\("\.\/console\.js"\)/);
     assert.match(main, /globalThis\.StructuredAIApp/);
   });
 

@@ -14,17 +14,15 @@
 */
 
 import { state, touch } from "./store.js";
-import { bind, html, mount, mountInModal, stickInside, stickToBottom } from "./dom.js";
+import { bind, html, mount, mountInModal, stickInside } from "./dom.js";
 import { currentRun, runProgress, treeSummary } from "./execution-model.js";
 import { ExecutionPanel } from "./execution-view.js";
 import { Plan, planSummary } from "./plan-view.js";
-import { Chat, waitingText } from "./chat.js";
+import { waitingText } from "./chat.js";
+import { mountChat } from "./chat-mount.js";
 import { EventsPanel } from "./event-view.js";
 import { approvals, el, openCallByKey, openCallDetail } from "./console-core.js";
 import { mountDiscussionComposer } from "./discussion-controller.js";
-import { openTaskChanges } from "./changes-controller.js";
-import { openReview } from "./quality-controller.js";
-import { deleteMessage, editMessage, isRewindable } from "./message-actions.js";
 import { OutcomeView } from "./run-outcome.js";
 import { mountSandboxNotice } from "./sandbox-notice.js";
 import { apiFetch } from "./auth-transport.js";
@@ -220,26 +218,8 @@ export function mountViews() {
 
     mount(el("plan"), () => Plan({ plan: state.plan }), ["plan"]);
 
-    mount(
-        el("chat"),
-        () => Chat({
-            state,
-            /* the operator's own choice for a block: it outlives the automatic one */
-            onToggleExecution: (key, open) => {
-                (open ? state.openExecutionKeys : state.closedExecutionKeys).add(key);
-                (open ? state.closedExecutionKeys : state.openExecutionKeys).delete(key);
-            },
-            onOpenChanges: runId => openTaskChanges(runId),
-            onReview: () => openReview(),
-            onOpenCall: openCallByKey,
-            onEditMessage: editMessage,
-            onDeleteMessage: deleteMessage,
-            canRewind: isRewindable
-        }),
-        ["chat"],
-        {},
-        stickToBottom
-    );
+    /* drawn first, before the rest of the console loads (chat-mount.js) */
+    mountChat();
 
     bind(["plan"], () => {
         const summary = el("planSummary");

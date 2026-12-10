@@ -100,7 +100,8 @@ async function main() {
         assert.ok(preloads.includes("/app/main.js"));
         /* behind the gate, so the stylesheets and the gate load first on a slow link */
         assert.ok(html.indexOf('rel="modulepreload"') > html.indexOf('<script src="/auth-gate.js"'), "module preloads follow the gate");
-        assert.ok(preloads.length > 20, `${preloads.length} preloads`);
+        /* the first paint's graph only: the rest of the console is imported after it (console-load.test.js) */
+        assert.ok(preloads.length >= 10, `${preloads.length} preloads`);
         for (const url of preloads) assert.ok(fs.existsSync(path.join(PUBLIC, url)), url);
         const home = decode(await get(port, "/home.html", { "accept-encoding": "gzip" })).toString("utf8");
         assert.match(home, /<link rel="modulepreload" href="\/home\/home\.js"[^>]*>/);

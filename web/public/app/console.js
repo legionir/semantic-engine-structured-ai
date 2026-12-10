@@ -17,9 +17,7 @@
 */
 
 import { openSystem, refreshSystemWarnings } from "./system-view.js";
-import { openUsage } from "./usage-view.js";
 import { openProcesses } from "./processes-controller.js";
-import { openPreview } from "./preview-controller.js";
 import { openSchedules } from "./schedules-controller.js";
 import { initInterrupted } from "./interrupted-controller.js";
 import { initUpdateBanner } from "./update-view.js";
@@ -37,7 +35,6 @@ import { apiFetch } from "./auth-transport.js";
 import { connect } from "./stream-controller.js";
 import { initTaskDraft, removeAttachment, selectedReasoningEffort, submitCorrection, submitTask, writeTaskDraft } from "./composer-controller.js";
 import { initConversations } from "./conversations-controller.js";
-import { openNotifications } from "./notifications-view.js";
 import { messageQueueActions, stopProjectQueue } from "./queue-controller.js";
 import { QueuePanel } from "./queue-view.js";
 import { mountDashboard, primeProjectFromRoute } from "./projects-controller.js";
@@ -55,12 +52,19 @@ import { listTemplates } from "./task-templates.js";
 import { seedSampleTemplates } from "./task-template-samples.js";
 import { applyTemplateToComposer, closeTemplatesModal, loadTemplateByName, openTemplatesModal } from "./templates-controller.js";
 import { openSkillsModal, skillSlashCommand } from "./skills-controller.js";
-import { openAgentsModal } from "./agents-controller.js";
 import { initMobileTabs } from "./mobile-tabs.js";
 import { initOptionsSheet } from "./options-sheet.js";
 import { installSegmentScroll } from "../ui/segment.js";
 import { hugViewport } from "../ui/viewport.js";
 import { notify, isNetworkError } from "../ui/notify.js";
+import { lazy } from "./lazy.js";
+
+
+/* views only a click opens: each loads on its first use (lazy.js) */
+const openUsage = lazy(() => import("./usage-view.js"), "openUsage");
+const openPreview = lazy(() => import("./preview-controller.js"), "openPreview");
+const openNotifications = lazy(() => import("./notifications-view.js"), "openNotifications");
+const openAgentsModal = lazy(() => import("./agents-controller.js"), "openAgentsModal");
 
 
 function clearComposerInput() {

@@ -13,8 +13,7 @@
    Boots the app like ci/visual/capture-after.js (ephemeral port, fixed
    token, stub model). Writes docs/audit-evidence/ui/perf-spot.json.
    INP is a lab estimate from synthetic key/click samples, not field data.
-   Exits 1 when any Home page misses its budgets (gate); Console pages are
-   evidence-only (gate:false). */
+   Exits 1 when any page (Home or Console) misses its budgets (gate). */
 const fs = require("fs");
 const http = require("http");
 const os = require("os");
@@ -30,12 +29,12 @@ const UA = "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537
 const PAGES = [["home-dashboard", "/"], ["home-chat", "/?tab=chat"], ["console-chat", "/console"]];
 const BAR = { lcpMs: 2500, inpMs: 200, cls: 0.1 };
 const RUNS = 3;
-/* Only Home pages gate the job. Console pages are still measured against the
-   same bars and written to the JSON, but flagged gate:false (evidence-only)
-   until the console load optimisation lands (~130 unbundled ES modules +
-   38 stylesheets over HTTP/1.1). The bars themselves are unchanged. */
-const isGated = name => name.startsWith("home-");
-const NON_GATING_NOTE = "tracked: console load optimisation";
+/* Every page gates the job. Console was evidence-only (gate:false) until the
+   console load optimisation landed: the chat now paints from a small first
+   module graph, the rest of the console loads after it, and its 38
+   stylesheets arrive as one bundle. The bars themselves are unchanged. */
+const isGated = () => true;
+const NON_GATING_NOTE = "evidence-only";
 function findBrowser() {
   return [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter(Boolean).find(f => f && fs.existsSync(f)) || null;
 }

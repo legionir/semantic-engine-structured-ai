@@ -22,7 +22,7 @@ const fs = require("fs");
 const path = require("path");
 const { sendJson } = require("../Response");
 const BasePath = require("../BasePath");
-const { COMPRESSIBLE, load, chooseEncoding, compressed, notModified, withModulePreloads } = require("./static-cache");
+const { COMPRESSIBLE, load, chooseEncoding, compressed, notModified, withModulePreloads, styleBundle, withStyleBundle } = require("./static-cache");
 
 const WEB_ROOT =
     path.resolve(__dirname, "..", "..");
@@ -124,6 +124,14 @@ async function serveStatic(req, res, pathname) {
     const target =
         path.resolve(PUBLIC_DIR, relative);
 
+    /* the console page's stylesheets as one response (static-cache.js) */
+    const bundle = await styleBundle(PUBLIC_DIR, `/${relative}`);
+
+    if (bundle) {
+        sendEntry(req, res, bundle, ".css");
+        return;
+    }
+
     if (!target.startsWith(PUBLIC_DIR + path.sep)) {
         sendJson(res, 404, BasePath.notFoundBody(req));
         return;
@@ -145,39 +153,55 @@ async function serveStatic(req, res, pathname) {
 
     const ext = path.extname(target).toLowerCase();
     const entry = await load(target, stats);
-    const html = ext === ".html";
-    const compressible = COMPRESSIBLE.has(ext);
 
-    /* plan U1: HTML is per load (CSP, preloads); everything else revalidates */
+    if (ext !== ".html") {
+        sendEntry(req, res, entry, ext);
+        return;
+    }
+
+    /* plan U1: HTML is per load (CSP, preloads, the style bundle), so it is never cached */
     const headers = {
-        "content-type":
-            MIME[ext] ||
-            "application/octet-stream",
-
-        "cache-control": html ? "no-store" : "no-cache",
-
-        "x-content-type-options": "nosniff"
+        "content-type": MIME[ext],
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        vary: "Accept-Encoding"
     };
 
-    if (!html) headers.etag = entry.etag;
-    if (compressible) headers.vary = "Accept-Encoding";
+    /* under a proxy sub-path the page links back through it (BasePath.js) */
+    const source = withStyleBundle(relative, entry.body.toString("utf8"));
+    const page = BasePath.rewriteHtml(await withModulePreloads(PUBLIC_DIR, source), BasePath.of(req));
+    headers["content-security-policy"] = contentSecurityPolicy(page);
 
-    if (!html && notModified(req.headers["if-none-match"], entry.etag)) {
+    send(req, res, entry, Buffer.from(page, "utf8"), headers);
+}
+
+
+/* a cached file (or the style bundle): revalidates with its ETag */
+function sendEntry(req, res, entry, ext) {
+
+    const headers = {
+        "content-type": MIME[ext] || "application/octet-stream",
+        "cache-control": "no-cache",
+        "x-content-type-options": "nosniff",
+        etag: entry.etag
+    };
+
+    if (COMPRESSIBLE.has(ext)) headers.vary = "Accept-Encoding";
+
+    if (notModified(req.headers["if-none-match"], entry.etag)) {
         res.writeHead(304, headers);
         res.end();
         return;
     }
 
-    let body = entry.body;
+    send(req, res, entry, entry.body, headers);
+}
 
-    if (html) {
-        /* under a proxy sub-path the page links back through it (BasePath.js) */
-        const page = BasePath.rewriteHtml(await withModulePreloads(PUBLIC_DIR, body.toString("utf8")), BasePath.of(req));
-        headers["content-security-policy"] = contentSecurityPolicy(page);
-        body = Buffer.from(page, "utf8");
-    }
 
-    const encoding = compressible && body.length > 1024 ? chooseEncoding(req.headers["accept-encoding"]) : null;
+function send(req, res, entry, original, headers) {
+
+    let body = original;
+    const encoding = headers.vary && body.length > 1024 ? chooseEncoding(req.headers["accept-encoding"]) : null;
 
     if (encoding) {
         body = compressed(entry, encoding, body);

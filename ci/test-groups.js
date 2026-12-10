@@ -303,6 +303,7 @@ const GROUPS = [
             "test/web/routes.test.js",
             "test/web/agents-api.test.js",
             "test/web/static-cache.test.js",
+            "test/web/console-load.test.js",
             "test/web/reconnect.test.js",
             "test/web/project-concurrency.test.js",
             "test/web/project-conversations.test.js",
