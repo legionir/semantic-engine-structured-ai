@@ -12,13 +12,13 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --shadow-1: 0 1px 2px rgba(15, 23, 42, .06), 0 6px 16px -10px rgba(15, 23, 42, .16);
-  --shadow-2: 0 18px 42px -18px rgba(15, 23, 42, .28), 0 2px 8px rgba(15, 23, 42, .08);
-  --ring: 0 0 0 3px rgba(52, 102, 219, .25);
+  --shadow-1: 0 1px 2px var(--s-tint-slate-06), 0 6px 16px -10px var(--s-tint-slate-16);
+  --shadow-2: 0 18px 42px -18px var(--s-tint-slate-28), 0 2px 8px var(--s-tint-slate-08);
+  --ring: 0 0 0 3px var(--s-tint-accent-light-25);
 }
 
 /* hand-drawn colours */
-:root[data-theme="light"] .badge.shape.parallel { border-color: #9cc7e6; background: rgba(31, 111, 168, .08); }
+:root[data-theme="light"] .badge.shape.parallel { border-color: var(--s-parallel-line-light); background: var(--s-tint-info-light-08); }
 :root[data-theme="light"] .conversation-tab.waiting .tab-dot,
 :root[data-theme="light"] .conversation-switch-trigger.waiting .tab-dot { background: var(--s-warn); }
 :root[data-theme="light"] #systemButton.alert { color: var(--s-warn); }

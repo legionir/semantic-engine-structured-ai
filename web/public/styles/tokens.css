@@ -152,3 +152,62 @@
   --e-2: 0 4px 12px rgba(15, 23, 42, .1);
   --e-3: 0 12px 32px rgba(15, 23, 42, .16);
 }
+
+
+/*
+| Theme-independent tints (review #19, F0-1): the one-off glows, focus
+| rings, shadows and state washes the stylesheets used to hand-pick, and
+| the sign-in card's fixed dark palette. Same value in both themes, so
+| they live outside the light block; a stylesheet reads them as var().
+*/
+:root {
+  --s-login-button: #5d7cfa;
+  --s-login-card: #111827;
+  --s-login-error: #ff8793;
+  --s-login-input: #0a0e17;
+  --s-login-input-line: #35425b;
+  --s-login-label: #c9d3e5;
+  --s-login-line: #29344a;
+  --s-login-muted: #9eabc1;
+  --s-login-text: #e8edf7;
+  --s-parallel-line-light: #9cc7e6;
+  --s-tint-accent-03: rgba(109, 155, 255, .03);
+  --s-tint-accent-08: rgba(109, 155, 255, .08);
+  --s-tint-accent-18: rgba(109, 155, 255, .18);
+  --s-tint-accent-22: rgba(109, 155, 255, .22);
+  --s-tint-accent-32: rgba(109, 155, 255, .32);
+  --s-tint-accent-35: rgba(109, 155, 255, .35);
+  --s-tint-accent-45: rgba(109, 155, 255, .45);
+  --s-tint-accent-55: rgba(109, 155, 255, .55);
+  --s-tint-accent-light-25: rgba(52, 102, 219, .25);
+  --s-tint-accent2-08: rgba(200, 182, 255, .08);
+  --s-tint-bad-10: rgba(255, 107, 125, .1);
+  --s-tint-bad-14: rgba(255, 107, 125, .14);
+  --s-tint-bad-18: rgba(255, 107, 125, .18);
+  --s-tint-bad-20: rgba(255, 107, 125, .2);
+  --s-tint-bad-24: rgba(255, 107, 125, .24);
+  --s-tint-bad-42: rgba(255, 107, 125, .42);
+  --s-tint-black-35: rgba(0, 0, 0, .35);
+  --s-tint-black-70: rgba(0, 0, 0, .7);
+  --s-tint-clone-bad-45: rgba(255, 120, 120, .45);
+  --s-tint-clone-ok-45: rgba(110, 210, 150, .45);
+  --s-tint-info-08: rgba(143, 211, 255, .08);
+  --s-tint-info-25: rgba(143, 211, 255, .25);
+  --s-tint-info-light-08: rgba(31, 111, 168, .08);
+  --s-tint-ink-24: rgba(10, 16, 36, .24);
+  --s-tint-ok-20: rgba(62, 207, 154, .2);
+  --s-tint-scrim-55: rgba(12, 17, 29, .55);
+  --s-tint-scrim-65: rgba(12, 17, 29, .65);
+  --s-tint-shade-45: rgba(3, 7, 18, .45);
+  --s-tint-shade-55: rgba(3, 7, 18, .55);
+  --s-tint-shade-72: rgba(3, 7, 18, .72);
+  --s-tint-slate-06: rgba(15, 23, 42, .06);
+  --s-tint-slate-08: rgba(15, 23, 42, .08);
+  --s-tint-slate-16: rgba(15, 23, 42, .16);
+  --s-tint-slate-28: rgba(15, 23, 42, .28);
+  --s-tint-update-08: rgba(90, 160, 255, .08);
+  --s-tint-update-50: rgba(90, 160, 255, .5);
+  --s-tint-violet-06: rgba(154, 125, 255, .06);
+  --s-tint-violet-10: rgba(154, 125, 255, .1);
+  --s-tint-warn-04: rgba(240, 184, 76, .04);
+}

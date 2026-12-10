@@ -553,7 +553,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         assert.match(brandCss, /\.console-login \{ align-content: flex-start; \}/);
         assert.match(brandCss, /\.console-login-logo \{[^}]*margin: 50px 0 30px 0;/);
         assert.match(brandCss, /\.brand-logo \{[^}]*width: 40px;[^}]*height: 40px;/);
-        assert.match(brandCss, /html:not\(\[data-theme="light"\]\) \.brand-logo-light,\s*html\[data-theme="light"\] \.brand-logo-dark \{ display: none; \}/);
+        /* which logo each theme shows is measured in Chrome (test/browser/theme-switch.test.js) */
         for (const page of ["index.html", "home.html"]) {
             const source = fs.readFileSync(path.join(publicDir, page), "utf8");
             assert.match(source, /<link rel="stylesheet" href="\/styles\/brand\.css">/, `${page} loads brand.css`);

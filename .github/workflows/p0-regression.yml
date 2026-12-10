@@ -145,7 +145,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm install --no-save --ignore-scripts puppeteer-core
-      - name: Chat scrolling and Home chat phone layout in Chrome
+      - name: Chat scrolling, Home chat phone layout and theme switch in Chrome
         env:
           REQUIRE_BROWSER: "1"
         run: |
@@ -153,6 +153,7 @@ jobs:
           test -n "$CHROME_PATH" && export CHROME_PATH
           node test/browser/chat-scroll.test.js
           node test/browser/home-chat-layout.test.js
+          node test/browser/theme-switch.test.js
           git diff --exit-code -- package.json package-lock.json
 
   # Q7-5: formal Lighthouse mobile-perf numbers (Home + Console, Moto-G-class

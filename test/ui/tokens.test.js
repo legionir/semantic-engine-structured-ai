@@ -91,8 +91,11 @@ async function main() {
        2026-12-10: vendor/ excluded (third-party, must not edit), login
        overlay on --s-bg; 58 left, all single-use hand glows/shadows and
        the dark login palette (needs a maintainer call: per-glow tokens
-       vs a documented exception list). */
-    const CEILING = 58;
+       vs a documented exception list).
+       2026-12-11 (UI-6.1): those 58 moved into tokens.css as
+       theme-independent --s-tint-* / --s-login-* tokens (same values), so
+       the ceiling is 0: every colour is a token. */
+    const CEILING = 0;
 
     await test(`hard-coded colours outside tokens.css stay at or under ${CEILING} (review #19)`, () => {
         const literal = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g;

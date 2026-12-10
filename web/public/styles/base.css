@@ -18,9 +18,9 @@
   --info: var(--s-accent-2);
 
   /* elevation + motion */
-  --shadow-1: 0 1px 2px rgba(3, 7, 18, .45), 0 6px 16px -8px rgba(3, 7, 18, .55);
-  --shadow-2: 0 18px 42px -16px rgba(3, 7, 18, .72), 0 2px 8px rgba(3, 7, 18, .45);
-  --ring: 0 0 0 3px rgba(109, 155, 255, .32);
+  --shadow-1: 0 1px 2px var(--s-tint-shade-45), 0 6px 16px -8px var(--s-tint-shade-55);
+  --shadow-2: 0 18px 42px -16px var(--s-tint-shade-72), 0 2px 8px var(--s-tint-shade-45);
+  --ring: 0 0 0 3px var(--s-tint-accent-32);
   --grad-accent: linear-gradient(135deg, var(--s-accent), var(--s-accent-2));
   --ease: cubic-bezier(.22, .61, .36, 1);
 
@@ -53,8 +53,8 @@ html {
 body {
   margin: 0;
   background:
-    radial-gradient(900px 380px at 85% -10%, rgba(109, 155, 255, .08), transparent 60%),
-    radial-gradient(720px 340px at -10% 110%, rgba(154, 125, 255, .06), transparent 55%),
+    radial-gradient(900px 380px at 85% -10%, var(--s-tint-accent-08), transparent 60%),
+    radial-gradient(720px 340px at -10% 110%, var(--s-tint-violet-06), transparent 55%),
     var(--s-bg);
   color: var(--s-text);
   font: 14px/1.55 var(--sans);
@@ -67,7 +67,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-::selection { background: rgba(109, 155, 255, .35); }
+::selection { background: var(--s-tint-accent-35); }
 
 /* thin, themed scrollbars */
 * { scrollbar-width: thin; scrollbar-color: var(--s-surface-3) transparent; }

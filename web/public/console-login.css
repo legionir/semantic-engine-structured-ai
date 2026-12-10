@@ -8,7 +8,7 @@
   place-items: center;
   padding: 16px;
   background: var(--s-bg);
-  color: #e8edf7;
+  color: var(--s-login-text);
   font-family: "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 .console-login-card {
@@ -17,22 +17,22 @@
   display: grid;
   gap: 12px;
   padding: 24px;
-  border: 1px solid #29344a;
+  border: 1px solid var(--s-login-line);
   border-radius: 16px;
-  background: #111827;
-  box-shadow: 0 18px 42px -16px rgba(0, 0, 0, .7);
+  background: var(--s-login-card);
+  box-shadow: 0 18px 42px -16px var(--s-tint-black-70);
 }
 .console-login-card h1 { margin: 0; font-size: 22px; }
-.console-login-card p { margin: 0 0 8px; color: #9eabc1; }
-.console-login-card label { font-size: 13px; color: #c9d3e5; }
+.console-login-card p { margin: 0 0 8px; color: var(--s-login-muted); }
+.console-login-card label { font-size: 13px; color: var(--s-login-label); }
 .console-login-card input {
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
   padding: 11px 12px;
-  border: 1px solid #35425b;
+  border: 1px solid var(--s-login-input-line);
   border-radius: 8px;
-  background: #0a0e17;
+  background: var(--s-login-input);
   color: inherit;
   font: inherit;
   font-size: 16px;
@@ -42,11 +42,11 @@
   padding: 11px 14px;
   border: 0;
   border-radius: 8px;
-  background: #5d7cfa;
+  background: var(--s-login-button);
   color: white;
   font: inherit;
   font-weight: 650;
   cursor: pointer;
 }
 .console-login-card button:disabled { opacity: .6; cursor: wait; }
-.console-login-card .console-login-error { color: #ff8793; font-size: 13px; }
+.console-login-card .console-login-error { color: var(--s-login-error); font-size: 13px; }

@@ -86,7 +86,7 @@ button.terminal-tool::before {
   background: var(--s-surface);
   border: 1px solid var(--s-line);
   border-radius: var(--r-md);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+  box-shadow: 0 12px 32px var(--s-tint-black-35);
   color: var(--s-text);
 }
 .terminal-style-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

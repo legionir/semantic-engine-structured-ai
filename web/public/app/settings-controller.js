@@ -18,6 +18,11 @@ import { confirmDialog } from "./operator-api.js";
 import { forgetProviderModels } from "./providers-view.js";
 import { notify } from "../ui/notify.js";
 import { loadLayerAgents } from "./layer-agents.js";
+import { lazy } from "./lazy.js";
+
+
+/* G6-1: the hub's chips, levels, default model and local data (first open only) */
+const loadHub = lazy(() => import("./settings-hub.js"), "hubModule");
 
 
 /* one aggregate request per catalog; a failure is kept for 10 s so a
@@ -259,8 +264,17 @@ function mountSettings(handle, kind, filter = "") {
     /* G6-1: per-modal session state — first-seen values for "changed
        only", and the undo stack of values this session replaced.
        Secrets are never recorded, so they can never be restored here. */
-    const ui = { filter: initial, initial, changedOnly: false, seen: new Map(), undo: [] };
+    const ui = { filter: initial, initial, changedOnly: false, seen: new Map(), undo: [], hub: "", level: "advanced", parts: null };
     const llm = kind === "llm";
+
+    if (!llm) {
+        void Promise.resolve(loadHub()).then(parts => {
+            if (!parts) return;
+            ui.parts = parts;
+            ui.level = parts.readLevel();
+            touch("settings");
+        });
+    }
 
     const findSetting = key => state.settings.find(setting => setting.key === key);
 
@@ -316,7 +330,20 @@ function mountSettings(handle, kind, filter = "") {
                 }
                 touch("settings");
             },
-            onModels: options => loadModelCatalog(options).catch(() => {})
+            onModels: options => loadModelCatalog(options).catch(() => {}),
+            hub: ui.parts,
+            defaultModel: llm ? null : findSetting("ENDPOINT_MAIN_MODEL") || null,
+            providersSetting: findSetting("PROVIDERS") || null,
+            onHub: id => { ui.hub = id; touch("settings"); },
+            onLevel: level => { ui.level = level === "basic" ? "basic" : "advanced"; ui.parts?.writeLevel(ui.level); touch("settings"); },
+            onTheme: value => { window.StructuredAiTheme?.set(value); touch("settings"); },
+            onDefaultModel: value => {
+                const setting = findSetting("ENDPOINT_MAIN_MODEL");
+                const problem = setting && ui.parts ? ui.parts.qualifiedRefProblem(value, findSetting("PROVIDERS")) : "Not ready yet.";
+                if (problem) markSetting("ENDPOINT_MAIN_MODEL", "rejected", problem);
+                else void tracked(saveSetting, setting, { value: String(value).trim() });
+            },
+            onDeleteLocal: () => ui.parts?.deleteLocalData({ ask: confirmDialog })
         }),
         ["settings", "header"],
         {},

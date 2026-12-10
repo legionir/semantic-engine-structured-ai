@@ -1,0 +1,16 @@
+/* ------------------------------------------------ settings hub (G6-1) */
+
+.settings-hub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.settings-hub-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: 1 1 auto; }
+.settings-hub-chip {
+  min-height: var(--tap-min);
+  border: 1px solid var(--s-line);
+  color: var(--s-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.settings-hub-chip.is-active { border-color: var(--s-accent); background: var(--s-accent-faint); color: var(--s-accent); }
+.settings-level { flex: 0 0 auto; }
+.local-data-row .local-data-delete { min-height: var(--tap-min); }
+.theme-row .segmented { display: flex; flex-wrap: wrap; }
