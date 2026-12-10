@@ -143,6 +143,50 @@
   .mobile-sheet-project-actions .chip { max-width: none; min-height: 44px; justify-content: center; }
 
   .mobile-tabs[hidden] { display: none; }
+
+  /* the More sheet (more-sheet.js): the menu in the shared sheet, the tab
+     bar left uncovered so More (or another tab) still answers a tap */
+  .s-sheet-backdrop:has(> .more-sheet) { bottom: calc(60px + env(safe-area-inset-bottom)); }
+  .more-sheet .meta {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: auto;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .more-sheet-content { display: flex; flex-direction: column; gap: 8px; }
+  /* the conversation sheet's search field, the same look (ui/conversation-sheet.css) */
+  .more-sheet-search {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 var(--sp-3);
+    border: 1px solid var(--s-line-soft);
+    border-radius: var(--r-md);
+    background: var(--s-surface);
+    color: var(--s-text);
+    font: inherit;
+    font-size: 16px;
+  }
+  .more-sheet-search:focus-visible { outline: 2px solid var(--s-accent); outline-offset: 1px; }
+  .more-sheet-empty { margin: 0; padding: 8px 2px; color: var(--s-text-muted); font-size: 13px; }
+  .more-sheet-empty[hidden],
+  .more-sheet .more-filtered { display: none !important; }
+
+  /* a dialog drawn as a sheet (dialog.js): Modal's parts, laid out for it */
+  .dialog-sheet-content { display: flex; flex-direction: column; min-height: 0; }
+  .dialog-sheet-head[hidden],
+  .dialog-sheet-head .modal-subtitle[hidden] { display: none; }
+  .dialog-sheet-head { margin-bottom: 8px; }
+  .dialog-sheet-head .s-sheet-title { margin: 0; }
+  .dialog-sheet .modal-body { padding: 0; overflow: visible; }
+  .dialog-sheet .modal-foot { position: sticky; bottom: 0; padding: 12px 0 0; border-top: 0; background: var(--s-bg-raised); }
 }
 
 

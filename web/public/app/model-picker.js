@@ -25,6 +25,7 @@
 import { effect, h, html, render, untracked } from "./dom.js";
 import { watch } from "./store.js";
 import { modelErrorText } from "../ui/model-errors.js";
+import { openDialog } from "./dialog.js";
 
 
 /* names containing every word of `query` */
@@ -237,7 +238,7 @@ export function openModelPicker({ title, current = "", list, groups = null, regi
     let stop = () => {};
     let open = true;
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: title || "Model",
         subtitle: current ? `Now: ${current}` : "No model chosen yet",
         size: "small",

@@ -20,6 +20,7 @@ import { confirmDialog } from "./operator-api.js";
 import { selectedReasoningEffort, selectedRunFlags } from "./composer-controller.js";
 import { isRewindable, turnChanges } from "./conversation-model.js";
 import { notify } from "../ui/notify.js";
+import { openDialog } from "./dialog.js";
 
 
 function rewindUrl() {
@@ -144,7 +145,7 @@ function editDialog(text, restore) {
             submit();
         });
 
-        const handle = Modal.open({
+        const handle = openDialog({
             title: "Edit message",
             size: "medium",
             className: "message-edit-modal",

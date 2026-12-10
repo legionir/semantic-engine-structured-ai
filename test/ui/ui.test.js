@@ -164,6 +164,10 @@ async function main() {
 
     await runScenario("./scenarios/mobile-tabs", { test, backdrops, console_ });
 
+    console.log("\nphone sheets: More and dialogs");
+
+    await runScenario("./scenarios/phone-sheets", { test });
+
     console.log("\nrun outcome card");
 
     await runScenario("./scenarios/run-outcome", { test, backdrops, console_ });

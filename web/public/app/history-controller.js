@@ -18,6 +18,7 @@ import { failureText } from "./console-core.js";
 import { confirmDialog } from "./operator-api.js";
 import { apiFetch } from "./auth-transport.js";
 import { notify } from "../ui/notify.js";
+import { openDialog } from "./dialog.js";
 
 
 let historyRequest = 0;
@@ -122,7 +123,7 @@ export function openHistory() {
 
     let dispose = () => {};
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: "Conversations",
         subtitle: cached.length > 0 ? computeSubtitle(cached) : "Loading…",
         size: "medium",

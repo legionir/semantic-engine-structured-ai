@@ -267,6 +267,7 @@ const GROUPS = [
             "test/ui/timezone.test.js",
             "test/ui/gallery.test.js",
             "test/ui/no-native-dialogs.test.js",
+            "test/ui/modal-usage.test.js",
             "test/ui/logs-view.test.js",
             "test/ui/list-window.test.js",
             "test/ui/mcp-env.test.js",

@@ -5,6 +5,7 @@
 */
 
 import { apiFetch } from "./auth-transport.js";
+import { openDialog } from "./dialog.js";
 
 export async function apiRequest(url, options = {}) {
 
@@ -89,7 +90,7 @@ export function confirmDialog(message, { title = "Confirm", confirmLabel = "Conf
         const body = extra ? document.createElement("div") : text;
         if (extra) body.append(text, extra);
 
-        const handle = Modal.open({
+        const handle = openDialog({
             title,
             size: "small",
             className: "confirm-modal",
@@ -150,7 +151,7 @@ export function promptDialog(message, initial = "", { title = "Input", confirmLa
             submit();
         });
 
-        const handle = Modal.open({
+        const handle = openDialog({
             title,
             size: "small",
             className: "prompt-modal",
@@ -181,7 +182,7 @@ export function noticeDialog(message, { title = "Notice", closeLabel = "Close" }
         const body = document.createElement("p");
         body.textContent = String(message || "");
 
-        const handle = Modal.open({
+        const handle = openDialog({
             title,
             size: "small",
             className: "notice-modal",

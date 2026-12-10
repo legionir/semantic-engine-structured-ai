@@ -36,6 +36,30 @@ const FOCUSABLE = [
 let openEntries = 0;
 let pendingBacks = 0;
 
+/* the history.back() calls still waiting for their popstate */
+const settling = new Set();
+
+/*
+| Resolves once every closed sheet has left its history entry. A sheet
+| opened while an earlier one's history.back() is in flight would have its
+| own entry popped by that back, so a caller that opens one right after
+| another closes (a menu choice that opens a dialog) waits for this first.
+*/
+export function whenSheetsSettled() {
+
+    return Promise.all([...settling]).then(() => undefined);
+}
+
+
+/* createSheet, once the earlier sheets have settled (see whenSheetsSettled) */
+export async function createSheetWhenSettled(options) {
+
+    await whenSheetsSettled();
+
+    return createSheet(options);
+}
+
+
 export function isSheetPopState(event) {
     return Boolean(event?.state?.sSheet) || openEntries > 0 || pendingBacks > 0;
 }
@@ -219,6 +243,9 @@ export function createSheet({ title, content, trigger, onClose, label, className
                     /* a back that never fires popstate must not mute the page */
                     setTimeout(settle, 1000);
                 });
+                const tracked = backSettled;
+                settling.add(tracked);
+                tracked.then(() => settling.delete(tracked));
                 history.back();
             }
         }

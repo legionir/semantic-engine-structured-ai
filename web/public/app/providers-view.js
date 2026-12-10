@@ -4,6 +4,7 @@ import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { showToast } from "../ui/toast.js";
 import { ID_PATTERN, recordProviderTest, isLayerModelSetting, parseProviders, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
+import { openDialog } from "./dialog.js";
 export { isLayerModelSetting, parseProviders, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
 /* --------------------------- the section --------------------------- */
 
@@ -66,7 +67,7 @@ function openProviderDialog({ entry, entries, setting, onSave }) {
 
     let open = true;
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: entry ? `Edit ${entry.id}` : "Add provider",
         subtitle: entry ? "the id and its references stay as they are" : "a named endpoint layers can point at",
         size: "small",

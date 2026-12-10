@@ -215,7 +215,8 @@ el("consoleMenu").addEventListener("click", event => {
 
 document.addEventListener("click", event => {
     /* the phone tab bar's More button opens this menu as a sheet */
-    if (!event.target.closest("#consoleHeader, #tabMore")) closeMobileMenu();
+    /* on phones the menu is in the More sheet (more-sheet.js), outside the header */
+    if (!event.target.closest("#consoleHeader, #tabMore, .more-sheet")) closeMobileMenu();
 });
 
 document.addEventListener("keydown", event => {

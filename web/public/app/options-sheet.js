@@ -37,6 +37,7 @@ import {
     resetSetting,
     saveSetting
 } from "./settings-controller.js";
+import { openDialog } from "./dialog.js";
 
 
 /* the settings people change most, in the order the sheet shows them.
@@ -203,7 +204,7 @@ export function openOptionsSheet() {
         section("Quick settings", quickHost)
     );
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: "Options",
         size: "medium",
         className: "options-sheet",

@@ -15,9 +15,10 @@
 |              page on phones only, so from 640px up it is a dialog again.
 |              A dialog opened from a page (an editor, a confirmation)
 |              still floats over it.
-|   More       the header menu, as a sheet above the bar, with the
-|              project bar's controls (it is hidden on phones) on top;
-|              History lives there
+|   More       the header menu, in the shared bottom sheet above the bar
+|              (more-sheet.js, loaded on the first tap), with a search
+|              field and the project bar's controls (it is hidden on
+|              phones) on top; History lives there
 |
 | More carries a badge: the number of approvals waiting, or a dot when the
 | log has new errors. On a desktop the header's More button carries the
@@ -25,6 +26,15 @@
 */
 
 import { el } from "./console-core.js";
+import { lazy } from "./lazy.js";
+import { closeDialogSheets, isPhoneLayout } from "./dialog.js";
+
+
+const openMoreSheet = lazy(() => import("./more-sheet.js"), "openMoreSheet");
+const closeMoreSheet = lazy(() => import("./more-sheet.js"), "closeMoreSheet");
+
+/* the sheet module is only asked to close once it has opened a sheet */
+let moreSheetUsed = false;
 
 
 const TAB_TARGETS = { terminal: "terminalButton", files: "filesButton", projects: "projectsButton" };
@@ -95,7 +105,22 @@ export function setMoreOpen(open) {
 
     bar.classList.toggle("menu-open", open);
     el("mobileMenuToggle")?.setAttribute("aria-expanded", String(open));
+    syncMoreSheet();
     syncTabs();
+}
+
+
+/* phones: the open menu is the More sheet; however the menu closes (a
+   choice, a tab, the click-outside handler), the sheet follows */
+function syncMoreSheet() {
+
+    if (isMoreOpen() && isPhoneLayout()) {
+        moreSheetUsed = true;
+        void openMoreSheet({ wanted: isMoreOpen, onClosed: () => { if (isMoreOpen()) setMoreOpen(false); } });
+        return;
+    }
+
+    if (!isMoreOpen() && moreSheetUsed) void closeMoreSheet();
 }
 
 
@@ -189,6 +214,9 @@ function closeDialogs(keep = () => false) {
         if (top && (isApproval(top) || keep(top))) break;
         if (!modal.closeTop("tab")) break;
     }
+
+    /* the dialogs a phone draws as sheets (dialog.js) */
+    closeDialogSheets("tab");
 }
 
 
@@ -254,7 +282,7 @@ export function initMobileTabs() {
        three, and the badge follows its counters */
     if (typeof MutationObserver === "function") {
         const menu = header();
-        if (menu) new MutationObserver(syncTabs).observe(menu, { attributes: true, attributeFilter: ["class"] });
+        if (menu) new MutationObserver(() => { syncMoreSheet(); syncTabs(); }).observe(menu, { attributes: true, attributeFilter: ["class"] });
 
         new MutationObserver(markPages).observe(document.body, { childList: true });
 

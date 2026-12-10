@@ -10,6 +10,7 @@
 */
 
 import { el } from "./console-core.js";
+import { openDialog } from "./dialog.js";
 
 export const COMMANDS = [
     { id: "historyButton", title: "History", subtitle: "Open saved conversations", category: "Navigation", keys: ["history", "conversations", "saved", "chat"] },
@@ -239,7 +240,7 @@ export function openCommandPalette() {
 
     render();
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: "Command Palette",
         subtitle: "Quick search for views, modals, and actions",
         size: "medium",
