@@ -385,7 +385,7 @@ module.exports = async function aFinalAnswerIsRefusedWhileCases(ctx) {
                                 {
                                     id: "call_1",
                                     name: "fs_read",
-                                    arguments: { path: "missing.txt" },
+                                    arguments: { path: "/rt1-outside-workspace.txt" },
                                     depends_on: []
                                 }
                             ]
@@ -412,7 +412,7 @@ module.exports = async function aFinalAnswerIsRefusedWhileCases(ctx) {
             );
 
         assert.equal(toolMessage.success, false);
-        assert.match(toolMessage.error.message, /does not exist/);
+        assert.match(toolMessage.error.message, /outside workspace/);
         assert.ok(toolMessage.guidance, "the failure also says how the tool is used");
         assert.match(toolMessage.guidance, /path \(required\)/, "the declared parameter, not a guess");
         assert.equal(run.code, 0);
