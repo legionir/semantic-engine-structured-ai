@@ -35,8 +35,10 @@ function autogrow(event) {
 | HC-4: the draft files, then the error as a compact banner directly above
 | the composer row (where the eye already is), then the row itself. While
 | a message is out Send becomes Stop, which drops the wait for the answer.
+| A long error scrolls inside the banner (capped height) instead of
+| filling the screen; × (onDismiss) hides it, Retry stays beside it.
 */
-export function Composer({ sending, stopping = false, error, files, onSend, onStop = null, onRetry, onRemoveFile, onAddFiles, onKeyDown, onPaste }) {
+export function Composer({ sending, stopping = false, error, files, onSend, onStop = null, onRetry, onDismiss = null, onRemoveFile, onAddFiles, onKeyDown, onPaste }) {
 
     return html`
         ${files.length > 0 && html`
@@ -52,6 +54,8 @@ export function Composer({ sending, stopping = false, error, files, onSend, onSt
             <div class="chat-error" role="alert">
                 <span class="chat-error-text">${error}</span>
                 ${onRetry && html`<button type="button" class="chat-retry" onClick=${onRetry}>Retry</button>`}
+                ${onDismiss && html`<button type="button" class="chat-error-dismiss" aria-label="Dismiss the error"
+                    title="Hide this error" onClick=${onDismiss}>×</button>`}
             </div>`}
 
         <form class="chat-composer" onSubmit=${event => {

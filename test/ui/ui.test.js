@@ -168,6 +168,8 @@ async function main() {
 
     await runScenario("./scenarios/run-outcome", { test, backdrops, console_ });
 
+    await runScenario("./scenarios/run-outcome-long", { test, backdrops, console_ });
+
     console.log("\nsandbox before a run, System → Server");
 
     await runScenario("./scenarios/sandbox-notice", { test, backdrops, console_ });
