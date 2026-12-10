@@ -47,4 +47,24 @@ module.exports = async function InterimFinal({ test, card, console_ }) {
         await waitFor(() => /plan-only request: the run starts in plan mode/.test(card.log().textContent), { label: "plan-only row" });
         await waitFor(() => /interim answer, 3 open steps left: the plan so far/.test(card.log().textContent), { label: "interim row" });
     });
+
+    await test("both events are visible in the first-page chat turn block (RT-14)", async () => {
+
+        const turn = "turn-chat-both";
+        const plan = "Chat plan line 1.\nChat plan line 2.";
+
+        console_.send({ type: "run:plan_only_detected", turn_id: turn, task: "only write the plan", marker: "plan only" });
+        console_.send({ type: "run:interim_final", turn_id: turn, scope: "main_agent", agent: "main_agent", iteration: 1, response: plan, open_steps: 1, attempt: 1 });
+        console_.send({ type: "session:message", message: { role: "user", kind: "message", content: "plan please", turn_id: turn, at: Date.now() } });
+        console_.send({ type: "session:message", message: { role: "assistant", kind: "response", content: "Done.", turn_id: turn, at: Date.now() } });
+        await settle();
+
+        const blockOf = () => chat().querySelector(`.turn-execution[data-turn-id="${turn}"]`);
+        await waitFor(() => Boolean(blockOf()), { label: "chat turn block for both events" });
+        const block = blockOf();
+        const interim = block.querySelector(".step-interim");
+        assert.ok(interim, "the interim answer is a chat step");
+        assert.equal(interim.textContent, plan, "the whole interim answer in chat");
+        assert.match(block.textContent, /plan-only request/, "the plan-only row is in chat");
+    });
 };

@@ -90,7 +90,8 @@ const TURN_EVENT_TYPES = new Set([
     "delegation:start",
     "delegation:end",
     "run:malformed",
-    "run:interim_final"
+    "run:interim_final",
+    "run:plan_only_detected"
 ]);
 
 
@@ -102,7 +103,8 @@ export const TURN_REFRESH_TYPES = new Set([
     "delegation:start",
     "delegation:end",
     "run:malformed",
-    "run:interim_final"
+    "run:interim_final",
+    "run:plan_only_detected"
 ]);
 
 
@@ -346,6 +348,12 @@ export function executionSteps(events) {
             continue;
         }
 
+        /* RT-14: plan-only detection is shown in the first-page chat too */
+        if (event.type === "run:plan_only_detected") {
+            steps.push({ id: `plan-only-${steps.length}`, kind: "plan-only", name: "plan-only request", status: "done", detail: "plan-only request: the run starts in plan mode" });
+            continue;
+        }
+
         if (event.type === "delegation:start") {
             for (const item of event.delegations || []) {
                 const id = `delegate:${item.id}`;
@@ -404,7 +412,7 @@ export function executionSteps(events) {
 */
 export function stepsSummary(steps) {
 
-    const work = steps.filter(step => step.status !== "retry" && step.kind !== "interim");
+    const work = steps.filter(step => step.status !== "retry" && step.kind !== "interim" && step.kind !== "plan-only");
     const delegations = work.filter(step => step.kind === "delegate");
     const calls = work.length - delegations.length;
     const done = work.filter(step => step.status === "done").length;
