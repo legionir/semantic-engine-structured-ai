@@ -22,6 +22,7 @@ import { installTouchScroll } from "./terminal-touch.js";
 import { applyModifiers, createModifiers, keySequence, TerminalKeys } from "./terminal-keys.js";
 import { TERMINAL_THEME as THEME, terminalOptions } from "./terminal-prefs.js";
 import { createStyleActions, ensureTerminalFont, fitScreen } from "./terminal-style.js";
+import { hugViewport } from "../ui/viewport.js";
 import { TerminalStylePanel, TerminalTools } from "./terminal-style-view.js";
 
 
@@ -398,6 +399,7 @@ export async function openTerminal() {
     let disposeStatus = () => {};
     let disposeKeys = () => {};
     let disposeTools = () => {};
+    let disposeViewport = () => {};
 
     const handle = Modal.open({
         title: "Terminal",
@@ -409,6 +411,7 @@ export async function openTerminal() {
             disposeStatus();
             disposeKeys();
             disposeTools();
+            disposeViewport();
             detach();
             target.stylePanel = false;
             target.fullscreen = false;
@@ -418,6 +421,9 @@ export async function openTerminal() {
 
     state.terminalModal = handle;
     handle.setBody(container);
+    /* S2-6: keep prompt and key bar visible with the keyboard open */
+    disposeViewport();
+    disposeViewport = hugViewport(container);
 
     const titleSlot = handle.element.querySelector(".modal-head .modal-title");
     if (titleSlot) {

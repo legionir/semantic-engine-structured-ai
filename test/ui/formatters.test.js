@@ -38,7 +38,11 @@ async function main() {
             [1536, "1.5 KB"],
             [1048576, "1.0 MB"],
             [1572864, "1.5 MB"],
-            [1073741824, "1.0 GB"]
+            [1073741824, "1.0 GB"],
+            [1099511627776, "1.0 TB"],
+            [1125899906842624, "1.0 PB"],
+            // B6 regression: ~1 PB must not render as "1048571.3 GB"
+            [1125899906842624, "1.0 PB"]
         ];
         for (const [input, expected] of table) {
             assert.equal(formatBytes(input), expected, `${input} -> ${expected}`);
@@ -53,6 +57,12 @@ async function main() {
 
     await test("numeric strings are accepted", () => {
         assert.equal(formatBytes("2048"), "2.0 KB");
+    });
+
+    await test("large units use TB/PB, never huge GB numbers", () => {
+        assert.equal(formatBytes(1099511627776), "1.0 TB");
+        assert.equal(formatBytes(1125899906842624), "1.0 PB");
+        assert.ok(!formatBytes(1125899906842624).includes("GB"));
     });
 
     const failed = results.filter(item => !item.ok);

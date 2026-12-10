@@ -39,8 +39,8 @@
   padding: 0 5px;
   border-radius: var(--r-pill);
   background: var(--s-bad);
-  color: #fff;
-  font-size: 10px;
+  color: var(--s-accent-ink);
+  font-size:var(--fs-xs);
   font-weight: 700;
   line-height: 16px;
   text-align: center;
@@ -64,7 +64,7 @@ button.logs-count.active { border-color: var(--s-accent); background: var(--s-ac
 .logs-count-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .logs-count.level-error .logs-count-value { color: var(--s-bad); }
 .logs-count.level-warn .logs-count-value { color: var(--s-warn); }
-.logs-count-label { font-size: 11px; color: var(--s-text-muted); }
+.logs-count-label { font-size:var(--fs-xs); color: var(--s-text-muted); }
 .logs-chips { display: flex; gap: 4px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
 button.logs-chip { flex: 0 0 auto; min-height: 32px; padding: 4px 10px; font-size: 12px; }
 button.logs-chip.active { border-color: var(--s-accent); background: var(--s-accent-soft); color: var(--s-text); }
@@ -111,7 +111,7 @@ button.logs-chip.active { border-color: var(--s-accent); background: var(--s-acc
   color: var(--s-accent);
 }
 .logs-error, .files-error, .terminal-error { color: var(--s-bad); font-size: 12px; margin: 0; }
-.logs-file { font-size: 11px; margin: 0; overflow-wrap: anywhere; }
+.logs-file { font-size:var(--fs-xs); margin: 0; overflow-wrap: anywhere; }
 
 .log-list {
   list-style: none;
@@ -123,6 +123,9 @@ button.logs-chip.active { border-color: var(--s-accent); background: var(--s-acc
   border: 1px solid var(--s-line-soft);
   border-radius: var(--r-md);
 }
+
+ul.log > li.wind-spacer,
+ul.log-list > li.wind-spacer { list-style: none; padding: 0; margin: 0; border: 0; overflow: hidden; }
 
 .log-entry { border-bottom: 1px solid var(--s-line-soft); }
 .log-entry:last-child { border-bottom: none; }
@@ -149,19 +152,19 @@ button.log-entry-head {
 button.log-entry-head:hover { background: var(--s-surface-2); transform: none; filter: none; }
 
 .log-entry-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.log-time { font-family: var(--mono); font-size: 11px; color: var(--s-text-muted); white-space: nowrap; }
-.log-level { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.log-time { font-family: var(--mono); font-size:var(--fs-xs); color: var(--s-text-muted); white-space: nowrap; }
+.log-level { font-size:var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
 .log-level.level-error { color: var(--s-bad); }
 .log-level.level-warn { color: var(--s-warn); }
 .log-level.level-info { color: var(--s-accent); }
 .log-level.level-debug { color: var(--s-text-muted); }
-.log-source { font-family: var(--mono); font-size: 11px; color: var(--s-accent-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-source { font-family: var(--mono); font-size:var(--fs-xs); color: var(--s-accent-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-entry.open .log-message { white-space: normal; overflow-wrap: anywhere; }
-.log-facts { font-size: 11px; color: var(--s-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log-facts { font-size:var(--fs-xs); color: var(--s-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .log-entry-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.log-label { font-size: 11px; color: var(--s-text-muted); margin-bottom: 2px; }
+.log-label { font-size:var(--fs-xs); color: var(--s-text-muted); margin-bottom: 2px; }
 .log-response, .log-details { align-self: stretch; }
 .log-entry-body pre {
   margin: 0;
@@ -172,7 +175,7 @@ button.log-entry-head:hover { background: var(--s-surface-2); transform: none; f
   border: 1px solid var(--s-line-soft);
   border-radius: var(--r-sm);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size:var(--fs-xs);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -199,7 +202,7 @@ button.log-entry-head:hover { background: var(--s-surface-2); transform: none; f
   gap: 4px 10px;
   margin: 0;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size:var(--fs-xs);
   line-height: 1.35;
 }
 .terminal-status span { overflow-wrap: anywhere; }
@@ -284,7 +287,7 @@ button.terminal-new:hover:not(:disabled) {
   flex: 1 1 0;
   min-height: 160px;
   padding: 6px;
-  background: #0a0e17;
+  background: var(--s-bg);
   border: 1px solid var(--s-line-soft);
   border-radius: var(--r-md);
   overflow: hidden;
@@ -302,12 +305,12 @@ button.terminal-new:hover:not(:disabled) {
 .terminal-host .xterm {
   height: 100%;
   width: 100%;
-  background: #0a0e17;
+  background: var(--s-bg);
   touch-action: none;
   overscroll-behavior: contain;
 }
 /* xterm.css paints the viewport black: the part under the last row showed as a black strip */
-.terminal-host .xterm .xterm-viewport { background-color: #0a0e17 !important; }
+.terminal-host .xterm .xterm-viewport { background-color: var(--s-bg) !important; }
 .terminal-host .xterm .xterm-scrollable-element > .scrollbar.vertical {
   opacity: 1 !important;
   pointer-events: auto !important;

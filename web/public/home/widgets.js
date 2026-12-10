@@ -232,6 +232,32 @@ function Values({ widget, data }) {
 }
 
 
+/* Q7-5 CLS: the loading placeholder mirrors the loaded body's DOM shape
+   (same fields/columns, blank values) so the widget box keeps its geometry
+   when data arrives. Screen readers get a polite status line instead. */
+function WidgetSkeleton({ widget }) {
+
+    if (widget.display === "list") {
+        return html`
+            <table class="widget-list" aria-hidden="true">
+                <thead><tr>${(widget.fields || []).map(spec => html`<th scope="col">${spec.label}</th>`)}</tr></thead>
+                <tbody>
+                    ${[0, 1, 2].map(() => html`<tr>${(widget.fields || []).map(() => html`<td>&nbsp;</td>`)}</tr>`)}
+                </tbody>
+            </table>`;
+    }
+
+    return html`
+        <dl class="widget-values" aria-hidden="true">
+            ${(widget.fields || []).map((spec, index) => html`
+                <div class=${`widget-value${index === 0 ? " lead" : ""}`}>
+                    <dt>${spec.label}</dt>
+                    <dd>&nbsp;</dd>
+                </div>`)}
+        </dl>`;
+}
+
+
 function Widget({ widget }) {
 
     const data = state.data.get(widget.id) || { loading: Boolean(widget.source) };
@@ -254,7 +280,8 @@ function Widget({ widget }) {
             </header>
             ${widget.text && html`<p class="widget-text">${widget.text}</p>`}
             ${widget.source && loaded && html`<${Values} widget=${widget} data=${data} />`}
-            ${widget.source && !loaded && !failed && html`<p class="widget-empty">Loading…</p>`}
+            ${widget.source && !loaded && !failed && html`<${WidgetSkeleton} widget=${widget} />`}
+            ${widget.source && !loaded && !failed && html`<span class="visually-hidden" role="status">Loading ${widget.title}…</span>`}
             ${failed && html`<p class="widget-error" role="status">${data.error}</p>`}
             ${data.stale && html`<p class="widget-stale" title=${data.error}>Showing the last values; the source is not answering.</p>`}
         </article>`;

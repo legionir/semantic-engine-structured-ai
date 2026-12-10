@@ -28,12 +28,12 @@ button.toggle .toggle-knob {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #cfd6e8;
+  background: var(--s-text);
   box-shadow: 0 1px 3px var(--s-shadow-ink);
   transition: transform .2s var(--ease), background .2s var(--ease);
 }
 button.toggle[aria-checked="true"] { background: var(--s-accent); border-color: var(--s-accent); }
-button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); background: #fff; }
+button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); background: var(--s-accent-ink); }
 
 /* ------------------------------------------------------------- segmented */
 
@@ -126,7 +126,7 @@ button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); b
 .radio-detail { font-size: 12px; color: var(--s-text-muted); font-family: var(--mono); overflow-wrap: anywhere; }
 .radio-pill {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size:var(--fs-xs);
   padding: 3px 9px;
   border-radius: var(--r-pill);
   border: 1px solid var(--s-line);
@@ -138,7 +138,7 @@ button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); b
 .settings .group { margin-top: 14px; }
 .settings .group > h3 {
   margin: 6px 4px 8px;
-  font-size: 11px;
+  font-size:var(--fs-xs);
   letter-spacing: .14em;
   text-transform: uppercase;
   color: var(--s-text-muted);
@@ -166,7 +166,7 @@ button.toggle[aria-checked="true"] .toggle-knob { transform: translateX(20px); b
   display: block;
   margin-top: 1px;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size:var(--fs-xs);
   color: var(--s-text-faint);
   overflow-wrap: anywhere;
   background: none;
@@ -254,7 +254,7 @@ button.model-picker-trigger::after {
   font-size: 16px;
 }
 .model-picker-search:focus { border-color: var(--s-accent); box-shadow: 0 0 0 3px rgba(109, 155, 255, .18); outline: none; }
-.model-picker-note { margin: 0; color: var(--s-text-faint); font-size: 11.5px; }
+.model-picker-note { margin: 0; color: var(--s-text-faint); font-size:var(--fs-xs); }
 .model-picker-note.is-error { color: var(--s-warn); }
 .model-picker-list {
   flex: 1 1 auto;
@@ -310,7 +310,7 @@ button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
 .llm-sections { display: contents; }
 
 /* one line under a config card's heading: what the section inherits */
-.section-note { margin: 6px 2px 4px; font-size: 11.5px; color: var(--s-text-muted); }
+.section-note { margin: 6px 2px 4px; font-size:var(--fs-xs); color: var(--s-text-muted); }
 
 .providers-section .provider-entry { align-items: center; }
 .provider-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
@@ -350,7 +350,7 @@ button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
 /* provider names as headings over their models in the picker */
 .model-picker-group { padding: 10px 10px 2px; }
 .model-picker-group-name {
-  font-size: 10.5px;
+  font-size:var(--fs-xs);
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--s-text-muted);
@@ -404,7 +404,7 @@ button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
   font-size: 12px;
 }
 .effective-model.is-unset .effective-model-name { color: var(--s-warn); font-family: var(--sans); }
-.effective-source { flex: none; font-size: 11px; color: var(--s-text-muted); }
+.effective-source { flex: none; font-size:var(--fs-xs); color: var(--s-text-muted); }
 
 /* C3-3: a provider group with no models says why (loading, failed, empty) */
 .model-picker-group-state {
@@ -434,10 +434,10 @@ button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
 
 /* -- G6-2: the agents each layer runs, the last Test's latency in the picker -- */
 .layer-agents { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 10px; font-size: 12px; }
-.layer-agents .chip.layer-agent { min-height: 24px; padding: 2px 8px; font-size: 11px; font-family: var(--mono); }
+.layer-agents .chip.layer-agent { min-height: 24px; padding: 2px 8px; font-size:var(--fs-xs); font-family: var(--mono); }
 .layer-agents.is-empty .badge { flex: 0 0 auto; }
 .layer-agents-note { flex: 1 1 100%; }
-.model-picker-group-latency { margin-left: 8px; font-size: 11px; font-weight: 400; color: var(--s-text-muted); }
+.model-picker-group-latency { margin-left: 8px; font-size:var(--fs-xs); font-weight: 400; color: var(--s-text-muted); }
 .model-picker-group-latency.is-error { color: var(--s-bad); }
 /* -- Notifications page (M5-7): permission, master switch, one per kind -- */
 .notify-page { display: grid; gap: var(--sp-3); }

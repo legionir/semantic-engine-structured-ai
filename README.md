@@ -539,7 +539,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `ENDPOINT_SUMMARY_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when the summariser's request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
 | `AGENT_OVERRIDES` | string | `""` | JSON map of agent name → `{model?, temperature?}` overriding that agent's own values without touching agents.json (no restart). model accepts a Provider/Model reference; temperature is 0-2. Cleared by reset. |
 | `MAX_ITERATIONS` | number | `50` | Iterations one agent may spend. |
-| `MAX_RUN_MS` | number | `600000` | Wall clock budget for a whole run. |
+| `MAX_RUN_MS` | number | `1800000` | Wall clock budget for a whole run (default 30 minutes). |
 | `MAX_REQUEST_MS` | number | `0` | Total time limit for one model request. 0 (the default): no total limit, the first-token and idle timeouts decide (MODEL_FIRST_TOKEN_TIMEOUT_MS, MODEL_IDLE_TIMEOUT_MS). |
 | `MAX_REQUEST_RETRIES` | number | `3` | Retries after a transient endpoint failure. |
 | `RETRY_BASE_MS` | number | `500` | Base delay for the retry backoff. |

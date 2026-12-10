@@ -368,6 +368,62 @@ module.exports = async function ExecutionCard({ test, Modal, backdrops, card, co
         );
     });
 
+    await test("the header counts each agent's model requests (UI-5.2)", () => {
+
+        console_.send({
+            type: "agent:start",
+            agent: "main_agent",
+            scope: "main_agent",
+            depth: 0,
+            task: "second task"
+        });
+
+        for (const [outcome, prompt, completion] of [
+            ["answered", 1200, 300],
+            ["answered", 800, 200]
+        ]) {
+            console_.send({
+                type: "request:end",
+                agent: "main_agent",
+                scope: "main_agent",
+                outcome,
+                model: "m-1",
+                role: "main",
+                prompt_tokens: prompt,
+                completion_tokens: completion,
+                estimated: false
+            });
+        }
+
+        const badge =
+            [...card.tree().querySelectorAll(".node-request-count")]
+                .find(el => el.textContent.includes("request"));
+
+        assert.ok(badge, "the agent node shows its model request count");
+        assert.match(badge.textContent, /2 requests/);
+        const model = badge.parentElement.querySelector(".node-model");
+        assert.ok(model, "the agent node names the model it counted");
+        assert.match(model.textContent, /m-1/);
+
+        console_.send({
+            type: "request:end",
+            agent: "main_agent",
+            scope: "main_agent",
+            outcome: "error",
+            model: "m-1",
+            role: "main",
+            prompt_tokens: 100,
+            completion_tokens: 0,
+            estimated: false
+        });
+
+        const failed =
+            [...card.tree().querySelectorAll(".node-request-count")]
+                .find(el => el.textContent.includes("request"));
+
+        assert.match(failed.textContent, /3 requests \(1 failed\)/);
+    });
+
     await test("a new task archives the previous execution in a closed accordion", () => {
 
         console_.send({

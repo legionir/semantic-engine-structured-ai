@@ -59,6 +59,7 @@ import { openAgentsModal } from "./agents-controller.js";
 import { initMobileTabs } from "./mobile-tabs.js";
 import { initOptionsSheet } from "./options-sheet.js";
 import { installSegmentScroll } from "../ui/segment.js";
+import { hugViewport } from "../ui/viewport.js";
 import { notify, isNetworkError } from "../ui/notify.js";
 
 
@@ -438,6 +439,12 @@ function registerConsoleSlashCommands() {
 
 
 mountViews();
+
+/* S2-6: keep the composer above the on-screen keyboard (guarded: static header markup) */
+try {
+    const convPanel = document.querySelector("#consoleMain .panel.conversation");
+    if (convPanel) hugViewport(convPanel);
+} catch { /* non-DOM test harness */ }
 
 mountDashboard();
 

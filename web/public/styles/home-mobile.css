@@ -200,7 +200,7 @@
 
 .home-state-badge.running { background: var(--s-accent-soft); color: var(--s-accent); }
 .home-state-badge.attention { background: var(--s-warn-soft); color: var(--s-warn); }
-.home-state-badge.idle { background: var(--s-ok-soft); color: var(--s-ok); }
+.home-state-badge.idle { background: var(--s-ok-soft); color: var(--s-ok-strong); }
 
 .s-fab {
   position: fixed;

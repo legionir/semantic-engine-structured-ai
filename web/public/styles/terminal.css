@@ -137,8 +137,8 @@ button.terminal-size-step:disabled { opacity: .45; }
 .terminal-style-sample {
   margin: 0;
   padding: 8px 10px;
-  background: #0a0e17;
-  color: #e9edf7;
+  background: var(--s-bg);
+  color: var(--s-text);
   border-radius: 8px;
   font-size: 13px;
   overflow: hidden;
@@ -197,7 +197,7 @@ button.terminal-style-reset { min-height: 32px; padding: 4px 12px; font-size: 12
   .terminal-tools { gap: 4px; }
   button.terminal-tool { width: 34px; height: 34px; min-width: 34px; min-height: 34px; }
   button.terminal-tool::before { width: 16px; height: 16px; }
-  .terminal-modal .terminal-status { gap: 2px 8px; font-size: 10.5px; }
+  .terminal-modal .terminal-status { gap: 2px 8px; font-size:var(--fs-xs); }
   /* the folder on one line, its end (the part that tells folders apart) kept */
   .terminal-modal .terminal-cwd {
     flex: 1 1 100%;
@@ -228,3 +228,6 @@ button.terminal-style-reset { min-height: 32px; padding: 4px 12px; font-size: 12
   }
   select.terminal-style-select { font-size: 16px; }
 }
+
+/* S2-6: keyboard inset from ui/viewport.js hugViewport */
+.terminal-workspace { padding-bottom: var(--kb, 0px); }

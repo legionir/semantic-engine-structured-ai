@@ -28,10 +28,13 @@ import { modelErrorText } from "../ui/model-errors.js";
 import { LayerAgents } from "./layer-agents.js";
 
 
+/* G6-1: runtime budget right after the endpoint sections so MAX_RUN_MS,
+   timeouts and approval controls are within the first screen of settings. */
 const GROUP_ORDER = [
     "endpoint",
     "endpoint.main", "endpoint.l1", "endpoint.l2", "endpoint.l3", "endpoint.summary",
-    "memory", "archive", "journal", "context", "budget", "delegation", "planning", "hooks",
+    "budget",
+    "memory", "archive", "journal", "context", "delegation", "planning", "hooks",
     "persistence", "policy", "tools", "mcp", "output", "workspace", "folders"
 ];
 

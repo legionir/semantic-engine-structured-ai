@@ -574,6 +574,29 @@ async function main() {
         assert.equal(typeof RepetitionGuardModule.describeLoop('{"a":1' + ',"title"'.repeat(126)), "string");
     });
 
+    await test("the real run-2 title x126 envelope repairs to valid output with no lost fields", () => {
+
+        const { removeDuplicateKeys } = require("../../agent/actions/JsonRepair");
+
+        /* luna run 2: the same key 126 times in one object, around a real call */
+        const broken =
+            '{"action":"tool_call","tool_calls":[{"id":"c1","name":"fs_write","arguments":{"path":"a.js","content":"x"},"depends_on":[]}],"title":"a"'
+            + ',"title":"a"'.repeat(125) + '}';
+
+        const repaired = removeDuplicateKeys(broken);
+        assert.ok(repaired, "the degenerate envelope is repaired, not dropped");
+        const parsed = JSON.parse(repaired);
+        assert.equal(parsed.action, "tool_call");
+        assert.equal(parsed.tool_calls.length, 1);
+        assert.equal(parsed.tool_calls[0].id, "c1");
+        assert.deepEqual(parsed.tool_calls[0].depends_on, []);
+        assert.equal(parsed.title, "a", "the first value wins");
+
+        /* the guard trips on the raw stream, so the run spends at most one retry */
+        assert.equal(typeof RepetitionGuardModule.describeLoop(broken), "string");
+        assert.equal(typeof streamThrough(broken), "string");
+    });
+
     console.log("\ntool load (RT-11)");
 
     const { selectToolLoad } = require("../../agent/prompt/ToolLoad");

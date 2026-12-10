@@ -17,12 +17,13 @@ async function fsRead(args, context) {
 
 
     const target =
-        ctx.resolvePath(
-            args.path,
-            {
-                mustExist: true
-            }
-        );
+        ctx.resolvePath(args.path);
+
+    /* R44: a not-yet-created file is normal while scaffolding;
+       exists:false keeps the run moving instead of a repeated failure. */
+    if (!fs.existsSync(target)) {
+        return { exists: false, path: ctx.relative(target) };
+    }
 
     const stats =
         await fs.promises.stat(target);

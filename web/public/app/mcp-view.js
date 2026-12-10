@@ -21,6 +21,7 @@ import { createMcpExtrasState } from "./mcp-extras.js";
 import { ImportPanel, RegistryPanel, ServerControls } from "./mcp-extras-view.js";
 import { SkeletonCards, SkeletonLines } from "./skeleton-view.js";
 import { ConnectPanel } from "./mcp-connect-view.js";
+import { McpTabs } from "./mcp-tabs-view.js";
 
 
 const DEFAULT_CONFIG = '{\n  "mcpServers": {}\n}\n';
@@ -456,26 +457,8 @@ function JsonEditor({ mcp, actions }) {
 
 export function McpBody({ mcp, actions, project = null }) {
 
-    /* B8 / UI-4.1: picking an overflowing tab keeps it in view */
-    const tab = (id, label) => html`<button
-        type="button"
-        class=${`mcp-tab${mcp.tab === id ? " active" : ""}`}
-        onClick=${event => {
-            actions.tab(id);
-            event.currentTarget.scrollIntoView({ inline: "center", block: "nearest" });
-        }}
-    >${label}</button>`;
-
     return html`<div class="mcp-workspace">
-        <div class="mcp-tabs">
-            ${tab("servers", "Servers")}
-            ${tab("catalog", "Catalogue")}
-            ${tab("registry", "Registry")}
-            ${tab("import", "Import")}
-            ${tab("secrets", "Secrets")}
-            ${tab("json", "Raw JSON")}
-            ${tab("connect", "Connect")}
-        </div>
+        <${McpTabs} mcp=${mcp} actions=${actions} />
         <div class="mcp-tab-panel" hidden=${mcp.tab !== "servers"}>
             <${Servers} mcp=${mcp} actions=${actions} />
         </div>

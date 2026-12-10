@@ -253,8 +253,9 @@ export function mountViews() {
             if (target) target.textContent = text;
         };
 
-        /* the only place the UI names the workspace: fixed at start, so just its folder */
+        /* the only place the UI names the workspace: fixed at start, so just its folder; the full path stays reachable via title */
         set("workspace", state.workspaceDir ? `workspace ${state.workspaceDir}` : "");
+        { const w = el("workspace"); if (w && state.workspaceDir) w.setAttribute("title", `workspace: ${state.workspaceDir}`); }
         set("sessionTitle", state.session ? state.session.title || "new conversation" : "");
 
         const formatToggle = el("chatFormatToggle");

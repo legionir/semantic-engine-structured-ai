@@ -1,0 +1,11 @@
+{
+ "url": "/?token=testtoken-axe1",
+ "impacts": [
+  {
+   "id": "page-has-heading-one",
+   "impact": "moderate",
+   "nodes": 1
+  }
+ ],
+ "criticalSerious": []
+}

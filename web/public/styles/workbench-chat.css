@@ -20,7 +20,7 @@ button.turn-action.copied::after { content: " ✓"; color: var(--s-ok); }
 .sent { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; align-self: flex-end; max-width: 92%; min-width: 0; }
 .sent > .bubble.user { max-width: 100%; align-self: auto; }
 .sent-foot { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: 22px; padding-inline-end: 2px; }
-.sent-foot .stamp { font-size: 10px; color: var(--s-text-faint); font-variant-numeric: tabular-nums; margin-inline-end: 4px; }
+.sent-foot .stamp { font-size:var(--fs-xs); color: var(--s-text-faint); font-variant-numeric: tabular-nums; margin-inline-end: 4px; }
 .message-actions { display: inline-flex; gap: 2px; }
 #chat.is-running .message-actions { display: none; }
 @media (min-width: 640px) { .sent { max-width: 78%; } }

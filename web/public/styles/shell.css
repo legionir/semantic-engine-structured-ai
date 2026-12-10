@@ -236,7 +236,7 @@
   justify-content: center;
   font: 600 8px/1 var(--mono);
   letter-spacing: -.02em;
-  color: #fff;
+  color: var(--s-accent-ink);
   opacity: .7;
   pointer-events: none;
   font-variant-numeric: tabular-nums;
@@ -277,3 +277,6 @@
 /* attached files sit at the top of the box, above the text */
 .composer-box .attachment-list { margin: 0; padding: 8px 10px 0; }
 .composer-box .attachment-list:empty { display: none; }
+
+/* S2-6: keyboard inset from ui/viewport.js hugViewport */
+.s-sheet { padding-bottom: var(--kb, 0px); }

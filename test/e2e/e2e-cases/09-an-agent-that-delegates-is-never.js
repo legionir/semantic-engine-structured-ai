@@ -200,7 +200,7 @@ module.exports = async function anAgentThatDelegatesIsNeverCases(ctx) {
                                         id: "precondition",
                                         type: "tool",
                                         tool: "fs_read",
-                                        arguments: { path: "missing-precondition.txt" },
+                                        arguments: { path: "/rt1-outside-workspace.txt" },
                                         on_failure: "stop"
                                     }
                                 ],
@@ -326,7 +326,7 @@ module.exports = async function anAgentThatDelegatesIsNeverCases(ctx) {
                                         type: "tool",
                                         tool: "fs_read",
                                         when: "files_changed",
-                                        arguments: { path: "does-not-exist.txt" },
+                                        arguments: { path: "/rt1-outside-workspace.txt" },
                                         on_failure: "stop"
                                     }
                                 ]

@@ -14,6 +14,7 @@
 */
 
 import { html } from "./dom.js";
+import { WindowedList } from "../ui/list-window.js";
 import { formatStamp } from "./operator-api.js";
 import { SkeletonRows } from "./skeleton-view.js";
 
@@ -203,9 +204,12 @@ export function LogsBody({ logs, actions }) {
             ? html`<${SkeletonRows} count=${6} label="Loading…" />`
             : entries.length === 0
                 ? html`<p class="empty">No log entries match these filters.</p>`
-                : html`<ul class="log-list">
-                    ${entries.map(entry => html`<${LogRow} key=${entry.id} entry=${entry} open=${logs.expanded.has(entry.id)} actions=${actions} />`)}
-                </ul>`}
+                : html`<${WindowedList}
+                    listClass="log-list"
+                    items=${entries}
+                    disabled=${logs.expanded.size > 0}
+                    renderRow=${entry => html`<${LogRow} key=${entry.id} entry=${entry} open=${logs.expanded.has(entry.id)} actions=${actions} />`}
+                />`}
         ${logs.summary?.file ? html`<p class="muted logs-file">Log file: ${logs.summary.file}</p>` : null}
     </div>`;
 }

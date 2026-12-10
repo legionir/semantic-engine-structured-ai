@@ -40,7 +40,7 @@
 .bubble .md-table th {
   background: var(--s-surface-3);
   color: var(--s-text-muted);
-  font-size: 11px;
+  font-size:var(--fs-xs);
   letter-spacing: .04em;
   text-transform: uppercase;
 }
@@ -137,7 +137,7 @@
 .turn-execution > summary {
   cursor: pointer;
   padding: 8px 12px;
-  font-size: 11px;
+  font-size:var(--fs-xs);
   font-weight: 550;
   color: var(--s-text-muted);
   letter-spacing: .04em;
@@ -165,7 +165,7 @@
   gap: 8px;
   padding: 3.5px 12px;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size:var(--fs-xs);
   border-left: 3px solid transparent;
 }
 .turn-execution-line:nth-child(odd) { background: rgba(var(--tint), .018); }
@@ -175,7 +175,7 @@
 .turn-execution-line.malformed { border-left-color: var(--s-warn); color: var(--s-warn); }
 
 .turn-execution-line .tool-chip {
-  font-size: 10px;
+  font-size:var(--fs-xs);
   font-weight: 600;
   letter-spacing: .02em;
   padding: 1.5px 8px;
@@ -221,7 +221,7 @@
 
 .events-modal .modal-body { padding: 0; display: flex; flex-direction: column; }
 .events-modal-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.events-modal-body > .log { flex: 1; min-height: 0; }
+.events-modal-body > .log { flex: 1; min-height: 0; overflow-y: auto; }
 .log-controls {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
   padding: 10px 14px;
@@ -243,7 +243,7 @@ select.log-type {
   padding: 4px 6px; font: inherit; font-size: 12px;
   max-width: 170px;
 }
-.log-count { font-size: 11px; white-space: nowrap; }
+.log-count { font-size:var(--fs-xs); white-space: nowrap; }
 
 .log { list-style: none; margin: 0; padding: 8px 11px; overflow: auto; font-family: var(--mono); font-size: 12px; }
 .log li { display: flex; gap: 8px; padding: 2.5px 4px; border-radius: 5px; border-bottom: 1px solid rgba(var(--tint), .03); }
@@ -271,3 +271,6 @@ select.log-type {
 .execution-progress-bar::-webkit-progress-value { background: var(--s-accent); border-radius: inherit; }
 .execution-progress-bar::-moz-progress-bar { background: var(--s-accent); border-radius: inherit; }
 .execution-progress-bar:not([value])::-webkit-progress-bar { background: linear-gradient(90deg, var(--s-surface-2) 40%, var(--s-accent-soft) 50%, var(--s-surface-2) 60%); }
+
+/* S2-6: keyboard inset from ui/viewport.js hugViewport */
+.panel.conversation { padding-bottom: var(--kb, 0px); }

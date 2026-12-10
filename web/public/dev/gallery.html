@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Dev-only gallery of the shared UI components (F0-3). Not linked from the app.">
+<title>UI component gallery (dev-only)</title>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/fonts.css">
+<link rel="stylesheet" href="/styles/base.css">
+<link rel="stylesheet" href="/styles/ui/button.css">
+<link rel="stylesheet" href="/styles/ui/card.css">
+<link rel="stylesheet" href="/styles/ui/chip.css">
+<link rel="stylesheet" href="/styles/ui/feedback.css">
+<link rel="stylesheet" href="/styles/ui/list-row.css">
+<link rel="stylesheet" href="/styles/ui/sheet.css">
+<link rel="stylesheet" href="/styles/ui/toast.css">
+<link rel="stylesheet" href="/dev/gallery.css">
+</head>
+<body>
+<main class="gallery" id="galleryMain">
+  <header class="gallery-head">
+    <h1>Shared UI components</h1>
+    <p class="gallery-sub">Dev-only gallery (F0-3). Every tile below is built live from
+      <code>web/public/ui/*</code> and <code>web/public/vendor/icons.js</code> — no mock markup.
+      Not linked from the app; follows the System/Light/Dark theme.</p>
+    <p class="gallery-sub" id="parityLine">checking ui/icon.js × vendor/icons.js parity…</p>
+  </header>
+  <section aria-label="Icons"><h2>Icons</h2><div class="gallery-grid" id="iconGrid"></div></section>
+  <section aria-label="Status chips"><h2>Status chips</h2><div class="gallery-row" id="chipRow"></div></section>
+  <section aria-label="Banners"><h2>Banners</h2><div class="gallery-stack" id="bannerStack"></div></section>
+  <section aria-label="Fields"><h2>Fields</h2><div class="gallery-stack" id="fieldStack"></div></section>
+  <section aria-label="List rows"><h2>List rows</h2><div class="gallery-stack" id="rowStack"></div></section>
+  <section aria-label="Empty state"><h2>Empty state</h2><div class="gallery-stack" id="emptyStack"></div></section>
+  <section aria-label="Formatter"><h2>Byte formatter</h2><div class="gallery-stack" id="formatStack"></div></section>
+  <section aria-label="Live demos"><h2>Live demos</h2>
+    <div class="gallery-row">
+      <button type="button" id="toastBtn">Show toast with Undo</button>
+      <button type="button" id="sheetBtn">Open sheet</button>
+    </div>
+  </section>
+</main>
+<script type="module">
+import { icon, ICON_NAMES } from "../ui/icon.js";
+import { ICONS } from "../vendor/icons.js";
+import { statusChip } from "../ui/status-chip.js";
+import { banner } from "../ui/banner.js";
+import { field } from "../ui/field.js";
+import { listRow } from "../ui/list-row.js";
+import { emptyState } from "../ui/empty-state.js";
+import { formatBytes } from "../ui/format.js";
+import { showToast } from "../ui/toast.js";
+import { createSheet } from "../ui/sheet.js";
+
+const svgFor = (d) =>
+  '<svg viewBox="0 0 24 24" class="s-icon" fill="currentColor" aria-hidden="true" focusable="false"><path d="' + d + '"/></svg>';
+
+/* F0-3 contract, checked live: every ui/icon.js glyph ships the vendor path. */
+const missing = ICON_NAMES.filter((n) => !ICONS[n]);
+document.getElementById("parityLine").textContent =
+  "Parity ui/icon.js × vendor/icons.js: " + (ICON_NAMES.length - missing.length) + "/" + ICON_NAMES.length +
+  (missing.length ? " — missing: " + missing.join(", ") : " — vendor set covers the core set.") +
+  " Vendor set: " + Object.keys(ICONS).length + " glyphs.";
+
+const grid = document.getElementById("iconGrid");
+for (const name of Object.keys(ICONS).sort()) {
+  const cell = document.createElement("div");
+  cell.className = "gallery-icon";
+  cell.innerHTML = svgFor(ICONS[name]);
+  const caption = document.createElement("span");
+  caption.textContent = name;
+  cell.append(caption);
+  grid.append(cell);
+}
+
+const chips = document.getElementById("chipRow");
+for (const s of ["running", "queued", "ok", "done", "degraded", "waiting", "cancelled", "failed", "bogus-state"]) {
+  chips.append(statusChip({ status: s }));
+}
+
+const banners = document.getElementById("bannerStack");
+banners.append(banner({ tone: "info", text: "Info banner with a Dismiss affordance.", onDismiss: () => {} }));
+banners.append(banner({ tone: "warn", text: "Warn banner with an action.", action: "Retry", onAction: () => showToast({ message: "Retry queued." }) }));
+banners.append(banner({ tone: "danger", text: "Danger banner: alert role, no dismiss." }));
+
+const fields = document.getElementById("fieldStack");
+/* field() returns {element, input, setError}: mount the element. */
+fields.append(field({ label: "Name", name: "demo-name", value: "weather", hint: "Plain text field with a hint." }).element);
+fields.append(field({ label: "Token", name: "demo-pass", type: "password", hint: "Password field carries Show/Hide." }).element);
+fields.append(field({ label: "Cron", name: "demo-err", value: "nope", error: "Not a valid cron expression." }).element);
+
+const rows = document.getElementById("rowStack");
+rows.append(listRow({ leading: icon("folder", { size: 20 }), title: "Project atlas", subtitle: "main · updated 2h ago", trailing: "3 runs" }));
+rows.append(listRow({ leading: icon("chat", { size: 20 }), title: "Clickable row", subtitle: "a real 44px button", trailing: ">", onClick: () => showToast({ message: "Row clicked." }), label: "Open conversation" }));
+
+const empties = document.getElementById("emptyStack");
+empties.append(emptyState({ glyph: "search", title: "No runs yet", body: "Start one from Home.", action: "New task", onAction: () => showToast({ message: "New task (demo)." }) }));
+
+const formats = document.getElementById("formatStack");
+const dl = document.createElement("dl");
+dl.className = "gallery-dl";
+for (const v of [0, 999, 1536, 1048576, 1073741824, 1099511627776, 1125899906842624]) {
+  const dt = document.createElement("dt");
+  dt.textContent = String(v);
+  const dd = document.createElement("dd");
+  dd.textContent = formatBytes(v);
+  dl.append(dt, dd);
+}
+formats.append(dl);
+
+document.getElementById("toastBtn").addEventListener("click", () =>
+  showToast({ message: "Widget deleted.", actionLabel: "Undo", onAction: () => showToast({ message: "Restored." }) }));
+document.getElementById("sheetBtn").addEventListener("click", (e) =>
+  createSheet({ title: "Demo sheet", trigger: e.currentTarget, content: Object.assign(document.createElement("p"), { textContent: "Half sheet with focus trap; Back closes it." }) }));
+</script>
+</body>
+</html>

@@ -39,7 +39,7 @@ module.exports = async function aLoopIsReportedAsAnCases(ctx) {
                             {
                                 id: `call_${index}`,
                                 name: "fs_read",
-                                arguments: { path: "missing-file.txt" },
+                                arguments: { path: "/rt1-outside-workspace.txt" },
                                 depends_on: []
                             }
                         ]
@@ -68,7 +68,7 @@ module.exports = async function aLoopIsReportedAsAnCases(ctx) {
         assert.ok(loops.length > 0, "no run:loop event was streamed");
         assert.equal(loops[0].agent, "main_agent");
         assert.ok(loops[0].repeats >= 3);
-        assert.match(loops[0].signature, /missing-file\.txt/);
+        assert.match(loops[0].signature, /rt1-outside-workspace\.txt/);
         assert.ok(
             loops.some(event => event.outcome === "stopped") ||
             loops.some(event => event.outcome === "notice")

@@ -36,7 +36,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 6px 14px;
-  font-size: 11px;
+  font-size:var(--fs-xs);
   color: var(--s-text-muted);
   border-bottom: 1px solid var(--s-line-soft);
   background: var(--s-surface-2);
@@ -44,7 +44,7 @@
 
 .palette-meta kbd {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size:var(--fs-xs);
   padding: 1px 5px;
   border: 1px solid var(--s-line);
   border-radius: 4px;
@@ -97,7 +97,7 @@
 }
 
 .palette-item-subtitle {
-  font-size: 11.5px;
+  font-size:var(--fs-xs);
   color: var(--s-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -105,7 +105,7 @@
 }
 
 .palette-item-badge {
-  font-size: 10px;
+  font-size:var(--fs-xs);
   text-transform: uppercase;
   letter-spacing: .05em;
   padding: 2px 7px;
@@ -163,7 +163,7 @@
   gap: 6px;
 }
 .template-action-btn {
-  font-size: 11.5px;
+  font-size:var(--fs-xs);
   padding: 3px 9px;
   min-height: 26px;
 }
@@ -193,7 +193,7 @@
   .templates-form-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 .template-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.template-field > span { font-size: 11px; color: var(--s-text-muted); }
+.template-field > span { font-size:var(--fs-xs); color: var(--s-text-muted); }
 .template-field input,
 .template-field select,
 .template-field textarea,
@@ -215,7 +215,7 @@
 .templates-error { margin: 0; color: var(--s-bad); font-size: 12px; }
 .templates-form-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 4px; }
 
-.templates-count { font-size: 11.5px; white-space: nowrap; }
+.templates-count { font-size:var(--fs-xs); white-space: nowrap; }
 .templates-list {
   list-style: none; margin: 0; padding: 0;
   display: flex; flex-direction: column; gap: 8px;
@@ -232,7 +232,7 @@
 .template-item-head { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .template-item-name { font-size: 13px; color: var(--s-text); }
 .template-item-category,
-.template-item-meta { font-size: 10px; padding: 1px 7px; }
+.template-item-meta { font-size:var(--fs-xs); padding: 1px 7px; }
 .template-item-desc { margin: 0; font-size: 12px; color: var(--s-text-muted); }
 .template-item-preview {
   margin: 0;
@@ -241,7 +241,7 @@
   border-radius: var(--r-sm);
   background: rgba(12, 17, 29, .55);
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size:var(--fs-xs);
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -249,7 +249,7 @@
   overflow: auto;
 }
 .template-item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.template-item-actions button { min-height: 28px; padding: 3px 10px; font-size: 11.5px; }
+.template-item-actions button { min-height: 28px; padding: 3px 10px; font-size:var(--fs-xs); }
 .template-delete-btn:hover { border-color: var(--s-bad); color: var(--s-bad); }
 .template-confirm-delete-btn { border-color: var(--s-bad); }
 .templates-import-conflict {
@@ -281,8 +281,8 @@
 .skills-summary,
 .skills-hint { font-size: 12px; margin: 0; }
 .skills-msg { font-size: 12px; padding: 6px 10px; border-radius: var(--r-sm); margin: 0; }
-.skills-msg.is-success { color: var(--s-ok); background: var(--s-ok-soft); border: 1px solid var(--s-ok-line); }
-.skills-msg.is-error { color: var(--s-bad); background: var(--s-bad-soft); border: 1px solid var(--s-bad-line); }
+.skills-msg.is-success { color: var(--s-ok-strong); background: var(--s-ok-soft); border: 1px solid var(--s-ok-line); }
+.skills-msg.is-error { color: var(--s-bad-strong); background: var(--s-bad-soft); border: 1px solid var(--s-bad-line); }
 .skills-list {
   list-style: none;
   margin: 0;
@@ -315,14 +315,14 @@ button.skills-chip.active { border-color: var(--s-accent); background: var(--s-a
 .skill-row-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .skill-toggle { display: flex; align-items: center; gap: 7px; flex: 1 1 auto; min-width: 0; cursor: pointer; }
 .skill-name { font-family: var(--mono, monospace); font-size: 12.5px; overflow-wrap: anywhere; }
-.skill-badge { font-size: 10.5px; padding: 1px 7px; }
-.skill-use-btn { font-size: 11.5px; padding: 3px 9px; min-height: 32px; }
+.skill-badge { font-size:var(--fs-xs); padding: 1px 7px; }
+.skill-use-btn { font-size:var(--fs-xs); padding: 3px 9px; min-height: 32px; }
 .skill-desc { margin: 4px 0 0; font-size: 12px; color: var(--s-text-muted); }
 
 /* a secret setting: its field and, once configured, Clear */
 .secret-control { display: flex; gap: 6px; align-items: center; min-width: 0; }
 .secret-control input { flex: 1 1 auto; min-width: 0; }
-.secret-control .secret-clear { flex: 0 0 auto; font-size: 11.5px; padding: 4px 9px; min-height: 0; }
+.secret-control .secret-clear { flex: 0 0 auto; font-size:var(--fs-xs); padding: 4px 9px; min-height: 0; }
 
 /* plan S7: what an approval runs, shown in full */
 .approval-args h4 { margin: 10px 0 4px; font-size: 12px; color: var(--s-text-muted); font-weight: 600; }
@@ -391,8 +391,8 @@ button.skills-chip.active { border-color: var(--s-accent); background: var(--s-a
 .agents-field-error { color: var(--s-bad); font-size: 12px; min-height: 1em; }
 .agents-hint { font-size: 12px; margin: 0; }
 .agents-msg { font-size: 12px; padding: 6px 10px; border-radius: var(--r-sm); margin: 0; }
-.agents-msg.is-success { color: var(--s-ok); background: var(--s-ok-soft); border: 1px solid var(--s-ok-line); }
-.agents-msg.is-error { color: var(--s-bad); background: var(--s-bad-soft); border: 1px solid var(--s-bad-line); }
+.agents-msg.is-success { color: var(--s-ok-strong); background: var(--s-ok-soft); border: 1px solid var(--s-ok-line); }
+.agents-msg.is-error { color: var(--s-bad-strong); background: var(--s-bad-soft); border: 1px solid var(--s-bad-line); }
 .agents-list .empty { color: var(--s-text-faint); margin: 6px 0; font-size: 13px; }
 
 /* B8 / UI-4.1: the edge fade marks hidden tabs while .mcp-tabs overflows */

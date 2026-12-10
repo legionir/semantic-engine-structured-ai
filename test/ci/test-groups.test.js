@@ -72,7 +72,8 @@ function run(file) {
         const union = groups.GROUPS.filter(group => !group.integration).flatMap(group => group.files);
         assert.deepEqual(groups.entries().map(entry => entry.file), union);
         const generated = groups.scripts();
-        const actual = Object.fromEntries(Object.entries(pkg.scripts).filter(([key]) => key === "test" || (key.startsWith("test:") && key !== "test:coverage" && key !== "test:p1:benchmark")));
+        /* test:visual is a browser capture producing PNGs, not a run-tests TAP group (same category as coverage/benchmark). */
+        const actual = Object.fromEntries(Object.entries(pkg.scripts).filter(([key]) => key === "test" || (key.startsWith("test:") && key !== "test:coverage" && key !== "test:p1:benchmark" && key !== "test:visual")));
         assert.deepEqual(actual, generated, "package.json test scripts drifted from ci/test-groups.js");
         assert.ok(groups.byName("p0").integration && groups.byName("sandbox").integration);
         assert.throws(() => groups.byName("nope"), /unknown test group/);

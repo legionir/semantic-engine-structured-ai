@@ -11,7 +11,7 @@
 .attachment-chip {
   display: inline-flex; align-items: center; gap: 5px; max-width: 170px;
   padding: 3px 7px; border: 1px solid var(--s-line); border-radius: 8px;
-  background: var(--s-surface-2); color: var(--s-text-muted); font-size: 10px;
+  background: var(--s-surface-2); color: var(--s-text-muted); font-size:var(--fs-xs);
 }
 .attachment-chip .attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-chip button {
@@ -20,7 +20,7 @@
 }
 #attachFilesButton { padding: 5px 9px; }
 #attachFilesButton span { display: inline; }
-.attachment-error { color: var(--s-bad); font-size: 11px; flex: 1 0 100%; }
+.attachment-error { color: var(--s-bad); font-size:var(--fs-xs); flex: 1 0 100%; }
 
 .routine {
   margin: 4px 0 10px;
@@ -31,7 +31,7 @@
 }
 .routine-title {
   color: var(--info);
-  font-size: 11px;
+  font-size:var(--fs-xs);
   font-weight: 650;
   letter-spacing: .07em;
   text-transform: uppercase;
@@ -73,18 +73,18 @@
   border-left: 1px dashed var(--s-line);
 }
 .graph-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px; }
-.graph-head .muted { font-size: 11px; color: var(--s-text-muted); }
+.graph-head .muted { font-size:var(--fs-xs); color: var(--s-text-muted); }
 
 .badge.shape { text-transform: lowercase; }
-.badge.shape.parallel { color: var(--info); border-color: #2f5f80; background: rgba(143, 211, 255, .08); }
-.badge.shape.sequential { color: #c8b6ff; border-color: #4a3f7a; background: rgba(200, 182, 255, .08); }
+.badge.shape.parallel { color: var(--info); border-color: var(--s-line); background: rgba(143, 211, 255, .08); }
+.badge.shape.sequential { color: var(--s-accent-2); border-color: var(--s-line); background: rgba(200, 182, 255, .08); }
 .badge.shape.graph { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
 .badge.parent { color: var(--s-text-muted); }
 .badge.depth { color: var(--s-text-muted); }
-.badge.dep { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); font-size: 10px; }
+.badge.dep { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); font-size:var(--fs-xs); }
 
 .wave-label {
-  font-size: 10.5px;
+  font-size:var(--fs-xs);
   font-weight: 650;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -117,7 +117,7 @@
 .tool.exit .icon, .tool.warned .icon { color: var(--s-warn); }
 .tool.exit .name, .tool.warned .name { color: var(--s-warn); }
 .tool.running .icon { color: var(--s-accent); }
-.tool .ms { color: var(--s-text-faint); font-size: 11px; margin-left: auto; }
+.tool .ms { color: var(--s-text-faint); font-size:var(--fs-xs); margin-left: auto; }
 
 .skill {
   margin: 4px 0;
@@ -140,7 +140,7 @@
   border: 1px solid var(--s-warn-line);
 }
 .loop.malformed { color: var(--s-warn); }
-.loop.stopped { color: var(--s-bad); background: var(--s-bad-soft); border-color: var(--s-bad-line); }
+.loop.stopped { color: var(--s-bad-strong); background: var(--s-bad-soft); border-color: var(--s-bad-line); }
 
 .chip.button, .chip.alert {
   cursor: pointer;
@@ -317,7 +317,7 @@ body.modal-open { overflow: hidden; }
 .detail-block { margin-top: 10px; }
 .detail-block h3 {
   display: flex; align-items: center; gap: 8px;
-  margin: 0 0 6px; font-size: 11px; letter-spacing: .08em;
+  margin: 0 0 6px; font-size:var(--fs-xs); letter-spacing: .08em;
   text-transform: uppercase; color: var(--s-text-muted); font-weight: 650;
 }
 .detail-block pre {

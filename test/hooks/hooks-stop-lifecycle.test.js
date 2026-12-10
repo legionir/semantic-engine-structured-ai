@@ -442,7 +442,7 @@ async function main() {
 
         /* the tool must really fail, or there is no verdict to leak */
         for (const declaration of [guard, commit]) {
-            declaration.arguments = { path: "__never_written__.md" };
+            declaration.arguments = { path: "/rt1-outside-workspace.txt" };
         }
 
         hookModule.enabledHooks = phase =>

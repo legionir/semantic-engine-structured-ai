@@ -329,7 +329,7 @@ module.exports = async function aRefusalWithoutAnyWorkIsCases(ctx) {
                             {
                                 id: "stuck",
                                 name: "fs_read",
-                                arguments: { path: "missing.txt" },
+                                arguments: { path: "/rt1-outside-workspace.txt" },
                                 depends_on: []
                             }
                         ]

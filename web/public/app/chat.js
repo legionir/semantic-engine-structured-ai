@@ -299,7 +299,7 @@ function PendingBubble({ waiting }) {
        the slot contents change as the stream arrives */
     const who = waiting.model || waiting.agent;
     const title = waiting.rate_limited
-        ? `${who} · queued by provider rate limit`
+        ? `${who} · queued for provider rate limit`
         : writing ? `${who} · writing` : ["Thinking", waiting.since ? clock(waiting.since) : null, who].filter(Boolean).join(" · ");
     const streaming = Boolean(waiting.countSince || live || target);
 

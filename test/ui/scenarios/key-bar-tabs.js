@@ -120,6 +120,48 @@ module.exports = async function KeyBarTabs({ test, backdrops, console_ }) {
 
             assert.match(rule("dialogs.css", ".mcp-tabs"), /overflow-x:\s*auto/, "the strip scrolls instead of wrapping");
             assert.match(rule("dialogs.css", ".mcp-tabs"), /flex-wrap:\s*nowrap/);
+
+    await test("MCP tabs: the overflow menu lists every tab and jumps to a hidden one", async () => {
+
+        console_.reply("/api/mcp", { enabled: true, servers: [], tools: [], problems: [], tool_count: 0 });
+        console_.reply("/api/mcp/config", { text: "{\n  mcpServers: {}\n}\n", path: "/workspace/.agent/mcp.json" });
+
+        let owner = Object.getPrototypeOf(document.createElement("button"));
+        while (owner && !Object.prototype.hasOwnProperty.call(owner, "scrollIntoView")) owner = Object.getPrototypeOf(owner);
+        owner = owner || window.Element.prototype;
+        const real = Object.getOwnPropertyDescriptor(owner, "scrollIntoView");
+        const scrolled = [];
+        Object.defineProperty(owner, "scrollIntoView", {
+            configurable: true, writable: true,
+            value: function scrollIntoView(options) { scrolled.push({ node: this, options }); }
+        });
+
+        try {
+            document.getElementById("mcpButton").dispatch("click");
+            await waitFor(() => document.querySelectorAll(".mcp-tab").length === 7, { label: "the MCP tabs" });
+
+            const menu = document.querySelector(".mcp-tab-menu");
+            assert.ok(menu, "the strip has an overflow menu for hidden tabs");
+            const labels = [...menu.querySelectorAll(".mcp-tab-menu-item")].map(item => item.textContent.trim());
+            assert.deepEqual(labels, ["Servers", "Catalogue", "Registry", "Import", "Secrets", "Raw JSON", "Connect"]);
+
+            menu.open = true;
+            const pick = label => [...menu.querySelectorAll(".mcp-tab-menu-item")].find(item => item.textContent.trim() === label);
+            pick("Secrets").dispatch("click");
+            await waitFor(() => {
+                const active = document.querySelector(".mcp-tab.active");
+                return active && active.textContent.trim() === "Secrets";
+            }, { label: "Secrets active after the menu jump" });
+            assert.equal(menu.open, false, "the menu closes after the jump");
+            assert.equal(scrolled.at(-1).node.textContent.trim(), "Secrets");
+            assert.equal(pick("Secrets").getAttribute("aria-checked"), "true");
+            assert.equal(document.querySelectorAll(".mcp-tab.active").length, 1, "one active tab");
+        } finally {
+            if (real) Object.defineProperty(owner, "scrollIntoView", real);
+            else delete owner.scrollIntoView;
+            await closeAll();
+        }
+    });
         } finally {
             if (real) Object.defineProperty(owner, "scrollIntoView", real);
             else delete owner.scrollIntoView;

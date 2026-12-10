@@ -85,7 +85,9 @@ const GROUPS = [
             "test/tools/process-reliability.test.js",
             "test/tools/tools.test.js",
             "test/tools/git-init.test.js",
-            "test/tools/test-report.test.js"
+            "test/tools/test-report.test.js",
+            "test/tools/fs-list-missing.test.js",
+            "test/tools/fs-read-stat-missing.test.js"
         ]
     },
     {
@@ -151,7 +153,8 @@ const GROUPS = [
             "test/actions/parser.test.js",
             "test/actions/shapes.test.js",
             "test/actions/required-arguments.test.js",
-            "test/actions/empty-answer.test.js"
+            "test/actions/empty-answer.test.js",
+            "test/actions/delegation-error-text.test.js"
         ]
     },
     {
@@ -173,6 +176,7 @@ const GROUPS = [
             "test/runtime/delegation-plan-guard.test.js",
             "test/runtime/write-guidance.test.js",
             "test/runtime/run-budget-extension.test.js",
+            "test/runtime/run-budget-default.test.js",
             "test/runtime/sandbox-health.test.js",
             "test/runtime/snapshot-git-init.test.js"
         ]
@@ -258,6 +262,13 @@ const GROUPS = [
             "test/ui/backoff.test.js",
             "test/ui/cron-text.test.js",
             "test/ui/formatters.test.js",
+            "test/ui/timezone.test.js",
+            "test/ui/gallery.test.js",
+            "test/ui/no-native-dialogs.test.js",
+            "test/ui/logs-view.test.js",
+            "test/ui/list-window.test.js",
+            "test/ui/mcp-env.test.js",
+            "test/ui/task-templates.test.js",
             "test/ui/segment-scroll.test.js",
             "test/ui/tokens.test.js",
             "test/ui/ui.test.js",
