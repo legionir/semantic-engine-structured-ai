@@ -31,6 +31,20 @@ const PAGES = [
   ["console-chat", "/console?token=" + TOKEN],
 ];
 const CLICKS = [["console-terminal", "#tabTerminal"], ["console-files", "#tabFiles"], ["console-more", "#tabMore"]];
+/* The terminal tab is ready once its session is connected and the shell
+   prompt has been drawn (the connection starts "idle", so waiting for idle
+   never ended). xterm draws rows as DOM text; the prompt is "$ ". */
+async function waitTerminal(page) {
+  await page.waitForFunction(() => document.querySelector(".terminal-connection")?.classList.contains("connected"), { timeout: 20000 });
+  await page.waitForFunction(() => {
+    const rows = document.querySelector(".xterm-rows");
+    const text = rows ? rows.textContent : "";
+    const ready = text.includes("$");
+    if (!ready) { window.__visualRows = null; return false; }
+    /* stable for two polls: no more output on the way */
+    const same = window.__visualRows === text; window.__visualRows = text; return same;
+  }, { timeout: 20000, polling: 150 });
+}
 async function main() {
   const puppeteer = loadPuppeteer(); const exe = findBrowser();
   if (!puppeteer || !exe) { console.error("browser unavailable"); process.exit(2); }
@@ -40,7 +54,13 @@ async function main() {
      would differ. Fixed directories (emptied first) render identically. */
   const WS = path.join(os.tmpdir(), "visual-ws"); const DH = path.join(os.tmpdir(), "visual-data");
   for (const dir of [WS, DH]) { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); }
-  Object.assign(process.env, { WORKSPACE_ROOT: WS, STRUCTURED_AI_DATA_HOME: DH, AGENT_VERBOSE: "0", AGENT_PRINT_FINAL: "0", AGENT_APPROVAL: "auto", RUN_SNAPSHOTS: "false" });
+  /* Deterministic terminal: a plain POSIX sh with a fixed prompt. bash -i
+     reads the runner's rc files and prints user@<vm-hostname>, which is
+     different on every hosted runner. */
+  const shell = ["/bin/sh", "/usr/bin/sh"].find(f => fs.existsSync(f));
+  if (shell) Object.assign(process.env, { SHELL: shell, PS1: "$ " });
+  delete process.env.ENV;
+  Object.assign(process.env, { TZ: "UTC", WORKSPACE_ROOT: WS, STRUCTURED_AI_DATA_HOME: DH, AGENT_VERBOSE: "0", AGENT_PRINT_FINAL: "0", AGENT_APPROVAL: "auto", RUN_SNAPSHOTS: "false" });
   useTestModels();
   const model = http.createServer((req, res) => { req.resume(); req.on("end", () => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ model: "test-model", choices: [{ message: { role: "assistant", content: "A short answer." } }] })); }); });
   await new Promise(r => model.listen(0, "127.0.0.1", r));
@@ -53,12 +73,16 @@ async function main() {
      same files everywhere, but ClearType (Windows) and FreeType (Linux) rasterize
      edges differently. Grayscale + no hinting renders the same pixels on both,
      so a 0.1% baseline gate can hold across machines. */
-  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--disable-lcd-text", "--font-render-hinting=none"] });
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--disable-lcd-text", "--font-render-hinting=none", "--lang=en-US", "--hide-scrollbars"] });
   const report = [];
   try {
     for (const theme of THEMES) { for (const w of WIDTHS) {
       const h = HEIGHTS[w];
       const page = await browser.newPage();
+      /* Deterministic shots: the greeting and every clock label follow the
+         browser's zone, so the frozen instant must read the same hour on
+         every machine. */
+      await page.emulateTimezone("UTC");
       await page.evaluateOnNewDocument(t => localStorage.setItem("structured-ai-theme", t), theme);
       /* Deterministic shots: freeze the wall clock. Relative-time labels
          ("3s ago"), process runtimes and countdowns would otherwise differ
@@ -151,7 +175,7 @@ async function main() {
       /* Q7-6: phones keep the bottom-tab clicks; at >=768px the console uses the
          desktop side nav, so the mobile tab selectors do not exist — capture the
          console once as console-wide instead of forcing clicks that cannot work. */
-      if (!wide) { for (const [n, sel] of CLICKS) { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await sleep(1200); try { await page.click(sel, { timeout: 4000 }); } catch (e) { report.push({ file: `${theme}-${w}-${n}.png`, clickErr: String(e.message || e).slice(0, 120) }); } if (n === "console-terminal") { try { await page.waitForFunction(() => document.querySelector(".terminal-connection")?.classList.contains("idle"), { timeout: 20000 }); } catch (err) { console.error("visual terminal idle wait timed out:", err.message); } try { await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }); } catch (err) { console.error("visual blur failed:", err.message); } } await shot(n); } }
+      if (!wide) { for (const [n, sel] of CLICKS) { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await sleep(1200); try { await page.click(sel, { timeout: 4000 }); } catch (e) { report.push({ file: `${theme}-${w}-${n}.png`, clickErr: String(e.message || e).slice(0, 120) }); } if (n === "console-terminal") { try { await waitTerminal(page); } catch (err) { console.error("visual terminal wait timed out:", err.message); } try { await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }); } catch (err) { console.error("visual blur failed:", err.message); } } await shot(n); } }
       else { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await shot("console-wide"); }
       await page.close();
     } }

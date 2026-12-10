@@ -23,9 +23,10 @@ const OUT = path.join(REPO, "docs", "audit-evidence", "ui", "perf-spot.json");
 const { removeTempDirs } = require(path.join(REPO, "test", "helpers", "cleanup"));
 const { settle } = require(path.join(REPO, "agent", "runtime", "BestEffort"));
 const { useTestModels } = require(path.join(REPO, "test", "helpers", "test-models"));
+const { consoleCookie } = require(path.join(__dirname, "console-cookie"));
 const TOKEN = "testtoken-perf1";
 const UA = "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36";
-const PAGES = [["home-dashboard", "/?token=" + TOKEN], ["home-chat", "/?tab=chat&token=" + TOKEN], ["console-chat", "/console?token=" + TOKEN]];
+const PAGES = [["home-dashboard", "/"], ["home-chat", "/?tab=chat"], ["console-chat", "/console"]];
 const BAR = { lcpMs: 2500, inpMs: 200, cls: 0.1 };
 function findBrowser() {
   return [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter(Boolean).find(f => f && fs.existsSync(f)) || null;
@@ -60,6 +61,7 @@ async function main() {
   const { createServer } = require(path.join(REPO, "web", "server.js"));
   const web = createServer(runtime, { token: TOKEN, apiRateLimit: 100000 });
   const addr = await web.listen(0, "127.0.0.1"); const B = "http://127.0.0.1:" + addr.port;
+  const cookie = await consoleCookie(B, TOKEN);
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"] });
   const out = { bar: BAR, chrome: exe, emulation: "moto-g-power/4x-cpu/slow4g", pages: {} };
   try {
@@ -73,6 +75,7 @@ async function main() {
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
       await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: Math.floor(1638.4 * 1024 / 8), uploadThroughput: Math.floor(750 * 1024 / 8) });
       await page.evaluateOnNewDocument(OBSERVER_SRC);
+      await page.setCookie({ name: cookie.name, value: cookie.value, url: B });
       const t0 = Date.now();
       await page.goto(B + u, { timeout: 60000 }).catch(e => errs.push("GOTO " + String(e.message || e).slice(0, 160)));
       await sleep(12000);

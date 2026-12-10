@@ -160,7 +160,8 @@ jobs:
   # puppeteer-core (chrome-launcher cannot start Chrome on these runners);
   # lighthouse + puppeteer-core are installed for this job only.
   # lighthouse-spot.js exits 1 when a page misses the >=90 bar (gate);
-  # the JSON artifact keeps the numbers for the report.
+  # the JSON artifact keeps the numbers for the report. Lighthouse runs
+  # signed in through a cookie header (not a ?token= link, which reloads).
   lighthouse:
     name: Lighthouse spot check (mobile perf, Chrome)
     runs-on: ubuntu-latest
@@ -223,6 +224,9 @@ jobs:
   # light + dark). capture-after.js screenshots into a temp dir, then
   # diff-shots.js compares every PNG with the committed baseline at a 0.1%
   # pixel threshold and writes visual-report.html; drift fails the PR.
+  # The baseline PNGs come from this job's own output (fresh/ in the
+  # visual-report artifact), never from a developer machine; see
+  # docs/audit-evidence/screenshots/after/README.md to refresh them.
   visual:
     name: Visual baseline (screenshots, Chrome)
     runs-on: ubuntu-latest

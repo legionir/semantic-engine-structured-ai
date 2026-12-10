@@ -11,12 +11,13 @@ const fs = require("fs");
 const http = require("http");
 const os = require("os");
 const path = require("path");
-const { spawnSync } = require("child_process");
+const { spawn } = require("child_process");
 const REPO = path.resolve(__dirname, "..", "..");
 const OUT = path.join(REPO, "docs", "audit-evidence", "ui", "lighthouse-spot.json");
 const { removeTempDirs } = require(path.join(REPO, "test", "helpers", "cleanup"));
 const { settle } = require(path.join(REPO, "agent", "runtime", "BestEffort"));
 const { useTestModels } = require(path.join(REPO, "test", "helpers", "test-models"));
+const { consoleCookie } = require(path.join(__dirname, "console-cookie"));
 const TOKEN = "testtoken-lh1";
 /* Optional peer for external-Chrome mode (same install recipe as the
    real-browser CI job: npm install --no-save puppeteer-core). Missing
@@ -25,12 +26,26 @@ let puppeteerCore = null;
 if (process.env.LH_EXTERNAL_PORT) {
   try { puppeteerCore = require("puppeteer-core"); } catch (e) { console.error("puppeteer-core unavailable: " + (e && e.code)); }
 }
-const PAGES = [["home", "/?token=" + TOKEN], ["console", "/console?token=" + TOKEN]];
+const PAGES = [["home", "/"], ["console", "/console"]];
 const BAR = 90;
 function findBrowser() {
   return [process.env.CHROME_PATH, "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter(Boolean).find(f => f && fs.existsSync(f)) || null;
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* Async on purpose: the app under test is served from THIS process, so a
+   spawnSync would block its event loop for the whole lighthouse run and the
+   page could never load (hang, then NO_FCP). */
+function runLighthouse(args) {
+  return new Promise(resolve => {
+    const child = spawn("npx", args, { shell: true });
+    let stdout = ""; let stderr = ""; let error = null;
+    child.stdout.on("data", d => { stdout = (stdout + d).slice(-65536); });
+    child.stderr.on("data", d => { stderr = (stderr + d).slice(-65536); });
+    const timer = setTimeout(() => { error = new Error("lighthouse timed out after 240s"); child.kill("SIGKILL"); }, 240000);
+    child.on("error", e => { error = e; });
+    child.on("close", status => { clearTimeout(timer); resolve({ status, stdout, stderr, error }); });
+  });
+}
 async function main() {
   const exe = findBrowser();
   if (!exe) { console.error("browser unavailable"); process.exit(2); }
@@ -53,9 +68,20 @@ async function main() {
   let extBrowser = null;
   if (extPort) {
     if (!puppeteerCore) { console.error("LH_EXTERNAL_PORT set but puppeteer-core is not installed"); process.exit(2); }
-    extBrowser = await puppeteerCore.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=" + extPort] });
-    await sleep(1500);
+    const launched = await puppeteerCore.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=" + extPort] });
+    /* NO_FCP root cause: a still-connected puppeteer session auto-attaches
+       to every new target with waitForDebuggerOnStart, so the tab lighthouse
+       opens never paints (NO_FCP even on a static "hello" page). Drop the
+       puppeteer connection and keep only the Chrome process; it is killed
+       in the finally block below. */
+    extBrowser = launched.process();
+    await launched.disconnect();
+    await sleep(500);
   }
+  /* signed in through a cookie header, not a ?token= link (console-cookie.js) */
+  const cookie = await consoleCookie(B, TOKEN);
+  const headersPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "lh-headers-")), "headers.json");
+  fs.writeFileSync(headersPath, JSON.stringify({ Cookie: cookie.name + "=" + cookie.value }));
   const out = { bar: BAR, chrome: exe, launcher: extPort ? "external:" + extPort : "chrome-launcher", pages: {} };
   try {
     for (const [name, p] of PAGES) {
@@ -64,10 +90,10 @@ async function main() {
         "--only-categories=performance", "--emulated-form-factor=mobile",
         "--throttling-method=simulate", "--output=json", "--output-path=" + jsonPath,
         "--chrome-flags=--no-sandbox --disable-gpu --disable-dev-shm-usage",
-        "--max-wait-for-load=45000", "--quiet"];
+        "--max-wait-for-load=45000", "--extra-headers=" + headersPath, "--quiet"];
       if (extPort) lhArgs.push("--port=" + extPort);
       if (process.env.LH_VERBOSE) { const qi = lhArgs.indexOf("--quiet"); if (qi >= 0) lhArgs.splice(qi, 1); lhArgs.push("--verbose"); }
-      const r = spawnSync("npx", lhArgs, { encoding: "utf8", timeout: 240000, shell: true, maxBuffer: 64 * 1024 * 1024 });
+      const r = await runLighthouse(lhArgs);
       if (r.error || r.status !== 0 || !fs.existsSync(jsonPath)) {
         if (process.env.LH_VERBOSE) { console.log("--- lighthouse " + name + " stdout tail ---\n" + String((r.stdout || "").slice(-3000))); console.log("--- lighthouse " + name + " stderr tail ---\n" + String((r.stderr || "").slice(-3000))); }
         out.pages[name] = { ok: false, error: ("error " + (r.error && r.error.message) + " exit " + r.status + " " + (r.stderr || r.stdout || "")).slice(0, 400) };
@@ -84,7 +110,7 @@ async function main() {
       };
     }
   } finally {
-    if (extBrowser) await extBrowser.close();
+    if (extBrowser && extBrowser.exitCode === null) extBrowser.kill("SIGKILL");
     await settle(web.close());
     model.close();
     removeTempDirs(WS, DH);

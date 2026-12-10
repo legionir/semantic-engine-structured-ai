@@ -42,6 +42,7 @@ async function load(target, stats) {
 
     const body = await fs.promises.readFile(target);
     const entry = {
+        target,
         mtimeMs: stats.mtimeMs,
         size: stats.size,
         body,
@@ -80,9 +81,19 @@ function compressed(entry, encoding, body = entry.body) {
         entry.encoded.set(
             encoding,
             encoding === "br"
-                ? zlib.brotliCompressSync(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } })
+                ? zlib.brotliCompressSync(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
                 : zlib.gzipSync(body, { level: 9 })
         );
+        /* Brotli 11 on the request path blocked the event loop for about
+           two seconds over a cold first page load (~200 files). The first
+           response uses quality 5 (~30x faster, ~10% larger); quality 11
+           is computed off the event loop and replaces it for later loads.
+           Same bytes either way, so the ETag is unchanged. */
+        if (encoding === "br") {
+            zlib.brotliCompress(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }, (error, best) => {
+                if (!error && files.get(entry.target) === entry) entry.encoded.set("br", best);
+            });
+        }
     }
 
     return entry.encoded.get(encoding);
@@ -161,9 +172,20 @@ async function withModulePreloads(publicDir, html) {
 
     if (graph.length === 0) return html;
 
-    const links = graph.map(url => `<link rel="modulepreload" href="${url}">`).join("\n");
+    const links = graph.map(url => `<link rel="modulepreload" href="${url}" fetchpriority="low">`).join("\n");
 
-    return html.replace("</head>", `${links}\n</head>`);
+    /* Right after the gate, not in <head>: on a slow link a hundred module
+       preloads in the head share the six HTTP/1.1 connections with the
+       stylesheets and the gate itself, and the page stays hidden
+       (auth-pending) until the gate has run. Listed after it, they still
+       load in parallel, but behind what the first paint needs. */
+    const close = html.indexOf("</script>", gate.index);
+
+    if (close < 0) return html.replace("</head>", `${links}\n</head>`);
+
+    const at = close + "</script>".length;
+
+    return `${html.slice(0, at)}\n${links}${html.slice(at)}`;
 }
 
 
