@@ -219,6 +219,37 @@ jobs:
           path: docs/audit-evidence/ui/perf-spot.json
           retention-days: 14
 
+  # UI-0.3: baseline screenshot gate (phones 360/390/412x915 + 768/1440,
+  # light + dark). capture-after.js screenshots into a temp dir, then
+  # diff-shots.js compares every PNG with the committed baseline at a 0.1%
+  # pixel threshold and writes visual-report.html; drift fails the PR.
+  visual:
+    name: Visual baseline (screenshots, Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts puppeteer-core
+      - name: Capture fresh shots and diff against the baseline
+        run: |
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          test -n "$CHROME_PATH" && export CHROME_PATH
+          node ci/visual/capture-after.js "$RUNNER_TEMP/visual-fresh"
+          node ci/visual/diff-shots.js "$RUNNER_TEMP/visual-fresh" docs/audit-evidence/screenshots/after "$RUNNER_TEMP/visual-report"
+          git diff --exit-code -- package.json package-lock.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-report
+          path: ${{ runner.temp }}/visual-report
+          retention-days: 14
+
   p1-performance:
     name: P1 event-loop benchmark (10 concurrent agents)
     needs: [p0, full]
