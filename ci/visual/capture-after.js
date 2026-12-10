@@ -147,6 +147,12 @@ async function main() {
       const ready = async () => {
         try {
           await page.waitForFunction(() => !document.querySelector('.widget-values[aria-hidden="true"], .widget-list[aria-hidden="true"], .empty.loading'), { timeout: 8000 });
+          /* the console's first data (health chip, /api/system's sandbox
+             banner) lands after its ~130 modules; a cold first load could
+             be shot before it. Wait for the health chip, then for the
+             network to settle (event streams stay open: allow two). */
+          await page.waitForFunction(() => { const chip = document.getElementById("gatewayHealth"); return !chip || chip.textContent.trim() !== "—"; }, { timeout: 8000 });
+          await page.waitForNetworkIdle({ idleTime: 500, timeout: 8000, concurrency: 2 });
         } catch (err) {
           console.error("visual ready wait timed out:", err.message);
         }

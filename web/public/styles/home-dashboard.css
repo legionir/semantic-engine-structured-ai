@@ -34,6 +34,13 @@
   gap: var(--sp-2);
 }
 
+/* the chips' row before the server state arrives: one chip tall, so the
+   real row does not push the page down when it lands */
+.home-chips-pending {
+  align-items: center;
+  min-height: var(--tap-min);
+}
+
 .home-chip {
   display: inline-flex;
   align-items: center;
