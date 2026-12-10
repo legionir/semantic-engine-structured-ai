@@ -71,7 +71,7 @@ async function main() {
 
     const read = file => fs.readFileSync(file, "utf8");
     const tokensCss = read(path.join(PUBLIC_DIR, "styles", "tokens.css"));
-    const others = () => stylesheets(PUBLIC_DIR).filter(file => !file.endsWith(`${path.sep}tokens.css`));
+    const others = () => stylesheets(PUBLIC_DIR).filter(file => !file.endsWith(`${path.sep}tokens.css`) && !file.includes(`${path.sep}vendor${path.sep}`));
 
     await test("every var(--s-*) a stylesheet reads is defined in tokens.css (review #18)", () => {
         const defined = new Set([...tokensCss.matchAll(/^\s*(--s-[a-z0-9-]+)\s*:/gm)].map(match => match[1]));
@@ -87,8 +87,12 @@ async function main() {
 
     /* review #19: the state tints moved into tokens (250 literals before,
        92 after); what is left may only shrink. Lower CEILING when you
-       migrate more, never raise it. */
-    const CEILING = 92;
+       migrate more, never raise it.
+       2026-12-10: vendor/ excluded (third-party, must not edit), login
+       overlay on --s-bg; 58 left, all single-use hand glows/shadows and
+       the dark login palette (needs a maintainer call: per-glow tokens
+       vs a documented exception list). */
+    const CEILING = 58;
 
     await test(`hard-coded colours outside tokens.css stay at or under ${CEILING} (review #19)`, () => {
         const literal = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g;

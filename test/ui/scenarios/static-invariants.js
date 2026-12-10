@@ -166,6 +166,11 @@ module.exports = async function StaticInvariants({ test }) {
 
         const agentsController = app("agents-controller.js");
         assert.match(agentsController, /createSheet\(/, "Agents opens through the shared sheet");
+
+        /* UI-2.1: the file entry menu and folder picker open through the shared sheet, never Modal */
+        const filesTransfer = app("files-transfer.js");
+        assert.match(filesTransfer, /createSheet\(/, "File entry menu opens through the shared sheet");
+        assert.doesNotMatch(filesTransfer, /Modal\.open/, "File menus no longer open dialogs directly");
         assert.match(agentsController, /className:\s*"agents-modal"/);
 
         /* the icon rules (shared box + own svg): the generic icon test derives

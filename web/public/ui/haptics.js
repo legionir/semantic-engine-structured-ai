@@ -17,6 +17,9 @@ export const HAPTIC = {
 
 export function vibrate(pattern) {
     try {
+        /* G6-6: the Appearance section can switch haptics off. */
+        if (typeof document !== "undefined" && document.documentElement &&
+            document.documentElement.getAttribute("data-haptics") === "off") return;
         if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
             navigator.vibrate(pattern);
         }

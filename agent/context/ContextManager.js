@@ -107,7 +107,24 @@ async function maintainContext(messages, scope, tools = [], agentDefinition) {
         return Math.max(charRatio, tokenRatio);
     };
 
-    if (measure(messages) < 1) {
+    const ratio = measure(messages);
+
+    /*
+    | RT-13 absolute-token **** trigger: an estimated-request-token count
+    | that compacts regardless of the percentage share, so a runaway
+    | transcript still compacts when no model context window is known.
+    | 0 disables it (percentage trigger only), keeping the default path
+    | byte-identical to before. L3 is deliberately untouched (no L3
+    | decision): the trigger only decides *when*, never *where*.
+    */
+    const absoluteTokenTrigger =
+        Number(settings.get("CONTEXT_COMPACT_TOKENS")) || 0;
+
+    const absoluteHit =
+        absoluteTokenTrigger > 0 &&
+        estimateCurrentRequestTokens(messages) >= absoluteTokenTrigger;
+
+    if (ratio < 1 && !absoluteHit) {
         return null;
     }
 
@@ -155,6 +172,9 @@ async function maintainContext(messages, scope, tools = [], agentDefinition) {
     report.context_window_tokens = contextWindowTokens || null;
     report.token_budget = tokenThreshold || null;
     report.target_ratio = target;
+    report.absolute_token_trigger = absoluteTokenTrigger > 0 ? absoluteTokenTrigger : null;
+    report.absolute_trigger_hit = absoluteHit;
+    report.trigger = absoluteHit && ratio < 1 ? "absolute-tokens" : "budget-ratio";
 
     if (report.compacted) {
 

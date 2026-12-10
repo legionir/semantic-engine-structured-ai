@@ -31,6 +31,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm run lint
+      - run: node ci/visual/contrast-check.js
 
   # Plan I1: node-pty is optional. A slim image with no compiler installs
   # without it and the whole suite passes (PTY cases are skipped with the

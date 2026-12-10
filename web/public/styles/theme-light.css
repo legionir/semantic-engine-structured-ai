@@ -12,10 +12,6 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --code-bg: #f3f5fa;
-  --code-ink: #2a4fb8;
-  --info: #1f6fa8;
-
   --shadow-1: 0 1px 2px rgba(15, 23, 42, .06), 0 6px 16px -10px rgba(15, 23, 42, .16);
   --shadow-2: 0 18px 42px -18px rgba(15, 23, 42, .28), 0 2px 8px rgba(15, 23, 42, .08);
   --ring: 0 0 0 3px rgba(52, 102, 219, .25);
@@ -31,7 +27,7 @@
 
 /* text on the accent gradient stays white; the gradient is darker here */
 :root[data-theme="light"] .primary,
-:root[data-theme="light"] button.primary { color: #ffffff; }
+:root[data-theme="light"] button.primary { color: var(--s-accent-ink); }
 
 /* the password screen */
 :root[data-theme="light"] .console-login { background: var(--s-bg); color: var(--s-text); }

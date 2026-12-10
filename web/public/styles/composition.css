@@ -216,6 +216,13 @@
 
 .chip.button { display: inline-flex; align-items: center; }
 
+/* header health, file crumbs and the empty-chat button: text-sized but still tappable */
+#gatewayHealth,
+button.files-crumb,
+button.chat-new { min-height: 44px; }
+#gatewayHealth,
+button.files-crumb { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
+
 /* -- composer action icons */
 #runButton::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.8v14.4L20 12z' fill='%23fff'/%3E%3C/svg%3E"); }
 #runButton.is-stop::before { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='6' width='12' height='12' rx='2.5' fill='%23fff'/%3E%3C/svg%3E"); }

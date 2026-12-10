@@ -29,32 +29,8 @@
         return media && media.matches ? "light" : "dark";
     }
 
-    /* F0-6 ui-next flag: ?ui=next persists to localStorage and toggles
-       <html>.ui-next so new styles stay scoped until rollout (Q7-8). */
-    var UI_KEY = "structured-ai-ui";
-    function readUi() {
-        try {
-            var q = null;
-            try { q = new URLSearchParams(window.location.search).get("ui"); } catch (e) { q = null; }
-            if (q === "next" || q === "stable" || q === "default") {
-                try { window.localStorage.setItem(UI_KEY, q === "next" ? "next" : "stable"); } catch (e) {}
-                return q === "next" ? "next" : "stable";
-            }
-            var stored = window.localStorage.getItem(UI_KEY);
-            return stored === "next" ? "next" : "stable";
-        } catch (error) { return "stable"; }
-    }
-    function applyUi() {
-        try {
-            if (readUi() === "next") document.documentElement.classList.add("ui-next");
-            else document.documentElement.classList.remove("ui-next");
-            document.documentElement.setAttribute("data-ui", readUi());
-        } catch (error) {}
-    }
-
     function apply() {
         var choice = read();
-        applyUi();
         document.documentElement.setAttribute("data-theme", resolved(choice));
         document.documentElement.setAttribute("data-theme-choice", choice);
         try {
@@ -80,13 +56,7 @@
         else if (media.addListener) media.addListener(onChange);
     }
 
-    function setUi(v) {
-        try { window.localStorage.setItem(UI_KEY, v === "next" ? "next" : "stable"); } catch (e) {}
-        applyUi();
-        return readUi();
-    }
-
-    window.StructuredAiTheme = { choices: CHOICES, get: read, set: set, cycle: cycle, resolved: function () { return resolved(read()); }, ui: readUi, setUi: setUi };
+    window.StructuredAiTheme = { choices: CHOICES, get: read, set: set, cycle: cycle, resolved: function () { return resolved(read()); } };
 
     apply();
 })();

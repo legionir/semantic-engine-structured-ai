@@ -96,12 +96,14 @@ async function main() {
         assert.match(page.headers["content-security-policy"], /script-src 'self' 'sha256-[^']+'/);
         assert.match(page.headers["content-security-policy"], /frame-ancestors 'none'/);
         const html = decode(page).toString("utf8");
-        const preloads = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(match => match[1]);
+        const preloads = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)"[^>]*>/g)].map(match => match[1]);
         assert.ok(preloads.includes("/app/main.js"));
+        /* behind the gate, so the stylesheets and the gate load first on a slow link */
+        assert.ok(html.indexOf('rel="modulepreload"') > html.indexOf('<script src="/auth-gate.js"'), "module preloads follow the gate");
         assert.ok(preloads.length > 20, `${preloads.length} preloads`);
         for (const url of preloads) assert.ok(fs.existsSync(path.join(PUBLIC, url)), url);
         const home = decode(await get(port, "/home.html", { "accept-encoding": "gzip" })).toString("utf8");
-        assert.match(home, /<link rel="modulepreload" href="\/home\/home\.js">/);
+        assert.match(home, /<link rel="modulepreload" href="\/home\/home\.js"[^>]*>/);
     });
 
     await test("first load at most 400 KB, a revalidating second load almost nothing", async () => {
@@ -111,7 +113,7 @@ async function main() {
         const urls = [
             ...[...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(match => match[1]),
             ...[...html.matchAll(/<script src="([^"]+)"/g)].map(match => match[1]),
-            ...[...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(match => match[1])
+            ...[...html.matchAll(/<link rel="modulepreload" href="([^"]+)"[^>]*>/g)].map(match => match[1])
         ];
         let first = page.raw.length;
         const tags = new Map();

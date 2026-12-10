@@ -113,9 +113,11 @@ function markSetting(key, kind, message = null) {
 }
 
 
-async function saveSetting(setting, control) {
+/* one POST of a value, shared by saves and session-undo: marks saved or
+   rejected, refreshes the catalog when the models may have moved, and
+   reloads the list. Returns true when the server kept the value. */
+async function postSettingValue(setting, value) {
 
-    const value = control.value;
     let failure = null;
 
     try {
@@ -133,13 +135,10 @@ async function saveSetting(setting, control) {
     }
 
     if (failure) {
-        /* the field shows the value that is actually in effect again */
-        control.value = setting.secret ? "" : String(setting.value ?? "");
         markSetting(setting.key, "rejected", failure);
-        return;
+        return false;
     }
 
-    if (setting.secret) control.value = "";
     if (modelCatalogConfigChanged(setting.key)) {
         forgetModelCatalog();
         void loadEffectiveModels();
@@ -151,6 +150,17 @@ async function saveSetting(setting, control) {
     }, 800);
 
     loadSettings();
+    return true;
+}
+
+
+async function saveSetting(setting, control) {
+
+    const kept = await postSettingValue(setting, control.value);
+
+    /* the field shows the value that is actually in effect again */
+    if (!kept) control.value = setting.secret ? "" : String(setting.value ?? "");
+    else if (setting.secret) control.value = "";
 }
 
 
@@ -246,8 +256,34 @@ function mountSettings(handle, kind, filter = "") {
 
     /* openSettings({ filter }) opens already filtered (the sandbox banner's action) */
     const initial = String(filter || "").trim().toLowerCase();
-    const ui = { filter: initial, initial };
+    /* G6-1: per-modal session state — first-seen values for "changed
+       only", and the undo stack of values this session replaced.
+       Secrets are never recorded, so they can never be restored here. */
+    const ui = { filter: initial, initial, changedOnly: false, seen: new Map(), undo: [] };
     const llm = kind === "llm";
+
+    const findSetting = key => state.settings.find(setting => setting.key === key);
+
+    async function tracked(fn, setting, arg) {
+        const prev = setting.secret ? null : String(setting.value ?? "");
+        const result = await fn(setting, arg);
+        if (prev !== null && state.settingsStatus.get(setting.key)?.kind !== "rejected") {
+            ui.undo.push({ key: setting.key, value: prev });
+            if (ui.undo.length > 50) ui.undo.shift();
+        }
+        return result;
+    }
+
+    async function undoLast() {
+        const entry = ui.undo.pop();
+        if (!entry) return;
+        const setting = findSetting(entry.key);
+        if (!setting || setting.secret) {
+            touch("settings");
+            return;
+        }
+        await postSettingValue(setting, entry.value);
+    }
 
     const dispose = mountInModal(
         handle,
@@ -267,9 +303,19 @@ function mountSettings(handle, kind, filter = "") {
                 onAutoContinue: changeAutoContinue
             },
             onFilter: value => { ui.filter = value; touch("settings"); },
-            onSave: saveSetting,
-            onReset: resetSetting,
-            onClear: clearSetting,
+            onSave: (setting, control) => tracked(saveSetting, setting, control),
+            onReset: setting => tracked(resetSetting, setting),
+            onClear: setting => tracked(clearSetting, setting),
+            onChangedOnly: next => { ui.changedOnly = next; touch("settings"); },
+            onUndo: () => undoLast(),
+            onAppearance: patch => {
+                try {
+                    if (typeof window !== "undefined" && window.StructuredAiAppearance) window.StructuredAiAppearance.set(patch);
+                } catch {
+                    /* private mode: the page-only value stands */
+                }
+                touch("settings");
+            },
             onModels: options => loadModelCatalog(options).catch(() => {})
         }),
         ["settings", "header"],

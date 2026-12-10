@@ -21,7 +21,7 @@
 
 import { html } from "./dom.js";
 import { SkeletonRows } from "./skeleton-view.js";
-import { Toggle } from "./form-controls.js";
+import { Toggle, Segmented } from "./form-controls.js";
 import { Row, settingMatches } from "./settings-view.js";
 import { ProvidersSection, isLayerModelSetting } from "./providers-view.js";
 import { modelErrorText } from "../ui/model-errors.js";
@@ -264,18 +264,32 @@ function PolicyRow({ policy, term }) {
 | never receives endpoint groups (isLlmSetting splits the list), so only
 | its own groups and the policy row are drawn there.
 */
-export function SettingsBody({ list, ui, status, catalog, roles = null, agents = null, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels }) {
+export function SettingsBody({ list, ui, status, catalog, roles = null, agents = null, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels, onChangedOnly, onUndo, onAppearance }) {
 
     const term = ui.filter;
 
+    /* G6-1: first-seen values for "changed only" (secrets excluded, as
+       with undo) and the Appearance prefs for the general modal. */
+    for (const setting of list) {
+        if (!setting.secret && !ui.seen.has(setting.key)) ui.seen.set(setting.key, String(setting.value ?? ""));
+    }
+    const isChanged = setting => !setting.secret && ui.seen.has(setting.key) &&
+        String(setting.value ?? "") !== ui.seen.get(setting.key);
+    const shown = ui.changedOnly ? list.filter(isChanged) : list;
+    const APPEARANCE_WORDS = ["appearance", "text", "size", "motion", "haptics", "haptic", "compact", "default", "large", "larger", "system", "reduced", "full"];
+    const appearanceHit = term === "" || APPEARANCE_WORDS.some(word => word.includes(term));
+    const appearanceApi = (typeof window !== "undefined" && window.StructuredAiAppearance) || null;
+    const appearance = appearanceApi ? appearanceApi.get() :
+        { textScale: 100, motion: "system", haptics: true };
+
     /* phase 3: PROVIDERS gets its manager and the layer models their own
        section; every other key stays in its group, unchanged */
-    const providers = list.find(setting => setting.key === "PROVIDERS") || null;
-    const layers = providers ? list.filter(isLayerModelSetting) : [];
+    const providers = shown.find(setting => setting.key === "PROVIDERS") || null;
+    const layers = providers ? shown.filter(isLayerModelSetting) : [];
     const claimed = new Set(layers);
     if (providers) claimed.add(providers);
 
-    const generic = list.filter(setting => !claimed.has(setting));
+    const generic = shown.filter(setting => !claimed.has(setting));
 
     /* Global config: everything the layers share, minus the provider's
        own identity and credentials; the five agent configs: their groups,
@@ -334,6 +348,54 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
             />`)}
         </div>` : null}
         ${policy ? html`<${PolicyRow} policy=${policy} term=${term} />` : null}
+        <div class="settings-tools">
+            <label class="settings-tools-changed"><span>Changed only</span><${Toggle}
+                checked=${Boolean(ui.changedOnly)}
+                label="Show only settings changed in this session"
+                onChange=${onChangedOnly}
+            /></label>
+            <button
+                type="button"
+                class="ghost settings-undo"
+                disabled=${ui.undo.length === 0}
+                title=${ui.undo.length ? `Undo ${ui.undo[ui.undo.length - 1].key}` : "Nothing to undo yet"}
+                onClick=${onUndo}
+            >Undo${ui.undo.length ? ` (${ui.undo.length})` : ""}</button>
+        </div>
+        ${policy && appearanceApi ? html`<div class="group" key="appearance" hidden=${!appearanceHit}>
+            <h3>Appearance</h3>
+            <div class="group-card">
+                <div class="setting appearance-row">
+                    <div class="setting-title"><span class="label">TEXT_SIZE</span></div>
+                    <div class="hint">Scales the app's text; Default follows the device.</div>
+                    <${Segmented}
+                        label="Text size"
+                        value=${String(appearance.textScale)}
+                        options=${[{ value: "87", label: "Compact" }, { value: "100", label: "Default" }, { value: "112", label: "Large" }, { value: "125", label: "Larger" }]}
+                        onChange=${value => onAppearance({ textScale: Number(value) })}
+                    />
+                </div>
+                <div class="setting appearance-row">
+                    <div class="setting-title"><span class="label">MOTION</span></div>
+                    <div class="hint">System follows the OS reduced-motion setting.</div>
+                    <${Segmented}
+                        label="Motion"
+                        value=${appearance.motion}
+                        options=${[{ value: "system", label: "System" }, { value: "reduced", label: "Reduced" }, { value: "full", label: "Full" }]}
+                        onChange=${value => onAppearance({ motion: value })}
+                    />
+                </div>
+                <div class="setting appearance-row">
+                    <div class="setting-title"><span class="label">HAPTICS</span></div>
+                    <div class="hint">A short vibration on taps and successes, where the device allows it.</div>
+                    <label class="settings-tools-changed"><span>${appearance.haptics === false ? "Off" : "On"}</span><${Toggle}
+                        checked=${appearance.haptics !== false}
+                        label="Interface haptics"
+                        onChange=${next => onAppearance({ haptics: next })}
+                    /></label>
+                </div>
+            </div>
+        </div>` : null}
         ${loading && list.length === 0 ? html`<${SkeletonRows} count=${6} label="Loading settings…" />` : null}
         ${groupSettings(rest).map(([name, settings]) => html`<div
             class="group"

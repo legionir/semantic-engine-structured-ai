@@ -259,6 +259,7 @@ const GROUPS = [
         name: "ui",
         description: "console UI (DOM harness)",
         files: [
+            "test/ui/appearance.test.js",
             "test/ui/backoff.test.js",
             "test/ui/cron-text.test.js",
             "test/ui/formatters.test.js",
@@ -363,7 +364,9 @@ const GROUPS = [
             "test/ci/workflows.test.js",
             "test/ci/fixed-waits.test.js",
             "test/ci/file-size.test.js",
-            "test/ci/architecture.test.js"
+            "test/ci/architecture.test.js",
+            "test/ci/visual-diff.test.js",
+            "test/ci/contrast-check.test.js"
         ]
     },
     {

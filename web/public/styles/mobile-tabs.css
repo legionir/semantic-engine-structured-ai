@@ -140,7 +140,7 @@
   .mobile-sheet-project-info strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mobile-sheet-project-info span { color: var(--s-text-faint); font-family: var(--mono); font-size:var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mobile-sheet-project-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .mobile-sheet-project-actions .chip { max-width: none; min-height: 40px; justify-content: center; }
+  .mobile-sheet-project-actions .chip { max-width: none; min-height: 44px; justify-content: center; }
 
   .mobile-tabs[hidden] { display: none; }
 }

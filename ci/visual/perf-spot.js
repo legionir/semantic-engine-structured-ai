@@ -12,8 +12,9 @@
      EventTiming entries around one real click per page.
    Boots the app like ci/visual/capture-after.js (ephemeral port, fixed
    token, stub model). Writes docs/audit-evidence/ui/perf-spot.json.
-   Exit 0 always; the JSON carries pass/fail vs the Q7-5 bars, so this
-   job is evidence, never a gate. */
+   INP is a lab estimate from synthetic key/click samples, not field data.
+   Exits 1 when any Home page misses its budgets (gate); Console pages are
+   evidence-only (gate:false). */
 const fs = require("fs");
 const http = require("http");
 const os = require("os");
@@ -23,10 +24,18 @@ const OUT = path.join(REPO, "docs", "audit-evidence", "ui", "perf-spot.json");
 const { removeTempDirs } = require(path.join(REPO, "test", "helpers", "cleanup"));
 const { settle } = require(path.join(REPO, "agent", "runtime", "BestEffort"));
 const { useTestModels } = require(path.join(REPO, "test", "helpers", "test-models"));
+const { consoleCookie } = require(path.join(__dirname, "console-cookie"));
 const TOKEN = "testtoken-perf1";
 const UA = "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36";
-const PAGES = [["home-dashboard", "/?token=" + TOKEN], ["home-chat", "/?tab=chat&token=" + TOKEN], ["console-chat", "/console?token=" + TOKEN]];
+const PAGES = [["home-dashboard", "/"], ["home-chat", "/?tab=chat"], ["console-chat", "/console"]];
 const BAR = { lcpMs: 2500, inpMs: 200, cls: 0.1 };
+const RUNS = 3;
+/* Only Home pages gate the job. Console pages are still measured against the
+   same bars and written to the JSON, but flagged gate:false (evidence-only)
+   until the console load optimisation lands (~130 unbundled ES modules +
+   38 stylesheets over HTTP/1.1). The bars themselves are unchanged. */
+const isGated = name => name.startsWith("home-");
+const NON_GATING_NOTE = "tracked: console load optimisation";
 function findBrowser() {
   return [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter(Boolean).find(f => f && fs.existsSync(f)) || null;
 }
@@ -60,85 +69,108 @@ async function main() {
   const { createServer } = require(path.join(REPO, "web", "server.js"));
   const web = createServer(runtime, { token: TOKEN, apiRateLimit: 100000 });
   const addr = await web.listen(0, "127.0.0.1"); const B = "http://127.0.0.1:" + addr.port;
+  const cookie = await consoleCookie(B, TOKEN);
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"] });
   const out = { bar: BAR, chrome: exe, emulation: "moto-g-power/4x-cpu/slow4g", pages: {} };
+  /* one cold load of one page in a fresh tab: its numbers */
+  async function measureOnce(u) {
+    const page = await browser.newPage();
+    const errs = []; page.on("pageerror", e => errs.push("PAGEERR " + String(e.message || e).slice(0, 160))); page.on("console", m => { if (m.type() === "error") errs.push(String(m.text()).slice(0, 160)); });
+    const cdp = await page.target().createCDPSession();
+    await cdp.send("Network.setUserAgentOverride", { userAgent: UA });
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 412, height: 823, deviceScaleFactor: 1.75, mobile: true });
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: Math.floor(1638.4 * 1024 / 8), uploadThroughput: Math.floor(750 * 1024 / 8) });
+    await page.evaluateOnNewDocument(OBSERVER_SRC);
+    await page.setCookie({ name: cookie.name, value: cookie.value, url: B });
+    const t0 = Date.now();
+    await page.goto(B + u, { timeout: 60000 }).catch(e => errs.push("GOTO " + String(e.message || e).slice(0, 160)));
+    await sleep(12000);
+    const preClick = await page.evaluate(() => {
+      const p = window.__perf || {};
+      const lcpLast = (p.lcp || []).slice(-1)[0] || null;
+      const fcp = ((p.paints || []).filter(x => x.name === "first-contentful-paint")[0] || {}).t ?? null;
+      const cls = Math.round(((p.shifts || []).reduce((a, b) => a + (typeof b === "number" ? b : b.v), 0)) * 10000) / 10000;
+      const tbt = (p.longs || []).reduce((a, d) => a + Math.max(0, d - 50), 0);
+      return { fcp, lcp: lcpLast, cls, tbt };
+    }).catch(e => ({ evalErr: String(e.message || e).slice(0, 120) }));
+    const clickInfo = await page.evaluate(async () => {
+      const samples = []; const used = [];
+      const raf2 = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
+      const fields = Array.from(document.querySelectorAll("input[type=text], input:not([type]), textarea")).filter(e => {
+        if (e.disabled || e.readOnly) return false;
+        const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.top >= 0 && r.top < innerHeight;
+      });
+      if (fields.length) {
+        const f = fields[0];
+        used.push("type:" + ((f.getAttribute("aria-label") || f.placeholder || f.tagName) || "input").trim().slice(0, 30));
+        f.focus();
+        const t0 = performance.now();
+        f.value = (f.value || "") + "hi";
+        f.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }));
+        f.dispatchEvent(new KeyboardEvent("keyup", { key: "h", bubbles: true }));
+        await raf2(); samples.push(Math.round(performance.now() - t0));
+        f.value = f.value.slice(0, -2);
+      }
+      const btns = Array.from(document.querySelectorAll("button:not([disabled])")).filter(e => {
+        if (e.getAttribute("role") === "tab") return false;
+        if (e.closest && e.closest('[role="tablist"]')) return false;
+        const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.top >= 0 && r.top < innerHeight;
+      });
+      if (btns.length) {
+        const el = btns[0];
+        used.push("click:" + ((el.innerText || el.getAttribute("aria-label") || el.tagName) || "btn").trim().slice(0, 30));
+        for (let i = 0; i < 3; i++) { const t0 = performance.now(); el.click(); await raf2(); samples.push(Math.round(performance.now() - t0)); }
+      }
+      return { clicked: used.join(" + ") || null, samples };
+    }).catch(e => { errs.push("CLICK " + String(e.message || e).slice(0, 120)); return { clicked: null, samples: [] }; });
+    const clicked = clickInfo.clicked;
+    await sleep(5000);
+    const perf = await page.evaluate(() => {
+      const p = window.__perf || {};
+      const lcpLast = (p.lcp || []).slice(-1)[0] || null;
+      const fcp = ((p.paints || []).filter(x => x.name === "first-contentful-paint")[0] || {}).t ?? null;
+      const cls = Math.round(((p.shifts || []).reduce((a, b) => a + (typeof b === 'number' ? b : b.v), 0)) * 10000) / 10000;
+      const topShifts = (p.shifts || []).filter(b => typeof b !== 'number').sort((a, b) => b.v - a.v).slice(0, 5);
+      const tbt = (p.longs || []).reduce((a, d) => a + Math.max(0, d - 50), 0);
+      return { fcp, lcp: lcpLast, lcpCount: (p.lcp || []).length, cls, tbt, topShifts, setupErr: p.setupErr || null };
+    }).catch(e => ({ evalErr: String(e.message || e).slice(0, 120) }));
+    const inp = (clickInfo.samples && clickInfo.samples.length) ? Math.max(...clickInfo.samples) : null;
+    const lcpOk = preClick.lcp && typeof preClick.lcp.t === "number" ? preClick.lcp.t <= BAR.lcpMs : false;
+    const inpOk = inp === null ? null : inp <= BAR.inpMs;
+    const clsOk = typeof preClick.cls === "number" ? preClick.cls <= BAR.cls : false;
+    const res = {
+      ok: true, tookMs: Date.now() - t0,
+      fcpMs: preClick.fcp ?? null, lcpMs: preClick.lcp ? preClick.lcp.t : null, lcpEl: preClick.lcp ? preClick.lcp.el : null,
+      cls: preClick.cls ?? null, tbtMs: preClick.tbt ?? null, postClickCls: perf.cls ?? null, topShifts: perf.topShifts || [],
+      clicked, inpMs: inp, hadInteraction: inp !== null, inpEstimated: inp !== null,
+      pass: { lcp: lcpOk, inp: inpOk, cls: clsOk },
+      errors: errs.slice(0, 6), setupErr: perf.setupErr || perf.evalErr || preClick.evalErr || null
+    };
+    await page.close().catch(e => errs.push("CLOSE " + String(e.message || e).slice(0, 80)));
+    res.errors = errs.slice(0, 6);
+    return res;
+  }
   try {
     for (const [name, u] of PAGES) {
-      const page = await browser.newPage();
-      const errs = []; page.on("pageerror", e => errs.push("PAGEERR " + String(e.message || e).slice(0, 160))); page.on("console", m => { if (m.type() === "error") errs.push(String(m.text()).slice(0, 160)); });
-      const cdp = await page.target().createCDPSession();
-      await cdp.send("Network.setUserAgentOverride", { userAgent: UA });
-      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 412, height: 823, deviceScaleFactor: 1.75, mobile: true });
-      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-      await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: Math.floor(1638.4 * 1024 / 8), uploadThroughput: Math.floor(750 * 1024 / 8) });
-      await page.evaluateOnNewDocument(OBSERVER_SRC);
-      const t0 = Date.now();
-      await page.goto(B + u, { timeout: 60000 }).catch(e => errs.push("GOTO " + String(e.message || e).slice(0, 160)));
-      await sleep(12000);
-      const preClick = await page.evaluate(() => {
-        const p = window.__perf || {};
-        const lcpLast = (p.lcp || []).slice(-1)[0] || null;
-        const fcp = ((p.paints || []).filter(x => x.name === "first-contentful-paint")[0] || {}).t ?? null;
-        const cls = Math.round(((p.shifts || []).reduce((a, b) => a + (typeof b === "number" ? b : b.v), 0)) * 10000) / 10000;
-        const tbt = (p.longs || []).reduce((a, d) => a + Math.max(0, d - 50), 0);
-        return { fcp, lcp: lcpLast, cls, tbt };
-      }).catch(e => ({ evalErr: String(e.message || e).slice(0, 120) }));
-      const clickInfo = await page.evaluate(async () => {
-        const samples = []; const used = [];
-        const raf2 = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
-        const fields = Array.from(document.querySelectorAll("input[type=text], input:not([type]), textarea")).filter(e => {
-          if (e.disabled || e.readOnly) return false;
-          const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.top >= 0 && r.top < innerHeight;
-        });
-        if (fields.length) {
-          const f = fields[0];
-          used.push("type:" + ((f.getAttribute("aria-label") || f.placeholder || f.tagName) || "input").trim().slice(0, 30));
-          f.focus();
-          const t0 = performance.now();
-          f.value = (f.value || "") + "hi";
-          f.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }));
-          f.dispatchEvent(new KeyboardEvent("keyup", { key: "h", bubbles: true }));
-          await raf2(); samples.push(Math.round(performance.now() - t0));
-          f.value = f.value.slice(0, -2);
-        }
-        const btns = Array.from(document.querySelectorAll("button:not([disabled])")).filter(e => {
-          if (e.getAttribute("role") === "tab") return false;
-          if (e.closest && e.closest('[role="tablist"]')) return false;
-          const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.top >= 0 && r.top < innerHeight;
-        });
-        if (btns.length) {
-          const el = btns[0];
-          used.push("click:" + ((el.innerText || el.getAttribute("aria-label") || el.tagName) || "btn").trim().slice(0, 30));
-          for (let i = 0; i < 3; i++) { const t0 = performance.now(); el.click(); await raf2(); samples.push(Math.round(performance.now() - t0)); }
-        }
-        return { clicked: used.join(" + ") || null, samples };
-      }).catch(e => { errs.push("CLICK " + String(e.message || e).slice(0, 120)); return { clicked: null, samples: [] }; });
-      const clicked = clickInfo.clicked;
-      await sleep(5000);
-      const perf = await page.evaluate(() => {
-        const p = window.__perf || {};
-        const lcpLast = (p.lcp || []).slice(-1)[0] || null;
-        const fcp = ((p.paints || []).filter(x => x.name === "first-contentful-paint")[0] || {}).t ?? null;
-        const cls = Math.round(((p.shifts || []).reduce((a, b) => a + (typeof b === 'number' ? b : b.v), 0)) * 10000) / 10000;
-        const topShifts = (p.shifts || []).filter(b => typeof b !== 'number').sort((a, b) => b.v - a.v).slice(0, 5);
-        const tbt = (p.longs || []).reduce((a, d) => a + Math.max(0, d - 50), 0);
-        return { fcp, lcp: lcpLast, lcpCount: (p.lcp || []).length, cls, tbt, topShifts, setupErr: p.setupErr || null };
-      }).catch(e => ({ evalErr: String(e.message || e).slice(0, 120) }));
-      const inp = (clickInfo.samples && clickInfo.samples.length) ? Math.max(...clickInfo.samples) : null;
-      const lcpOk = preClick.lcp && typeof preClick.lcp.t === "number" ? preClick.lcp.t <= BAR.lcpMs : false;
-      const inpOk = inp === null ? null : inp <= BAR.inpMs;
-      const clsOk = typeof preClick.cls === "number" ? preClick.cls <= BAR.cls : false;
+      /* Median of RUNS cold loads: on a shared CI vCPU a single load's
+         FCP/LCP swings by ~1 s run to run (Home LCP 2080 / 2688 / 2936 ms
+         on three consecutive commits with no Home perf change), so one
+         sample flips the gate. Each metric is the median of its runs;
+         every run is kept in the JSON. Bars are unchanged. */
+      const runs = [];
+      for (let i = 0; i < RUNS; i++) runs.push(await measureOnce(u));
+      const med = k => { const v = runs.map(r => r[k]).filter(x => typeof x === "number").sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+      const byLcp = runs.slice().sort((a, b) => (a.lcpMs ?? Infinity) - (b.lcpMs ?? Infinity))[Math.floor(runs.length / 2)];
+      const lcpMs = med("lcpMs"), cls = med("cls"), inpMs = med("inpMs");
       out.pages[name] = {
-        ok: true, tookMs: Date.now() - t0,
-        fcpMs: preClick.fcp ?? null, lcpMs: preClick.lcp ? preClick.lcp.t : null, lcpEl: preClick.lcp ? preClick.lcp.el : null,
-        cls: preClick.cls ?? null, tbtMs: preClick.tbt ?? null, postClickCls: perf.cls ?? null, topShifts: perf.topShifts || [],
-        clicked, inpMs: inp, hadInteraction: inp !== null,
-        pass: { lcp: lcpOk, inp: inpOk, cls: clsOk },
-        errors: errs.slice(0, 6), setupErr: perf.setupErr || perf.evalErr || preClick.evalErr || null
+        ...byLcp, gate: isGated(name), ...(isGated(name) ? {} : { note: NON_GATING_NOTE }),
+        fcpMs: med("fcpMs"), lcpMs, cls, tbtMs: med("tbtMs"), inpMs,
+        pass: { lcp: lcpMs !== null && lcpMs <= BAR.lcpMs, inp: inpMs === null ? null : inpMs <= BAR.inpMs, cls: cls !== null && cls <= BAR.cls },
+        aggregate: "median of " + runs.length + " cold loads",
+        runs: runs.map(r => ({ fcpMs: r.fcpMs, lcpMs: r.lcpMs, cls: r.cls, tbtMs: r.tbtMs, inpMs: r.inpMs }))
       };
-      await page.close().catch(e => errs.push("CLOSE " + String(e.message || e).slice(0, 80)));
-      out.pages[name].errors = errs.slice(0, 6);
     }
   } finally {
     await browser.close();
@@ -146,8 +178,14 @@ async function main() {
     model.close();
     removeTempDirs(WS, DH);
   }
-  const all = Object.values(out.pages);
-  out.pass = all.length === Object.keys(out.pages).length && all.every(p => p.pass.lcp && p.pass.cls && (p.pass.inp !== false));
+  const meets = p => !!(p.pass && p.pass.lcp && p.pass.cls && (p.pass.inp !== false));
+  for (const p of Object.values(out.pages)) p.meetsBar = meets(p);
+  const gated = Object.entries(out.pages).filter(([n]) => isGated(n)).map(([, p]) => p);
+  out.gatedPages = Object.keys(out.pages).filter(isGated);
+  out.evidenceOnlyPages = Object.keys(out.pages).filter(n => !isGated(n));
+  out.pass = gated.length === PAGES.filter(([n]) => isGated(n)).length && gated.every(meets);
+  out.inpNote = "INP is a lab estimate from synthetic key/click samples around one real interaction per page, not field INP.";
+  if (!out.pass) process.exitCode = 1;
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2));
   console.log(JSON.stringify(out, null, 2));

@@ -249,6 +249,79 @@ const TRUNCATED_WHOLE_MEMORY =
         }
     });
 
+    await test("RT-13: absolute-token **** trigger compacts below the percentage threshold", async () => {
+        settings.set("MAX_CONTEXT_CHARS", 40000);
+        settings.set("CONTEXT_WINDOW_TOKENS", 0);
+        settings.set("ENDPOINT_MAIN_CONTEXT_TOKENS", 0);
+        settings.set("CONTEXT_SUMMARY", false);
+        settings.set("CONTEXT_COMPACT_TOKENS", 10);
+        bindHost(async () => "{}", []);
+        try {
+            const { conversationSize } = contextKit;
+            const messages = transcript("ab", 22, 1050);
+            const size = conversationSize(messages);
+            assert.ok(size < 40000 * settings.get("CONTEXT_COMPACT_AT"), "size " + size + " must stay under the percentage trigger");
+            assert.ok(size > 40000 * settings.get("CONTEXT_COMPACT_TARGET"), "size " + size + " must sit above the compaction target");
+            const report = await contextKit.maintainContext(messages, "main_agent");
+            assert.ok(report, "the absolute trigger must return a report, not null");
+            assert.equal(report.absolute_trigger_hit, true);
+            assert.equal(report.absolute_token_trigger, 10);
+            assert.equal(report.trigger, "absolute-tokens");
+            assert.ok(report.compacted, "compaction must drop to the target");
+        } finally {
+            for (const key of ["MAX_CONTEXT_CHARS", "CONTEXT_WINDOW_TOKENS", "ENDPOINT_MAIN_CONTEXT_TOKENS", "CONTEXT_SUMMARY", "CONTEXT_COMPACT_TOKENS"]) {
+                settings.reset(key);
+            }
+        }
+    });
+
+    await test("RT-13: absolute trigger disabled by default keeps percentage-only behavior", async () => {
+        settings.set("MAX_CONTEXT_CHARS", 40000);
+        settings.set("CONTEXT_WINDOW_TOKENS", 0);
+        settings.set("ENDPOINT_MAIN_CONTEXT_TOKENS", 0);
+        settings.set("CONTEXT_SUMMARY", false);
+        bindHost(async () => "{}", []);
+        try {
+            assert.equal(settings.get("CONTEXT_COMPACT_TOKENS"), 0);
+            const messages = transcript("off", 22, 1050);
+            const report = await contextKit.maintainContext(messages, "main_agent");
+            assert.equal(report, null, "below the percentage trigger with no absolute trigger: no compaction");
+        } finally {
+            for (const key of ["MAX_CONTEXT_CHARS", "CONTEXT_WINDOW_TOKENS", "ENDPOINT_MAIN_CONTEXT_TOKENS", "CONTEXT_SUMMARY"]) {
+                settings.reset(key);
+            }
+        }
+    });
+
+    /* SUMMARY is the default (the previous behavior): L2 needs an L2
+       model configured, and the runtime suite proves a fold without one
+       fails loudly instead of silently changing layers. */
+    await test("RT-13: the compaction fold summary goes through the configured summary role (default SUMMARY, never L3)", async () => {
+        FoldBackoff.reset();
+        settings.set("KEEP_RECENT_EXCHANGES", 2);
+        let seenRole = null;
+        bindHost(async (_prompt, _instruction, options) => {
+            seenRole = options && options.role;
+            return { text: "{\"facts\": [\"fold used the summary role\"]}", finish_reason: "stop" };
+        });
+        try {
+            assert.equal(settings.get("CONTEXT_SUMMARY_ROLE"), "SUMMARY");
+            assert.equal(MemoryFold.summaryOptions().role, "SUMMARY");
+            memoryRepository.saveMemory(memoryRepository.emptyMemory());
+            const report = await contextKit.foldIntoMemory(transcript("sum", 6, 300), "main_agent");
+            assert.ok(report && report.absorbed > 0);
+            assert.equal(seenRole, "SUMMARY");
+            settings.set("CONTEXT_SUMMARY_ROLE", "L2");
+            assert.equal(MemoryFold.summaryOptions().role, "L2");
+            assert.throws(() => settings.set("CONTEXT_SUMMARY_ROLE", "L3"), /must be one of/);
+        } finally {
+            FoldBackoff.reset();
+            for (const key of ["KEEP_RECENT_EXCHANGES", "CONTEXT_SUMMARY_ROLE"]) {
+                settings.reset(key);
+            }
+        }
+    });
+
     await test("backoff: a fold that absorbed nothing waits N turns before calling the summariser again", async () => {
         FoldBackoff.reset();
         settings.set("KEEP_RECENT_EXCHANGES", 2);

@@ -92,7 +92,13 @@ function StatusChips() {
     const health = state.health;
     const main = state.main;
 
-    if (!health && !main) return null;
+    /* Until the state loads, a placeholder holds the chips' row: inserting
+       the row later pushed the whole widget list down (CLS 0.58 under
+       Lighthouse mobile emulation). */
+    if (!health && !main) {
+        return state.loaded ? null : html`
+            <div class="home-chips home-chips-pending" role="status"><span class="home-muted">Loading…</span></div>`;
+    }
 
     const runs = health?.gateway?.active_runs;
     const sandbox = health?.sandbox;
@@ -228,8 +234,7 @@ function Dashboard() {
         <${StatusChips} />
         <${ConnectModel} />
         <${QuickActions} />
-        <${ContinueCard} />
-        ${!state.loaded && html`<p class="home-muted">Loading…</p>`}`;
+        <${ContinueCard} />`;
 }
 
 

@@ -42,7 +42,7 @@
     background: var(--s-surface);
     box-shadow: var(--shadow-1);
   }
-  .bar-primary .chip { border: 1px solid transparent; background: transparent; white-space: nowrap; }
+  .bar-primary .chip { border: 1px solid transparent; background: transparent; white-space: nowrap; min-width: 44px; min-height: 44px; justify-content: center; }
   .bar-primary .chip:hover { border-color: var(--s-accent); background: var(--s-accent-soft); }
   .bar-primary .chip.alert { border-color: var(--s-warn-line); color: var(--s-warn); }
 
@@ -59,7 +59,7 @@
     gap: 6px;
     margin: 0 6px 0 0;
     min-width: 0;
-    min-height: 34px;
+    min-height: 44px;
     padding: 4px 12px;
     border-radius: var(--r-pill);
     background: var(--s-surface);
@@ -126,7 +126,7 @@
     justify-content: flex-start;
     width: 100%;
     max-width: none;
-    min-height: 36px;
+    min-height: 44px;
     padding: 6px 10px;
     border: 1px solid var(--s-line);
     border-radius: var(--r-sm);
@@ -174,12 +174,13 @@
 .composer-box .composer-tools { margin: 0; padding: 4px 8px 8px; gap: 2px; }
 /* Mode, Changes and Review sit close: no label before the select, a tight icon gap */
 .composer-box .composer-tools .chip.button,
-.composer-box .composer-tools .composer-mode { gap: 2px; padding: 3px 7px; }
+.composer-box .composer-tools .composer-mode { gap: 2px; padding: 3px 7px; min-height: 44px; font-size: 12px; }
 /* as specific as the shared #id::before icon rule, whose 7px right margin
    widened the icon-to-label gap and pushed the pencil off centre */
 .composer-box .composer-tools :is(.chip.button, #taskChangesButton, #reviewButton, #correctButton)::before { margin: 0; }
 .composer-box .composer-tools .chip.button,
 .composer-box .composer-tools .composer-mode { background: var(--s-surface); }
+.composer-box .composer-tools .composer-mode select { min-height: 44px; font-size: 12px; }
 
 /* Commands, Options, Attach and Run: square icons beside the box, centred both ways, Run last */
 .composer-send { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; }
@@ -189,9 +190,10 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
   border-radius: 10px;
   /* the label stays the accessible name (Run task, Stop, …); the icon shows */
@@ -249,7 +251,7 @@
   .composer-options-toggle { display: inline-flex; }
   .composer-advanced { display: none; }
   .composer-box textarea { min-height: 64px; padding: 11px 12px 4px; }
-  .composer-send .icon-button { width: 34px; min-width: 34px; height: 34px; }
+  .composer-send .icon-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
 }
 
 /* ========================================================= options sheet */
