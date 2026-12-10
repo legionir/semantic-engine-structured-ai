@@ -17,6 +17,7 @@
 
 import { mount, mountInModal } from "./dom.js";
 import { RootSheet } from "./files-view.js";
+import { openDialog } from "./dialog.js";
 
 
 export function insertMention(filePath) {
@@ -66,7 +67,7 @@ export function openRootSheet({ files, projects, choose }) {
 
     let dispose = () => {};
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: "Projects",
         subtitle: "Browse another project's files",
         size: "small",

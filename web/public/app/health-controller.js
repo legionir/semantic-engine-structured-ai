@@ -14,6 +14,7 @@ import { html, mountInModal } from "./dom.js";
 import { apiFetch } from "./auth-transport.js";
 import { formatBytes } from "./operator-api.js";
 import { retryAfterMs } from "./backoff.js";
+import { openDialog } from "./dialog.js";
 
 let timer = null;
 
@@ -104,7 +105,7 @@ export function openHealthSummary() {
 
     let dispose = () => {};
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: "Server health",
         subtitle: "Refreshed every 30 seconds",
         className: "health-modal",

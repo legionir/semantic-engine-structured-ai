@@ -23,6 +23,7 @@ import { el } from "./console-core.js";
 import { apiFetch } from "./auth-transport.js";
 import { writeTaskDraft } from "./composer-controller.js";
 import { notify, isNetworkError } from "../ui/notify.js";
+import { openDialog } from "./dialog.js";
 
 
 const cache = { key: null, at: 0, data: null, pending: null };
@@ -380,7 +381,7 @@ export async function openSkillsModal() {
 
     const body = node("div", "skills-body");
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: "Skills",
         subtitle: `${data.skills.length} skills · ${(data.libraries || []).map(library => `${library.title}: ${library.skills}`).join(" · ")}`,
         size: "medium",

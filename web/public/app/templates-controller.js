@@ -22,6 +22,7 @@ import {
 } from "./task-templates.js";
 import { openTemplateEditorModal as openEditorModal } from "./template-editor-modal.js";
 import { SAMPLE_TASK_TEMPLATES, seedSampleTemplates } from "./task-template-samples.js";
+import { openDialog } from "./dialog.js";
 
 
 let activeListModal = null;
@@ -433,7 +434,7 @@ export function openTemplatesModal() {
     body.className = "templates-body";
 
     const all = listTemplates();
-    const handle = Modal.open({
+    const handle = openDialog({
         title: "Task Templates",
         subtitle: templatesSubtitle(all.length, all.length),
         size: "medium",

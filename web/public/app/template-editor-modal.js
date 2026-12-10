@@ -8,6 +8,7 @@
 
 import { el } from "./console-core.js";
 import { saveTemplate } from "./task-templates.js";
+import { openDialog } from "./dialog.js";
 
 
 let activeEditorModal = null;
@@ -122,7 +123,7 @@ export function openTemplateEditorModal(template = null, { onSaved = null } = {}
         errorEl.hidden = !message;
     }
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: isEdit ? "Edit Template" : "New Template",
         subtitle: isEdit ? `Update "${template.name}"` : "Save a reusable task description for quick reuse",
         size: "medium",

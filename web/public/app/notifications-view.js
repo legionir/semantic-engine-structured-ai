@@ -19,6 +19,7 @@ import { NOTIFY_KINDS, permissionHelp, permissionState, readKinds } from "./noti
 import {
     notificationApi, sendTestNotification, setNotificationsEnabled, setNotifyKind
 } from "./conversations-controller.js";
+import { openDialog } from "./dialog.js";
 
 
 export function NotificationsBody({ view, actions }) {
@@ -78,7 +79,7 @@ export function openNotifications() {
 
     let dispose = () => {};
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: "Notifications",
         subtitle: "When a conversation in the background needs you",
         className: "notifications-modal",

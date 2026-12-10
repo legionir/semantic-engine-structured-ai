@@ -17,6 +17,7 @@
 
 import { noticeDialog } from "./operator-api.js";
 import { apiFetch } from "./auth-transport.js";
+import { openDialog } from "./dialog.js";
 
 export async function request(url, options = {}) {
 
@@ -151,7 +152,7 @@ export async function runPromptCommand(prompt) {
 
     form.addEventListener("submit", event => { event.preventDefault(); void submit(); });
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: `/${prompt.server}:${prompt.name}`,
         subtitle: prompt.description || "MCP prompt",
         size: "small",
@@ -277,7 +278,7 @@ function showElicitation(item) {
 
     form.addEventListener("submit", event => { event.preventDefault(); void answer("accept"); });
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: `${item.server} asks`,
         subtitle: "An MCP server needs an answer to continue. Do not enter passwords or secrets here.",
         size: "small",

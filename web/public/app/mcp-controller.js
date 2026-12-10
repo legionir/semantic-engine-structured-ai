@@ -15,6 +15,7 @@ import { createCatalogActions } from "./mcp-catalog-controller.js";
 import { createExtrasActions } from "./mcp-extras.js";
 import { handleMcpEvent } from "./mcp-commands.js";
 import { apiFetch } from "./auth-transport.js";
+import { openDialog } from "./dialog.js";
 
 
 async function mcpRequest(url, options = {}) {
@@ -330,7 +331,7 @@ export function openMcp() {
 
     let dispose = () => {};
 
-    const handle = Modal.open({
+    const handle = openDialog({
         title: "MCP servers",
         subtitle: "Loading…",
         size: "medium",
