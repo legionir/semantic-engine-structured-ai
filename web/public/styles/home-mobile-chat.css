@@ -294,8 +294,21 @@
   background: var(--s-bad-soft);
 }
 
-.chat-error-text { flex: 1; min-width: 0; padding-block: var(--sp-2); }
+/* a long error scrolls inside the banner instead of filling the screen */
+.chat-error-text { flex: 1; min-width: 0; padding-block: var(--sp-2); max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
 .chat-error .chat-retry { flex: none; margin: 0; }
+.chat-error .chat-error-dismiss {
+  flex: none;
+  margin: 0;
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--s-text-muted);
+  font-size: 20px;
+  line-height: 1;
+}
 
 /* HC-4: the typing indicator replaces the "Thinking…" bubble */
 .bubble.typing {

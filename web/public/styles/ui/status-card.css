@@ -83,7 +83,7 @@
 .run-outcome-error {
     margin: 8px 0 0;
     padding: 10px;
-    max-height: 180px;
+    max-height: min(180px, 30vh);
     overflow: auto;
     font-size: 12px;
     line-height: 1.4;
@@ -93,6 +93,80 @@
     color: var(--s-text);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+/*
+| A long failure (a provider error plus the plan's remaining steps) must
+| not fill a phone screen: collapsed, the body shows a few lines; expanded,
+| it scrolls inside a box of at most 40% of the viewport. The head (with
+| ×) and the actions (with Retry) stay outside it, always reachable.
+*/
+.run-outcome-dismiss {
+    flex: none;
+    margin-left: auto;
+    min-width: var(--tap-min);
+    min-height: var(--tap-min);
+    padding: 0;
+    font-size: 20px;
+    line-height: 1;
+    color: var(--s-text-muted);
+}
+
+.run-outcome-detail + .run-outcome-dismiss {
+    margin-left: 0;
+}
+
+.run-outcome-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    max-height: 40vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.run-outcome-body.is-clamped {
+    max-height: calc(13px * 1.45 * 5);
+    overflow: hidden;
+}
+
+.run-outcome-steps {
+    min-width: 0;
+}
+
+.run-outcome-steps-title,
+.run-outcome-steps-more {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--s-text-muted);
+}
+
+.run-outcome-steps-list {
+    margin: 2px 0;
+    padding-left: 18px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--s-text);
+    overflow-wrap: anywhere;
+}
+
+.run-outcome-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.run-outcome-actions:empty {
+    display: none;
+}
+
+.run-outcome-more {
+    min-height: var(--tap-min);
+    padding: 0 12px;
+    font-size: 12.5px;
+    color: var(--s-text-muted);
 }
 
 .run-outcome-action {

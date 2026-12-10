@@ -417,11 +417,20 @@ function Chat() {
             onSend=${sendFromComposer}
             onStop=${stopSend}
             onRetry=${state.failed ? retry : null}
+            onDismiss=${dismissError}
             onRemoveFile=${removeFile}
             onAddFiles=${addFiles}
             onKeyDown=${onKeyDown}
             onPaste=${onPaste} />
         </div>`;
+}
+
+
+/* × on the error banner: the error is hidden; a failed send keeps its text in the box */
+function dismissError() {
+
+    state.error = "";
+    draw();
 }
 
 
