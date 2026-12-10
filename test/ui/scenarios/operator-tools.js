@@ -580,8 +580,19 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         const row = reopened.querySelector('button[aria-label="More actions for README.md"]').closest(".file-entry");
         assert.deepEqual([...row.querySelectorAll(".file-entry-actions button")].map(button => button.textContent), ["@", "⋯"]);
         const menuFor = async name => {
+            /* a previous entry menu may still be animating closed (the sheet
+               slides out over ~160ms while settle() only yields milliseconds):
+               dismiss it and wait for its removal, so the query below cannot
+               return the stale sheet instead of the one just opened */
+            for (;;) {
+                const stale = document.querySelector(".s-sheet.entry-menu-sheet");
+                if (!stale) break;
+                const backdrop = stale.closest(".s-sheet-backdrop") || document.querySelector(".s-sheet-backdrop");
+                backdrop.dispatch("click");
+                await waitFor(() => !stale.isConnected, { label: "the previous entry menu to close" });
+            }
             reopened.querySelector(`button[aria-label="More actions for ${name}"]`).dispatch("click");
-            await settle(10);
+            await waitFor(() => document.querySelector(".s-sheet.entry-menu-sheet"), { label: "the entry menu to open" });
             return document.querySelector(".s-sheet.entry-menu-sheet");
         };
         let menu = await menuFor("src");
@@ -630,6 +641,11 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
 
         close("files");
         assert.equal(backdrops().length, 0);
+        /* the README entry menu is still animating closed after Rename was
+           dismissed: wait for its removal so the next scenario file starts
+           with no sheet behind it (a leaked sheet backdrop fails the Agents
+           panel count and cascades through items 39/40/personas) */
+        await waitFor(() => document.querySelectorAll(".s-sheet-backdrop").length === 0, { label: "the entry menu sheet to close" });
     });
 
     server.on("PUT", "/api/files/upload", ({ query, raw, headers }) => {
