@@ -162,7 +162,19 @@
     box-shadow: none;
   }
   .more-sheet-content { display: flex; flex-direction: column; gap: 8px; }
-  .more-sheet-search { width: 100%; min-height: 44px; font-size: 16px; }
+  /* the conversation sheet's search field, the same look (ui/conversation-sheet.css) */
+  .more-sheet-search {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 var(--sp-3);
+    border: 1px solid var(--s-line-soft);
+    border-radius: var(--r-md);
+    background: var(--s-surface);
+    color: var(--s-text);
+    font: inherit;
+    font-size: 16px;
+  }
+  .more-sheet-search:focus-visible { outline: 2px solid var(--s-accent); outline-offset: 1px; }
   .more-sheet-empty { margin: 0; padding: 8px 2px; color: var(--s-text-muted); font-size: 13px; }
   .more-sheet-empty[hidden],
   .more-sheet .more-filtered { display: none !important; }
