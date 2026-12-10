@@ -35,7 +35,11 @@ async function main() {
   const puppeteer = loadPuppeteer(); const exe = findBrowser();
   if (!puppeteer || !exe) { console.error("browser unavailable"); process.exit(2); }
   fs.mkdirSync(OUT, { recursive: true });
-  const WS = fs.mkdtempSync(path.join(os.tmpdir(), "visual-ws-")); const DH = fs.mkdtempSync(path.join(os.tmpdir(), "visual-data-"));
+  /* Deterministic shots: fixed workspace paths. mkdtempSync appends a random
+     suffix that the terminal prompt and empty-state labels echo, so every run
+     would differ. Fixed directories (emptied first) render identically. */
+  const WS = path.join(os.tmpdir(), "visual-ws"); const DH = path.join(os.tmpdir(), "visual-data");
+  for (const dir of [WS, DH]) { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); }
   Object.assign(process.env, { WORKSPACE_ROOT: WS, STRUCTURED_AI_DATA_HOME: DH, AGENT_VERBOSE: "0", AGENT_PRINT_FINAL: "0", AGENT_APPROVAL: "auto", RUN_SNAPSHOTS: "false" });
   useTestModels();
   const model = http.createServer((req, res) => { req.resume(); req.on("end", () => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ model: "test-model", choices: [{ message: { role: "assistant", content: "A short answer." } }] })); }); });
@@ -56,6 +60,22 @@ async function main() {
       const h = HEIGHTS[w];
       const page = await browser.newPage();
       await page.evaluateOnNewDocument(t => localStorage.setItem("structured-ai-theme", t), theme);
+      /* Deterministic shots: freeze the wall clock. Relative-time labels
+         ("3s ago"), process runtimes and countdowns would otherwise differ
+         run to run by the seconds the capture itself takes. Server-side time
+         is untouched (only the page's Date is replaced), and timers still
+         fire — everything just reads the same instant. */
+      await page.evaluateOnNewDocument(() => {
+        const FIXED = new Date("2026-06-15T12:00:00.000Z").getTime();
+        const RealDate = Date;
+        class FrozenDate extends RealDate {
+          constructor(...args) { super(...(args.length ? args : [FIXED])); }
+          static now() { return FIXED; }
+        }
+        FrozenDate.UTC = RealDate.UTC;
+        FrozenDate.parse = RealDate.parse;
+        window.Date = FrozenDate;
+      });
       /* Deterministic shots: no transitions/animations mid-flight, no blinking caret. */
       await page.evaluateOnNewDocument(() => {
         const apply = () => {
@@ -82,12 +102,56 @@ async function main() {
           if (e.childNodes.length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(s.fontSize) > 0 && parseFloat(s.fontSize) < 12 && r.top < innerHeight && !e.closest(".terminal-host,.xterm")) { if (o.tinyEl.length < 8) o.tinyEl.push(String(e.id || e.className || e.tagName).slice(0, 50) + '|' + parseFloat(s.fontSize) + 'px|' + (e.innerText || '').trim().slice(0, 30)); o.tinyText++; }
           if ((s.textOverflow === "ellipsis" || s.overflow === "hidden") && e.scrollWidth > e.clientWidth + 2 && e.innerText && e.innerText.trim() && !(e.getAttribute("title") || e.getAttribute("aria-label"))) { if (o.clippedEl.length < 8) o.clippedEl.push(String(e.id || e.className || e.tagName).slice(0, 50) + '|' + (e.innerText || '').trim().slice(0, 40) + '|title=' + (e.getAttribute('title') || e.getAttribute('aria-label') || '')); o.clipped++; }
         } return o; });
-      const shot = async name => { const file = `${theme}-${w}-${name}.png`; await sleep(900); await page.screenshot({ path: path.join(OUT, file) }); const a = await audit(); report.push({ file, theme, width: w, ...a, errors: errs.splice(0) }); };
+      /* Deterministic shots: fixed sleeps race async data (widget loads,
+         event streams, pty connect). Wait until loading placeholders are
+         gone, then normalize volatile text right before the screenshot. */
+      const FIXED_ISO = new Date("2026-06-15T12:00:00.000Z").toISOString();
+      const FIXED_EPOCH_S = Math.floor(new Date("2026-06-15T12:00:00.000Z").getTime() / 1000);
+      await page.setRequestInterception(true);
+      page.on("request", req => {
+        const url = req.url();
+        const match = url.match(/\/api\/dashboard\/widgets\/([^/?]+)\/data/);
+        if (!match) { req.continue().catch(err => console.error("visual request continue failed:", err.message)); return; }
+        const id = decodeURIComponent(match[1]);
+        const body = id === "bitcoin"
+          ? { ok: true, values: [67234, 2.14, FIXED_EPOCH_S], fetched_at: FIXED_ISO }
+          : id === "weather"
+            ? { ok: true, values: [18, 0, 17, 62, 12], fetched_at: FIXED_ISO }
+            : { ok: true, values: [], rows: [], fetched_at: FIXED_ISO };
+        req.respond({ status: 200, contentType: "application/json", body: JSON.stringify(body) }).catch(err => console.error("visual stub respond failed:", err.message));
+      });
+      const ready = async () => {
+        try {
+          await page.waitForFunction(() => !document.querySelector('.widget-values[aria-hidden="true"], .widget-list[aria-hidden="true"], .empty.loading'), { timeout: 8000 });
+        } catch (err) {
+          console.error("visual ready wait timed out:", err.message);
+        }
+      };
+      const normalize = async () => {
+        try {
+          await page.evaluate(() => {
+        /* OS pids differ every run and the app echoes them (process meta,
+           terminal status). Canvases have no text nodes, so xterm output
+           is untouched: only DOM text is rewritten, deterministically. */
+        const skip = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "OPTION"]);
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        for (const node of nodes) {
+          if (!node.parentNode || skip.has(node.parentNode.tagName)) continue;
+          if (/\bpid \d+\b/.test(node.nodeValue)) node.nodeValue = node.nodeValue.replace(/\bpid \d+\b/g, "pid 4242");
+        }
+          });
+        } catch (err) {
+          console.error("visual normalize failed:", err.message);
+        }
+      };
+      const shot = async name => { const file = `${theme}-${w}-${name}.png`; await sleep(900); await ready(); await normalize(); await page.screenshot({ path: path.join(OUT, file) }); const a = await audit(); report.push({ file, theme, width: w, ...a, errors: errs.splice(0) }); };
       for (const [n, u] of PAGES) { await page.goto(B + u, { waitUntil: "load" }); await shot(n); }
       /* Q7-6: phones keep the bottom-tab clicks; at >=768px the console uses the
          desktop side nav, so the mobile tab selectors do not exist — capture the
          console once as console-wide instead of forcing clicks that cannot work. */
-      if (!wide) { for (const [n, sel] of CLICKS) { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await sleep(1200); try { await page.click(sel, { timeout: 4000 }); } catch (e) { report.push({ file: `${theme}-${w}-${n}.png`, clickErr: String(e.message || e).slice(0, 120) }); } await shot(n); } }
+      if (!wide) { for (const [n, sel] of CLICKS) { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await sleep(1200); try { await page.click(sel, { timeout: 4000 }); } catch (e) { report.push({ file: `${theme}-${w}-${n}.png`, clickErr: String(e.message || e).slice(0, 120) }); } if (n === "console-terminal") { try { await page.waitForFunction(() => document.querySelector(".terminal-connection")?.classList.contains("idle"), { timeout: 20000 }); } catch (err) { console.error("visual terminal idle wait timed out:", err.message); } try { await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }); } catch (err) { console.error("visual blur failed:", err.message); } } await shot(n); } }
       else { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await shot("console-wide"); }
       await page.close();
     } }

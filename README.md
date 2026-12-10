@@ -562,7 +562,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `CONTEXT_COMPACT_AT` | number | `0.7` | Share of the context budget that triggers compaction at the start of an iteration. |
 | `CONTEXT_COMPACT_TARGET` | number | `0.6` | Share of the context budget that compaction brings the conversation down to once CONTEXT_COMPACT_AT is crossed. Keep it below CONTEXT_COMPACT_AT so the next turn does not cross the threshold again (hysteresis); at or above it, compaction stops just under the threshold. |
 | `CONTEXT_COMPACT_TOKENS` | number | `0` | Absolute estimated-request-token count that triggers compaction at the start of an iteration, independent of CONTEXT_COMPACT_AT. 0 disables it (percentage trigger only). |
-| `CONTEXT_SUMMARY_ROLE` | enum | `"L2"` | Endpoint role the mid-run compaction summary (memory fold) is sent through (`L2` or `SUMMARY`). |
+| `CONTEXT_SUMMARY_ROLE` | enum | `"SUMMARY"` | Endpoint role the mid-run compaction summary (memory fold) is sent through (`SUMMARY` default; `L2` needs ENDPOINT_L2_MODEL). |
 | `AUTO_CONTINUE` | boolean | `false` | In the console, start the next cycle automatically while the plan still has open steps. |
 | `CONTEXT_SUMMARY` | boolean | `true` | Ask the model to summarise the oldest exchanges instead of reducing them to one line. |
 | `CONTEXT_SUMMARY_MAX_TOKENS` | number | `700` | Upper bound on the digest the summariser may write. |

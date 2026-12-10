@@ -174,8 +174,8 @@ module.exports = [
             "L2",
             "SUMMARY"
         ],
-        "default": "L2",
-        "description": "Endpoint role the mid-run compaction summary (memory fold) is sent through. L2 uses the depth-2 sub-agent layer, which inherits MAIN when unconfigured; SUMMARY uses the dedicated summary profile. L3 is deliberately not offered here (no L3 decision, RT-13)."
+        "default": "SUMMARY",
+        "description": "Endpoint role the mid-run compaction summary (memory fold) is sent through. SUMMARY uses the dedicated summary profile (the previous behavior); L2 uses the depth-2 sub-agent layer and requires ENDPOINT_L2_MODEL. L3 is deliberately not offered here (no L3 decision, RT-13)."
     },
     {
         "key": "AUTO_CONTINUE",

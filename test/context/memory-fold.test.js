@@ -293,7 +293,10 @@ const TRUNCATED_WHOLE_MEMORY =
         }
     });
 
-    await test("RT-13: the compaction fold summary goes through the configured summary role (default L2, never L3)", async () => {
+    /* SUMMARY is the default (the previous behavior): L2 needs an L2
+       model configured, and the runtime suite proves a fold without one
+       fails loudly instead of silently changing layers. */
+    await test("RT-13: the compaction fold summary goes through the configured summary role (default SUMMARY, never L3)", async () => {
         FoldBackoff.reset();
         settings.set("KEEP_RECENT_EXCHANGES", 2);
         let seenRole = null;
@@ -302,13 +305,14 @@ const TRUNCATED_WHOLE_MEMORY =
             return { text: "{\"facts\": [\"fold used the summary role\"]}", finish_reason: "stop" };
         });
         try {
-            assert.equal(MemoryFold.summaryOptions().role, "L2");
-            memoryRepository.saveMemory(memoryRepository.emptyMemory());
-            const report = await contextKit.foldIntoMemory(transcript("l2", 6, 300), "main_agent");
-            assert.ok(report && report.absorbed > 0);
-            assert.equal(seenRole, "L2");
-            settings.set("CONTEXT_SUMMARY_ROLE", "SUMMARY");
+            assert.equal(settings.get("CONTEXT_SUMMARY_ROLE"), "SUMMARY");
             assert.equal(MemoryFold.summaryOptions().role, "SUMMARY");
+            memoryRepository.saveMemory(memoryRepository.emptyMemory());
+            const report = await contextKit.foldIntoMemory(transcript("sum", 6, 300), "main_agent");
+            assert.ok(report && report.absorbed > 0);
+            assert.equal(seenRole, "SUMMARY");
+            settings.set("CONTEXT_SUMMARY_ROLE", "L2");
+            assert.equal(MemoryFold.summaryOptions().role, "L2");
             assert.throws(() => settings.set("CONTEXT_SUMMARY_ROLE", "L3"), /must be one of/);
         } finally {
             FoldBackoff.reset();
