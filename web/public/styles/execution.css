@@ -77,7 +77,7 @@
 
 .badge.shape { text-transform: lowercase; }
 .badge.shape.parallel { color: var(--info); border-color: var(--s-line); background: var(--s-tint-info-08); }
-.badge.shape.sequential { color: var(--s-accent-2); border-color: var(--s-line); background: var(--s-tint-accent2-08); }
+.badge.shape.sequential { color: var(--s-accent-2-text); border-color: var(--s-line); background: var(--s-tint-accent2-08); }
 .badge.shape.graph { color: var(--s-warn); border-color: var(--s-warn-line); background: var(--s-warn-soft); }
 .badge.parent { color: var(--s-text-muted); }
 .badge.depth { color: var(--s-text-muted); }

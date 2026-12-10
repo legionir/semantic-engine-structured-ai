@@ -158,7 +158,7 @@ button.log-entry-head:hover { background: var(--s-surface-2); transform: none; f
 .log-level.level-warn { color: var(--s-warn); }
 .log-level.level-info { color: var(--s-accent); }
 .log-level.level-debug { color: var(--s-text-muted); }
-.log-source { font-family: var(--mono); font-size:var(--fs-xs); color: var(--s-accent-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-source { font-family: var(--mono); font-size:var(--fs-xs); color: var(--s-accent-2-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-entry.open .log-message { white-space: normal; overflow-wrap: anywhere; }
 .log-facts { font-size:var(--fs-xs); color: var(--s-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -371,7 +371,8 @@ const GROUPS = [
             "test/ci/file-size.test.js",
             "test/ci/architecture.test.js",
             "test/ci/visual-diff.test.js",
-            "test/ci/contrast-check.test.js"
+            "test/ci/contrast-check.test.js",
+            "test/ci/route-gates.test.js"
         ]
     },
     {
