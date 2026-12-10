@@ -133,7 +133,7 @@ async function processToolCall(ctx) {
     const repeats = RunState.trackRepeatedFailure(progress, results);
 
     /* RT-18/R18: plan progress sync; RT-17/R4: direct main write warns once */
-    if (ctx.kind === "main") {
+    if (ctx.kind === "main" || ctx.kind === "sub") {
         const planReminder = PlanProgressSync.observeToolResults({ h, scope, toolCalls, results, progress });
         if (planReminder) messages.push(planReminder);
     }

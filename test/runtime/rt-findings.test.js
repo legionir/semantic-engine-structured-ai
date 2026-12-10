@@ -350,6 +350,60 @@ async function main() {
         assert.deepEqual([...progress.writtenFiles].sort(), ["src/app.js", "src/index.js"]);
     });
 
+    await test("a write from a sub-agent updates the plan step too (RT-18)", async () => {
+
+        const PlanRepository = require("../../agent/tools/planning/PlanRepository");
+
+        PlanRepository.savePlan({
+            ...require("../../agent/tools/planning/PlanModel").emptyPlan(),
+            phases: [{ id: "p1", name: "p", steps: [
+                { id: "s1", title: "Write Parser.js", status: "pending" }
+            ] }]
+        });
+
+        const engineContext = require("../../agent/runtime/engineContext");
+        const execPath = require.resolve("../../agent/runtime/ToolGraphExecutor");
+        const realExec = require(execPath);
+        const previous = require.cache[execPath].exports;
+
+        require.cache[execPath].exports = {
+            ...realExec,
+            executeToolGraph: async toolCalls =>
+                toolCalls.map(call => ({ id: call.id, name: call.name, success: true, result: { path: call.arguments.path } })),
+            appendToolConversation: () => {}
+        };
+
+        engineContext.bind({
+            settings: { get: () => undefined },
+            events: { emit() {} },
+            logLine() {},
+            currentPlanSummary: () => null,
+            parseArguments: value => (typeof value === "string" ? JSON.parse(value) : value || {}),
+            repairMarkdownPathArguments: (name, args) => ({ arguments: args, repaired_fields: [] })
+        });
+
+        try {
+            const { process } = require("../../agent/runtime/ActionProcessor");
+            const outcome = await process({
+                kind: "sub",
+                action: { action: "tool_call", tool_calls: [{ id: "c1", name: "fs_write", arguments: { path: "src/Parser.js", content: "x" } }] },
+                message: {},
+                messages: [],
+                progress: {},
+                agentName: "sub",
+                scope: "sub_scope",
+                depth: 1,
+                allowedTools: ["fs_write"],
+                iteration: 1
+            });
+
+            assert.equal(outcome.type, "continue");
+            assert.equal(PlanRepository.loadPlan().phases[0].steps[0].status, "done", "the single named file was written");
+        } finally {
+            require.cache[execPath].exports = previous;
+        }
+    });
+
     await test("RT-13: writes no open step names earn a plan_update reminder and a plan:stale event", () => {
 
         const PlanRepository = require("../../agent/tools/planning/PlanRepository");
