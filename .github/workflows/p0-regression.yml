@@ -177,6 +177,7 @@ jobs:
       - name: Run Lighthouse spot check
         env:
           LH_EXTERNAL_PORT: "9222"
+          LH_VERBOSE: "1"
         run: |
           CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
           test -n "$CHROME_PATH" && export CHROME_PATH

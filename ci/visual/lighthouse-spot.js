@@ -66,8 +66,10 @@ async function main() {
         "--chrome-flags=--no-sandbox --disable-gpu --disable-dev-shm-usage",
         "--max-wait-for-load=45000", "--quiet"];
       if (extPort) lhArgs.push("--port=" + extPort);
-      const r = spawnSync("npx", lhArgs, { encoding: "utf8", timeout: 240000, shell: true });
+      if (process.env.LH_VERBOSE) { const qi = lhArgs.indexOf("--quiet"); if (qi >= 0) lhArgs.splice(qi, 1); lhArgs.push("--verbose"); }
+      const r = spawnSync("npx", lhArgs, { encoding: "utf8", timeout: 240000, shell: true, maxBuffer: 64 * 1024 * 1024 });
       if (r.error || r.status !== 0 || !fs.existsSync(jsonPath)) {
+        if (process.env.LH_VERBOSE) { console.log("--- lighthouse " + name + " stdout tail ---\n" + String((r.stdout || "").slice(-3000))); console.log("--- lighthouse " + name + " stderr tail ---\n" + String((r.stderr || "").slice(-3000))); }
         out.pages[name] = { ok: false, error: ("error " + (r.error && r.error.message) + " exit " + r.status + " " + (r.stderr || r.stdout || "")).slice(0, 400) };
         continue;
       }
