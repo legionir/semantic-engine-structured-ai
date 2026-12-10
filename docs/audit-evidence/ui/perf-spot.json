@@ -1,0 +1,99 @@
+{
+  "bar": {
+    "lcpMs": 2500,
+    "inpMs": 200,
+    "cls": 0.1
+  },
+  "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "emulation": "moto-g-power/4x-cpu/slow4g",
+  "pages": {
+    "home-dashboard": {
+      "ok": true,
+      "tookMs": 19063,
+      "fcpMs": 1996,
+      "lcpMs": 2060,
+      "lcpEl": "P",
+      "cls": 0.0298,
+      "tbtMs": 5,
+      "postClickCls": 0.0298,
+      "topShifts": [
+        {
+          "v": 0.014932726831478992,
+          "t": 2216,
+          "src": "DIV.home-actions:NaN DIV.home-widgets:NaN"
+        },
+        {
+          "v": 0.014862208280363156,
+          "t": 2289,
+          "src": "P.home-muted.widget-dir:0"
+        }
+      ],
+      "clicked": "click:Menu",
+      "inpMs": 38,
+      "hadInteraction": true,
+      "pass": {
+        "lcp": true,
+        "inp": true,
+        "cls": true
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "setupErr": null
+    },
+    "home-chat": {
+      "ok": true,
+      "tookMs": 18867,
+      "fcpMs": 2100,
+      "lcpMs": 2100,
+      "lcpEl": "P",
+      "cls": 0,
+      "tbtMs": 116,
+      "postClickCls": 0,
+      "topShifts": [],
+      "clicked": "type:Message + click:Menu",
+      "inpMs": 35,
+      "hadInteraction": true,
+      "pass": {
+        "lcp": true,
+        "inp": true,
+        "cls": true
+      },
+      "errors": [],
+      "setupErr": null
+    },
+    "console-chat": {
+      "ok": true,
+      "tookMs": 22897,
+      "fcpMs": 5840,
+      "lcpMs": 5868,
+      "lcpEl": "",
+      "cls": 0.0014,
+      "tbtMs": 52,
+      "postClickCls": 0.0014,
+      "topShifts": [
+        {
+          "v": 0.001425082936062091,
+          "t": 6953,
+          "src": "DIV.chat:NaN"
+        },
+        {
+          "v": 0.000014956485201502584,
+          "t": 6167,
+          "src": "A.chip.button:NaN"
+        }
+      ],
+      "clicked": "type:Describe a task, for example:  + click:Sandbox settings",
+      "inpMs": 246,
+      "hadInteraction": true,
+      "pass": {
+        "lcp": false,
+        "inp": false,
+        "cls": true
+      },
+      "errors": [],
+      "setupErr": null
+    }
+  },
+  "pass": false
+}
