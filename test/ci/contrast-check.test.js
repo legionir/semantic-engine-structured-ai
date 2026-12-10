@@ -56,11 +56,36 @@ test("check() grades the documented pairs in both themes", () => {
         + ':root[data-theme="light"] { --s-bg: #ffffff; --s-text: #777777; --s-surface: #ffffff; --s-surface-2: #ffffff; --s-text-muted: #000000; --s-text-faint: #000000; --s-accent: #000000; --s-accent-ink: #ffffff; --s-ok-strong: #000000; --s-ok-soft: #ffffff; --s-bad-strong: #000000; --s-bad-soft: #ffffff; --s-warn: #000000; }';
 
     const rows = gate.check(gate.parseThemes(css));
-    const byKey = Object.fromEntries(rows.map(row => [`${row.theme}:${row.fg}`, row]));
+    const byKey = Object.fromEntries(rows.map(row => [`${row.theme}:${row.fg}:${row.bg}`, row]));
 
-    assert.equal(byKey["dark:--s-text"].status, "pass");
-    assert.equal(byKey["dark:--s-bad-strong"].status, "fail", "mid grey on black misses 4.5");
-    assert.equal(byKey["light:--s-text"].status, "fail", "mid grey on white misses 4.5");
+    assert.equal(byKey["dark:--s-text:--s-bg"].status, "pass");
+    assert.equal(byKey["dark:--s-bad-strong:--s-bad-soft"].status, "fail", "mid grey on black misses 4.5");
+    assert.equal(byKey["light:--s-text:--s-bg"].status, "fail", "mid grey on white misses 4.5");
+    assert.equal(byKey["dark:--s-text:--s-code-well"].status, "unresolved", "an undefined token is reported, not passed");
+});
+
+test("form-control edges are held to 3:1 (WCAG 1.4.11), not 4.5", () => {
+
+    const edge = gate.PAIRS.filter(([fg]) => fg === "--s-line-strong");
+    assert.ok(edge.length >= 3, "the control edge is checked on several surfaces");
+    assert.ok(edge.every(([, , bar]) => bar === gate.BAR_UI && bar === 3));
+
+    const css = ":root { --s-bg: #000000; --s-surface: #000000; --s-surface-2: #000000; --s-surface-3: #000000; --s-line-strong: #5a5a5a; }"
+        + ' :root[data-theme="light"] { --s-bg: #ffffff; --s-surface: #ffffff; --s-surface-2: #ffffff; --s-surface-3: #ffffff; --s-line-strong: #bbbbbb; }';
+    const rows = gate.check(gate.parseThemes(css)).filter(row => row.fg === "--s-line-strong");
+
+    assert.ok(rows.filter(row => row.theme === "dark").every(row => row.status === "pass"), "#5a5a5a on black is 3:1+");
+    assert.ok(rows.filter(row => row.theme === "light").every(row => row.status === "fail"), "#bbbbbb on white is under 3:1");
+});
+
+test("a theme block ends at its brace: a scoped rule after it does not leak in", () => {
+
+    const css = ":root { --s-line: #111111; } input { --s-line: var(--s-line-strong); }"
+        + ' :root[data-theme="light"] { --s-line: #eeeeee; } select { --s-line: var(--x); }';
+    const themes = gate.parseThemes(css);
+
+    assert.equal(themes.dark["--s-line"], "#111111");
+    assert.equal(themes.light["--s-line"], "#eeeeee");
 });
 
 const passed = results.filter(Boolean).length;

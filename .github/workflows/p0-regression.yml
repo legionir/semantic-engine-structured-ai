@@ -259,8 +259,12 @@ jobs:
   # UI-7.2: accessibility gate (Chrome). axe runs over Home + Console in
   # both themes; serious/critical violations fail the job. axe-core is
   # installed for this job only, like the other browser jobs.
+  # Q7-1: contrast-routes.js checks every screen (ci/visual/harness.js) in
+  # both themes: text AA 4.5:1 / 3:1 large, form-control edges 3:1.
+  # Q7-4: zoom-check.js renders every phone screen at 200% text, 360 px:
+  # no sideways overflow, no clipped labels. Reports: a11y-report artifact.
   a11y:
-    name: Accessibility (axe, Chrome)
+    name: Accessibility (axe, contrast, 200% text, Chrome)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -278,11 +282,30 @@ jobs:
           test -n "$CHROME_PATH" && export CHROME_PATH
           node ci/visual/axe-spot.js
           git diff --exit-code -- package.json package-lock.json
+      - name: Route contrast (every screen, light + dark)
+        if: success() || failure()
+        run: |
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          test -n "$CHROME_PATH" && export CHROME_PATH
+          node ci/visual/contrast-routes.js "$RUNNER_TEMP/a11y-report"
+      - name: 200% text at 360 px (overflow, clipped labels)
+        if: success() || failure()
+        run: |
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          test -n "$CHROME_PATH" && export CHROME_PATH
+          node ci/visual/zoom-check.js "$RUNNER_TEMP/a11y-report"
+          git diff --exit-code -- package.json package-lock.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: axe-spot
           path: docs/audit-evidence/ui/axe-schedules.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a11y-report
+          path: ${{ runner.temp }}/a11y-report
           retention-days: 14
 
   p1-performance:

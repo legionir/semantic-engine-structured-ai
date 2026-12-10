@@ -192,6 +192,10 @@
     gap: 6px 10px;
     margin: 6px 0 10px;
     padding: 10px 12px;
+    /* Q7-4: at 200% text the banner must not push the composer out of the
+       fixed-height chat panel; it scrolls inside a third of the screen */
+    max-height: 30dvh;
+    overflow-y: auto;
     border-radius: var(--r-md);
     border: 1px solid var(--s-warn-line);
     background: var(--s-warn-soft);
@@ -213,6 +217,8 @@
 
 .sandbox-banner-text {
     flex: 1 1 240px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     margin: 0;
     font-size: var(--fs-sm);
     line-height: var(--lh-normal);

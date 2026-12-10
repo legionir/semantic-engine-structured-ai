@@ -264,7 +264,7 @@ body.home-page[data-tab="chat"] .home { padding-bottom: 18px; }
 }
 .widget-value.lead dd { font-size: 26px; letter-spacing: -.01em; line-height: 1.2; }
 .widget dd.up, .widget td.up { color: var(--s-ok); }
-.widget dd.down, .widget td.down { color: var(--s-bad); }
+.widget dd.down, .widget td.down { color: var(--s-bad-strong); }
 
 .widget-list { width: 100%; border-collapse: collapse; font-size: 13px; }
 .widget-list th { text-align: left; font-weight: 600; color: var(--s-text-muted); font-size:var(--fs-xs); padding: 0 6px 6px 0; }

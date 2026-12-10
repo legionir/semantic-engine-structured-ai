@@ -99,9 +99,7 @@
 .palette-item-subtitle {
   font-size:var(--fs-xs);
   color: var(--s-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere; /* Q7-4: wraps at large text sizes instead of being cut */
 }
 
 .palette-item-badge {
@@ -239,7 +237,7 @@
   padding: 7px 9px;
   border: 1px solid var(--s-line-soft);
   border-radius: var(--r-sm);
-  background: var(--s-tint-scrim-55);
+  background: var(--s-code-well);
   font-family: var(--mono);
   font-size:var(--fs-xs);
   line-height: 1.45;
@@ -363,7 +361,7 @@ button.skills-chip.active { border-color: var(--s-accent); background: var(--s-a
 .agent-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px solid var(--s-line); border-radius: var(--r-sm); padding: 7px 10px; background: var(--s-surface-2); cursor: pointer; }
 .agent-row:hover, .agent-row:focus-visible { border-color: var(--s-accent); outline: none; }
 .agent-name { font-family: var(--mono); font-size: 13px; font-weight: 600; }
-.agent-model { font-family: var(--mono); font-size: 12px; color: var(--s-accent); margin-left: auto; }
+.agent-model { font-family: var(--mono); font-size: 12px; color: var(--s-accent-text); margin-left: auto; }
 .agents-detail-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .agents-detail-title { margin: 0; font-size: 15px; font-family: var(--mono); }
 .agents-fields { display: grid; grid-template-columns: minmax(130px, auto) 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }

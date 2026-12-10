@@ -11,7 +11,8 @@
 |   node ci/visual/contrast-check.js
 |
 | Prints every pair with its ratio and exits 1 when an AA pair misses its
-| bar (4.5:1 normal text, 3:1 large/bold text).
+| bar (4.5:1 normal text, 3:1 large/bold text and UI component edges,
+| WCAG 1.4.11). The rendered screens are gated by contrast-routes.js.
 |--------------------------------------------------------------------------*/
 
 const fs = require("fs");
@@ -22,6 +23,7 @@ const TOKENS = path.join(REPO, "web", "public", "styles", "tokens.css");
 
 const BAR_NORMAL = 4.5;
 const BAR_LARGE = 3.0;
+const BAR_UI = 3.0;
 
 /* fg, bg, bar, why. large = bold/large UI text held to 3:1. */
 const PAIRS = [
@@ -34,16 +36,32 @@ const PAIRS = [
     ["--s-accent-ink", "--s-accent", BAR_LARGE, "accent button label (large/bold)"],
     ["--s-ok-strong", "--s-ok-soft", BAR_NORMAL, "success text on its tint"],
     ["--s-bad-strong", "--s-bad-soft", BAR_NORMAL, "error text on its tint"],
-    ["--s-warn", "--s-bg", BAR_NORMAL, "warning text"]
+    ["--s-warn", "--s-bg", BAR_NORMAL, "warning text"],
+    /* Q7-1 route audit: pairs the rendered screens use */
+    ["--s-text-faint", "--s-surface-2", BAR_NORMAL, "faint text on sunken surfaces"],
+    ["--s-bad-strong", "--s-surface", BAR_NORMAL, "negative figures on cards"],
+    ["--s-bad", "--s-surface", BAR_NORMAL, "error hints on cards"],
+    ["--s-bad", "--s-surface-2", BAR_NORMAL, "error hints on sunken surfaces"],
+    ["--s-accent-text", "--s-surface-2", BAR_NORMAL, "accent text on sunken surfaces"],
+    ["--s-accent-ink", "--s-accent-2-strong", BAR_NORMAL, "label on the accent-2 FAB"],
+    ["--s-accent-2-text", "--s-surface", BAR_NORMAL, "accent-2 text on cards (log source)"],
+    ["--s-accent-2-text", "--s-surface-2", BAR_NORMAL, "accent-2 text on sunken surfaces"],
+    ["--s-text", "--s-code-well", BAR_NORMAL, "text in inset code blocks"],
+    ["--s-line-strong", "--s-bg", BAR_UI, "form-control edge (UI)"],
+    ["--s-line-strong", "--s-surface", BAR_UI, "form-control edge on cards (UI)"],
+    ["--s-line-strong", "--s-surface-2", BAR_UI, "form-control edge on sunken surfaces (UI)"],
+    ["--s-line-strong", "--s-surface-3", BAR_UI, "form-control edge on raised fills (UI)"]
 ];
 
 function parseThemes(source) {
 
     const themes = { dark: {}, light: {} };
-    const blocks = [
-        ["dark", source.slice(source.indexOf(":root {"), source.indexOf(':root[data-theme="light"]'))],
-        ["light", source.slice(source.indexOf(':root[data-theme="light"]'))]
-    ];
+    /* each theme block ends at its first closing brace */
+    const block = start => {
+        const from = source.indexOf(start);
+        return from < 0 ? "" : source.slice(from, source.indexOf("}", from));
+    };
+    const blocks = [["dark", block(":root {")], ["light", block(':root[data-theme="light"] {')]];
 
     const decl = /(--s-[a-z0-9-]+)\s*:\s*([^;]+);/g;
 
@@ -169,4 +187,4 @@ if (require.main === module) {
     main();
 }
 
-module.exports = { parseThemes, parseColor, composite, luminance, ratio, check, PAIRS };
+module.exports = { parseThemes, parseColor, composite, luminance, ratio, check, PAIRS, BAR_UI };

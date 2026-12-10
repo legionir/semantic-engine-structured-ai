@@ -15,16 +15,20 @@
   --s-surface-3: #222a44;
   --s-line: #2a3350;
   --s-line-soft: rgba(148, 163, 214, .12);
+  --s-line-strong: #6a769b; /* Q7-1: form-control edge, 3:1+ on bg..surface-3 */
   --s-text: #e7ebf6;
   --s-text-muted: #97a2c0;
   --s-text-faint: #7e8aa8; /* Q7-1: 4.5:1+ on dark bg (was 4.41) */
   --s-accent: #4f7ef8;
   --s-accent-2: #8b5cf6;
   --s-accent-ink: #ffffff;
+  --s-accent-text: #5f8bf9; /* Q7-1: accent as text, 4.5:1+ on surface-2 (accent is 4.30) */
+  --s-accent-2-strong: #7c4ef0; /* Q7-1: accent-2 fill under white text, 4.99:1 (accent-2 is 4.23) */
+  --s-accent-2-text: #a07cf8; /* Q7-1: accent-2 as text, 4.5:1+ on surface..surface-3 (accent-2 is 4.08) */
   --s-accent-soft: rgba(79, 126, 248, .16);
   --s-ok: #22a06b;
   --s-warn: #d97706;
-  --s-bad: #e5484d;
+  --s-bad: #ea575d; /* Q7-1: 4.96:1 on surface, 4.57:1 on surface-2 (was #e5484d, 4.42) */
   --s-ok-strong: #22a06b; /* Q7-1: text on ok-soft tint (dark) */
   --s-bad-strong: #ec5a60; /* Q7-1: 4.5:1+ on bad-soft tint (dark, was 4.47) */
   --s-backdrop: rgba(4, 7, 14, .55);
@@ -52,6 +56,7 @@
   --s-bubble-from: #6b46c1;
   --s-bubble-to: #9333ea;
   --s-code-ink: #4ade80;
+  --s-code-well: rgba(12, 17, 29, .55); /* inset code/preview blocks */
 
   /* spacing — a 4px base scale */
   --sp-1: 4px;
@@ -104,6 +109,16 @@
   --tap-min: 44px;
 }
 
+/* Q7-1 (WCAG 1.4.11): a form control's edge is what tells the user it is
+   a field. Inside controls the line tokens resolve to the strong edge, so
+   every stylesheet's `border: 1px solid var(--s-line)` on an input meets
+   3:1 without touching each rule; focus/error colours still win. The
+   composer box and the chip around a <select> are the field's edge. */
+input, select, textarea, button.toggle, .composer-box, .chip.select {
+  --s-line: var(--s-line-strong);
+  --s-line-soft: var(--s-line-strong);
+}
+
 :root[data-theme="light"] {
   --s-bg: #f4f6fb;
   --s-bg-raised: #ffffff;
@@ -112,12 +127,16 @@
   --s-surface-3: #e5eaf3;
   --s-line: #d6dce8;
   --s-line-soft: rgba(30, 41, 74, .1);
+  --s-line-strong: #7a849b; /* Q7-1: form-control edge, 3:1+ on white..surface-3 */
   --s-text: #141a2b;
   --s-text-muted: #56617c;
-  --s-text-faint: #66708a;
+  --s-text-faint: #626c86; /* Q7-1: 4.75:1 on surface-2 (was 4.48) */
   --s-accent: #3466db;
   --s-accent-2: #7650ec;
   --s-accent-ink: #ffffff;
+  --s-accent-text: #3466db;
+  --s-accent-2-strong: #7650ec;
+  --s-accent-2-text: #7650ec;
   --s-accent-soft: rgba(52, 102, 219, .1);
   --s-ok: #0d7f52; /* Q7-1: 5.03:1 on white (was 4.38) */
   --s-warn: #8f5c05; /* Q7-1: 5.67:1 on white, 5.22:1 on warn-soft (was 4.40/4.05) */
@@ -143,6 +162,7 @@
   --s-bad-2: #e0743f;
   --s-bad-ink: #ffffff;
   --s-code-ink: #157a3c;
+  --s-code-well: #f3f5fa;
   /* F0-1: light-only aliases, moved from theme-light.css so the palette lives here */
   --code-bg: #f3f5fa;
   --code-ink: #2a4fb8;
@@ -161,11 +181,11 @@
 | they live outside the light block; a stylesheet reads them as var().
 */
 :root {
-  --s-login-button: #5d7cfa;
+  --s-login-button: #3d68e6; /* Q7-1: white label 4.86:1 (was #5d7cfa, 3.66) */
   --s-login-card: #111827;
   --s-login-error: #ff8793;
   --s-login-input: #0a0e17;
-  --s-login-input-line: #35425b;
+  --s-login-input-line: #6a769b; /* Q7-1: 3.95:1 edge on the card (was #35425b, 1.76) */
   --s-login-label: #c9d3e5;
   --s-login-line: #29344a;
   --s-login-muted: #9eabc1;
