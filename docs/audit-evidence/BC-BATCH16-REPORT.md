@@ -74,3 +74,15 @@ and uploads the JSON.
   paint. Architectural: needs owner decision, not a batch drive-by.
 - Formal lighthouse >=90 score: blocked (see section 1); re-check when the
   runner Chrome / lighthouse pair changes — the CI job will show it.
+
+
+## 6. CI confirmation run (ubuntu-latest, same bars)
+
+The perf-spot CI job passes (1m30s) and uploads its JSON as the perf-spot
+artifact. Numbers from run 48461610820 (GH-hosted runner, same Moto-G
+worst case): home-chat ALL PASS (LCP 1852, CLS 0, INP 33); home-dashboard
+LCP 2812 (over by 312ms on the shared runner; 2036-2060 on the project
+server across 3 runs), CLS 0.0298 PASS, INP 34 PASS; console LCP 5264 FAIL,
+INP 129 PASS, CLS 0.018 PASS. The dashboard LCP straddles the bar by runner
+noise under real 4x-CPU + Slow-4G throttling (harsher than the simulate
+conditions the Q7-5 bar was written for); CLS/INP/TBT pass everywhere.
