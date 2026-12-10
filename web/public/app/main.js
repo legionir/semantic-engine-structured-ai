@@ -10,7 +10,8 @@
  * has arrived over the network:
  *
  *   1. the static imports: the store, the renderer and the conversation
- *      (chat-mount.js), which is drawn at once;
+ *      (chat-mount.js), which is drawn at once, with the sandbox banner
+ *      and the health check it needs;
  *   2. the console controller (console.js), imported after that first
  *      paint; it mounts the other views and wires the page's controls.
  *      The views only a click opens load on that click (lazy.js).
@@ -28,9 +29,14 @@ import * as conversationModel from "./conversation-model.js";
 import * as formatters from "./formatters.js";
 import * as markdown from "./markdown.js";
 import { mountChat } from "./chat-mount.js";
+import { mountSandboxNotice } from "./sandbox-notice.js";
+import { startHealth } from "./health-controller.js";
 
-/* step 1: the conversation, from what has already arrived */
+/* step 1: the conversation, and the sandbox banner above the composer as
+   soon as /api/health answers (often the page's largest text) */
 mountChat();
+mountSandboxNotice();
+startHealth();
 
 /* step 2: the rest of the console (its controller mounts every other view) */
 await import("./console.js");

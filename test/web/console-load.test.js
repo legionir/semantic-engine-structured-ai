@@ -4,7 +4,8 @@
 | Console load optimisation: the lazy-load and preload contract.
 |   - main.js's static import graph is the chat's first paint only: small,
 |     with chat-mount.js in it and console.js and the controllers out;
-|   - main.js mounts the chat, then imports console.js (after the paint);
+|   - main.js mounts the chat and the sandbox banner (asking /api/health),
+|     then imports console.js (after the paint);
 |   - the served page preloads exactly that graph, computed by the server
 |     from the files (so the list cannot drift from the imports);
 |   - every lazy(() => import("./x.js"), "name") names a module that exists,
@@ -74,6 +75,8 @@ async function main() {
     await test("main.js statically imports the chat's first paint only", () => {
         assert.ok(firstPaint.includes("/app/chat-mount.js"), "chat-mount.js is in the first paint");
         assert.ok(firstPaint.includes("/app/chat.js"));
+        /* the sandbox banner is often the page's largest text: it is drawn with the chat */
+        assert.ok(firstPaint.includes("/app/sandbox-notice.js") && firstPaint.includes("/app/health-controller.js"), "the sandbox banner and its health check are in the first paint");
         for (const later of ["console.js", "console-core.js", "panels-controller.js", "stream-controller.js", "settings-controller.js", "projects-controller.js"]) {
             assert.ok(!firstPaint.includes(`/app/${later}`), `${later} is not in the first paint`);
         }
@@ -83,7 +86,8 @@ async function main() {
 
     await test("main.js draws the chat, then imports the console", () => {
         const main = source("main.js");
-        const mounted = main.indexOf("mountChat();");
+        const mounted = Math.max(main.indexOf("mountChat();"), main.indexOf("mountSandboxNotice();"), main.indexOf("startHealth();"));
+        assert.ok(main.indexOf("mountChat();") > 0 && main.indexOf("mountSandboxNotice();") > 0 && main.indexOf("startHealth();") > 0);
         const rest = main.indexOf('await import("./console.js")');
         assert.ok(mounted > 0 && rest > mounted, "mountChat() runs before console.js is imported");
         assert.doesNotMatch(main, /^import\s+["']\.\/console\.js["']/m);

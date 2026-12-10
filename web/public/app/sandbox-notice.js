@@ -15,13 +15,17 @@
 |
 | The banner's action opens Settings filtered to the sandbox settings.
 | The amber banner can be dismissed for this page; the red one stays
-| (the chip also stays) — it is the one that must never be missed.
+| (the chip also stays) — it is the one that must never be missed. It is
+| drawn with the chat's first paint (main.js), before the rest of the
+| console has loaded, from a /api/health asked for at the same time.
 |--------------------------------------------------------------------------
 */
 
 import { state, touch } from "./store.js";
 import { bind, html, mount } from "./dom.js";
-import { el } from "./console-core.js";
+
+
+const el = id => document.getElementById(id);
 
 
 /* pure: what to say about /api/health's sandbox, or null */
@@ -103,7 +107,15 @@ function syncTestModeChip() {
 }
 
 
+/* main.js mounts it with the chat's first paint (the banner is often the
+   page's largest text); mountViews calls it again, which keeps that one */
+let mounted = false;
+
+
 export function mountSandboxNotice() {
+
+    if (mounted) return;
+    mounted = true;
 
     const host = el("sandboxBanner");
 

@@ -18,6 +18,9 @@ import { retryAfterMs } from "./backoff.js";
 let timer = null;
 
 
+let started = false;
+
+
 export async function loadGatewayHealth() {
 
     try {
@@ -119,7 +122,9 @@ export function openHealthSummary() {
 /* reads health now and every 30 s while visible; the chip opens the summary */
 export function startHealth() {
 
-    void loadGatewayHealth();
+    /* the first paint (main.js) already asked; a second start keeps that answer */
+    if (!started) void loadGatewayHealth();
+    started = true;
 
     clearInterval(timer);
     timer = setInterval(() => {
