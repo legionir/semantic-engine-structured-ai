@@ -20,13 +20,13 @@ async function fsStat(args, context) {
     const ctx = PathBoundary.bound(context);
 
 
-    const target =
-        ctx.resolvePath(
-            args.path,
-            {
-                mustExist: true
-            }
-        );
+    const target = ctx.resolvePath(args.path);
+
+    /* R44: a not-yet-created path is normal while scaffolding;
+       exists:false keeps the run moving instead of a repeated failure. */
+    if (!fs.existsSync(target)) {
+        return { exists: false, path: ctx.relative(target) };
+    }
 
     ctx.assertSafe(target, { rejectSymlinks: true });
 

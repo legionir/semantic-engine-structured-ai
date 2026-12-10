@@ -46,4 +46,29 @@ assert.match(guide, /32 KB/);
 assert.match(guide, /deduplicate=true/);
 
 console.log("  ok   repeated fs_write failures include actionable chunk guidance");
-console.log("\n1/1 passed");
+
+/* RT-02 / R3: the corrective fs_write guidance goes in after exactly two
+   identical failures (repeats >= min(2, MAX_REPEATED_FAILURES)=2), never
+   after the first one, and a different outcome resets the count. */
+const stopAfter = 3;
+const threshold = Math.min(2, stopAfter);
+assert.equal(threshold, 2);
+
+const run = {};
+const first = RunState.trackRepeatedFailure(run, failure);
+assert.equal(first, 1);
+assert.equal(first >= threshold, false, "the first failure gets no guidance yet");
+const second = RunState.trackRepeatedFailure(run, failure);
+assert.equal(second, 2, "the second identical failure trips the guidance");
+assert.equal(second >= threshold, true);
+const third = RunState.trackRepeatedFailure(run, [{
+    name: "fs_write",
+    success: false,
+    error: { message: "disk full" }
+}]);
+assert.equal(third, 1, "a different failure restarts the count");
+const cleared = RunState.trackRepeatedFailure(run, [{ name: "fs_write", success: true }]);
+assert.equal(cleared, 0, "a success clears the streak");
+
+console.log("  ok   guidance trips after exactly 2 identical failures and resets on change");
+console.log("\n2/2 passed");

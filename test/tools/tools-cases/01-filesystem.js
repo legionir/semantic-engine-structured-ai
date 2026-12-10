@@ -181,8 +181,11 @@ module.exports = async function filesystemCases(ctx) {
             });
 
         assert.equal(result.requested, 2);
-        assert.equal(result.succeeded, 1);
-        assert.equal(result.files[1].success, false);
+        /* RT-1: a missing in-workspace path reads as exists:false
+           (success), the way fs_list answers missing folders. */
+        assert.equal(result.succeeded, 2);
+        assert.equal(result.files[1].success, true);
+        assert.equal(result.files[1].exists, false);
     });
 
     await test("fs_list reports sizes when asked", async () => {

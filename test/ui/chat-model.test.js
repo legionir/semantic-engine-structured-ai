@@ -160,6 +160,29 @@ async function main() {
         assert.strictEqual(checkModelChoice("naked-model", groups).status, "stray", "a prefix-less group never migrates a value");
     });
 
+
+    await test("the sheet filters on the provider too, and Escape closes it without picking", async () => {
+
+        const { openModelSheet } = await load("home/chat-model-sheet.js");
+        const picked = [];
+        const sheet = openModelSheet({ model: "", groups: GROUPS, onPick: value => picked.push(value), onRefresh: null, trigger: null });
+        await waitFor(() => document.querySelector(".chat-model-sheet"), { label: "the model sheet" });
+        const body = document.querySelector(".chat-model-sheet");
+
+        const search = body.querySelector(".chat-sheet-search");
+        assert.ok(search, "the sheet reuses the Projects search field");
+        search.value = "unified";
+        search.dispatch("input");
+        const shown = [...body.querySelectorAll(".s-row")].filter(item => !item.hidden).map(item => item.dataset.value);
+        assert.ok(shown.length > 0, "a provider word matches its rows");
+        assert.ok(shown.every(value => value.startsWith("unified/")), "only that provider stays: " + JSON.stringify(shown));
+
+        document.dispatch("keydown", { key: "Escape" });
+        await waitFor(() => !document.querySelector(".chat-model-sheet"), { label: "Escape closed the sheet" });
+        assert.deepStrictEqual(picked, [], "closing picks nothing");
+        void sheet;
+    });
+
     await test("PROV-1: the settings picker offers a typed name as provider/name", async () => {
 
         const { customValues } = await load("app/model-picker.js");

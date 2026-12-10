@@ -51,7 +51,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Required array of earlier call ids this call truly needs. Use [] for no dependencies; every named id must exist in the same action and cycles are invalid."
+                    "description": "Required array of earlier call ids this call truly needs. Use [] for no dependencies; every named id must exist in the same action and cycles are invalid. Example of two chained calls: [{\"id\":\"c1\",\"name\":\"fs_read\",\"arguments\":{\"path\":\"a.js\"},\"depends_on\":[]},{\"id\":\"c2\",\"name\":\"fs_write\",\"arguments\":{\"path\":\"b.js\",\"content\":\"x\"},\"depends_on\":[\"c1\"]}]."
                   }
                 },
                 "required": [

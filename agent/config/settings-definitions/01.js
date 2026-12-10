@@ -457,9 +457,9 @@ module.exports = [
         "key": "MAX_RUN_MS",
         "group": "budget",
         "type": "number",
-        "default": 600000,
+        "default": 1800000,
         "min": 1000,
-        "description": "Wall clock budget for a whole run."
+        "description": "Wall clock budget for a whole run (default 30 minutes for multi-step projects with slow models)."
     },
     {
         "key": "MAX_REQUEST_MS",

@@ -100,6 +100,42 @@
 .mcp-tab:hover { color: var(--s-text); background: rgba(var(--tint), .04); filter: none; }
 .mcp-tab.active { color: var(--s-text); background: var(--s-surface-2); box-shadow: inset 0 -2px var(--s-accent); }
 .mcp-tab-panel { min-width: 0; max-height: 58vh; overflow: auto; }
+.mcp-tabs-row {
+  display: flex; align-items: stretch; gap: 0; min-width: 0;
+  border-bottom: 1px solid var(--s-line);
+}
+.mcp-tabs-row .mcp-tabs {
+  flex: 1 1 auto; min-width: 0;
+  border-bottom: 0;
+}
+.mcp-tab-menu {
+  flex: 0 0 auto; position: relative;
+  border-left: 1px solid var(--s-line);
+}
+.mcp-tab-menu-button {
+  min-height: 42px; min-width: 44px;
+  list-style: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.mcp-tab-menu-button::-webkit-details-marker { display: none; }
+.mcp-tab-menu-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
+  display: flex; flex-direction: column; min-width: 160px;
+  background: var(--s-surface-2); border: 1px solid var(--s-line);
+  border-radius: 8px; padding: 4px;
+  box-shadow: 0 12px 32px -12px var(--s-shadow-ink);
+}
+.mcp-tab-menu-item {
+  text-align: start; background: transparent; border: 0; box-shadow: none;
+  color: var(--s-text-muted); padding: 10px 12px; border-radius: 6px;
+  min-height: 44px;
+}
+.mcp-tab-menu-item:hover { color: var(--s-text); background: rgba(var(--tint), .06); }
+.mcp-tab-menu-item.active { color: var(--s-text); background: var(--s-surface-3); }
+@media (min-width: 640px) {
+  .mcp-tab-menu-button { min-height: 0; }
+  .mcp-tab-menu-item { min-height: 0; padding: 6px 10px; }
+}
 @media (min-width: 640px) {
   .mcp-tab { min-height: 0; padding: 6px 11px; }
 }

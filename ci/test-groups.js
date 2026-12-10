@@ -86,7 +86,8 @@ const GROUPS = [
             "test/tools/tools.test.js",
             "test/tools/git-init.test.js",
             "test/tools/test-report.test.js",
-            "test/tools/fs-list-missing.test.js"
+            "test/tools/fs-list-missing.test.js",
+            "test/tools/fs-read-stat-missing.test.js"
         ]
     },
     {
@@ -152,7 +153,8 @@ const GROUPS = [
             "test/actions/parser.test.js",
             "test/actions/shapes.test.js",
             "test/actions/required-arguments.test.js",
-            "test/actions/empty-answer.test.js"
+            "test/actions/empty-answer.test.js",
+            "test/actions/delegation-error-text.test.js"
         ]
     },
     {
@@ -174,6 +176,7 @@ const GROUPS = [
             "test/runtime/delegation-plan-guard.test.js",
             "test/runtime/write-guidance.test.js",
             "test/runtime/run-budget-extension.test.js",
+            "test/runtime/run-budget-default.test.js",
             "test/runtime/sandbox-health.test.js",
             "test/runtime/snapshot-git-init.test.js"
         ]

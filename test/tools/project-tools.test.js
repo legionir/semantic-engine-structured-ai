@@ -177,8 +177,12 @@ async function main() {
                 ctxA
             );
 
-        assert.equal(fromA.succeeded, 0);
-        assert.ok(fromA.files.every(file => file.success === false));
+        /* RT-1: a missing in-workspace path reads as exists:false
+           (success), while an outside-workspace path still fails. */
+        assert.equal(fromA.succeeded, 1);
+        assert.equal(fromA.files[0].success, true);
+        assert.equal(fromA.files[0].exists, false);
+        assert.equal(fromA.files[1].success, false);
         assert.match(fromA.files[1].error, /outside workspace/i);
     });
 
