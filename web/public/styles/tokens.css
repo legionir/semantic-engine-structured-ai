@@ -143,6 +143,10 @@
   --s-bad-2: #e0743f;
   --s-bad-ink: #ffffff;
   --s-code-ink: #157a3c;
+  /* F0-1: light-only aliases, moved from theme-light.css so the palette lives here */
+  --code-bg: #f3f5fa;
+  --code-ink: #2a4fb8;
+  --info: #1f6fa8;
 
   --e-1: 0 1px 2px rgba(15, 23, 42, .08);
   --e-2: 0 4px 12px rgba(15, 23, 42, .1);
