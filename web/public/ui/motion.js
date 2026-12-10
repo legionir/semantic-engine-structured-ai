@@ -11,6 +11,12 @@
 
 export function prefersReducedMotion() {
     try {
+        /* G6-6: an explicit Appearance choice wins over the OS. */
+        if (typeof document !== "undefined" && document.documentElement) {
+            const override = document.documentElement.getAttribute("data-appearance-motion");
+            if (override === "reduced") return true;
+            if (override === "full") return false;
+        }
         return Boolean(
             typeof matchMedia === "function" &&
             matchMedia("(prefers-reduced-motion: reduce)").matches
