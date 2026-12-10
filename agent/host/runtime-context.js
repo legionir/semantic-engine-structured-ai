@@ -231,7 +231,13 @@ module.exports = function createRuntimeContextKit(host) {
 
                 responseFormat: null,
 
-                role: "SUMMARY",
+                /* RT-13 L2 path: the compaction fold passes its role in
+                   (CONTEXT_SUMMARY_ROLE, default L2); every other caller
+                   keeps the SUMMARY profile. L3 is never routed here. */
+                role:
+                    options.role === "L2" || options.role === "SUMMARY"
+                        ? options.role
+                        : "SUMMARY",
 
                 timeoutMs:
                     settings.get("CONTEXT_SUMMARY_MS")

@@ -45,13 +45,30 @@ async function main() {
   const { createServer } = require(path.join(REPO, "web", "server.js"));
   const web = createServer(runtime, { token: TOKEN, apiRateLimit: 100000 });
   const addr = await web.listen(0, "127.0.0.1"); const B = `http://127.0.0.1:${addr.port}`;
-  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"] });
+  /* Cross-platform deterministic rendering: the bundled UI/mono faces are the
+     same files everywhere, but ClearType (Windows) and FreeType (Linux) rasterize
+     edges differently. Grayscale + no hinting renders the same pixels on both,
+     so a 0.1% baseline gate can hold across machines. */
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--disable-lcd-text", "--font-render-hinting=none"] });
   const report = [];
   try {
     for (const theme of THEMES) { for (const w of WIDTHS) {
       const h = HEIGHTS[w];
       const page = await browser.newPage();
       await page.evaluateOnNewDocument(t => localStorage.setItem("structured-ai-theme", t), theme);
+      /* Deterministic shots: no transitions/animations mid-flight, no blinking caret. */
+      await page.evaluateOnNewDocument(() => {
+        const apply = () => {
+          const root = document.head || document.documentElement;
+          if (!root || root.querySelector("style[data-visual-freeze]")) return true;
+          const style = document.createElement("style");
+          style.setAttribute("data-visual-freeze", "1");
+          style.textContent = "*,*::before,*::after{animation-duration:0s !important;transition-duration:0s !important;caret-color:transparent !important}";
+          root.appendChild(style);
+          return true;
+        };
+        if (!apply()) document.addEventListener("DOMContentLoaded", apply, { once: true });
+      });
       const wide = w >= 768;
       await page.setViewport({ width: w, height: h, isMobile: !wide, hasTouch: !wide, deviceScaleFactor: 1 });
       const errs = []; page.on("console", m => { if (m.type() === "error") errs.push(m.text().slice(0, 200)); }); page.on("pageerror", e => errs.push("PAGEERR " + String(e.message || e).slice(0, 200)));

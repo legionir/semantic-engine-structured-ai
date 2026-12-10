@@ -137,9 +137,12 @@ function selectChunks(chunks, limit) {
 
 function summaryOptions() {
 
+    /* RT-13 L2 path: the compaction fold summary goes through the
+       configured summary role (default L2); L3 is never routed here. */
     return {
         maxTokens: settings.get("MEMORY_SUMMARY_MAX_TOKENS"),
-        detailed: true
+        detailed: true,
+        role: settings.get("CONTEXT_SUMMARY_ROLE")
     };
 }
 

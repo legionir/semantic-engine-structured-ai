@@ -159,6 +159,25 @@ module.exports = [
         "description": "Share of the context budget that compaction brings the conversation down to once CONTEXT_COMPACT_AT is crossed. Keep it below CONTEXT_COMPACT_AT so the next turn does not cross the threshold again (hysteresis); at or above it, compaction stops just under the threshold."
     },
     {
+        "key": "CONTEXT_COMPACT_TOKENS",
+        "group": "context",
+        "type": "number",
+        "default": 0,
+        "min": 0,
+        "description": "Absolute estimated-request-token count that triggers compaction at the start of an iteration, independent of CONTEXT_COMPACT_AT. 0 disables it (percentage trigger only). RT-13: compacts a runaway transcript even when no model context window is known."
+    },
+    {
+        "key": "CONTEXT_SUMMARY_ROLE",
+        "group": "context",
+        "type": "enum",
+        "values": [
+            "L2",
+            "SUMMARY"
+        ],
+        "default": "L2",
+        "description": "Endpoint role the mid-run compaction summary (memory fold) is sent through. L2 uses the depth-2 sub-agent layer, which inherits MAIN when unconfigured; SUMMARY uses the dedicated summary profile. L3 is deliberately not offered here (no L3 decision, RT-13)."
+    },
+    {
         "key": "AUTO_CONTINUE",
         "group": "persistence",
         "type": "boolean",

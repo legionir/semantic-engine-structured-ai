@@ -89,3 +89,21 @@
 2. M21: پیش‌فرض AGENT_PROFILE به lean تغییر کند یا نه.
 3. S2-2: تأیید ترتیب نوار پایین (mockup).
 4. Mockupها: تأیید ۸ صفحه منتظر.
+## ۷. وضعیت انجام — به‌روزرسانی ۲۰۲۶-۱۲-۱۰ (برنچ vibe/remaining-work-impl)
+
+- ۱-۱ RT-14: انجام شد (c5bc495) — interim_final و plan_only_detected در چت صفحه اول هم نمایش داده می‌شوند و e2e شماره ۱۳ هر دو رویداد را در چت و کنسول چک می‌کند.
+- ۱-۲ RT-18: انجام شد (2e06dce) — فایل‌های ساب‌ایجنت هم stepهای plan را به‌روز می‌کنند (gate نوع main|sub) + تست رگرسیون.
+- ۱-۳ UI-2.1: انجام شد (02b8b1d) — منوی فایل‌ها روی createSheet رفت؛ منوی More عمداً نگه داشته شد (PR بصری جداگانه).
+- ۱-۴ UI-0.3: انجام شد (237b55a) — اسکرین‌شات ۴۱۲×۹۱۵ دو تم در CI با git diff آستانه ۰.۱٪ + گزارش HTML؛ این بچ: فلگ‌های deterministic (غیرفعال‌سازی LCD/smoothing + freeze انیمیشن) و بازخط ۶۲ شات.
+- ۱-۵ UI-7.2: انجام شد (8061fb4) — گیت‌های Lighthouse/perf/axe + contrast-check (دو جفت تیره اصلاح شد). یادداشت: جاب Lighthouse حتی روی main هم NO_FCP می‌دهد (خرابی هارنس، نه اپ) — نیازمند تصمیم: evidence-only یا حذف (perf-spot همان اعداد را با throttling واقعی می‌سنجد).
+- ۲-۱ RT-3: بدون تغییر (auto) — تصمیم کاربر.
+- ۲-۲ UI-6.1 / G6-1 / G6-6: بخش‌های امن انجام شد (a916dae) — Appearance (اندازه متن، reduced motion، haptics)، فیلتر Changed-only و Undo؛ بدون حذف داده و بدون تغییر مدل پیش‌فرض. Basic/Advanced نیازمند schema بک‌اند است.
+- ۲-۳ RT-13: انجام شد (این بچ) — trigger مطلق CONTEXT_COMPACT_TOKENS + نقش خلاصه‌ساز CONTEXT_SUMMARY_ROLE (L2/SUMMARY، بدون L3)؛ .env.example بازتولید شد (۳۲۷ متغیر)؛ ۱۲/۱۲ تست memory-fold.
+- ۲-۴ UI-7.1 / F0-4 / F0-5: به صفر رسید (c53de14) — کف 44px، exclusions ممیزی، ۶۲ شات بدون یافته (یک 404 از قبل). F0-1 در tokens.css متمرکز شد (53252ef)؛ سقف رنگ hard-coded از ۹۲ به ۵۸ رسید (d98ddfd) — بقیه (glowها/palette لاگین) نیازمند تصمیم است.
+- ۲-۵ L31: همچنان بلوکه — به کلید provider و دستگاه واقعی نیاز دارد.
+- ۳-۱ M23: انجام شد (9bd7492) — کد مرده ?ui=next پاک شد.
+- بندهای ضمیمه (۴): F1-1/Q7-8 بررسی شد — لینک‌های home.css و theme-light.css load-bearing هستند و حفظ شدند. RT-16/RT-21 مدرک replay در تست‌ها دارند (parser خودترمیم‌شونده ۱۷/۱۷، diagnostics/redaction ۶/۶)؛ replay زنده http.jsonl بلوکه است (L31).
+- موارد وریفای‌نشده (۵، M13 تا M22): وریفای و سبز شدند (Thinking clamp، EmptyAnswer retry، per-provider maxTokens/idleTimeout/streamUsage، بنر sandbox، حالت‌های لیست مدل، TAP parse، lean بدون تغییر پیش‌فرض، Toast+Retry) — بدون هیچ تغییر رفتار.
+- تصمیم‌های کاربر (۶) همچنان باز است (L24، M21، S2-2، mockupها) + دو تصمیم جدید: سرنوشت گیت Lighthouse، و آستانه LCP صفحه کنسول (روی main هم ۵.۳ ثانیه است؛ رساندنش به ۲.۵ ثانیه نیازمند باندل CSS است).
+- پایداری تست UI: race بسته‌شدن شیت entry-menu (انیمیشن ~۱۷۶ms در برابر settle چندمیلی‌ثانیه‌ای) در operator-tools.js با waitFor اصلاح شد؛ هر ۵ خطای Linux دقیقاً cascade همین نشت بود (شیت/F‎iles → تعداد backdrop پنل Agents → confirm بازمانده item 39 → item 40 → personas).
+
