@@ -159,8 +159,8 @@ jobs:
   # simulate). The runner's own Chrome, launched by the script via
   # puppeteer-core (chrome-launcher cannot start Chrome on these runners);
   # lighthouse + puppeteer-core are installed for this job only.
-  # lighthouse-spot.js exits 0 always; the JSON artifact carries
-  # pass/fail vs the >=90 bar, so this job is evidence, never a gate.
+  # lighthouse-spot.js exits 1 when a page misses the >=90 bar (gate);
+  # the JSON artifact keeps the numbers for the report.
   lighthouse:
     name: Lighthouse spot check (mobile perf, Chrome)
     runs-on: ubuntu-latest
@@ -192,7 +192,7 @@ jobs:
 
   # Q7-5: Moto-G-class perf budgets measured directly (LCP/INP/CLS/TBT) because
   # the lighthouse CLI cannot drive the installed Chrome in any environment
-  # (see BC-BATCH16-REPORT.md). Same evidence-only pattern as the lighthouse job.
+  # (see BC-BATCH16-REPORT.md). Gates the Q7-5 budgets like the lighthouse job.
   perf-spot:
     name: Perf spot check (Moto-G budgets, Chrome)
     runs-on: ubuntu-latest
@@ -248,6 +248,35 @@ jobs:
         with:
           name: visual-report
           path: ${{ runner.temp }}/visual-report
+          retention-days: 14
+
+  # UI-7.2: accessibility gate (Chrome). axe runs over Home + Console in
+  # both themes; serious/critical violations fail the job. axe-core is
+  # installed for this job only, like the other browser jobs.
+  a11y:
+    name: Accessibility (axe, Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts puppeteer-core axe-core
+      - name: Run axe spot check
+        run: |
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          test -n "$CHROME_PATH" && export CHROME_PATH
+          node ci/visual/axe-spot.js
+          git diff --exit-code -- package.json package-lock.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: axe-spot
+          path: docs/audit-evidence/ui/axe-schedules.json
           retention-days: 14
 
   p1-performance:

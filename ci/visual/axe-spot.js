@@ -61,6 +61,11 @@ async function main() {
     }
     fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
     console.log("wrote " + OUT);
+    const bad = Object.values(out).flatMap(theme => theme.violations.filter(v => v.impact === "critical" || v.impact === "serious"));
+    if (bad.length > 0) {
+        console.error(`axe gate: ${bad.length} serious/critical violations`);
+        process.exitCode = 1;
+    }
   } finally { await browser.close(); await web.close(); await new Promise(r => model.close(r)); await removeTempDirs(runtime, WS, DH); }
 }
 main().catch(e => { console.error(e); process.exit(1); });

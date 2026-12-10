@@ -12,8 +12,8 @@
      EventTiming entries around one real click per page.
    Boots the app like ci/visual/capture-after.js (ephemeral port, fixed
    token, stub model). Writes docs/audit-evidence/ui/perf-spot.json.
-   Exit 0 always; the JSON carries pass/fail vs the Q7-5 bars, so this
-   job is evidence, never a gate. */
+   INP is a lab estimate from synthetic key/click samples, not field data.
+   Exits 1 when any page misses its budgets (gate). */
 const fs = require("fs");
 const http = require("http");
 const os = require("os");
@@ -133,7 +133,7 @@ async function main() {
         ok: true, tookMs: Date.now() - t0,
         fcpMs: preClick.fcp ?? null, lcpMs: preClick.lcp ? preClick.lcp.t : null, lcpEl: preClick.lcp ? preClick.lcp.el : null,
         cls: preClick.cls ?? null, tbtMs: preClick.tbt ?? null, postClickCls: perf.cls ?? null, topShifts: perf.topShifts || [],
-        clicked, inpMs: inp, hadInteraction: inp !== null,
+        clicked, inpMs: inp, hadInteraction: inp !== null, inpEstimated: inp !== null,
         pass: { lcp: lcpOk, inp: inpOk, cls: clsOk },
         errors: errs.slice(0, 6), setupErr: perf.setupErr || perf.evalErr || preClick.evalErr || null
       };
@@ -148,6 +148,8 @@ async function main() {
   }
   const all = Object.values(out.pages);
   out.pass = all.length === Object.keys(out.pages).length && all.every(p => p.pass.lcp && p.pass.cls && (p.pass.inp !== false));
+  out.inpNote = "INP is a lab estimate from synthetic key/click samples around one real interaction per page, not field INP.";
+  if (!out.pass) process.exitCode = 1;
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2));
   console.log(JSON.stringify(out, null, 2));

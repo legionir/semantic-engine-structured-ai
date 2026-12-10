@@ -17,7 +17,7 @@
   --s-line-soft: rgba(148, 163, 214, .12);
   --s-text: #e7ebf6;
   --s-text-muted: #97a2c0;
-  --s-text-faint: #6d7899;
+  --s-text-faint: #7e8aa8; /* Q7-1: 4.5:1+ on dark bg (was 4.41) */
   --s-accent: #4f7ef8;
   --s-accent-2: #8b5cf6;
   --s-accent-ink: #ffffff;
@@ -26,7 +26,7 @@
   --s-warn: #d97706;
   --s-bad: #e5484d;
   --s-ok-strong: #22a06b; /* Q7-1: text on ok-soft tint (dark) */
-  --s-bad-strong: #e5484d; /* Q7-1: text on bad-soft tint (dark) */
+  --s-bad-strong: #ec5a60; /* Q7-1: 4.5:1+ on bad-soft tint (dark, was 4.47) */
   --s-backdrop: rgba(4, 7, 14, .55);
 
   /* tints of the state colours (UI-6.1, review #19): one value per role

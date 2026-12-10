@@ -4,7 +4,7 @@
    token, stub model) and runs the installed lighthouse CLI twice with
    simulated mobile throttling (Moto G-class default). Writes
    docs/audit-evidence/ui/lighthouse-spot.json.
-   Exit 0 always; the JSON carries pass/fail vs the >=90 bar.
+   Exits 1 when any page misses the >=90 bar (gate); the JSON keeps the numbers.
    LH_EXTERNAL_PORT=9222: launch Chrome here via puppeteer-core and attach
    with --port (for hosts where chrome-launcher cannot start Chrome). */
 const fs = require("fs");
@@ -90,6 +90,7 @@ async function main() {
     removeTempDirs(WS, DH);
   }
   out.pass = Object.values(out.pages).every(p => p.ok && p.score >= BAR);
+  if (!out.pass) process.exitCode = 1;
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2));
   console.log(JSON.stringify(out, null, 2));
