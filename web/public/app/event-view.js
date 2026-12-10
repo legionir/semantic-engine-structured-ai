@@ -8,6 +8,7 @@
 */
 
 import { html } from "./dom.js";
+import { WindowedList } from "../ui/list-window.js";
 import { clock, shorten, tokensText } from "./formatters.js";
 
 
@@ -136,26 +137,29 @@ export function logViews(rows) {
 }
 
 
+export function LogRowItem({ view, state, onOpenCallKey }) {
+
+    const clickable = Boolean(view.event.call_key);
+    const className = [view.className, clickable ? "clickable" : ""].filter(Boolean).join(" ");
+
+    return html`<li
+        key=${view.id}
+        class=${className || undefined}
+        data-text=${view.haystack}
+        data-type=${view.type}
+        hidden=${!matchesLogFilter(view, state.logFilter, state.logType)}
+        onClick=${clickable ? () => onOpenCallKey(view.event.call_key) : undefined}
+    >
+        <span class="t">${view.time}</span>
+        <span class="k">${view.type}</span>
+        <span class="v">${view.text}</span>
+    </li>`;
+}
+
+
 export function LogRows({ state, onOpenCallKey }) {
 
-    return logViews(state.logRows).map(view => {
-
-        const clickable = Boolean(view.event.call_key);
-        const className = [view.className, clickable ? "clickable" : ""].filter(Boolean).join(" ");
-
-        return html`<li
-            key=${view.id}
-            class=${className || undefined}
-            data-text=${view.haystack}
-            data-type=${view.type}
-            hidden=${!matchesLogFilter(view, state.logFilter, state.logType)}
-            onClick=${clickable ? () => onOpenCallKey(view.event.call_key) : undefined}
-        >
-            <span class="t">${view.time}</span>
-            <span class="k">${view.type}</span>
-            <span class="v">${view.text}</span>
-        </li>`;
-    });
+    return logViews(state.logRows).map(view => html`<${LogRowItem} key=${view.id} view=${view} state=${state} onOpenCallKey=${onOpenCallKey} />`);
 }
 
 
@@ -201,7 +205,7 @@ export function EventsPanel({ state, onOpenCallKey, onFilter, onType, onClear })
             <span class="muted log-count" hidden=${views.length === 0}>${logCountText(views, state.logFilter, state.logType)}</span>
             <button type="button" class="link log-clear" onClick=${onClear}>clear</button>
         </div>
-        <ul class="log"><${LogRows} state=${state} onOpenCallKey=${onOpenCallKey} /></ul>
+        <${WindowedList} listClass="log" items=${views} rowH=${28} stickToBottom renderRow=${view => html`<${LogRowItem} key=${view.id} view=${view} state=${state} onOpenCallKey=${onOpenCallKey} />`} />
     </div>`;
 }
 

@@ -124,6 +124,9 @@ button.logs-chip.active { border-color: var(--s-accent); background: var(--s-acc
   border-radius: var(--r-md);
 }
 
+ul.log > li.wind-spacer,
+ul.log-list > li.wind-spacer { list-style: none; padding: 0; margin: 0; border: 0; overflow: hidden; }
+
 .log-entry { border-bottom: 1px solid var(--s-line-soft); }
 .log-entry:last-child { border-bottom: none; }
 .log-entry.level-error { background: var(--s-bad-soft); }

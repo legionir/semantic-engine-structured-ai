@@ -1,0 +1,72 @@
+"use strict";
+/* Q7-5 spot check: Lighthouse performance on Home + Console (mobile).
+   Boots the app like ci/visual/capture-after.js (ephemeral port, fixed
+   token, stub model) and runs the installed lighthouse CLI twice with
+   simulated mobile throttling (Moto G-class default). Writes
+   docs/audit-evidence/ui/lighthouse-spot.json.
+   Exit 0 always; the JSON carries pass/fail vs the >=90 bar. */
+const fs = require("fs");
+const http = require("http");
+const os = require("os");
+const path = require("path");
+const { spawnSync } = require("child_process");
+const REPO = path.resolve(__dirname, "..", "..");
+const OUT = path.join(REPO, "docs", "audit-evidence", "ui", "lighthouse-spot.json");
+const { removeTempDirs } = require(path.join(REPO, "test", "helpers", "cleanup"));
+const { settle } = require(path.join(REPO, "agent", "runtime", "BestEffort"));
+const { useTestModels } = require(path.join(REPO, "test", "helpers", "test-models"));
+const TOKEN = "testtoken-lh1";
+const PAGES = [["home", "/?token=" + TOKEN], ["console", "/console?token=" + TOKEN]];
+const BAR = 90;
+function findBrowser() {
+  return [process.env.CHROME_PATH, "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter(Boolean).find(f => f && fs.existsSync(f)) || null;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function main() {
+  const exe = findBrowser();
+  if (!exe) { console.error("browser unavailable"); process.exit(2); }
+  const WS = fs.mkdtempSync(path.join(os.tmpdir(), "lh-ws-")); const DH = fs.mkdtempSync(path.join(os.tmpdir(), "lh-data-"));
+  Object.assign(process.env, { WORKSPACE_ROOT: WS, STRUCTURED_AI_DATA_HOME: DH, AGENT_VERBOSE: "0", AGENT_PRINT_FINAL: "0", AGENT_APPROVAL: "auto", RUN_SNAPSHOTS: "false" });
+  useTestModels();
+  const model = http.createServer((req, res) => { req.resume(); req.on("end", () => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ model: "test-model", choices: [{ message: { role: "assistant", content: "ok" } }] })); }); });
+  await new Promise(r => model.listen(0, "127.0.0.1", r));
+  process.env.AGENT_BASE_URL = "http://127.0.0.1:" + model.address().port + "/v1";
+  const runtime = require(path.join(REPO, "agent", "agent.js"));
+  const { createServer } = require(path.join(REPO, "web", "server.js"));
+  const web = createServer(runtime, { token: TOKEN, apiRateLimit: 100000 });
+  const addr = await web.listen(0, "127.0.0.1"); const B = "http://127.0.0.1:" + addr.port;
+  await sleep(1500);
+  const out = { bar: BAR, chrome: exe, pages: {} };
+  try {
+    for (const [name, p] of PAGES) {
+      const jsonPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "lh-out-")), name + ".json");
+      const r = spawnSync("npx", ["--no-install", "lighthouse", B + p,
+        "--only-categories=performance", "--emulated-form-factor=mobile",
+        "--throttling-method=simulate", "--output=json", "--output-path=" + jsonPath,
+        "--chrome-flags=--no-sandbox --disable-gpu --disable-dev-shm-usage",
+        "--max-wait-for-load=45000", "--quiet"], { encoding: "utf8", timeout: 240000, shell: true });
+      if (r.error || r.status !== 0 || !fs.existsSync(jsonPath)) {
+        out.pages[name] = { ok: false, error: ("error " + (r.error && r.error.message) + " exit " + r.status + " " + (r.stderr || r.stdout || "")).slice(0, 400) };
+        continue;
+      }
+      const lhr = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+      const audits = lhr.audits || {};
+      const num = k => audits[k] && typeof audits[k].numericValue === "number" ? audits[k].numericValue : null;
+      out.pages[name] = {
+        ok: true,
+        score: Math.round((lhr.categories.performance.score || 0) * 100),
+        lcpMs: num("largest-contentful-paint"), inpMs: num("experimental-interaction-to-next-paint") !== null ? num("experimental-interaction-to-next-paint") : num("interaction-to-next-paint"),
+        tbtMs: num("total-blocking-time"), cls: audits["cumulative-layout-shift"] ? audits["cumulative-layout-shift"].numericValue : null
+      };
+    }
+  } finally {
+    await settle(web.close());
+    model.close();
+    removeTempDirs(WS, DH);
+  }
+  out.pass = Object.values(out.pages).every(p => p.ok && p.score >= BAR);
+  fs.mkdirSync(path.dirname(OUT), { recursive: true });
+  fs.writeFileSync(OUT, JSON.stringify(out, null, 2));
+  console.log(JSON.stringify(out, null, 2));
+}
+main().catch(e => { console.error(e); process.exit(1); });
