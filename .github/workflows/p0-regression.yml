@@ -155,6 +155,36 @@ jobs:
           node test/browser/home-chat-layout.test.js
           git diff --exit-code -- package.json package-lock.json
 
+  # Q7-5: formal Lighthouse mobile-perf numbers (Home + Console, Moto-G-class
+  # simulate). The runner's own Chrome; lighthouse is installed for this job
+  # only. lighthouse-spot.js exits 0 always; the JSON artifact carries
+  # pass/fail vs the >=90 bar, so this job is evidence, never a gate.
+  lighthouse:
+    name: Lighthouse spot check (mobile perf, Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts lighthouse
+      - name: Run Lighthouse spot check
+        run: |
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          test -n "$CHROME_PATH" && export CHROME_PATH
+          node ci/visual/lighthouse-spot.js
+          git diff --exit-code -- package.json package-lock.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-spot
+          path: docs/audit-evidence/ui/lighthouse-spot.json
+          retention-days: 14
+
   p1-performance:
     name: P1 event-loop benchmark (10 concurrent agents)
     needs: [p0, full]
