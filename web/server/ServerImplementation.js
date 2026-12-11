@@ -72,6 +72,7 @@ const ROUTE_GROUPS = [
     require("./routes/agents"),
     require("./routes/projects"),
     require("./routes/discussion"),
+    require("./routes/providers"),
     require("./routes/control"),
     require("./routes/logs"),
     require("./routes/system"),

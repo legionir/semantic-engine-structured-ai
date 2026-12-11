@@ -14,8 +14,9 @@
 |     the setting keeps only the ${secret:NAME} reference, and the field
 |     never shows a stored value ("set (NAME)" / "not set")
 |   - layerPickerGroups() builds the picker's groups: one group per
-|     provider only — there is no default endpoint — so a chosen model is
-|     saved as `id/model`
+|     enabled provider only — there is no default endpoint — so a chosen
+|     model is saved as `id/model`; a disabled provider (enabled: false,
+|     switched in the Providers card) has no group
 |--------------------------------------------------------------------------|
 */
 
@@ -72,6 +73,14 @@ export function parseProviders(setting) {
     } catch (error) {
         return { entries: [], error: `PROVIDERS is not valid JSON: ${error.message}` };
     }
+}
+
+
+/* a provider is on unless its entry says enabled: false (the server's
+   ProviderCatalog.isEnabled): a disabled one offers no models anywhere */
+export function providerEnabled(entry) {
+
+    return Boolean(entry) && entry.enabled !== false;
 }
 
 
@@ -194,7 +203,8 @@ export function layerPickerGroups(setting, catalog) {
 
     if (!isLayerModelSetting(setting)) return null;
 
-    const { entries } = parseProviders(state.settings.find(item => item.key === "PROVIDERS"));
+    /* a disabled provider has no group: its models are hidden from the picker */
+    const entries = parseProviders(state.settings.find(item => item.key === "PROVIDERS")).entries.filter(providerEnabled);
     const current = String(setting.value || "");
 
     if (entries.length === 0) {

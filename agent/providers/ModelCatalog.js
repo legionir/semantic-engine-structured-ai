@@ -235,6 +235,11 @@ function endpointForRole(role, settingsStore) {
     const chosen = own || (role !== "MAIN" ? specificModel(settingsStore.get("ENDPOINT_MAIN_MODEL")) : "");
 
     if (chosen) {
+        /* a model of a switched-off provider lists nothing, before its key is even looked up */
+        const prefix = chosen.includes("/") ? chosen.slice(0, chosen.indexOf("/")) : "";
+        const owner = prefix ? ProviderCatalog.findEntry(safeEntries(settingsStore), prefix) : null;
+        if (owner && !ProviderCatalog.isEnabled(owner)) throw ProviderCatalog.disabledError(owner.id);
+
         const resolved = ProviderResolution.resolveProvider(settingsStore, role, chosen);
 
         if (resolved.error) {
@@ -266,6 +271,17 @@ function endpointForRole(role, settingsStore) {
     const provider = String(settingsStore.get("AGENT_PROVIDER") || "openai-compatible");
     const apiKey = settingsStore.get(`ENDPOINT_${role}_API_KEY`) || settingsStore.get("AGENT_API_KEY");
     return { provider, providerName: provider, request: requestFor({ provider, baseUrl: primary.baseUrl, apiKey, store: settingsStore }) };
+}
+
+
+/* PROVIDERS for a lookup that must not throw (a broken list is reported by resolveProvider) */
+function safeEntries(settingsStore) {
+
+    try {
+        return ProviderCatalog.parse(settingsStore.get("PROVIDERS"));
+    } catch {
+        return [];
+    }
 }
 
 
@@ -309,6 +325,9 @@ async function listModelsDetailed({ role = "MAIN", provider = null, refresh = fa
                 { status: 404 }
             );
         }
+
+        /* a switched-off provider lists nothing anywhere (its config stays) */
+        if (!ProviderCatalog.isEnabled(entry)) throw ProviderCatalog.disabledError(entry.id);
 
         /* the entry's own baseUrl and key — never AGENT_BASE_URL */
         return fetchListing({
