@@ -54,8 +54,7 @@ const { wellEncodedPath, serveStatic } = require("./console/static-files");
 const createDashboardWatch = require("./console/dashboard-watch");
 const createScheduler = require("./console/scheduler");
 const createUpdater = require("./console/updater");
-const ScheduleRoutes = require("./routes/schedules");
-const UpdateRoutes = require("./routes/update");
+const ScheduleRoutes = require("./routes/schedules"), ProviderRoutes = require("./routes/providers"), UpdateRoutes = require("./routes/update");
 const { createPreview } = require("./preview/gateway");
 
 const ROUTE_GROUPS = [
@@ -72,7 +71,7 @@ const ROUTE_GROUPS = [
     require("./routes/agents"),
     require("./routes/projects"),
     require("./routes/discussion"),
-    require("./routes/providers"),
+    ProviderRoutes,
     require("./routes/control"),
     require("./routes/logs"),
     require("./routes/system"),
