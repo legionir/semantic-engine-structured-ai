@@ -2,9 +2,10 @@
 
 /*
 | RT-11 / M5-6 / U3: how terminal commands run is said BEFORE a run —
-| a banner above the composer (red in test mode, amber with no sandbox),
-| a red header chip in test mode, and the System modal's Server card with
-| the sandbox badge and why the server is degraded.
+| an amber banner above the composer with no sandbox; in test mode only
+| the red header badge (no banner in the chat), a button that opens the
+| sandbox settings; and the System modal's Server card with the sandbox
+| badge and why the server is degraded.
 */
 
 const assert = require("assert");
@@ -64,15 +65,31 @@ module.exports = async function SandboxNotice({ test, backdrops, console_ }) {
         assert.equal(state.sandboxNoticeDismissed, "No sandbox");
     });
 
-    await test("test mode: a red banner that cannot be dismissed and a red Test mode chip in the header", async () => {
+    await test("test mode: no banner in the chat, only the header's Test mode badge, which opens Sandbox settings", async () => {
         console_.reply("/api/health", withSandbox({ mode: "test", network: "bridge", terminal: true, isolated: false }));
         await health.loadGatewayHealth();
-        await waitFor(() => banner(), { label: "the red banner" });
-        assert.ok(banner().classList.contains("tone-danger"));
-        assert.equal(banner().getAttribute("role"), "alert");
-        assert.match(banner().textContent, /test mode: terminal commands run without isolation/);
-        assert.equal(button(banner(), "Dismiss"), undefined, "test mode is never dismissed");
-        assert.equal(byId("sandboxModeChip").hidden, false, "the header says Test mode");
+        const chip = byId("sandboxModeChip");
+        await waitFor(() => chip.hidden === false, { label: "the header says Test mode" });
+        assert.equal(banner(), null, "no test-mode banner or card in the chat");
+        assert.equal(byId("sandboxBanner").textContent.trim(), "", "nothing in the banner slot");
+        assert.doesNotMatch(document.getElementById("chat").textContent, /without isolation/);
+        assert.equal(chip.tagName, "BUTTON", "the badge is a button");
+        assert.equal(chip.getAttribute("type"), "button");
+        assert.match(chip.getAttribute("aria-label"), /Test mode.*without isolation.*sandbox settings/i);
+        assert.equal(chip.textContent.trim(), "Test mode");
+
+        const original = (await (await fetch("/api/settings")).json()).settings;
+        const setting = (key, group, value, extra = {}) => ({ key, group, type: "string", value, source: "default", description: "", ...extra });
+        console_.reply("GET /api/settings", { settings: [
+            setting("PROCESS_SANDBOX_MODE", "policy", "test", { type: "enum", values: ["deny", "bwrap", "docker", "podman", "test"] }),
+            setting("MAX_RUN_MS", "runtime", "600000")
+        ] });
+        chip.dispatch("click");
+        await waitFor(() => document.querySelector('.settings-modal .setting[data-key="PROCESS_SANDBOX_MODE"]'), { label: "the badge opens the sandbox settings" });
+        const shown = [...document.querySelectorAll(".settings-modal .group")].filter(group => !group.hidden);
+        console_.reply("GET /api/settings", { settings: original });
+        assert.ok(shown.length > 0 && shown.every(group => /sandbox/i.test(group.textContent)), "only the sandbox settings");
+        await closeAll();
     });
 
     await test("System opens with a Server card: the sandbox badge, the red test warning, and why the server is degraded", async () => {

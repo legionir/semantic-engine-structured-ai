@@ -126,6 +126,7 @@ export function qualifiedRefProblem(value, providers) {
 
     if (id === "default") return "There is no “default” provider: pick the model from a provider group.";
     if (!entries.some(entry => entry.id === id)) return `No provider named “${id}” exists in PROVIDERS.`;
+    if (entries.some(entry => entry.id === id && entry.enabled === false)) return `Provider “${id}” is disabled: enable it in Providers or pick a model from an enabled provider.`;
 
     return null;
 }
