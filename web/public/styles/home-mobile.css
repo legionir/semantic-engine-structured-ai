@@ -224,6 +224,11 @@
   transform: scale(.96);
 }
 
+/* phones: the tabs are a fixed bottom bar; the FAB floats above it, not over it */
+@media (max-width: 639.98px) {
+  .s-fab { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
+}
+
 .s-fab .s-icon {
   width: 22px;
   height: 22px;

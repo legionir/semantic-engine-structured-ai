@@ -6,10 +6,10 @@
 
 /* ================================================================ files */
 
-/* the root, its path and size, and Switch: one line in the dialog's header */
-.files-modal .modal-head { align-items: center; }
-.files-modal .modal-title { flex: 1 1 auto; min-width: 0; }
-.modal-head-extra { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 3px; }
+/* the title and root details share one compact header line */
+.files-modal .modal-head { align-items: center; gap: 8px; padding: 4px 12px; }
+.files-modal .modal-title { display: flex; align-items: baseline; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.files-modal .modal-head-extra { display: flex; min-width: 0; }
 .files-head-meta {
   flex: 1 1 auto;
   min-width: 0;
@@ -18,14 +18,6 @@
   white-space: nowrap;
   color: var(--s-text-muted);
   font-size: 12px;
-}
-button.files-root-switch {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 2px 12px;
-  border-radius: var(--r-pill);
-  font-size: 12px;
-  font-weight: 600;
 }
 .files-notice { margin: 0; }
 
@@ -41,7 +33,6 @@ button.files-root-switch {
   line-height: 1;
   text-align: center;
 }
-.file-tile.root { background: var(--s-warn-soft); border-color: var(--s-warn-line); }
 .file-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 
 .file-list { border: 0; border-radius: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -210,42 +201,6 @@ button.transfer-folder:hover { filter: none; transform: none; border-color: var(
   font-family: var(--mono);
   font-size: 15px;
   font-weight: 700;
-}
-
-/* the workspaces sheet */
-.root-sheet { display: flex; flex-direction: column; gap: 8px; }
-button.root-card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 60px;
-  padding: 10px 14px;
-  text-align: start;
-  border-radius: var(--r-md);
-  border: 1px solid var(--s-line);
-  background: var(--s-surface);
-  color: var(--s-text);
-  font-weight: 500;
-}
-button.root-card:hover { filter: none; border-color: var(--s-accent-line); }
-button.root-card:active { transform: none; }
-button.root-card[aria-checked="true"] { border-color: var(--s-accent); background: var(--s-accent-soft); }
-.root-card-name { font-size: 14px; font-weight: 650; }
-.root-card .file-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.root-card-check { width: 20px; height: 20px; border-radius: 50%; }
-button.root-card[aria-checked="true"] .root-card-check { background: var(--s-accent); }
-button.root-card[aria-checked="true"] .root-card-check::after {
-  content: "✓";
-  display: grid;
-  place-items: center;
-  height: 100%;
-  color: var(--s-accent-ink);
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1;
-  text-align: center;
 }
 
 /* ============================================================== changes */

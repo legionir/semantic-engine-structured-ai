@@ -144,10 +144,9 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
             card.log().children.length >= 5
         );
 
-        assert.match(
-            document.getElementById("sessionTitle").textContent,
-            /an earlier conversation/
-        );
+        const title = document.getElementById("sessionTitle");
+        assert.match(title.textContent, /an earlier conversation/);
+        assert.equal(title.getAttribute("title"), title.textContent, "the full title is available when truncated");
     });
 
     await test("settings open in a modal from the header button", async () => {

@@ -40,7 +40,7 @@
     border-radius: 0;
     background: transparent;
     color: var(--s-text-muted);
-    font-size:var(--fs-xs);
+    font-size: .625rem;
     font-weight: 600;
     letter-spacing: .01em;
   }

@@ -102,6 +102,33 @@ module.exports = async function StaticInvariants({ test }) {
         assert.match(rule(css("styles/home.css"), "\nbody.home-page"), /overflow-y: auto/);
     });
 
+    await test("mobile: the home FAB clears the tab bar, the Usage dialog scrolls only its table, a skill's switch stays in its row", () => {
+        const css = file => fs.readFileSync(path.join(harness.PUBLIC_DIR, file), "utf8");
+        const rule = (source, selector) => {
+            const at = source.indexOf(`${selector} {`);
+            assert.ok(at >= 0, `${selector} has a rule`);
+            return source.slice(at, source.indexOf("}", at));
+        };
+        /* phones pin the tabs to the bottom: the New project FAB floats above the bar, not over it */
+        const homeMobile = css("styles/home-mobile.css");
+        const fabMedia = homeMobile.slice(homeMobile.indexOf("@media (max-width: 639.98px)"));
+        assert.match(rule(fabMedia, ".s-fab"), /bottom: calc\(70px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+        /* a grid item keeps its content's minimum width: the usage children shrink, so the
+           480px table scrolls inside .table-scroll instead of widening the whole dialog */
+        const discussion = css("styles/dialogs-discussion.css");
+        assert.match(rule(discussion, ".usage-view > *"), /min-width: 0/);
+        assert.match(rule(discussion, ".usage-table"), /min-width: 480px/);
+        /* phones: the date ranges wrap onto two lines; none hides in a sideways scroll strip */
+        const ranges = discussion.slice(discussion.indexOf("@media (max-width: 639.98px)"));
+        assert.match(rule(ranges, ".usage-toolbar .usage-range"), /flex-wrap: wrap/);
+        assert.match(rule(ranges, ".usage-toolbar .usage-range"), /overflow-x: visible/);
+        /* the skill list scrolls: a row never shrinks below its content, so a wrapped
+           switch stays inside the row, hugging its right edge */
+        const commands = css("styles/dialogs-commands.css");
+        assert.match(rule(commands, "\n.skill-row"), /flex: 0 0 auto/);
+        assert.match(rule(commands, ".skill-row-head button.skill-enabled"), /margin-inline-start: auto/);
+    });
+
     await test("the writing window fades at both edges, and the centering marks are single-line", () => {
         const css = file => fs.readFileSync(path.join(harness.PUBLIC_DIR, file), "utf8");
         const rule = (source, selector) => {

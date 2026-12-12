@@ -97,6 +97,3 @@ module.exports = async function ProviderRoutes(shared, request) {
 
     return true;
 };
-
-
-module.exports.withEnabled = withEnabled;

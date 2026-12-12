@@ -292,6 +292,9 @@
   overflow-y: auto;
 }
 .skill-row {
+  /* the list scrolls: a row never shrinks below its content, so a wrapped
+     switch stays inside the row instead of spilling onto the next one */
+  flex: 0 0 auto;
   border: 1px solid var(--s-line);
   border-radius: var(--r-sm);
   padding: 8px 10px;
@@ -307,7 +310,8 @@
 .skills-filter { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 button.skills-chip { flex: 0 0 auto; min-height: 32px; padding: 4px 10px; font-size: 12px; }
 button.skills-chip.active { border-color: var(--s-accent); background: var(--s-accent-soft); color: var(--s-text); }
-.skill-row-head button.skill-enabled { margin-left: 4px; }
+/* on its own wrapped line the switch still sits at the row's right edge */
+.skill-row-head button.skill-enabled { margin-inline-start: auto; }
 .skill-row-head button.skill-enabled::after { content: ""; position: absolute; inset: -8px -2px; }
 .skill-row.is-enabled { border-color: var(--s-ok-line); }
 .skill-row-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

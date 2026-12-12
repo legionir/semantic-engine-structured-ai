@@ -85,12 +85,14 @@ button.message-action::before {
   font-size: 14px;
 }
 .files-foot .files-toolbar {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
   width: 100%;
+  overflow-x: auto;
+  padding: 2px; /* room for keyboard focus when the row scrolls */
 }
-.files-foot .files-toolbar button { min-height: 44px; padding: 6px 8px; font-size: 13px; }
+.files-foot .files-toolbar button { flex: 1 0 auto; min-height: 44px; padding: 4px 5px; font-size: .6875rem; white-space: nowrap; }
 
 @media (min-width: 640px) {
   .files-modal .files-filter { min-height: 36px; font-size: 13px; }

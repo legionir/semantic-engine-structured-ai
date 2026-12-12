@@ -1,23 +1,18 @@
 /*
 |--------------------------------------------------------------------------
-| Files: the composer link and the root sheet
+| Files: the composer link and the dialog
 |--------------------------------------------------------------------------
 |
 |   insertMention   "@path " into the composer at its caret (at the end
 |                   when the box is not focused), spaced from the words
 |                   around it; the box's input event saves the draft
 |   copyText        the clipboard, false where the browser refuses it
-|   openRootSheet   the sheet the Files dialog's Switch opens: the
-|                   default and every project as cards, the current one
-|                   checked; choosing one closes the sheet
 |   openWithFooter  a dialog whose body and footer (and, optionally, a
 |                   part of its header) are drawn from the store (the Files
 |                   dialog, the file dialog)
 */
 
 import { mount, mountInModal } from "./dom.js";
-import { RootSheet } from "./files-view.js";
-import { openDialog } from "./dialog.js";
 
 
 export function insertMention(filePath) {
@@ -55,48 +50,6 @@ export async function copyText(text) {
         return false;
     }
 }
-
-
-let sheet = null;
-
-
-/* files() → the Files state, projects() → the project list, choose(id) */
-export function openRootSheet({ files, projects, choose }) {
-
-    if (sheet && sheet.isOpen()) return sheet;
-
-    let dispose = () => {};
-
-    const handle = openDialog({
-        title: "Projects",
-        subtitle: "Browse another project's files",
-        size: "small",
-        className: "root-sheet-modal",
-        onClose: () => {
-            dispose();
-            if (sheet === handle) sheet = null;
-        }
-    });
-
-    sheet = handle;
-    dispose = mountInModal(
-        handle,
-        () => RootSheet({
-            files: files(),
-            projects: projects(),
-            onChoose: projectId => {
-                handle.close("chosen");
-                void choose(projectId);
-            }
-        }),
-        ["files", "projects"],
-        {},
-        "root-sheet-content"
-    );
-
-    return handle;
-}
-
 
 
 export function openWithFooter({ title, subtitle, className, contentClass, footerClass, regions, Body, Footer, Head = null, onClose, beforeClose = null }) {

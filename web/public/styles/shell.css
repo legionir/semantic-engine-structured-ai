@@ -6,7 +6,11 @@
 
 /* ================================================================ header */
 
-/* one row: the name on the left, health and the run status at the right end */
+/* The status and composer chips share one compact size. Min-height can
+   still grow with the user's text size. */
+#consoleHeader, .composer-box { --compact-chip-height: 1.5rem; --compact-chip-font: .625rem; }
+
+/* one row: the name on the left, health, run status and sandbox at the right */
 .bar .brand { flex-wrap: nowrap; gap: 8px; min-width: 0; }
 .brand .brand-home { margin-right: auto; }
 .brand #gatewayHealth {
@@ -16,7 +20,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.brand #statusText { flex: 0 0 auto; }
+.brand :is(#gatewayHealth, #statusText, #sandboxModeChip) {
+  min-height: var(--compact-chip-height);
+  padding: 2px 7px;
+  font-size: var(--compact-chip-font);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.brand :is(#statusText, #sandboxModeChip) { flex: 0 0 auto; }
+.brand #statusText { display: inline-flex; align-items: center; }
+.brand #gatewayHealth::before { width: 11px; height: 11px; margin-inline-end: 4px; }
 
 /* the main views beside More: desktop only (phones have the tab bar) */
 .bar-primary { display: none; }
@@ -28,6 +41,7 @@
   .brand .brand-home { order: 0; margin-right: 0; }
   .brand #gatewayHealth { order: 3; max-width: 240px; }
   .brand #statusText { order: 4; }
+  .brand #sandboxModeChip { order: 5; }
 
   .bar-primary {
     order: 1;
@@ -42,7 +56,7 @@
     background: var(--s-surface);
     box-shadow: var(--shadow-1);
   }
-  .bar-primary .chip { border: 1px solid transparent; background: transparent; white-space: nowrap; min-width: 44px; min-height: 44px; justify-content: center; }
+  .bar-primary .chip { border: 1px solid transparent; background: transparent; white-space: nowrap; min-width: 44px; min-height: 44px; justify-content: center; font-size: .6875rem; }
   .bar-primary .chip:hover { border-color: var(--s-accent); background: var(--s-accent-soft); }
   .bar-primary .chip.alert { border-color: var(--s-warn-line); color: var(--s-warn); }
 
@@ -63,7 +77,7 @@
     padding: 4px 12px;
     border-radius: var(--r-pill);
     background: var(--s-surface);
-    font-size: 12px;
+    font-size: .6875rem;
     font-weight: 600;
   }
   .bar .mobile-menu-toggle::before {
@@ -170,17 +184,17 @@
   background: transparent;
   box-shadow: none;
 }
-.composer-box textarea { flex: 1 1 auto; min-height: 60px; padding: 10px 12px 4px; }
+.composer-box textarea { flex: 1 1 auto; min-height: 60px; padding: 10px 12px 4px; font-size: .8125rem; }
 .composer-box .composer-tools { margin: 0; padding: 4px 8px 8px; gap: 2px; }
 /* Mode, Changes and Review sit close: no label before the select, a tight icon gap */
 .composer-box .composer-tools .chip.button,
-.composer-box .composer-tools .composer-mode { gap: 2px; padding: 3px 7px; min-height: 44px; font-size: 12px; }
+.composer-box .composer-tools .composer-mode { gap: 3px; padding: 2px 6px; min-height: var(--compact-chip-height); font-size: var(--compact-chip-font); white-space: nowrap; }
 /* as specific as the shared #id::before icon rule, whose 7px right margin
    widened the icon-to-label gap and pushed the pencil off centre */
-.composer-box .composer-tools :is(.chip.button, #taskChangesButton, #reviewButton, #correctButton)::before { margin: 0; }
+.composer-box .composer-tools :is(.chip.button, #taskChangesButton, #reviewButton, #correctButton)::before { margin: 0; width: 11px; height: 11px; }
 .composer-box .composer-tools .chip.button,
 .composer-box .composer-tools .composer-mode { background: var(--s-surface); }
-.composer-box .composer-tools .composer-mode select { min-height: 44px; font-size: 12px; }
+.composer-box .composer-tools .composer-mode select { min-height: 0; font-size: inherit; }
 
 /* Commands, Options, Attach and Run: square icons beside the box, centred both ways, Run last */
 .composer-send { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; }
