@@ -579,8 +579,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
 
         const settings = dialog.querySelector(".settings");
         assert.ok(settings.children[0].classList.contains("filter"), "filter remains first");
-        assert.ok(settings.children[1].classList.contains("runtime-policy-settings"), "policy follows the filter");
-        assert.equal(settings.children[1].querySelector("h3").textContent, "runtime policy");
+        assert.equal(settings.querySelector(".runtime-policy-settings h3").textContent, "runtime policy");
 
         const untilDoneRow = dialog.querySelector('.policy-row[data-key="UNTIL_DONE"]');
         assert.ok(untilDoneRow, "UNTIL_DONE row exists");
@@ -614,10 +613,10 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         const filter = settings.children[0];
         filter.value = "max_iter";
         filter.dispatch("input");
-        assert.equal(settings.children[1].hidden, true);
+        assert.equal(settings.querySelector(".runtime-policy-settings").hidden, true);
         filter.value = "until";
         filter.dispatch("input");
-        assert.equal(settings.children[1].hidden, false);
+        assert.equal(settings.querySelector(".runtime-policy-settings").hidden, false);
         assert.equal(untilDoneRow.hidden, false);
 
         Modal.closeTop("test");

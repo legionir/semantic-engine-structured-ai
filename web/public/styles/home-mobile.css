@@ -53,18 +53,6 @@
 
 /* ---- widget edit mode (UI-1.2, B12) ---- */
 
-.home-edit-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-3);
-}
-
-.home-edit-hint {
-  font-size: var(--fs-xs);
-  color: var(--s-text-muted);
-}
-
 .widget-remove {
   flex: none;
   min-height: 44px;

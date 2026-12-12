@@ -122,7 +122,7 @@ async function boot() {
 
     const { fetch, posted, replies } = harness.createFetch(url =>
         url === "/api/dashboard"
-            ? { sections: [{ name: "Widgets", widgets: [WIDGET] }], errors: [], can_edit: true }
+            ? { sections: [{ name: "Widgets", widgets: [WIDGET] }], errors: [], dir: "/srv/main/widgets", can_edit: true }
             : url === "/api/projects"
                 ? { projects: PROJECTS }
                 : url === "/api/health"
@@ -222,10 +222,18 @@ async function main() {
             "no remove buttons outside edit mode"
         );
 
-        const edit = document.querySelector(".home-edit-row .s-btn");
-        assert.ok(edit, "an admin sees the Edit button");
+        const header = document.querySelector(".home-widgets-header");
+        assert.strictEqual(header.querySelector("h2").textContent, "Widgets");
+        assert.strictEqual(document.querySelector("#homeWidgets .home-section-title"), null, "the default group does not repeat the title");
+        assert.doesNotMatch(byId("homeWidgets").textContent, /\/srv\/main\/widgets/);
+        const edit = header.querySelector(".home-widgets-edit");
+        assert.strictEqual(edit.getAttribute("aria-label"), "Edit widgets");
+        assert.strictEqual(edit.getAttribute("aria-pressed"), "false");
+        assert.ok(edit.querySelector("svg"), "Edit uses an icon");
         edit.dispatch("click");
         await sleep(10);
+        assert.strictEqual(edit.getAttribute("aria-pressed"), "true");
+        assert.strictEqual(edit.title, "Done editing widgets");
 
         const remove = document.querySelector(".widget-remove");
         assert.ok(remove, "edit mode reveals the remove button");
@@ -247,6 +255,9 @@ async function main() {
         const restores = requests().filter(request => request.method === "PUT" && request.url.includes(`/api/dashboard/widgets/${WIDGET.id}`));
         assert.strictEqual(restores.length, 1, "Undo puts the widget back");
         assert.strictEqual(document.querySelector(".s-toast"), null, "the toast dismisses after Undo");
+        edit.dispatch("click");
+        await waitFor(() => !document.querySelector(".widget-remove"), { label: "Edit mode closing" });
+        assert.strictEqual(edit.getAttribute("aria-pressed"), "false");
     });
 
     await test("home: greeting, status chips, quick actions and the Continue card", async () => {
@@ -297,10 +308,10 @@ async function main() {
             [...document.querySelectorAll(".home-project-row")].some(row => row.textContent.includes("Needs approval")),
             "the Needs-approval badge shows"
         );
-        assert.ok(
-            [...document.querySelectorAll(".home-project-row")].some(row => row.textContent.includes("feature/x")),
-            "the branch shows as the row's subtitle"
-        );
+        const beta = document.querySelector('.home-project-row[href="/console?project=prj-b"]');
+        assert.ok(beta.textContent.includes("feature/x"), "the branch shows as the row's subtitle");
+        assert.strictEqual(beta.hasAttribute("title"), false, "the project path is not shown as a tooltip");
+        assert.doesNotMatch(beta.textContent, /\/srv\/beta/);
 
         const runningChip = [...document.querySelectorAll(".home-filter-chips .s-chip")]
             .find(chip => chip.textContent.includes("Running"));

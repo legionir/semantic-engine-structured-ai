@@ -12,6 +12,7 @@
 
 import { render } from "../vendor/preact.module.js";
 import { createEventSource } from "../app/auth-transport.js";
+import { iconVNode } from "../ui/icon.js";
 import { showToast } from "../ui/toast.js";
 import { api, html } from "./api.js";
 
@@ -22,7 +23,6 @@ const state = {
     error: "",
     sections: [],
     errors: [],
-    dir: "",
     canEdit: false,
     editing: false,
     data: new Map(),
@@ -143,8 +143,8 @@ export async function loadWidgets() {
         const payload = await api("/api/dashboard");
         state.sections = payload.sections || [];
         state.errors = payload.errors || [];
-        state.dir = payload.dir || "";
         state.canEdit = payload.can_edit === true;
+        if (!state.canEdit) state.editing = false;
         state.error = "";
     } catch (error) {
         state.error = error.message;
@@ -258,7 +258,7 @@ function WidgetSkeleton({ widget }) {
 }
 
 
-function Widget({ widget }) {
+function Widget({ widget, Heading }) {
 
     const data = state.data.get(widget.id) || { loading: Boolean(widget.source) };
     const failed = data.ok === false;
@@ -270,7 +270,7 @@ function Widget({ widget }) {
     return html`
         <article class=${`widget${data.loading ? " loading" : ""}`} data-widget=${widget.id}>
             <header class="widget-head">
-                <h3 class="widget-title">${title}</h3>
+                <${Heading} class="widget-title">${title}<//>
                 ${widget.source && html`
                     <button type="button" class="widget-tool refresh" title="Refresh" aria-label=${`Refresh ${widget.title}`}
                         onClick=${() => loadData(widget, true)}></button>`}
@@ -290,36 +290,39 @@ function Widget({ widget }) {
 
 function Widgets() {
 
-    if (!state.loaded) return html`<p class="home-muted">Loading widgets…</p>`;
+    const onlyDefaultSection = state.sections.length === 1 && state.sections[0].name === "Widgets";
 
     return html`
-        ${state.error && html`<p class="widget-error" role="alert">${state.error}</p>`}
-        ${state.canEdit && html`
-            <div class="home-edit-row">
-                <button type="button" class="s-btn ${state.editing ? "s-btn--primary" : "s-btn--tonal"}"
+        <header class="home-widgets-header">
+            <h2 id="homeWidgetsTitle" class="home-widgets-title">Widgets</h2>
+            ${state.canEdit && html`
+                <button type="button" class="home-widgets-edit s-btn ${state.editing ? "s-btn--primary" : "s-btn--tonal"}"
+                    aria-label="Edit widgets" title=${state.editing ? "Done editing widgets" : "Edit widgets"}
                     aria-pressed=${state.editing ? "true" : "false"}
                     onClick=${() => { state.editing = !state.editing; draw(); }}>
-                    ${state.editing ? "Done" : "Edit"}</button>
-                ${state.editing && html`<span class="home-edit-hint">Tap Remove on a widget; Undo brings it back.</span>`}
-            </div>`}
+                    ${iconVNode(state.editing ? "check" : "edit", { size: 20 })}
+                </button>`}
+        </header>
+        ${!state.loaded && html`<p class="home-muted">Loading widgets…</p>`}
+        ${state.editing && html`<p class="home-muted">Tap Remove on a widget; Undo brings it back.</p>`}
+        ${state.error && html`<p class="widget-error" role="alert">${state.error}</p>`}
         ${state.sections.map(section => html`
-            <section class="home-section" aria-label=${section.name}>
-                <h2 class="home-section-title">${section.name}</h2>
+            <section class="home-section" aria-label=${onlyDefaultSection ? undefined : section.name}>
+                ${!onlyDefaultSection && html`<h3 class="home-section-title">${section.name}</h3>`}
                 <div class="widget-grid">
-                    ${section.widgets.map(widget => html`<${Widget} key=${widget.id} widget=${widget} />`)}
+                    ${section.widgets.map(widget => html`<${Widget} key=${widget.id} widget=${widget} Heading=${onlyDefaultSection ? "h3" : "h4"} />`)}
                 </div>
             </section>`)}
-        ${state.sections.length === 0 && !state.error && html`
+        ${state.loaded && state.sections.length === 0 && !state.error && html`
             <section class="home-card home-empty">
-                <h2 class="home-card-title">No widgets yet</h2>
+                <h3 class="home-card-title">No widgets yet</h3>
                 <p>Ask the agent in the console, for example: “add a home widget with the EUR to USD rate”.</p>
             </section>`}
         ${state.errors.length > 0 && html`
             <section class="home-card widget-problems" aria-label="Widgets that could not be read">
-                <h2 class="home-card-title">Widgets with a problem</h2>
+                <h3 class="home-card-title">Widgets with a problem</h3>
                 <ul>${state.errors.map(item => html`<li><code>${item.file}</code> ${item.error}</li>`)}</ul>
-            </section>`}
-        ${state.dir && html`<p class="home-muted widget-dir" title="Every widget is one JSON file here; a change shows at once">Widgets: <code>${state.dir}</code></p>`}`;
+            </section>`}`;
 }
 
 

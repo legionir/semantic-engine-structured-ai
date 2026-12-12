@@ -270,6 +270,28 @@ async function main() {
         assert.strictEqual(sheetClosed, 1, "onClose runs exactly once (review #6)");
     });
 
+    await test("a later sheet takes the modal layer, and Back only dismisses the top sheet", async () => {
+
+        const fs = require("fs");
+        const css = fs.readFileSync(path.join(harness.PUBLIC_DIR, "styles/ui/sheet.css"), "utf8");
+        assert.match(css, /\.modal-backdrop:not\(\.as-page\) ~ \.s-sheet-backdrop\s*\{[^}]*z-index:\s*var\(--z-modal/);
+
+        const parent = createSheet({ title: "Options" });
+        const child = createSheet({ title: "Model picker" });
+        parent.open();
+        child.open();
+        try {
+            window.dispatchEvent(new window.PopStateEvent("popstate"));
+            await waitFor(() => !child.isOpen, { label: "Back closing the picker" });
+            assert.ok(parent.isOpen, "Back does not also dismiss Options");
+            window.dispatchEvent(new window.PopStateEvent("popstate"));
+            await waitFor(() => !parent.isOpen, { label: "second Back closing Options" });
+        } finally {
+            await child.close();
+            await parent.close();
+        }
+    });
+
     await test("closing a sheet through history.back() is not a page navigation (review #5)", async () => {
 
         let pageHandled = 0;

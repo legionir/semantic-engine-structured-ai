@@ -21,7 +21,7 @@ import { loadLayerAgents } from "./layer-agents.js";
 import { lazy } from "./lazy.js";
 
 
-/* G6-1: the hub's chips, levels, default model and local data (first open only) */
+/* G6-1: the hub's tabs, levels, default model and local data (first open only) */
 const loadHub = lazy(() => import("./settings-hub.js"), "hubModule");
 
 
@@ -316,7 +316,12 @@ function mountSettings(handle, kind, filter = "") {
                 onApprovalMode: changeApprovalMode,
                 onAutoContinue: changeAutoContinue
             },
-            onFilter: value => { ui.filter = value; touch("settings"); },
+            onFilter: value => {
+                ui.filter = value;
+                /* Search across all sections, as from a prefiltered link. */
+                if (value && ui.hub) ui.hub = "";
+                touch("settings");
+            },
             onSave: (setting, control) => tracked(saveSetting, setting, control),
             onReset: setting => tracked(resetSetting, setting),
             onClear: setting => tracked(clearSetting, setting),
@@ -334,7 +339,11 @@ function mountSettings(handle, kind, filter = "") {
             hub: ui.parts,
             defaultModel: llm ? null : findSetting("ENDPOINT_MAIN_MODEL") || null,
             providersSetting: findSetting("PROVIDERS") || null,
-            onHub: id => { ui.hub = id; touch("settings"); },
+            onHub: id => {
+                if (ui.hub === id) return;
+                ui.hub = id;
+                touch("settings");
+            },
             onLevel: level => { ui.level = level === "basic" ? "basic" : "advanced"; ui.parts?.writeLevel(ui.level); touch("settings"); },
             onTheme: value => { window.StructuredAiTheme?.set(value); touch("settings"); },
             onDefaultModel: value => {
