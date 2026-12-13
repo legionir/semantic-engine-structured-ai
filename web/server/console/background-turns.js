@@ -180,7 +180,6 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
             const again =
                 !next && shouldAutoContinue(conv, runOptions);
 
-            jobs.update(runOptions.jobId, again ? "queued" : settled);
             sweepApprovals(turn_id);
 
             runtime.events.emit("run:status", {
@@ -193,7 +192,14 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
                 ...attribution(projectId)
             });
 
-            conversations.saveConversation(conv);
+            try {
+                conversations.saveConversation(conv);
+            } catch (error) {
+                jobs.update(runOptions.jobId, "failed");
+                if (next) jobs.update(next.jobId, "failed");
+                throw error;
+            }
+            jobs.update(runOptions.jobId, again ? "queued" : settled);
 
             if (next) {
 

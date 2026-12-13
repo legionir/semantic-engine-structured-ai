@@ -131,3 +131,104 @@ test("valid standalone Git configuration works with an isolated home and checkou
     fs.writeFileSync(path.join(cwd, "note.txt"), "hello\n");
     assert.match((await runGit(["status", "--porcelain"], { cwd })).stdout, /note\.txt/);
 });
+
+
+test("a project cancel targets one active run while its neighbour can still complete", async () => {
+    const { Readable } = require("node:stream");
+    const { RunManager } = require("../../agent/runtime/RunManager");
+    const AgentRunContext = require("../../agent/runtime/AgentRunContext");
+    const createRunLifecycle = require("../../agent/host/run-lifecycle");
+    const projectRoute = require("../../web/server/routes/project-runs");
+    const runManager = new RunManager();
+    const first = runManager.createRun({ project: { id: "a", projectId: "a" } });
+    const second = runManager.createRun({ project: { id: "b", projectId: "b" } });
+    const runtime = { runManager, settings: { get: () => path.join(scratch, "jobs-cancel") } };
+    const lifecycle = createRunLifecycle({ runManager, AgentRunContext });
+    runtime.cancelRunById = lifecycle.cancelRunById;
+    let releaseB;
+    const finishB = new Promise(resolve => { releaseB = resolve; });
+    first.controller = new AbortController();
+    second.controller = new AbortController();
+    const workA = runManager.execute(first, () => new Promise((resolve, reject) => {
+        first.controller.signal.addEventListener("abort", () => reject(new Error("cancelled A")), { once: true });
+    }));
+    const rejected = assert.rejects(workA, /cancelled A/);
+    const workB = runManager.execute(second, () => finishB);
+    let status, body;
+    const req = Readable.from([Buffer.from("{}")]);
+    req.method = "POST";
+    const res = {
+        setHeader() {}, writeHead: code => { status = code; },
+        end: text => { body = JSON.parse(text); }
+    };
+    const permissions = [];
+    try {
+        assert.equal(runManager.activeRuns().length, 2);
+        assert.equal(await projectRoute({ runtime, state: {}, conversations: { get: () => null } }, { req, res }, {
+            projectId: "a", suffix: "/cancel",
+            requireAccess: (...args) => permissions.push(args), requireRecord() {}
+        }), true);
+        assert.equal(status, 200);
+        assert.deepEqual(permissions, [["a", "project:write"]]);
+        assert.deepEqual(body.run_ids, [first.runId]);
+        await rejected;
+        assert.equal(second.controller.signal.aborted, false);
+        assert.ok(runManager.activeRuns().includes(second));
+        releaseB("completed B");
+        assert.equal(await workB, "completed B");
+    } finally {
+        first.controller.abort();
+        releaseB("completed B");
+        await Promise.allSettled([rejected, workB]);
+    }
+});
+
+
+test("refused Resume leaves the interrupted entry and current transcript unchanged", async () => {
+    const createInterruptedRuns = require("../../web/server/console/interrupted-runs");
+    const createTaskRunner = require("../../web/server/console/task-runner");
+    const session = { id: "resume-fixture", status: "interrupted", messages: [], task: "outline" };
+    const state = { status: "idle", session: { id: "current" } };
+    const shared = {
+        state,
+        conversations: {},
+        runtime: {
+            settings: { get: key => key === "SESSIONS_ENABLED" ? true : path.join(scratch, "jobs-resume") },
+            events: { emit() {} },
+            sessions: {
+                sessionsDirectory: () => scratch,
+                listSessions: () => [session],
+                loadSession: () => session,
+                titleFrom: () => "outline"
+            },
+            projects: { registry: () => ({ list: () => [] }) }
+        },
+        updateRefuses: () => true,
+        activateSession: () => { throw new Error("must not activate a refused Resume"); }
+    };
+    Object.assign(shared, createTaskRunner(shared));
+    const { interrupted } = createInterruptedRuns(shared);
+    await assert.rejects(interrupted.resume(session.id), { status: 503, code: "UPDATING" });
+    assert.equal(interrupted.list()[0].id, session.id);
+    assert.equal(state.session.id, "current");
+});
+
+
+test("a scheduled delivery claim and its response persist for an authenticated fixture", () => {
+    const crypto = require("node:crypto");
+    const Store = require("../../agent/schedule/ScheduleStore");
+    const job = Store.create({ name: "Fixture", project_id: "a", task: "outline", cron: "0 2 * * *" });
+    const secret = Store.setWebhook(job.id, true);
+    const body = Buffer.from('{"delivery":"fixture-1"}');
+    const signature = `sha256=${crypto.createHmac("sha256", secret).update(body).digest("hex")}`;
+    try {
+        assert.equal(Store.verifySignature(Store.get(job.id), body, signature), true);
+        assert.equal(Store.claimDelivery(job.id, signature), null);
+        Store.recordDeliveryResult(job.id, signature, { started: true });
+        const stored = JSON.parse(fs.readFileSync(Store.filePath(), "utf8"));
+        assert.equal(stored.jobs.find(row => row.id === job.id).webhook.deliveries.length, 1);
+        assert.deepEqual(Store.claimDelivery(job.id, signature), { started: true });
+    } finally {
+        Store.remove(job.id);
+    }
+});

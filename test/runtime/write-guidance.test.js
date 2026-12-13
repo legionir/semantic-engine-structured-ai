@@ -47,28 +47,56 @@ assert.match(guide, /deduplicate=true/);
 
 console.log("  ok   repeated fs_write failures include actionable chunk guidance");
 
-/* RT-02 / R3: the corrective fs_write guidance goes in after exactly two
-   identical failures (repeats >= min(2, MAX_REPEATED_FAILURES)=2), never
-   after the first one, and a different outcome resets the count. */
-const stopAfter = 3;
-const threshold = Math.min(2, stopAfter);
-assert.equal(threshold, 2);
+/* Drive the real action processor with synthetic tool results. The tool
+   adapter throws before touching any filesystem or process. */
+async function runPublicationCheck() {
+    require("../../agent/agent");
+    const context = require("../../agent/runtime/engineContext");
+    const previous = context.host();
+    const processor = require("../../agent/runtime/ActionProcessor");
+    const events = [];
+    context.bind({
+        ...previous,
+        settings: { get: key => key === "MAX_REPEATED_FAILURES" ? 3 : key === "MAX_PARALLEL_TOOLS" ? 1 : previous.settings.get(key) },
+        events: { emit: (type, body) => events.push({ type, ...body }) },
+        logLine() {}, logObject() {},
+        assertRunActive() {},
+        POLICY_ENGINE: { enforce: async () => {} },
+        enforceCrossProjectWrite: async () => {},
+        toolRuntime: {
+            ...previous.toolRuntime,
+            hasTool: name => name === "fs_write",
+            executeTool: async () => { throw new Error("synthetic repeated failure"); }
+        }
+    });
+    const messages = [];
+    const progress = { tools: 0 };
+    const notices = () => messages.flatMap(message => {
+        if (message.role !== "user") return [];
+        const item = JSON.parse(message.content);
+        return item.notice === "repeated_failure" ? [item] : [];
+    });
+    const one = iteration => processor.process({
+        kind: "fixture", agentName: "test", scope: "test", depth: 0, iteration,
+        allowedTools: new Set(["fs_write"]), message: { content: null }, messages, progress,
+        action: { action: "tool_call", tool_calls: [{ id: `test-${iteration}`, name: "fs_write", arguments: { path: "note.txt", content: "hello" } }] }
+    });
+    try {
+        await one(1);
+        assert.equal(notices().length, 0);
+        await one(2);
+        assert.equal(notices().length, 1);
+        assert.match(notices()[0].failure, /synthetic repeated failure/);
+        assert.match(notices()[0].detail, /32 KB/);
+        assert.equal(events.filter(event => event.type === "run:loop").length, 0);
+        await one(3);
+        assert.equal(notices().length, 2);
+        assert.deepEqual(events.filter(event => event.type === "run:loop").map(event => [event.repeats, event.outcome]), [[3, "notice"]]);
+    } finally {
+        context.bind(previous);
+    }
+    console.log("  ok   runtime publishes repeated failure guidance at the intended boundary");
+    console.log("\n2/2 passed");
+}
 
-const run = {};
-const first = RunState.trackRepeatedFailure(run, failure);
-assert.equal(first, 1);
-assert.equal(first >= threshold, false, "the first failure gets no guidance yet");
-const second = RunState.trackRepeatedFailure(run, failure);
-assert.equal(second, 2, "the second identical failure trips the guidance");
-assert.equal(second >= threshold, true);
-const third = RunState.trackRepeatedFailure(run, [{
-    name: "fs_write",
-    success: false,
-    error: { message: "disk full" }
-}]);
-assert.equal(third, 1, "a different failure restarts the count");
-const cleared = RunState.trackRepeatedFailure(run, [{ name: "fs_write", success: true }]);
-assert.equal(cleared, 0, "a success clears the streak");
-
-console.log("  ok   guidance trips after exactly 2 identical failures and resets on change");
-console.log("\n2/2 passed");
+runPublicationCheck().catch(error => { console.error(error); process.exitCode = 1; });

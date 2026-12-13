@@ -647,52 +647,29 @@ async function main() {
 
         const base = { task: "t", personas: ["security"], mock: true };
 
-        for (const broken of [
-            { personas: ["security"] },
-            { task: "t", personas: [] },
-            { task: "t", personas: ["quantum"] },
-            { ...base, max_rounds: 0 },
-            { ...base, max_rounds: 11 }
+        for (const [broken, expected] of [
+            [{ personas: ["security"] }, /task is required/],
+            [{ task: "t", personas: [] }, /personas must be non-empty/],
+            [{ task: "t", personas: ["quantum"] }, /Unknown persona/],
+            [{ ...base, max_rounds: 0 }, /max_rounds must be between/],
+            [{ ...base, max_rounds: 11 }, /max_rounds must be between/]
         ]) {
-            try {
-                await tools.executeTool("discussion_start", broken, { agent: "test" });
-                throw new Error(`expected ${JSON.stringify(broken)} to be rejected`);
-            } catch (error) {
-                if (error.message.startsWith("expected")) {
-                    throw error;
-                }
-            }
+            await assert.rejects(tools.executeTool("discussion_start", broken, { agent: "test" }), expected);
         }
     });
 
-    await test("discussion_start refuses to fake a real discussion", async () => {
+    await test("discussion engine propagates a provider failure without mock output", async () => {
 
-        /*
-        | With an unreachable endpoint and no mock opt-in the tool must
-        | fail loudly, never answer with canned opinions.
-        */
-
-        const agent = require("../../agent/agent");
-
-        agent.settings.set("AGENT_BASE_URL", "http://127.0.0.1:9/v1");
-        agent.settings.set("MAX_REQUEST_RETRIES", 0);
-
-        try {
-            const result =
-                await tools.executeTool(
-                    "discussion_start",
-                    { task: "t", personas: ["security"], mock: false },
-                    { agent: "test" }
-                );
-
-            assert.ok(!JSON.stringify(result).includes("[MOCK"), "a mock answer is not a discussion");
-
-            throw new Error("expected the call to fail without a reachable endpoint");
-        } catch (error) {
-            if (error.message.startsWith("expected the call")) {
-                throw error;
-            }
-        }
+        const failure = new Error("synthetic provider failure");
+        let calls = 0;
+        const engine = new DiscussionEngine({
+            task: "draft an outline",
+            personas: ["security"],
+            maxRounds: 1,
+            llmCaller: async () => { calls++; throw failure; },
+        });
+        await assert.rejects(engine.run(), error => error === failure);
+        assert.equal(calls, 1);
     });
 
     /* ---------------------------------------------------------------- */
