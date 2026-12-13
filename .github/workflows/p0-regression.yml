@@ -154,6 +154,7 @@ jobs:
           node test/browser/chat-scroll.test.js
           node test/browser/home-chat-layout.test.js
           node test/browser/theme-switch.test.js
+          node test/browser/keyboard-motion.test.js
           git diff --exit-code -- package.json package-lock.json
 
   # Q7-5: formal Lighthouse mobile-perf numbers (Home + Console, Moto-G-class

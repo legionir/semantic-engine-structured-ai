@@ -288,7 +288,8 @@ const GROUPS = [
             "test/ui/chat-model.test.js",
             "test/browser/chat-scroll.test.js",
             "test/browser/home-chat-layout.test.js",
-            "test/browser/theme-switch.test.js"
+            "test/browser/theme-switch.test.js",
+            "test/browser/keyboard-motion.test.js"
         ]
     },
     {

@@ -208,15 +208,6 @@
   background: var(--s-accent-soft);
 }
 
-/* motion is a garnish, not a requirement */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-  }
-}
-
 /* plan U7: the health summary the chip opens */
 .health-summary { display: grid; gap: 12px; }
 .health-overall { margin: 0; font-weight: 600; }

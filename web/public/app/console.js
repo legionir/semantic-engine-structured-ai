@@ -16,6 +16,7 @@
 | executed call. They share the Modal service in modal.js.
 */
 
+import { prefersReducedMotion } from "../ui/motion.js";
 import { openSystem, refreshSystemWarnings } from "./system-view.js";
 import { openProcesses } from "./processes-controller.js";
 import { openSchedules } from "./schedules-controller.js";
@@ -297,7 +298,7 @@ function registerConsoleSlashCommands() {
             category: "Navigation",
             execute: () => {
                 openPlanModal();
-                if (!state.planModal) el("planPanel")?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+                if (!state.planModal) el("planPanel")?.scrollIntoView?.({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "nearest" });
             }
         },
         { name: "settings", description: "Open runtime settings", category: "Settings", execute: () => openSettings() },

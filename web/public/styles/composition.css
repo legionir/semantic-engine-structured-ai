@@ -139,16 +139,13 @@
   100% { transform: translateX(100%); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .status-pill.running {
+html[data-effective-motion="reduced"] .status-pill.running {
     animation: none;
-  }
-  .status-pill.running::before {
+  }html[data-effective-motion="reduced"] .status-pill.running::before {
     animation: none;
     transform: none;
     background: var(--s-accent);
   }
-}
 
 .chip.checkbox { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 
@@ -251,9 +248,7 @@ button.files-crumb { display: inline-flex; align-items: center; justify-content:
   animation: run-ring-spin 1s linear infinite;
 }
 @keyframes run-ring-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  #runButton.has-progress.is-indeterminate::after { animation: none; }
-}
+html[data-effective-motion="reduced"] #runButton.has-progress.is-indeterminate::after { animation: none; }
 #runButton[data-progress="0"]{--run-progress:0}#runButton[data-progress="1"]{--run-progress:1}#runButton[data-progress="2"]{--run-progress:2}#runButton[data-progress="3"]{--run-progress:3}#runButton[data-progress="4"]{--run-progress:4}#runButton[data-progress="5"]{--run-progress:5}
 #runButton[data-progress="6"]{--run-progress:6}#runButton[data-progress="7"]{--run-progress:7}#runButton[data-progress="8"]{--run-progress:8}#runButton[data-progress="9"]{--run-progress:9}#runButton[data-progress="10"]{--run-progress:10}#runButton[data-progress="11"]{--run-progress:11}
 #runButton[data-progress="12"]{--run-progress:12}#runButton[data-progress="13"]{--run-progress:13}#runButton[data-progress="14"]{--run-progress:14}#runButton[data-progress="15"]{--run-progress:15}#runButton[data-progress="16"]{--run-progress:16}#runButton[data-progress="17"]{--run-progress:17}

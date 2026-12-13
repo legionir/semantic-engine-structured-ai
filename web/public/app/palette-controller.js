@@ -9,6 +9,7 @@
 |--------------------------------------------------------------------------
 */
 
+import { prefersReducedMotion } from "../ui/motion.js";
 import { el } from "./console-core.js";
 import { openDialog } from "./dialog.js";
 
@@ -66,7 +67,7 @@ export function executeCommand(cmd) {
         target.click();
     }
     if (cmd.id === "planButton" && typeof window !== "undefined" && Number(window.innerWidth || 0) > 900) {
-        el("planPanel")?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        el("planPanel")?.scrollIntoView?.({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "nearest" });
     }
 }
 

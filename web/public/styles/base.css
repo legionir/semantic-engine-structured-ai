@@ -83,3 +83,16 @@ input:focus-visible, textarea:focus-visible, summary:focus-visible,
   outline: none;
   box-shadow: var(--ring);
 }
+
+/* Use the same effective preference on the console and home surfaces. */
+html[data-effective-motion="reduced"] {
+  scroll-behavior: auto !important;
+}
+html[data-effective-motion="reduced"] *,
+html[data-effective-motion="reduced"] *::before,
+html[data-effective-motion="reduced"] *::after {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: .01ms !important;
+}
