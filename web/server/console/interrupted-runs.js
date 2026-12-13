@@ -92,6 +92,28 @@ module.exports = function createInterruptedRuns(shared) {
     }
 
 
+    function tryLockForScan(root) {
+        try {
+            return core.RunLock.acquire(root, { owner: "server" });
+        } catch (error) {
+            if (error.code !== "RUN_LOCKED") core.LogStore.logs.warn("sessions", `could not lock interrupted sessions: ${error.message}`);
+            return null;
+        }
+    }
+
+
+    function acquireResumeLocks(roots) {
+        try {
+            return core.RunLock.acquireRoots(roots, { owner: "server" });
+        } catch (error) {
+            if (error.code === "RUN_LOCKED") {
+                throw failure("The conversation storage is locked. Wait for the owner, or ask the operator to verify all runtimes sharing the data root are stopped before clearing a leftover run.lock.", 409);
+            }
+            throw error;
+        }
+    }
+
+
     function scan() {
 
         if (runtime.settings.get("SESSIONS_ENABLED") !== true) {
@@ -123,15 +145,21 @@ module.exports = function createInterruptedRuns(shared) {
                 }
 
                 if (session.status === "running") {
-
-                    session.status = "interrupted";
-                    session.interrupted_at = new Date().toISOString();
-
-                    try {
-                        runtime.sessions.saveSession(session, root);
-                    } catch (error) {
-                        /* listed anyway; the file says "running" until it is continued */
-                        core.LogStore.logs.warn("sessions", `could not save an interrupted session: ${error && error.message}`); /* plan D9 */
+                    const release = tryLockForScan(root || runtime.sessions.defaultRoot());
+                    if (release) {
+                        try {
+                            // A different process may have finished since the index was read.
+                            const current = runtime.sessions.loadSession(summary.id, root);
+                            if (current?.status !== "running") continue;
+                            current.status = "interrupted";
+                            current.interrupted_at = new Date().toISOString();
+                            runtime.sessions.saveSession(current, root);
+                            session.interrupted_at = current.interrupted_at;
+                        } catch (error) {
+                            core.LogStore.logs.warn("sessions", `could not save an interrupted session: ${error.message}`);
+                        } finally {
+                            release();
+                        }
                     }
                 }
 
@@ -227,6 +255,7 @@ module.exports = function createInterruptedRuns(shared) {
         const toForeground = !projectId;
 
         let admitted = false;
+        let release = () => {};
         const runOptions = {
             ...(projectId ? { projectId } : {}),
             kind: "resume",
@@ -238,10 +267,18 @@ module.exports = function createInterruptedRuns(shared) {
             const admission = scheduler?.admit?.(projectId);
             if (admission?.decision === "reject") throw failure("run queue is full", 429);
             try {
-                if (toForeground ? !activateSession(entry.id, entry.root) : !conversations.openSession(projectId, session)) {
+                const project = runtime.resolveRunProjectContext(projectId ? { projectId } : {});
+                const storageRoot = entry.root || runtime.sessions.defaultRoot();
+                release = acquireResumeLocks([project?.dataRoot || storageRoot, storageRoot]);
+                const current = runtime.sessions.loadSession(entry.id, entry.root);
+                if (!current || !core.SessionResume.wasCutOff(current.status) || current.updated_at !== session.updated_at) {
+                    throw failure(`the conversation ${id} changed; refresh the list before continuing`, 409);
+                }
+                if (toForeground ? !activateSession(entry.id, entry.root) : !conversations.openSession(projectId, current)) {
                     throw failure(`the conversation ${id} could not be opened`, toForeground ? 404 : 409);
                 }
             } catch (error) {
+                release();
                 scheduler?.releaseAdmission?.(projectId, admission?.ticket);
                 throw error;
             }
@@ -250,7 +287,7 @@ module.exports = function createInterruptedRuns(shared) {
             admitted = true;
         };
 
-        const started = shared.startTask(task, runOptions);
+        const started = shared.startTask(task, runOptions).finally(() => release());
         BestEffort.observed(started);
         // startTask admits synchronously before handing the run to the engine.
         if (!admitted) await started;
@@ -272,20 +309,16 @@ module.exports = function createInterruptedRuns(shared) {
             throw failure(`no interrupted conversation ${id}`, 404);
         }
 
-        interrupted.delete(id);
-
-        const session = runtime.sessions.loadSession(entry.id, entry.root);
-
-        if (session && session.status === "interrupted") {
-
-            session.status = "cancelled";
-
-            try {
+        const release = acquireResumeLocks([entry.root || runtime.sessions.defaultRoot()]);
+        try {
+            const session = runtime.sessions.loadSession(entry.id, entry.root);
+            if (session && core.SessionResume.wasCutOff(session.status)) {
+                session.status = "cancelled";
                 runtime.sessions.saveSession(session, entry.root);
-            } catch (error) {
-                /* the list no longer shows it either way */
-                core.LogStore.logs.warn("sessions", `could not mark an interrupted session as dismissed: ${error && error.message}`); /* plan D9 */
             }
+            interrupted.delete(id);
+        } finally {
+            release();
         }
 
         return { ok: true, id: entry.id };

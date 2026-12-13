@@ -92,6 +92,22 @@ function acquire(root, { owner = null } = {}) {
 }
 
 
+/* Hold every data root through the outer operation, not only the model turn. */
+function acquireRoots(roots, options) {
+    const releases = [];
+    const release = once(() => {
+        for (const done of releases.reverse()) done();
+    });
+    try {
+        for (const root of new Set(roots)) releases.push(acquire(root, options));
+        return release;
+    } catch (error) {
+        release();
+        throw error;
+    }
+}
+
+
 function release(resolved) {
 
     const hold = held.get(resolved);
@@ -123,5 +139,6 @@ process.once("exit", () => {
 
 module.exports = {
     acquire,
+    acquireRoots,
     read
 };

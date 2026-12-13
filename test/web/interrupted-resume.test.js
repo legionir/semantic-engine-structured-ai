@@ -13,8 +13,9 @@
 |      the tool call and its result with status "running";
 |   3. the server is killed (SIGKILL: no shutdown hook runs);
 |   4. a new server on the same data home lists the conversation as
-|      interrupted, and the session file now says so;
-|   5. Continue starts a turn whose model request carries the earlier
+|      interrupted, but preserves the checkpoint while the lock remains;
+|   5. after guarded refusal and cleanup of the known-dead fixture lock,
+|      Continue starts a turn whose model request carries the earlier
 |      context (the task, the tool call, its result) and the restart
 |      notice; the conversation ends "done";
 |   6. Dismiss marks another interrupted conversation as stopped;
@@ -321,6 +322,7 @@ async function main() {
     let second = null;
     let restartId = null;
     let dismissId = null;
+    let crashedPid = null;
 
     try {
 
@@ -343,6 +345,7 @@ async function main() {
             restartId = saved.session.id;
             assert.ok(fs.existsSync(path.join(WORKSPACE, "step-one.txt")), "the first step really ran");
 
+            crashedPid = first.child.pid;
             first.child.kill("SIGKILL");
             await first.exited;
         });
@@ -373,7 +376,47 @@ async function main() {
             assert.ok(entry.interrupted_at);
             assert.equal(entry.root, undefined, "the storage path is not shown");
 
-            assert.equal(readSession(findSession(session => session.id === restartId).file).status, "interrupted");
+            assert.equal(readSession(findSession(session => session.id === restartId).file).status, "running", "the guarded lock prevents checkpoint mutation");
+        });
+
+        await test("a guarded crash lock blocks web and CLI resume without consuming the checkpoint", async () => {
+            const dataRoot = require(path.join(REPO, "agent", "persistence", "DataRoot")).defaultDataRootFor(WORKSPACE);
+            const lockPath = path.join(dataRoot, "run.lock");
+            const locked = fs.readFileSync(lockPath, "utf8");
+            assert.equal(JSON.parse(locked).pid, crashedPid);
+            const before = findSession(session => session.id === restartId);
+            const checkpoint = fs.readFileSync(before.file, "utf8");
+            const requestCount = requests.length;
+            const url = `/api/interrupted/${encodeURIComponent(restartId)}`;
+            const refused = await second.api("POST", `${url}/resume`, {});
+            assert.equal(refused.status, 409, JSON.stringify(refused.body));
+            assert.match(refused.body.error, /storage is locked/);
+            assert.equal((await second.api("DELETE", url)).status, 409);
+            assert.ok((await second.api("GET", "/api/interrupted")).body.sessions.some(item => item.id === restartId));
+            assert.equal(fs.readFileSync(before.file, "utf8"), checkpoint);
+
+            second.child.kill("SIGTERM");
+            await second.exited;
+            second = null;
+            const blocked = await new Promise((resolve, reject) => {
+                const child = spawn(process.execPath, [BIN, "resume", restartId, "-w", WORKSPACE], {
+                    cwd: REPO, env: childEnv(), stdio: ["ignore", "ignore", "pipe"]
+                });
+                let stderr = "";
+                child.stderr.on("data", chunk => { stderr += chunk; });
+                child.once("error", reject);
+                child.once("close", code => resolve({ code, stderr }));
+            });
+            assert.equal(blocked.code, 1, blocked.stderr);
+            assert.match(blocked.stderr, /resume blocked/);
+            assert.equal(requests.length, requestCount);
+            assert.equal(fs.readFileSync(before.file, "utf8"), checkpoint);
+            assert.equal(fs.readFileSync(lockPath, "utf8"), locked);
+
+            // Only the known-dead fixture process and the stopped replacement used this isolated root.
+            fs.unlinkSync(lockPath);
+            second = await startServer();
+            assert.equal(readSession(before.file).status, "interrupted");
         });
 
         await test("Continue resumes the turn with the same context", async () => {

@@ -244,12 +244,19 @@ async function main() {
 
     try {
 
-        const deadline = Date.now() + 25000;
-
-        while (Date.now() < deadline && (!projectPlan().complete || events.filter(e => e.type === "run:end").length < 2)) {
-
-            await new Promise(done => setTimeout(done, 200));
-        }
+        assert.equal(typeof started.body.job_id, "string");
+        const planStatusUrl = `/api/projects/prj-a/jobs/${started.body.job_id}`;
+        let finishedPlan;
+        await waitFor(async () => {
+            const response = await api("GET", planStatusUrl);
+            assert.equal(response.status, 200);
+            if (["failed", "cancelled"].includes(response.body.status)) {
+                assert.fail(`plan job ended ${response.body.status}`);
+            }
+            if (response.body.status !== "done") return false;
+            finishedPlan = response.body;
+            return true;
+        }, { label: "the exact plan job to finish", timeoutMs: 25000 });
 
         const plan = projectPlan();
 
@@ -262,7 +269,9 @@ async function main() {
         const ends = events.filter(e => e.type === "run:end");
         assert.ok(new Set(starts.map(e => e.run_id)).size >= 2, "expected multiple distinct run IDs");
         assert.ok([...starts, ...ends].every(e => e.project_id === "prj-a"));
-        assert.deepEqual(ends.map(e => e.run_id), starts.map(e => e.run_id));
+        assert.deepEqual(ends.map(e => [e.run_id, e.turn_id]), starts.map(e => [e.run_id, e.turn_id]));
+        assert.equal(finishedPlan.run_id, ends.at(-1).run_id);
+        assert.equal(finishedPlan.project_id, "prj-a");
         assert.ok(ids.every(id => id === "prj-a"), `every cycle must run for prj-a, saw: ${JSON.stringify(ids)}`);
 
         const beforeChat = events.length;
