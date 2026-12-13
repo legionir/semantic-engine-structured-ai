@@ -57,7 +57,6 @@ import { hugViewport } from "../ui/viewport.js";
 import { notify, isNetworkError } from "../ui/notify.js";
 import { lazy } from "./lazy.js";
 
-
 /* views only a click opens: each loads on its first use (lazy.js) */
 const openUsage = lazy(() => import("./usage-view.js"), "openUsage");
 const openPreview = lazy(() => import("./preview-controller.js"), "openPreview");
