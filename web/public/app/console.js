@@ -11,9 +11,6 @@
 | (*-controller.js, project-*.js); this file wires index.html's controls
 | to them and starts the console.
 |
-| Three things are deliberately modal rather than inline, because they
-| interrupt: settings, an approval request, and the full detail of one
-| executed call. They share the Modal service in modal.js.
 */
 
 import { prefersReducedMotion } from "../ui/motion.js";
