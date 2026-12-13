@@ -143,7 +143,9 @@ function cliWorkspace() {
 function runCli(args, {
     port,
     env = {},
-    stdin = null
+    stdin = null,
+    runtimeRoot = REPO_ROOT,
+    workspaceRoot = process.env.WORKSPACE_ROOT || cliWorkspace()
 } = {}) {
 
     return new Promise(resolve => {
@@ -151,9 +153,9 @@ function runCli(args, {
         const child =
             spawn(
                 process.execPath,
-                [BIN, ...args],
+                [runtimeRoot === REPO_ROOT ? BIN : path.join(runtimeRoot, "bin", "agent.js"), ...args],
                 {
-                    cwd: REPO_ROOT,
+                    cwd: runtimeRoot,
 
                     env: {
                         ...process.env,
@@ -164,8 +166,7 @@ function runCli(args, {
                            write its .agent runtime state (journal, event
                            store, sessions) into the repository root; point
                            it at an isolated temp workspace instead. */
-                        WORKSPACE_ROOT:
-                            process.env.WORKSPACE_ROOT || cliWorkspace(),
+                        WORKSPACE_ROOT: workspaceRoot,
 
                         MAX_EMPTY_FINAL_NUDGES: "0",
 
@@ -857,37 +858,43 @@ async function main() {
         fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     });
 
-    await test("a run without --workspace does not write runtime state into the repo root", async () => {
+    await test("a run from the install directory falls back to the isolated default project", async () => {
 
-        const stub =
-            await startStub(() => finalAction("ok"));
-
-        const repoAgent =
-            path.join(REPO_ROOT, ".agent");
-
-        fs.rmSync(repoAgent, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+        const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "agent-cli-fallback-"));
+        const runtimeRoot = path.join(fixture, "install");
+        const dataRoot = path.join(fixture, "data");
+        const projectsRoot = path.join(dataRoot, "main", "projects");
+        let stub;
 
         try {
+            fs.mkdirSync(runtimeRoot);
+            // Copy the runtime, not the checkout's local settings or state.
+            for (const entry of ["agent", "bin", "web", "package.json"]) {
+                fs.cpSync(path.join(REPO_ROOT, entry), path.join(runtimeRoot, entry), { recursive: true });
+            }
+            stub = await startStub(() => finalAction("ok"));
 
-            const run =
-                await runCli(
-                    ["--quiet", "say hello"],
-                    { port: stub.port }
-                );
+            const run = await runCli(["--quiet", "say hello"], {
+                runtimeRoot,
+                workspaceRoot: "",
+                port: stub.port,
+                env: {
+                    AGENT_ENV_FILE: "none",
+                    ALLOW_SYSTEM_WORKSPACE: "false",
+                    STRUCTURED_AI_ROOT: dataRoot,
+                    STRUCTURED_AI_DATA_HOME: path.join(dataRoot, ".system"),
+                    STRUCTURED_AI_WORKSPACE: "main",
+                    PROJECTS_ROOT: projectsRoot
+                }
+            });
 
-            await stub.close();
-
-            assert.equal(run.code, 0);
-
-            assert.equal(
-                fs.existsSync(repoAgent),
-                false,
-                "no .agent runtime state leaked into the repository root"
-            );
-
+            assert.equal(run.code, 0, run.stderr);
+            assert.ok(stub.state.requests.length > 0, "the CLI reached the test model");
+            assert.ok(fs.statSync(path.join(projectsRoot, "default", "files")).isDirectory());
+            assert.equal(fs.existsSync(path.join(runtimeRoot, ".agent")), false);
         } finally {
-
-            fs.rmSync(repoAgent, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+            if (stub) await stub.close();
+            fs.rmSync(fixture, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         }
     });
 
