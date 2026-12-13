@@ -8,9 +8,8 @@
 | Locks the phase-3 acceptance criteria:
 |   1. a single in-process run keeps the established output and lifecycle
 |      as before the phase, and the RunManager stays out of the way
-|   2. normalized single-run output in modular mode equals the same run
-|      in the phase-1 baseline behavior, with only the
-|      additive project_id field extra
+|   2. normalized single-run output is deterministic, preserves the recorded
+|      phase-1 lifecycle, and carries project attribution
 |   3. two concurrent runs on two different projects do not mix their
 |      messages, budgets, or event attribution
 |   4. cancelling run A does not affect run B
@@ -48,6 +47,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const runtime = require(path.join(ROOT, "agent", "agent.js"));
 const events = require(path.join(ROOT, "agent", "events"));
 const { normalize } = require(path.join(ROOT, "test", "helpers", "normalize.js"));
+const eventContract = require("../fixtures/events.json");
 
 const results = [];
 
@@ -167,16 +167,6 @@ async function startStub() {
 }
 
 
-function setModes() {
-
-    /* Phase 30 removed rollout flags. The canonical runtime is always
-       project- and run-context aware; keep this helper as a no-op so the
-       existing scenario ordering remains explicit. */
-
-}
-
-
-
 /* runAgent resolves with the final action object, not a string. */
 function finalText(result) {
 
@@ -229,8 +219,6 @@ async function main() {
 
     await test("the canonical run context is always tracked by RunManager", async () => {
 
-        setModes();
-
         assert.equal(typeof runtime.runManager.createRun, "function");
         assert.throws(
             () => settings.definitionOf("RUN_CONTEXT_MODE"),
@@ -282,11 +270,7 @@ async function main() {
     });
 
 
-    await test("normalized modular single-run output equals the legacy baseline", async () => {
-
-        /* A static final answer: the empty-work nudge hands the
-           objective back once, then the identical final is accepted —
-           the exact sequence captured in the phase-1 baseline. */
+    await test("normalized single-run output is deterministic and preserves the recorded final-turn lifecycle", async () => {
 
         stub.handler = () => ({
             message: {
@@ -295,54 +279,51 @@ async function main() {
             }
         });
 
-        /* Warm-up so registry loading cannot differ between the two
-           measured runs. */
-        setModes(null, null);
-        await runtime.runAgent({ task: "parity probe task" });
+        const task = "parity probe task";
+        const capture = async () => {
+            const captured = [];
+            const listener = event => captured.push(event);
+            events.bus.on("event", listener);
+            try {
+                const result = await runtime.runAgent({ task });
+                assert.equal(result.action, "final");
+                assert.equal(finalText(result), "parity-done");
+            } finally {
+                events.bus.off("event", listener);
+            }
+            return captured;
+        };
 
-        const legacyEvents = [];
-        const listenLegacy = event => legacyEvents.push(event);
-        events.bus.on("event", listenLegacy);
-
+        /* The historical fixture enabled the empty-final nudge. The
+           current default is zero, so opt in only for this scenario. */
+        settings.set("MAX_EMPTY_FINAL_NUDGES", 1);
         try {
-            await runtime.runAgent({ task: "parity probe task" });
+            await runtime.runAgent({ task }); // load registries before measurement
+            const first = await capture();
+            const second = await capture();
+            assert.deepStrictEqual(comparable(second), comparable(first));
+
+            const expected = eventContract.baseline_final_turn_sequence;
+            const historicalTypes = new Set(expected);
+            const contract = first.filter(event => historicalTypes.has(event.type));
+            assert.deepStrictEqual(contract.map(event => event.type), expected);
+            const started = contract[0];
+            const ended = contract.at(-1);
+            assert.equal(started.task, task);
+            assert.equal(ended.ok, true);
+            assert.equal(ended.status, "completed");
+            assert.ok(started.run_id, "run id");
+            assert.ok(started.turn_id, "turn id");
+            assert.ok(contract.every(event => event.run_id === started.run_id), "same run id");
+            assert.ok(first.every(event => Object.hasOwn(event, "project_id")),
+                "canonical events must carry project attribution");
         } finally {
-            events.bus.off("event", listenLegacy);
+            settings.reset("MAX_EMPTY_FINAL_NUDGES");
         }
-
-        setModes("modular", null);
-
-        const modularEvents = [];
-        const listenModular = event => modularEvents.push(event);
-        events.bus.on("event", listenModular);
-
-        try {
-            await runtime.runAgent({ task: "parity probe task" });
-        } finally {
-            events.bus.off("event", listenModular);
-            setModes(null, null);
-        }
-
-        assert.deepStrictEqual(
-            comparable(modularEvents),
-            comparable(legacyEvents),
-            "modular run does not reproduce the normalized legacy baseline"
-        );
-
-        /* The only allowed drift is additive, and it must be there. */
-        assert.ok(
-            modularEvents.every(
-                event => Object.prototype.hasOwnProperty.call(event, "project_id")
-            ),
-            "modular events must carry the additive project_id"
-        );
-
     });
 
 
     await test("two concurrent runs on two projects share nothing", async () => {
-
-        setModes("modular", "modular");
 
         /* Two distinct ProjectContexts over one root: the synthesized
            default record and a registered project (cross-ROOT execution
@@ -546,14 +527,10 @@ async function main() {
             "the additive project attribution is missing entirely"
         );
 
-        setModes(null, null);
-
     });
 
 
     await test("cancelling run A leaves run B unharmed", async () => {
-
-        setModes("modular", null);
 
         stub.handler = (parsed, marker) => ({
             delayMs: marker === "alpha" ? 900 : 0,
@@ -656,14 +633,10 @@ async function main() {
         assert.equal(ctxB.status, "completed");
         assert.equal(ctxB.cancellation.isCancelled, false);
 
-        setModes(null, null);
-
     });
 
 
     await test("scope-free lifecycle helpers remain available for direct callers", async () => {
-
-        setModes(null, null);
 
         /* The exported lifecycle the console and web server call must
            keep working on the shared RUN object, scope-free. */
