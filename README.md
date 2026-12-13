@@ -371,7 +371,7 @@ AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
   (`Can't mount proc on /newroot/proc`)؛ خط `systempaths=unconfined` برای همین است.
 - روی میزبان‌هایی که user namespace بدون امتیاز را محدود می‌کنند (Ubuntu 24.04 به
   بعد) یک بار `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` لازم است.
-- در راه `deploy/`، پوشهٔ `deploy/structured-temp` (`STRUCTURED_AI_ROOT=/data` داخل container) باید برای کاربر `structured` قابل‌نوشتن باشد؛ راه ریشهٔ مخزن اما داده‌ها را در volume نگه می‌دارد و به پوشهٔ میزبان وابسته نیست.
+- هر دو نمونهٔ Compose داده را در volume نام‌دار `structured-ai-data` (`/data` داخل کانتینر) نگه می‌دارند. اگر قبلاً نمونهٔ `deploy/` را با bind mount اجرا کرده‌اید، پیش از شروع نسخهٔ جدید، کانتینر قدیمی را متوقف کنید و با حفظ مالکیت، دادهٔ `deploy/structured-temp` را به volume منتقل کنید. پوشهٔ قبلی خودکار حذف یا منتقل نمی‌شود.
 - راه دیگر: کنسول را روی میزبان اجرا کنید و `PROCESS_SANDBOX_MODE=docker` بگذارید
   تا هر دستور در یک container جدا اجرا شود.
 - workflow `Docker commands smoke` در CI همین compose را می‌سازد و یک `terminal_exec`
