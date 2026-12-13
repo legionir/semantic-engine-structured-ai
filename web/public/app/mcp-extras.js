@@ -107,6 +107,15 @@ export function createExtrasActions({ state, touch, refreshMcp }) {
         if (result.ok) await refreshMcp(false);
     };
 
+    const oauthScope = (server, projectId) => {
+        if (server.scope !== "project") return {};
+        if (!projectId || projectId !== state.currentProjectId || !server.projects?.includes(projectId)) {
+            rowError(server.name, "Open a project this server is configured for to manage its sign-in.");
+            return null;
+        }
+        return { project_id: projectId };
+    };
+
     return {
 
         expand(server) {
@@ -124,9 +133,13 @@ export function createExtrasActions({ state, touch, refreshMcp }) {
             return controls(server, { approval: { ...(current || { read: "inherit", write: "inherit" }), [kind]: value } });
         },
 
-        async signIn(server) {
+        async signIn(server, projectId) {
 
-            rowError(server, null);
+            const scope = oauthScope(server, projectId);
+            if (!scope) return;
+            const { name } = server;
+            const owner = state.mcp;
+            rowError(name, null);
 
             /* opened first, so the browser does not treat it as a pop-up */
             let popup = null;
@@ -136,11 +149,12 @@ export function createExtrasActions({ state, touch, refreshMcp }) {
                 popup = null;
             }
 
-            const result = await request(`/api/mcp/${encodeURIComponent(server)}/oauth/start`, { method: "POST", body: "{}" });
+            const result = await request(`/api/mcp/${encodeURIComponent(name)}/oauth/start`, { method: "POST", body: JSON.stringify(scope) });
 
+            if (state.mcp !== owner) { popup?.close(); return; }
             if (!result.ok) {
                 if (popup) popup.close();
-                rowError(server, result.error);
+                rowError(name, result.error);
                 return;
             }
 
@@ -149,13 +163,18 @@ export function createExtrasActions({ state, touch, refreshMcp }) {
             } else if (typeof window !== "undefined" && window.self === window.top) {
                 window.location.assign(result.payload.authorization_url);
             } else {
-                rowError(server, "Pop-up blocked in embedded frame. Allow pop-ups for this site to sign in.");
+                rowError(name, "Pop-up blocked in embedded frame. Allow pop-ups for this site to sign in.");
             }
         },
 
-        async signOut(server) {
-            const result = await request(`/api/mcp/${encodeURIComponent(server)}/oauth/signout`, { method: "POST", body: "{}" });
-            rowError(server, result.ok ? null : result.error);
+        async signOut(server, projectId) {
+            const scope = oauthScope(server, projectId);
+            if (!scope) return;
+            const owner = state.mcp;
+            const { name } = server;
+            const result = await request(`/api/mcp/${encodeURIComponent(name)}/oauth/signout`, { method: "POST", body: JSON.stringify(scope) });
+            if (state.mcp !== owner) return;
+            rowError(name, result.ok ? null : result.error);
             await refreshMcp(false);
         },
 

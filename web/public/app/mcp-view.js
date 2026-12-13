@@ -258,7 +258,7 @@ function serverFacts(server) {
 }
 
 
-function ServerRow({ server, mcp, actions }) {
+function ServerRow({ server, mcp, actions, projectId }) {
 
     const stateClass = server.enabled ? server.state : "off";
     const busy = mcp.pending.has(server.name);
@@ -287,7 +287,7 @@ function ServerRow({ server, mcp, actions }) {
             </button>
             <button type="button" class="ghost danger" disabled=${busy} onClick=${() => actions.remove(server)}>Remove</button>
         </div>
-        ${server.enabled ? html`<${ServerControls} server=${server} mcp=${mcp} actions=${actions} />` : null}
+        ${server.enabled ? html`<${ServerControls} server=${server} mcp=${mcp} actions=${actions} projectId=${projectId} />` : null}
     </div>`;
 }
 
@@ -377,7 +377,7 @@ function AddForm({ mcp, actions }) {
 }
 
 
-function Servers({ mcp, actions }) {
+function Servers({ mcp, actions, projectId }) {
 
     if (mcp.loading && !mcp.payload) {
         return html`<div class="mcp">
@@ -409,7 +409,7 @@ function Servers({ mcp, actions }) {
         ${servers.length === 0
             ? html`<p class="empty">No MCP servers are configured. Add one below, or declare it in .mcp.json in the project.</p>`
             : null}
-        ${servers.map(server => html`<${ServerRow} key=${server.name} server=${server} mcp=${mcp} actions=${actions} />`)}
+        ${servers.map(server => html`<${ServerRow} key=${server.name} server=${server} mcp=${mcp} actions=${actions} projectId=${projectId} />`)}
         ${(payload.problems || []).map((problem, index) => html`<div class="mcp-error" key=${`p${index}`}>${problem}</div>`)}
         ${tools.length > 0 ? html`<div class="mcp-tools">
             <h3>${`${tools.length} tool${tools.length === 1 ? "" : "s"} available`}</h3>
@@ -462,7 +462,7 @@ export function McpBody({ mcp, actions, project = null }) {
     return html`<div class="mcp-workspace">
         <${McpTabs} mcp=${mcp} actions=${actions} />
         <div class="mcp-tab-panel" hidden=${mcp.tab !== "servers"}>
-            <${Servers} mcp=${mcp} actions=${actions} />
+            <${Servers} mcp=${mcp} actions=${actions} projectId=${project?.id || null} />
         </div>
         <div class="mcp-tab-panel" hidden=${mcp.tab !== "catalog"}>
             ${mcp.tab === "catalog" ? html`<${Catalog} mcp=${mcp} actions=${actions} project=${project} />` : null}

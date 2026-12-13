@@ -107,6 +107,32 @@ async function main() {
         chat.unmountChat();
     });
 
+    await test("opening models reads the current provider list instead of a mount-time copy", async () => {
+        const chat = await load("home/chat.js");
+        const host = document.createElement("div");
+        document.body.append(host);
+        try {
+            await chat.mountChat(host);
+            const before = posted.filter(request => request.url === "/api/chats/models").length;
+            const original = global.fetch;
+            global.fetch = async (url, options) => url === "/api/chats/models"
+                ? { ok: true, json: async () => ({ groups: [{ name: "Current", prefix: "current", models: ["fresh"] }] }) }
+                : original(url, options);
+            try {
+                host.querySelector(".chat-model-chip").dispatch("click");
+                await waitFor(() => document.querySelector('.chat-model-sheet [data-value="current/fresh"]'), { label: "current provider model" });
+                assert.equal(document.querySelector('.chat-model-sheet [data-value="unified/shared-model"]'), null);
+                assert.ok(before > 0, "the mount had already read the older list");
+            } finally {
+                global.fetch = original;
+            }
+        } finally {
+            chat.unmountChat();
+            host.remove();
+            await waitFor(() => !document.querySelector(".chat-model-sheet"), { label: "model sheet cleanup" });
+        }
+    });
+
     await test("an ambiguous bare choice is kept but marked, never labelled like a listed option", async () => {
 
         const check = checkModelChoice("shared-model", GROUPS);

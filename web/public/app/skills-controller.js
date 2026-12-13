@@ -143,7 +143,10 @@ export function skillSlashCommand({ submit }) {
                 await openSkillsModal();
                 return { preserveInput: true };
             }
+            const key = projectKey();
+            const navigation = state.projectNavigation;
             const data = await loadSkills();
+            if (key !== projectKey() || navigation !== state.projectNavigation) return { preserveInput: true };
             if (!data.skills.some(skill => skill.name === name)) {
                 throw new Error(`Unknown skill "${name}". Type /skill to browse every skill.`);
             }
@@ -265,7 +268,9 @@ function paintStats(stats, data) {
 }
 
 
-function renderBody(body, data, handle) {
+function renderBody(body, data, handle, sameProject) {
+    let renderRequest = 0;
+    const current = () => sameProject() && ui.modal === handle && handle.isOpen();
 
     const search = node("input", "skills-search");
     search.type = "search";
@@ -313,13 +318,18 @@ function renderBody(body, data, handle) {
     };
 
     const refresh = async () => {
-        data = await loadSkills({ force: true });
+        if (!current()) return;
+        const request = ++renderRequest;
+        const next = await loadSkills({ force: true });
+        if (!current() || request !== renderRequest) return;
+        data = next;
         summary.textContent = summaryText(data);
         paintStats(stats, data);
         paint();
     };
 
     const onToggle = async (skill, enabled, box) => {
+        if (!current()) return;
         box.disabled = true;
         box.setAttribute("aria-checked", enabled ? "true" : "false");
         const ok = await toggle(skill, enabled, say);
@@ -332,6 +342,7 @@ function renderBody(body, data, handle) {
     };
 
     const onUse = skill => {
+        if (!current()) return;
         useSkill(skill.name);
         handle.close("used");
     };
@@ -348,6 +359,7 @@ function renderBody(body, data, handle) {
     });
 
     reset.addEventListener("click", async () => {
+        if (!current()) return;
         const response = await apiFetch("/api/skills/prompt/reset", { method: "POST" });
         if (!response.ok) {
             say(response.status === 403 ? "Resetting the selection needs the admin token." : `Reset failed (${response.status}).`, true);
@@ -401,7 +413,7 @@ export async function openSkillsModal() {
     });
 
     ui.modal = handle;
-    renderBody(body, data, handle);
+    renderBody(body, data, handle, current);
 
     return handle;
 }

@@ -370,7 +370,7 @@ export function openMcp() {
 
     state.mcpModal = handle;
 
-    dispose = mountInModal(handle, () => McpBody({ mcp: state.mcp, actions: mcpActions, project: currentProject() }), ["mcp"]);
+    dispose = mountInModal(handle, () => McpBody({ mcp: state.mcp, actions: mcpActions, project: currentProject() }), ["mcp", "projects"]);
 
     watchReconnects();
 

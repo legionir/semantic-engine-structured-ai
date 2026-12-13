@@ -65,22 +65,23 @@ export function PlanApproval({ state: view, actions }) {
     if (!planVisible(view)) return null;
 
     const local = quality();
+    const display = view.planReady;
 
     return html`
         <div class="plan-approval" role="status" aria-live="polite">
             <strong>The plan is ready for your approval</strong>
             <span class="muted">Nothing in the project has changed yet. Open Plan to read it.</span>
             <div class="plan-approval-actions">
-                <button type="button" disabled=${local.planBusy} onClick=${() => actions.approve()}>Approve and run</button>
+                <button type="button" disabled=${local.planBusy} onClick=${() => actions.approve(display)}>Approve and run</button>
                 <input
                     type="text"
                     placeholder="What should change in the plan?"
                     value=${local.revision}
                     disabled=${local.planBusy}
                     onInput=${event => { local.revision = event.target.value; }}
-                    onKeyDown=${event => { if (event.key === "Enter") actions.revise(); }}
+                    onKeyDown=${event => { if (event.key === "Enter") actions.revise(display); }}
                 />
-                <button type="button" class="ghost" disabled=${local.planBusy} onClick=${() => actions.revise()}>Revise</button>
+                <button type="button" class="ghost" disabled=${local.planBusy} onClick=${() => actions.revise(display)}>Revise</button>
                 <button type="button" class="ghost" disabled=${local.planBusy} onClick=${() => actions.dismiss()}>Dismiss</button>
             </div>
         </div>
@@ -90,9 +91,9 @@ export function PlanApproval({ state: view, actions }) {
 
 export const planActions = {
 
-    async approve() {
+    async approve(expected = state.planReady) {
 
-        if (!planVisible(state)) return;
+        if (!planVisible(state) || expected !== state.planReady) return;
         const displayed = state.planReady;
         const project = origin();
         const local = quality();
@@ -110,9 +111,9 @@ export const planActions = {
         touch("quality");
     },
 
-    async revise() {
+    async revise(expected = state.planReady) {
 
-        if (!planVisible(state)) return;
+        if (!planVisible(state) || expected !== state.planReady) return;
         const displayed = state.planReady;
         const project = origin();
         const local = quality();
@@ -304,13 +305,21 @@ let reviewHandle = null;
 
 export function openReview() {
 
+    if (reviewHandle?.isOpen()) return reviewHandle;
     let dispose = () => {};
 
     reviewHandle = Modal.open({
         title: "Review",
         subtitle: "A structured review by a separate reviewer prompt",
         size: "large",
-        onClose: () => { dispose(); reviewHandle = null; }
+        onClose: () => {
+            dispose();
+            const view = quality().review;
+            view.request = null;
+            view.result = null;
+            view.loading = false;
+            reviewHandle = null;
+        }
     });
 
     dispose = mountInModal(reviewHandle, () => ReviewBody({ actions: reviewActions }), ["review", "projects"], {}, "quality-modal");

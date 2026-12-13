@@ -459,3 +459,5 @@ button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
 .notify-kinds[aria-disabled="true"] .notify-row-main { opacity: .6; }
 .notify-actions { display: flex; justify-content: flex-start; }
 .notify-actions .button { min-height: 44px; }
+
+.provider-fieldset { display: grid; gap: 12px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }

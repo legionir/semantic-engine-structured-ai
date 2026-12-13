@@ -331,6 +331,24 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
     });
 
 
+    await test("MCP OAuth sign-out uses only the selected configured project", async () => {
+        const { createExtrasActions } = await import("../../../web/public/app/mcp-extras.js");
+        const local = { currentProjectId: "alpha", mcp: { rowErrors: new Map() } };
+        const actions = createExtrasActions({ state: local, touch() {}, refreshMcp: async () => {} });
+        const server = { name: "fixture", scope: "project", projects: ["alpha"] };
+        console_.reply("POST /api/mcp/fixture/oauth/signout", { ok: true });
+        const count = () => console_.posted.filter(item => item.url === "/api/mcp/fixture/oauth/signout");
+        const before = count().length;
+        await actions.signOut(server, null);
+        await actions.signOut(server, "beta");
+        assert.equal(count().length, before);
+        await actions.signOut(server, "alpha");
+        assert.deepEqual(count().at(-1).body, { project_id: "alpha" });
+        await actions.signOut({ name: "fixture", scope: "global" }, null);
+        assert.deepEqual(count().at(-1).body, {});
+    });
+
+
     await test("MCP Connect tab: the address, a ready setup per client and what an external agent may do", async () => {
 
         const tick = () => new Promise(resolve => setTimeout(resolve, 0));

@@ -141,6 +141,12 @@ el("taskForm").addEventListener("submit", async submitEvent => {
 /* Run and Queue submit the form; Stop cancels (panels-controller sets the mode) */
 el("runButton").addEventListener("click", event => {
 
+    if (event.currentTarget.dataset.mode === "sequence") {
+        event.preventDefault();
+        stopProjectQueue();
+        notify("Remaining projects were stopped. Any task already submitted was not cancelled.");
+        return;
+    }
     if (event.currentTarget.dataset.mode === "stop") {
         event.preventDefault();
         void cancelCurrentRun();

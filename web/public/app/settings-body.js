@@ -407,7 +407,7 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
         />
         ${hasLlmSections ? html`<${ModelListBanner} catalog=${catalog} catalogLoading=${catalogLoading} onModels=${onModels} />` : null}
         ${hasLlmSections ? html`<div class="llm-sections">
-            <${ProvidersSection} setting=${providers} term=${term} onSave=${onSave} />
+            <${ProvidersSection} setting=${providers} term=${term} />
             <${LayersSection}
                 layers=${layers}
                 agents=${agents}

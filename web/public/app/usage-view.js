@@ -141,7 +141,7 @@ function GroupTable({ rows, name, heading }) {
 }
 
 
-function RequestTable({ records, truncated }) {
+function RequestTable({ records, truncated, scanTruncated }) {
 
     if (!records.length) return html`<p class="empty">No model request in this range.</p>`;
 
@@ -166,7 +166,7 @@ function RequestTable({ records, truncated }) {
             </tbody>
         </table>
         ${records.length > shown.length || truncated
-            ? html`<p class="muted usage-more">${`The newest ${shown.length} are shown; Export CSV has ${truncated ? `the newest ${records.length}` : `all ${records.length}`}.`}</p>`
+            ? html`<p class="muted usage-more">${`Showing ${shown.length}; Export CSV has ${records.length} matching records ${scanTruncated ? "from the scanned subset" : truncated ? "from the result limit" : "in this range"}.`}</p>`
             : null}
     </div>`;
 }
@@ -203,11 +203,12 @@ export function UsageBody({ view, actions }) {
         model: () => html`<${GroupTable} rows=${data.by_model} name="model" heading="model" />`,
         agent: () => html`<${GroupTable} rows=${data.by_agent} name="agent" heading="agent" />`,
         day: () => html`<${GroupTable} rows=${data.by_day} name="day" heading="day (UTC)" />`,
-        requests: () => html`<${RequestTable} records=${data.records} truncated=${data.truncated} />`
+        requests: () => html`<${RequestTable} records=${data.records} truncated=${data.truncated} scanTruncated=${data.scan_truncated} />`
     };
 
     return html`<div class="usage-view">
         ${toolbar}
+        ${data.scan_truncated ? html`<p class="mcp-error" role="status">The server did not scan the full range. Totals, tables, and CSV cover only the scanned subset.</p>` : null}
         <div class="system-meters usage-meters">
             <${Meter} label="Requests" value=${String(totals.requests)} detail=${[
                 totals.failed ? `${totals.failed} failed (429/timeout)` : null,

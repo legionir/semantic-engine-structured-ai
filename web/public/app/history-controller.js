@@ -195,7 +195,9 @@ function historyFailure(message) {
 
 async function startNewConversation(handle) {
 
-    if (state.history?.pending) return;
+    if (state.historyModal !== handle || state.history?.pending) return;
+    const origin = captureProject();
+    const current = () => sameProject(origin) && state.historyModal === handle;
 
     state.history.pending = "new";
     state.history.error = null;
@@ -204,21 +206,22 @@ async function startNewConversation(handle) {
     try {
         /* inside a project, that project's conversation starts afresh (the
            default workspace's used to, while the project kept its own) */
-        const projectId = state.currentProjectId;
+        const projectId = origin.id;
         const response = await apiFetch(
             projectId ? `/api/projects/${encodeURIComponent(projectId)}/clear` : "/api/sessions",
             { method: "POST" }
         );
         if (!response.ok) {
-            historyFailure(await failureText(response, "A new conversation was not started"));
+            const message = await failureText(response, "A new conversation was not started");
+            if (current()) historyFailure(message);
             return;
         }
     } catch (error) {
-        historyFailure(`A new conversation was not started: ${error.message || "network error"}`);
+        if (current()) historyFailure(`A new conversation was not started: ${error.message || "network error"}`);
         return;
     }
 
-    handle.close("new");
+    if (current()) handle.close("new");
 }
 
 

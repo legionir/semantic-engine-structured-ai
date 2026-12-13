@@ -139,6 +139,8 @@ export function setCurrentProject(projectId, options = {}) {
     state.projectNavigation++;
     state.historyModal?.close("project-changed");
     state.sessions = [];
+    state.planReady = null;
+    state.currentRunId = null;
     state.currentProjectId = next;
     writeStoredProjectId(next);
     touch("projects");

@@ -119,6 +119,8 @@ async function loadFile(filePath) {
     const project = target.projectId;
     const request = ++fileRequest;
     const intent = fileIntent;
+    const previous = target.open;
+    const draft = previous?.draft;
     target.fileLoading = true;
     changed();
 
@@ -126,6 +128,11 @@ async function loadFile(filePath) {
     if (request !== fileRequest || intent !== fileIntent || files() !== target || target.projectId !== project) return false;
 
     target.fileLoading = false;
+    if (target.open !== previous || previous?.draft !== draft) {
+        target.error = "The buffer changed while the file was loading. Open the file again after saving or discarding the edits.";
+        changed();
+        return false;
+    }
 
     if (!result.ok) {
         target.error = result.error;

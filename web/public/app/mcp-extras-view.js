@@ -87,13 +87,15 @@ function Browser({ browsing, actions }) {
 }
 
 
-export function ServerControls({ server, mcp, actions }) {
+export function ServerControls({ server, mcp, actions, projectId = null }) {
 
     const box = mcp.extras || createMcpExtrasState();
     const busy = mcp.pending.has(server.name);
     const open = box.expanded.has(server.name);
     const capabilities = server.capabilities || [];
     const progress = (mcp.progress || new Map()).get(server.name);
+    const bound = server.scope === "project";
+    const permitted = !bound || Boolean(projectId && server.projects?.includes(projectId));
     const browsing = box.browsing && box.browsing.server === server.name ? box.browsing : null;
 
     return html`<div class="mcp-controls">
@@ -102,11 +104,11 @@ export function ServerControls({ server, mcp, actions }) {
             <span class="muted">${progressLabel(progress)}</span>
         </div>` : null}
         ${server.oauth ? html`<div class="mcp-oauth">
-            ${server.oauth.signed_in
+            ${!permitted ? html`<span class="muted">Open a project this server is configured for to manage its sign-in.</span>` : server.oauth.signed_in
                 ? html`<span class="chip ok">signed in</span>
-                    <button type="button" class="ghost" disabled=${busy} onClick=${() => actions.signOut(server.name)}>Sign out</button>`
+                    <button type="button" class="ghost" disabled=${busy} onClick=${() => actions.signOut(server, bound ? projectId : null)}>Sign out</button>`
                 : html`<span class="chip warn">sign-in needed</span>
-                    <button type="button" disabled=${busy} onClick=${() => actions.signIn(server.name)}>Sign in</button>`}
+                    <button type="button" disabled=${busy} onClick=${() => actions.signIn(server, bound ? projectId : null)}>Sign in</button>`}
         </div>` : null}
         <div class="mcp-actions">
             <button type="button" class="ghost" onClick=${() => actions.expand(server.name)}>${open ? "Hide tools" : `Tools & approval`}</button>

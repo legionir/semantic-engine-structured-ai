@@ -29,6 +29,8 @@ import { apiFetch } from "./auth-transport.js";
 import { composerPhase } from "./runtime-state.js";
 import { showToast } from "../ui/toast.js";
 
+const extendingRunIds = new Set();
+
 
 /* U2 / UI-5.2: the Execution header sums the run up: agents and calls,
    and, when a plan exists, where the task stands */
@@ -93,7 +95,8 @@ export async function increaseRunBudget() {
 
     const warning = state.budgetWarning;
     const runId = warning?.run_id;
-    if (!runId || state.currentRunId !== runId || state.budgetExtending === runId) return;
+    if (!runId || state.currentRunId !== runId || extendingRunIds.has(runId)) return;
+    extendingRunIds.add(runId);
     state.budgetExtending = runId;
     touch("tree", "run");
 
@@ -111,6 +114,7 @@ export async function increaseRunBudget() {
         failure = error.message || "network error";
     }
 
+    extendingRunIds.delete(runId);
     if (state.budgetExtending === runId) state.budgetExtending = false;
     if (state.currentRunId === runId && state.budgetWarning === warning) {
         if (failure) {
@@ -346,17 +350,22 @@ function bindRunControls() {
 
         if (run) {
             const filled = composerFilled();
-            const mode = runButtonMode({ running, filled, queueable });
+            const sequencing = state.multiQueueActive;
+            const mode = sequencing ? "sequence" : runButtonMode({ running, filled, queueable });
             const locked = state.uploading || state.submitting;
 
             run.dataset.mode = mode;
             const form = run.closest("form");
             if (form) form.dataset.phase = composerPhase(state); /* C3-2: idle, sending, running or stopping */
-            run.type = mode === "stop" ? "button" : "submit";
-            run.classList.toggle("is-stop", mode === "stop");
+            run.type = mode === "stop" || sequencing ? "button" : "submit";
+            run.classList.toggle("is-stop", mode === "stop" || sequencing);
             run.classList.toggle("is-queue", mode === "queue");
 
-            if (mode === "stop") {
+            if (sequencing) {
+                run.disabled = false;
+                run.textContent = "Stop sequence";
+                run.title = "Do not send the remaining projects. Tasks already submitted are not cancelled.";
+            } else if (mode === "stop") {
                 /* a message being sent emptied the box: no Stop under the thumb */
                 run.disabled = state.stopPending || state.submitting;
                 run.textContent = state.stopPending ? "Stopping…" : "Stop";
