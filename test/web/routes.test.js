@@ -447,16 +447,12 @@ async function main() {
 
         /* behind a trusted proxy the forwarded client is the key; without
            the trust the header is ignored (no spoofed fresh windows) */
-        const forwarded = middleware.clientIpOf(
-            { socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" } },
-            "127.0.0.1"
-        );
-        assert.equal(forwarded, "203.0.113.7");
-        assert.equal(
-            middleware.clientIpOf({ socket: { remoteAddress: "10.9.9.9" }, headers: { "x-forwarded-for": "203.0.113.7" } }, "127.0.0.1"),
-            "10.9.9.9",
-            "an untrusted peer cannot forge a different key"
-        );
+        const viaChain = { socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" } };
+        assert.equal(middleware.clientIpOf(viaChain, "127.0.0.1,10.0.0.1"), "203.0.113.7");
+        assert.equal(middleware.clientIpOf(viaChain, "127.0.0.1"), "10.0.0.1");
+        assert.equal(middleware.clientIpOf(viaChain, ""), "127.0.0.1");
+        const invalidHop = { socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": "unknown, 10.0.0.1" } };
+        assert.equal(middleware.clientIpOf(invalidHop, "127.0.0.1,10.0.0.1"), "10.0.0.1");
 
         const proxied = new middleware.RateLimiter({
             limit: 1,

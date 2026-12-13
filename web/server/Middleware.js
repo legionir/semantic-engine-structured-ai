@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const net = require("net");
 const { ConsoleAuth: { tokenMatches } } = require("../../agent");
 
 const CONSOLE_COOKIE = "structured_ai_console";
@@ -109,7 +110,8 @@ function normalizeIp(value) {
         return "";
     }
 
-    return trimmed.startsWith("::ffff:") ? trimmed.slice(7) : trimmed;
+    const mapped = trimmed.startsWith("::ffff:") ? trimmed.slice(7) : "";
+    return net.isIPv4(mapped) ? mapped : trimmed;
 }
 
 
@@ -139,25 +141,24 @@ function isTrustedProxy(req, trustedProxiesSetting) {
 
 
 /*
-| The client an address belongs to: the first X-Forwarded-For entry when the
-| socket peer is a configured trusted proxy (the proxy appends the real
-| client), the socket address otherwise — an untrusted peer's forwarded
-| header is attacker-controlled and must not mint a fresh rate-limit key.
+| Walk the chain from the socket toward the client. Only a configured
+| proxy can vouch for the preceding hop; stop at the first untrusted or
+| invalid hop instead of accepting values further left.
 */
 function clientIpOf(req, trustedProxiesSetting) {
 
-    if (isTrustedProxy(req, trustedProxiesSetting)) {
+    const trusted = parseTrustedProxies(trustedProxiesSetting);
+    let address = normalizeIp(req?.socket?.remoteAddress) || "unknown";
+    if (!trusted.has(address)) return address;
 
-        const forwarded = normalizeIp(
-            String(req?.headers?.["x-forwarded-for"] || "").split(",")[0]
-        );
-
-        if (forwarded) {
-            return forwarded;
-        }
+    const chain = String(req?.headers?.["x-forwarded-for"] || "").split(",");
+    for (let index = chain.length - 1; index >= 0; index--) {
+        const upstream = normalizeIp(chain[index]);
+        if (!net.isIP(upstream)) break;
+        address = upstream;
+        if (!trusted.has(address)) break;
     }
-
-    return normalizeIp(req?.socket?.remoteAddress) || "unknown";
+    return address;
 }
 
 
