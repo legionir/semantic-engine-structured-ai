@@ -215,6 +215,7 @@ async function main() {
     const ScopedRules = require(path.join(REPO, "agent", "prompt", "ScopedRules"));
     const Headless = require(path.join(REPO, "agent", "cli", "HeadlessOutput"));
     const Review = require(path.join(REPO, "agent", "review", "ReviewRunner"));
+    const { unpackToolResult } = require(path.join(REPO, "agent", "mcp", "protocol"));
     const Snapshots = require(path.join(REPO, "agent", "runtime", "RunSnapshots"));
     const RunGoal = require(path.join(REPO, "agent", "runtime", "RunGoal"));
 
@@ -441,7 +442,7 @@ async function main() {
             call: async (server, tool, args) => {
                 calls.push({ server, tool, args });
                 return tool === "pull_request_read"
-                    ? { content: [{ type: "text", text: "diff --git a/edit.txt b/edit.txt\n--- a/edit.txt\n+++ b/edit.txt\n@@ -1 +1 @@\n-before\n+after\n" }] }
+                    ? unpackToolResult({ content: [{ type: "text", text: "diff --git a/edit.txt b/edit.txt\n--- a/edit.txt\n+++ b/edit.txt\n@@ -1 +1 @@\n-before\n+after\n" }] })
                     : { content: [{ type: "text", text: "ok" }] };
             }
         };
@@ -464,6 +465,28 @@ async function main() {
         assert.equal(calls[1].tool, "pull_request_review_write");
         assert.match(calls[1].args.body, /edit\.txt:1/);
         assert.match(Review.fixTask(result.findings, "PR #7"), /1\. \[medium\] edit\.txt:1 — check/);
+    });
+
+    await test("reviewer: a missing or invalid PR diff is not a successful empty review", async () => {
+
+        const review = result => Review.review({
+            root: WORKSPACE, target: "pr", number: 7, owner: "acme", repo: "app",
+            callAI: async () => assert.fail("no model call for unavailable or explicitly empty diffs"),
+            mcp: {
+                catalogueEntries: () => [{ server: "github", tool: "pull_request_read" }],
+                call: async () => result
+            }
+        });
+
+        for (const result of [{ content: [] }, { text: "No diff was available." }, { text: "   " }]) {
+            await assert.rejects(review(result), error => error.code === "PR_DIFF_UNAVAILABLE" && error.status === 502);
+        }
+        const empty = await review(unpackToolResult({ content: [{ type: "text", text: "" }] }));
+        assert.equal(empty.summary, "Nothing to review: the change set is empty.");
+        assert.deepEqual(empty.files, []);
+        await assert.rejects(Review.collectDiff(WORKSPACE, {
+            target: "pr", number: "9007199254740993", owner: "acme", repo: "app"
+        }), error => error.code === "INVALID_PR");
     });
 
     /* -------------------------------------------------------- P3-09 unit */
