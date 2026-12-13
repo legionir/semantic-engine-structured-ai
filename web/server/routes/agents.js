@@ -126,7 +126,7 @@ module.exports = async function AgentRoutes(shared, request) {
             return false;
 
         } catch (error) {
-            if (error.code === "EEXIST") sendJson(res, 409, { errors: { name: "A project agent with this name already exists." } });
+            if (error.code === "EEXIST") sendJson(res, 400, { errors: { name: "A project agent with this name already exists." } });
             else if (error.code === "ENOENT") sendJson(res, 404, { error: "project agent not found" });
             else sendJson(res, error.status || 500, { error: error.message || "project agent write failed" });
             return true;

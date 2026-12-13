@@ -264,11 +264,6 @@ async function executeDelegations(
     const maxParallel =
         h.settings.get("MAX_PARALLEL_AGENTS");
 
-    /*
-    | Delegation runs on the same scheduler as tools, so it has the same
-    | shape, and the console is told about it the same way.
-    */
-
     const graph =
         require("./ToolGraphExecutor").describeGraph(tasks, maxParallel);
 

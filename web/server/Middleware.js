@@ -378,7 +378,6 @@ module.exports = {
     CONSOLE_COOKIE,
     newConsoleToken,
     tokenMatches,
-    requestToken,
     requestHeaderToken,
     requestQueryToken,
     requestBrowserSession,

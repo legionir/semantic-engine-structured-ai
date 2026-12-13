@@ -5,6 +5,7 @@ const settings = require("../config");
 const childEnvironment = require("../tools/process/ChildEnvironment");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 const Scope = require("./RunScope");
+const ToolProvenance = require("./ToolProvenance");
 
 /*
 |--------------------------------------------------------------------------
@@ -152,42 +153,14 @@ function captureBaseline(target, root) {
 }
 
 
-function provenanceFor(bucket, root, projectId) {
-    root = nodePath.resolve(root || bucket.root || activeProjectRoot());
-    const owner = projectId || null;
-    if (!bucket.root) bucket.root = root;
-    // reset(runId, root) can reserve a baseline before a project ID is known.
-    const provisional = JSON.stringify([root, null]);
-    const key = JSON.stringify([root, owner]);
-    if (!bucket.provenance.has(key) && owner && bucket.provenance.has(provisional)) {
-        bucket.provenance.set(key, bucket.provenance.get(provisional));
-        bucket.provenance.delete(provisional);
-        if (bucket.primary === provisional) bucket.primary = key;
-    }
-    if (!bucket.provenance.has(key)) {
-        const target = { root, changed_files: new Set(), change_tracking_complete: true };
-        bucket.provenance.set(key, target);
-        if (!bucket.primary) bucket.primary = key;
-        captureBaseline(target, root);
-    }
-    return bucket.provenance.get(key);
-}
-
-
 function provenanceView(runId, root, projectId) {
-    if (!runId) return STATE;
-    const bucket = RUN_BUCKETS.get(runId);
-    if (!bucket) return null;
-    if (!root) return bucket.provenance.get(bucket.primary);
-    root = nodePath.resolve(root);
-    return bucket.provenance.get(JSON.stringify([root, projectId || null])) ||
-        bucket.provenance.get(JSON.stringify([root, null])) || null;
+    return runId ? ToolProvenance.provenanceView(RUN_BUCKETS.get(runId), root, projectId) : STATE;
 }
 
 
 function baselineReady(runId, root, projectId) {
     const target = runId
-        ? provenanceFor(bucketFor(runId), root, projectId)
+        ? ToolProvenance.provenanceFor(bucketFor(runId), root, projectId, activeProjectRoot, captureBaseline)
         : STATE;
     return target.baseline_ready || Promise.resolve();
 }
@@ -350,7 +323,7 @@ function record({
 
         bucket.per_tool.set(name, scopedStats);
 
-        const target = provenanceFor(bucket, project_root, project_id);
+        const target = ToolProvenance.provenanceFor(bucket, project_root, project_id, activeProjectRoot, captureBaseline);
         // A command may have changed files even when it reports failure.
         if (success || ["terminal_exec", "process_start", "process_write"].includes(name)) {
             recordMutation(name, args || {}, target);
@@ -472,7 +445,7 @@ function reset(runId, root) {
     if (runId) {
         RUN_BUCKETS.delete(runId);
         const bucket = bucketFor(runId);
-        return provenanceFor(bucket, root, Scope.currentProjectId()).baseline_ready;
+        return ToolProvenance.provenanceFor(bucket, root, Scope.currentProjectId(), activeProjectRoot, captureBaseline).baseline_ready;
     }
 
     STATE.started_at = Date.now();
