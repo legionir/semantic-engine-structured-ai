@@ -271,6 +271,7 @@ async function main() {
             env: {
                 ...process.env,
                 PORT: String(port),
+                AGENT_CONSOLE_TOKEN: "synthetic-console-launch-token-for-tests",
                 WORKSPACE_ROOT: workspace,
                 STRUCTURED_AI_DATA_HOME: dataHome,
                 AGENT_VERBOSE: "0",
@@ -308,6 +309,7 @@ async function main() {
             });
 
             assert.match(stdout, new RegExp(`http://localhost:${port}`));
+            assert.ok(!stdout.includes("synthetic-console-launch-token-for-tests"));
             const status = await fetch(`http://127.0.0.1:${port}/auth/status`);
             assert.equal(status.status, 200);
             assert.equal((await status.json()).passwordRequired, false);

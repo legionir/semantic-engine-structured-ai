@@ -25,14 +25,12 @@ module.exports = async function AuthAndStateRoutes(shared, request) {
 
     const {
         consolePasswordRequired,
-        eventForClient,
         issuePasswordSession,
         loginRateLimiter,
         passwordMatches,
         projectSnapshot,
         revokeBrowserSession,
         issueTokenSession,
-        snapshot,
         snapshotFor,
         sseHub
     } = shared;
@@ -145,13 +143,7 @@ module.exports = async function AuthAndStateRoutes(shared, request) {
         const snap =
             filterProjectId
                 ? projectSnapshot(filterProjectId, claims)
-                : {
-                    ...snapshotFor(claims),
-                    events:
-                        snapshot().events
-                            .map(event => eventForClient(event, client))
-                            .filter(Boolean)
-                };
+                : snapshotFor(claims);
 
         /* plan U5: a reconnecting browser gets only what it has not drawn */
         const resume = parseSince(req.headers["last-event-id"] || url.searchParams.get("since"));

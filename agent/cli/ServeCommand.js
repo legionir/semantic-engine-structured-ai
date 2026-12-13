@@ -16,8 +16,7 @@ function isLoopback(host) {
 /*
 | Plan S8: a console reachable from the network with a short, guessable
 | token is refused (unless the operator insists with --allow-weak-token);
-| on loopback the doctor only warns. No token at all is fine: a random
-| one is generated at each start.
+| on loopback the doctor only warns.
 */
 function weakTokenRefusal(token, host, allowWeak) {
 
@@ -44,6 +43,19 @@ class ServeCommand {
             throw error;
         }
 
+        const host = options.host || "127.0.0.1";
+        const configuredToken = Settings.get("AGENT_CONSOLE_TOKEN");
+        const passwordRequired = runtime.settings.get("AGENT_CONSOLE_PASSWORD_REQUIRED") === true;
+        const configurationError = !configuredToken && !passwordRequired
+            ? "Set AGENT_CONSOLE_TOKEN in a private environment before serving in token mode, or configure password login."
+            : weakTokenRefusal(configuredToken, host, options.allowWeakToken === true);
+
+        if (configurationError) {
+            const error = new Error(configurationError);
+            error.exitCode = 2;
+            throw error;
+        }
+
         /* the served console keeps a persistent application log and
            records crashes; plain CLI runs and tests do not write it */
         const { logs } = require("../runtime/LogStore");
@@ -55,29 +67,21 @@ class ServeCommand {
         }
         logs.installProcessHooks();
 
-        const host = options.host || "127.0.0.1";
-        const weak = weakTokenRefusal(Settings.get("AGENT_CONSOLE_TOKEN"), host, options.allowWeakToken === true);
-
-        if (weak) {
-            const error = new Error(weak);
-            error.exitCode = 2;
-            throw error;
-        }
-
         const { createServer } = require(path.join(this.repoRoot, "web", "server.js"));
         const console_ = createServer(runtime, {
             ...options,
-            token: Settings.get("AGENT_CONSOLE_TOKEN") || crypto.randomBytes(24).toString("base64url")
+            token: configuredToken || crypto.randomBytes(24).toString("base64url")
         });
         const port = options.port || 7777;
         const address = await console_.listen(port, host);
-        const passwordRequired = runtime.settings.get("AGENT_CONSOLE_PASSWORD_REQUIRED") === true;
-        const consoleUrl = `http://${host === "0.0.0.0" ? "localhost" : host}:${address.port}${passwordRequired ? "" : `?token=${encodeURIComponent(console_.token)}`}`;
+        const displayHost = host === "0.0.0.0" ? "localhost" : host;
+        const authority = displayHost.includes(":") && !displayHost.startsWith("[") ? `[${displayHost}]` : displayHost;
+        const consoleUrl = `http://${authority}:${address.port}`;
 
         process.stdout.write(
             `structured-ai console\n` +
             `  url       : ${consoleUrl}\n` +
-            (passwordRequired ? "  auth      : password required\n" : `  token     : ${console_.token}\n`) +
+            (passwordRequired ? "  auth      : password required\n" : "  auth      : configured token required\n") +
             `  workspace : ${runtime.createRuntimeContext().runtime.workspace_root}\n` +
             `  approval  : ${runtime.getApprovalMode()}\n` +
             (logs.file() ? `  log file  : ${logs.file()}\n` : "")

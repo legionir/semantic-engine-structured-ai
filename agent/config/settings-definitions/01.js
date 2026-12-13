@@ -30,7 +30,7 @@ module.exports = [
         "type": "string",
         "default": "",
         "secret": true,
-        "description": "Bearer token for the web console control plane. Empty generates a token at startup."
+        "description": "Bearer token for the web console control plane. Required for CLI token sign-in; in password mode an empty value generates an internal token."
     },
     {
         "key": "AGENT_CONSOLE_TOKENS",

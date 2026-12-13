@@ -243,12 +243,16 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         requireAccess(projectId, "project:read");
         requireRecord(projectId);
 
+        const scheduler = runtime.runScheduler.snapshot();
+        const onlyProject = counts => Object.hasOwn(counts, projectId) ? { [projectId]: counts[projectId] } : {};
         sendJson(res, 200, {
             project_id: projectId,
-            metrics:
-                runtime.observability.projectSnapshot(projectId),
-            scheduler:
-                runtime.runScheduler.snapshot()
+            metrics: runtime.observability.projectSnapshot(projectId),
+            scheduler: {
+                enabled: scheduler.enabled,
+                inflight: onlyProject(scheduler.inflight),
+                queues: onlyProject(scheduler.queues)
+            }
         });
         return true;
     }

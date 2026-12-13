@@ -329,7 +329,7 @@ node bin/agent.js -i -w /path/to/project
 node bin/agent.js --serve 7777 -w /path/to/project
 ```
 
-سپس در مرورگر به آدرس `http://localhost:7777` مراجعه کنید. برای اجرای خودکار
+پیش از اجرا، `AGENT_CONSOLE_TOKEN` را در فایل محیط خصوصی تنظیم کنید یا ورود با رمز را فعال کنید. سپس `http://localhost:7777` را باز کنید و اعتبار را در فرم ورود وارد کنید؛ URL راه‌اندازی هیچ اعتباری ندارد. برای اجرای خودکار
 وب در محیط‌هایی مثل Docker یا سرویس‌های میزبانی، کافی است `PORT` را تنظیم کنید؛
 اگر command task یا حالت دیگری نداده باشید، CLI بدون `--serve` سرور را روی
 `0.0.0.0:$PORT` بالا می‌آورد:
@@ -351,10 +351,7 @@ PORT=8080 npm start
 docker compose up --build -d
 ```
 
-`AGENT_CONSOLE_TOKEN` اختیاری است (بدون آن هر بار یک token تصادفی ساخته می‌شود
-و نشانی کنسول در `docker compose logs` دیده می‌شود) و داده‌ها در volume
-`structured-ai-data` می‌مانند. راهِ آزموده‌شده در CI، با bind mount و token
-اجباری:
+`AGENT_CONSOLE_TOKEN` برای این فایل‌های Compose الزامی است؛ لاگ فقط نشانی بدون اعتبار را نشان می‌دهد. داده‌ها در volume `structured-ai-data` می‌مانند. راهِ آزموده‌شده در CI، با bind mount:
 
 ```bash
 AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
@@ -468,7 +465,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `AGENT_BASE_URL` | string | `""` | Base URL of the OpenAI compatible endpoint. Leave empty when only named providers are used. |
 | `AGENT_API_KEY` | string · secret | `"your-api-key"` | Bearer token sent with every request. |
 | `AGENT_PROXY_URL` | string | `""` | Optional outbound proxy for all LLM provider requests. Supports http://, socks5:// and socks5h://. A password in the URL is shown as ****; saving with **** keeps it. Changes apply to the next request. |
-| `AGENT_CONSOLE_TOKEN` | string · secret | `""` | Bearer token for the web console control plane. Empty generates a token at startup. |
+| `AGENT_CONSOLE_TOKEN` | string · secret | `""` | Bearer token for the web console control plane. Required for CLI token sign-in; in password mode an empty value generates an internal token that is never printed. |
 | `AGENT_CONSOLE_TOKENS` | string · secret | `""` | JSON map of extra console tokens to { allowedProjects, permissions }. The AGENT_CONSOLE_TOKEN itself remains a master token. |
 | `AGENT_CONSOLE_PASSWORD_REQUIRED` | boolean · fixed at startup | `false` | Require a password login before the web console UI is loaded. Configure AGENT_CONSOLE_PASSWORD and restart to change this. |
 | `AGENT_CONSOLE_PASSWORD` | string · secret, fixed at startup | `""` | Password used by the web console login when AGENT_CONSOLE_PASSWORD_REQUIRED=true. Set through the environment and restart to change it. |
@@ -827,7 +824,7 @@ AGENT_CONSOLE_PASSWORD_REQUIRED=true AGENT_CONSOLE_PASSWORD='choose-a-long-passw
 ```
 
 فلگ و رمز در طول عمر process ثابت‌اند؛ صفحهٔ وب پس از ورود یک cookie امنِ
-`HttpOnly` می‌گیرد. URL حاوی bearer token برای حالت رمزدار چاپ نمی‌شود.
+`HttpOnly` می‌گیرد. URL راه‌اندازی در هیچ حالتی حاوی bearer token نیست. اگر قبلاً از token چاپ‌شده استفاده می‌کردید، `AGENT_CONSOLE_TOKEN` تازه‌ای در محیط خصوصی تنظیم کنید و token قدیمی را در صورت نگه‌داری لاگ تعویض کنید.
 
 **ورود، iframe و reverse proxy:**
 

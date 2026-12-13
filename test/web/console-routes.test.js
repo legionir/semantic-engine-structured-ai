@@ -24,6 +24,7 @@ const WORKSPACE = fs.mkdtempSync(path.join(os.tmpdir(), "console-routes-"));
 const DATA_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "console-routes-data-"));
 const PROJECT_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "console-routes-prj-"));
 const SCOPED = "scoped-token-console-routes";
+const ALL_PROJECTS = "wildcard-scoped-console-routes";
 
 Object.assign(process.env, {
     WORKSPACE_ROOT: WORKSPACE,
@@ -33,7 +34,8 @@ Object.assign(process.env, {
     AGENT_PRINT_FINAL: "0",
     ENDPOINT_MAIN_MODEL: "model-a",
     AGENT_CONSOLE_TOKENS: JSON.stringify({
-        [SCOPED]: { allowedProjects: ["prj-a"], permissions: ["project:read", "project:write"] }
+        [SCOPED]: { allowedProjects: ["prj-a"], permissions: ["project:read", "project:write"] },
+        [ALL_PROJECTS]: { allowedProjects: ["*"], permissions: ["project:read"] }
     })
 });
 
@@ -476,6 +478,24 @@ async function main() {
         assert.ok(Object.keys(health.body.projects || {}).every(id => id === "prj-a"));
     });
 
+    await test("project metrics expose only that project's scheduler counts", async () => {
+        const scheduler = runtime.runScheduler;
+        scheduler.inflight.set("prj-a", 1);
+        scheduler.inflight.set("prj-other", 5);
+        scheduler.queues.set("prj-a", [{}]);
+        scheduler.queues.set("prj-other", [{}, {}]);
+        try {
+            const response = await call("GET", "/api/projects/prj-a/metrics", null, SCOPED);
+            assert.equal(response.status, 200);
+            assert.deepEqual(response.body.scheduler, { enabled: true, inflight: { "prj-a": 1 }, queues: { "prj-a": 1 } });
+        } finally {
+            for (const id of ["prj-a", "prj-other"]) {
+                scheduler.inflight.delete(id);
+                scheduler.queues.delete(id);
+            }
+        }
+    });
+
     await test("HEAD static routes return headers without body and DELETE /api/mcp/ returns 404", async () => {
 
         const headRes = await fetch(`${baseUrl}/app/main.js`, { method: "HEAD" });
@@ -500,6 +520,14 @@ async function main() {
         assert.deepEqual(scopedState.body.messages, []);
         assert.equal(scopedState.body.workspace, null);
         assert.equal(scopedState.body.limits.workspace_root, null);
+        const wildcardState = await call("GET", "/api/state", null, ALL_PROJECTS);
+        assert.equal(wildcardState.status, 200);
+        const adminState = await call("GET", "/api/state");
+        for (const key of ["settings", "mcp", "model", "approval_mode", "agents", "tool_groups", "workspace_dir", "update"]) {
+            assert.equal(Object.hasOwn(scopedState.body, key), false, key);
+            assert.equal(Object.hasOwn(wildcardState.body, key), false, key);
+            assert.equal(Object.hasOwn(adminState.body, key), true, key);
+        }
 
         const abort = new AbortController();
         const stream = await fetch(`${baseUrl}/api/events?projectId=prj-a`, {
@@ -517,7 +545,9 @@ async function main() {
             const first = JSON.parse(text.slice(text.indexOf("data: ") + 6, text.indexOf("\n\n")));
             assert.equal(first.snapshot.project_id, "prj-a");
             assert.equal(first.snapshot.workspace, PROJECT_ROOT);
-            assert.equal(first.snapshot.limits.workspace_root, PROJECT_ROOT);
+            assert.deepEqual(first.snapshot.limits, { workspace_root: PROJECT_ROOT });
+            assert.equal(first.snapshot.workspace_dir, PROJECT_ROOT);
+            assert.equal(Object.hasOwn(first.snapshot, "settings"), false);
         } finally {
             abort.abort();
         }
@@ -533,7 +563,11 @@ async function main() {
             cycles: 3,
             history: [{ role: "user", content: "secret prompt" }],
             discussion: { id: "disc-default", status: "running" },
-            events: [],
+            events: [
+                { type: "settings:changed", seq: 1, project_id: null },
+                { type: "run:start", seq: 2, project_id: "prj-b" },
+                { type: "run:start", seq: 3, project_id: "prj-a" }
+            ],
             session: { id: "s-fg", messages: [{ role: "user", content: "secret prompt" }] }
         };
         const snapApi = createSnapshot({
@@ -587,6 +621,12 @@ async function main() {
         assert.equal(scopedSnap.limits.workspace_root, null);
         assert.deepEqual(scopedSnap.pending_approvals.map(a => a.id), ["ap-a"]);
         assert.deepEqual(scopedSnap.sessions.map(s => s.id), ["s-a"]);
+        assert.deepEqual(scopedSnap.events.map(event => event.seq), [3]);
+
+        const writeOnly = snapApi.snapshotFor({ master: false, allowedProjects: ["prj-a"], permissions: ["project:write"] });
+        assert.deepEqual(writeOnly.events, []);
+        assert.deepEqual(writeOnly.sessions, []);
+        assert.deepEqual(writeOnly.pending_approvals, []);
 
         mockState.projectId = "prj-b";
         const projA = snapApi.projectSnapshot("prj-a", claims);

@@ -190,6 +190,9 @@ async function main() {
             }
             assert.ok(state, `the server did not answer: ${output}`);
 
+            assert.match(output, new RegExp(`http://127\\.0\\.0\\.1:${port}\\b`));
+            assert.equal(output.includes(token), false, "neither startup stream prints the console token");
+            assert.equal(output.includes("?token="), false, "the startup URL carries no credential");
             const files = path.join(root, "main", "projects", "default", "files");
             assert.equal(state.workspace, files);
             assert.equal(state.workspace_dir, path.join(root, "main"), "the bottom bar names the workspace");
@@ -201,6 +204,20 @@ async function main() {
             child.kill("SIGTERM");
             await new Promise(resolve => child.once("close", resolve));
         }
+    });
+
+    await test("the CLI explains missing token configuration before starting in token mode", () => {
+        const root = path.join(BASE, "root-no-token");
+        const child = spawnSync(process.execPath, [path.join(REPO, "bin", "agent.js"), "--serve", "7777"], {
+            cwd: REPO,
+            env: environment({ STRUCTURED_AI_ROOT: root, AGENT_CONSOLE_TOKEN: "",
+                AGENT_CONSOLE_PASSWORD_REQUIRED: "false", PROCESS_SANDBOX_MODE: "test" }),
+            encoding: "utf8", timeout: 3000
+        });
+        assert.equal(child.error, undefined);
+        assert.notEqual(child.status, 0, child.stderr);
+        assert.match(child.stderr, /Set AGENT_CONSOLE_TOKEN in a private environment/);
+        assert.equal(child.stdout.includes("structured-ai console"), false);
     });
 
     fs.rmSync(BASE, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
