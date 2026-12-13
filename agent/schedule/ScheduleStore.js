@@ -296,10 +296,14 @@ function recordRun(id, { trigger, status, detail = null, at = Date.now() }) {
 const DELIVERY_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_RECENT_DELIVERIES = 1024;
 
+function deliveryKey(signature) {
+    return crypto.createHash("sha256").update(signature.trim()).digest("hex");
+}
+
 function claimDelivery(id, signature, now = Date.now()) {
     let result = null;
     mutate(id, job => {
-        const key = signature.trim();
+        const key = deliveryKey(signature);
         const deliveries = (job.webhook?.deliveries || []).filter(item => item.at > now - DELIVERY_TTL_MS);
         const previous = deliveries.find(item => item.key === key);
         if (previous) {
@@ -315,11 +319,12 @@ function claimDelivery(id, signature, now = Date.now()) {
 }
 
 function recordDeliveryResult(id, signature, result) {
+    const key = deliveryKey(signature);
     mutate(id, job => ({
         ...job,
         webhook: job.webhook ? {
             ...job.webhook,
-            deliveries: (job.webhook.deliveries || []).map(item => item.key === signature.trim() ? { ...item, result } : item)
+            deliveries: (job.webhook.deliveries || []).map(item => item.key === key ? { ...item, result } : item)
         } : null
     }));
 }

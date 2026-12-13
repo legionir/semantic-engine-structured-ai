@@ -227,8 +227,25 @@ test("a scheduled delivery claim and its response persist for an authenticated f
         Store.recordDeliveryResult(job.id, signature, { started: true });
         const stored = JSON.parse(fs.readFileSync(Store.filePath(), "utf8"));
         assert.equal(stored.jobs.find(row => row.id === job.id).webhook.deliveries.length, 1);
+        assert.equal(JSON.stringify(stored).includes(signature), false);
         assert.deepEqual(Store.claimDelivery(job.id, signature), { started: true });
     } finally {
         Store.remove(job.id);
     }
+});
+
+
+
+test("plan-only lifecycle skips hooks and skill command execution", async () => {
+    const HookLifecycle = require("../../agent/hooks/HookLifecycle");
+    const { runManager } = require("../../agent/runtime/RunManager");
+    const { renderCommands } = require("../../agent/tools/skills/MarkdownSkills");
+    const lifecycle = new HookLifecycle();
+    lifecycle.currentRun = () => runManager.current();
+    lifecycle.registry = { enabledHooks() { assert.fail("plan-only mode must not load active hooks"); } };
+    const run = runManager.createRun({ task: "make a plan", planMode: true });
+    await runManager.execute(run, async () => {
+        assert.equal((await lifecycle.runHooks("before_task", {}, {})).skipped, true);
+        assert.equal(await renderCommands({ markdown: "Title !`git status`" }), "Title (command not run: plan mode)");
+    });
 });

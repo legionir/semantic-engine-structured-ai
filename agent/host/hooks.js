@@ -103,7 +103,8 @@ module.exports = function createHooks(host) {
 
         if (
             settings.get("PLAN_AUTOROUTE") !== true ||
-            currentRun().inHook
+            currentRun().inHook ||
+            currentRun().planMode === true
         ) {
             return null;
         }

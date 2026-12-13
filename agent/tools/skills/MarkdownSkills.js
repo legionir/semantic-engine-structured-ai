@@ -49,6 +49,7 @@ const { logs } = require("../../runtime/LogStore");
 const Boundary = require("../../context/WorkspaceBoundary");
 
 const { readBoundedText } = require("../../context/BoundedTextFile");
+const { runManager } = require("../../runtime/RunManager");
 
 const SKILL_FILE = "SKILL.md";
 
@@ -383,6 +384,10 @@ async function renderCommands(skill, toolContext) {
     if (!COMMAND_TOKEN.test(text)) return text;
 
     COMMAND_TOKEN.lastIndex = 0;
+
+    if (runManager.current()?.planMode === true) {
+        return text.replace(COMMAND_TOKEN, "(command not run: plan mode)");
+    }
 
     const mode = settings.get("SKILL_COMMANDS");
     const trusted = skill.origin !== "project" || (() => {
