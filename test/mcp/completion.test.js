@@ -400,11 +400,11 @@ async function main() {
         assert.strictEqual(requests.length, 1);
         assert.strictEqual(requests[0].scope, "mcp:mock-full");
         assert.ok(requests[0].agentDefinition.max_tokens <= 4096, "maxTokens is capped by MCP_SAMPLING_MAX_TOKENS");
-        assert.strictEqual(interactions.usage("mock-full").used_tokens, 2000);
+        assert.strictEqual(interactions.usage("mock-full", client.config, client.projectId).used_tokens, 2000);
 
         /* a request is admitted only if its max output still fits (5000-token budget) */
         await client.callTool("summarize", { text: "again" });
-        assert.strictEqual(interactions.usage("mock-full").used_tokens, 4000);
+        assert.strictEqual(interactions.usage("mock-full", client.config, client.projectId).used_tokens, 4000);
 
         await assert.rejects(() => client.callTool("summarize", { text: "over" }), /budget/i);
         assert.strictEqual(requests.length, 2, "the model is not called past the budget");
@@ -542,12 +542,15 @@ async function main() {
 
         const built = builder.scaffold({ workspaceRoot: WORKSPACE, name: "petapi", openapi: spec });
         const definition = builder.definitionFor({ ...built, name: "petapi" });
-        const petapi = new McpClient(validator.normalizeOne("petapi", { ...definition, env: { OPENAPI_BEARER_TOKEN: "tok" } }, WORKSPACE));
+        assert.throws(() => validator.normalizeOne("petapi", {
+            ...definition, env: { OPENAPI_BEARER_TOKEN: "fixture-placeholder" }
+        }, WORKSPACE), /pinned launcher/);
+        const petapi = new McpClient(validator.normalizeOne("petapi", { ...definition, network: true }, WORKSPACE));
         cleanups.push(() => petapi.close());
 
         const answer = JSON.stringify(await petapi.callTool("getPet", { id: "7", full: true }));
         assert.match(answer, /\/pets\/7\?full=true/);
-        assert.match(answer, /Bearer tok/);
+        assert.doesNotMatch(answer, /Bearer /);
     });
 
     /* ------------------------------------------------------------ P4-11 */

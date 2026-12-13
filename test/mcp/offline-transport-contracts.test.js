@@ -13,6 +13,14 @@ test("A04: an SSE route stays within the configured origin", () => {
     assert.notEqual(checkPostUrl(stream, new URL("http://mcp.example.test/messages")), null);
 });
 
+test("A04: project-only definitions require a matching explicit project", () => {
+    const { serverVisibleTo } = require("../../agent/mcp/McpTrustPolicy");
+    const definition = { scope: "project", projects: ["fixture-a"] };
+    assert.equal(serverVisibleTo(definition, null), false);
+    assert.equal(serverVisibleTo(definition, "fixture-b"), false);
+    assert.equal(serverVisibleTo(definition, "fixture-a"), true);
+});
+
 test("A54: a token ceiling is renamed without changing its value, or the request fails", () => {
     const provider = { name: "offline", baseUrl: "https://model.example.test" };
     const request = { model: "fixture", max_tokens: 50 };
@@ -80,6 +88,7 @@ test("A03: a built server retains its pin, root and network setting after reload
     assert.deepEqual(loaded.sandbox, { root, network: true });
     assert.equal(mismatch(loaded.integrity), null);
     assert.throws(() => validator.normalize("fixture", { ...stored, integrity: undefined }, context), /reviewed and saved again/);
+    assert.throws(() => validator.normalizeOne("fixture", { ...definition, env: { EXAMPLE: "fixture" } }, root), /pinned launcher/);
 });
 
 test("A02: the offline OAuth binding includes exact name, scope, workspace and destination", () => {
@@ -94,6 +103,33 @@ test("A02: the offline OAuth binding includes exact name, scope, workspace and d
     assert.notEqual(base, key({ ...config, workspaceRoot: "/example/elsewhere" }, "one"));
     assert.notEqual(base, key({ ...config, url: "https://mcp.example.test/another" }, "one"));
     assert.throws(() => key(config, null), { code: "MCP_OAUTH_REQUIRED" });
+});
+
+test("A02: streamable HTTP sends the negotiated header with its bound credentials", async t => {
+    const http = require("node:http");
+    const { EventEmitter } = require("node:events");
+    const { HttpTransport } = require("../../agent/mcp/transports/HttpTransport");
+    const value = "fixture-placeholder";
+    const transport = new HttpTransport({ url: "http://fixture.example.test" });
+    transport.setProtocolVersion("2025-03-26");
+    transport.auth = { accessToken: async () => value };
+    let recorded;
+    t.mock.method(http, "request", (_url, options, callback) => {
+        recorded = options.headers;
+        const request = new EventEmitter();
+        request.write = () => {};
+        request.end = () => {
+            const response = new EventEmitter();
+            response.headers = {};
+            response.statusCode = 202;
+            callback(response);
+            response.emit("end");
+        };
+        return request;
+    });
+    await transport.post({ jsonrpc: "2.0", method: "notifications/initialized" });
+    assert.equal(recorded.authorization, `Bearer ${value}`);
+    assert.equal(recorded["mcp-protocol-version"], "2025-03-26");
 });
 
 test("A53: pending sampling reserves quota before the in-memory model mock completes", async () => {

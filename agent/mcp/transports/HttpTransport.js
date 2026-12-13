@@ -261,7 +261,7 @@ class HttpTransport {
 
                         headers: this.headers({
                             "content-length": Buffer.byteLength(body)
-                        })
+                        }, accessToken)
                     },
                     response => {
 
