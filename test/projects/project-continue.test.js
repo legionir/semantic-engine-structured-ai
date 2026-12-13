@@ -14,6 +14,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const { removeTempDirs } = require("../helpers/cleanup");
+const { waitFor } = require("../helpers/wait-for");
 const os = require("os");
 const http = require("http");
 const path = require("path");
@@ -72,14 +73,19 @@ function startModelStub(handler) {
 
             req.on("data", chunk => (body += chunk));
 
-            req.on("end", () => {
+            req.on("end", async () => {
 
                 const parsed = JSON.parse(body || "{}");
 
                 requests.push(parsed);
 
                 res.setHeader("content-type", "application/json");
-                res.end(JSON.stringify({ choices: [{ message: handler(parsed) }] }));
+                try {
+                    res.end(JSON.stringify({ choices: [{ message: await handler(parsed) }] }));
+                } catch {
+                    res.statusCode = 500;
+                    res.end(JSON.stringify({ error: "test model failed" }));
+                }
             });
         });
 
@@ -132,9 +138,21 @@ const planIn = request => {
 
 async function main() {
 
-    const stub = await startModelStub(request => {
+    let releaseBudgetResponse;
+    const budgetResponse = new Promise(resolve => { releaseBudgetResponse = resolve; });
+    const budgetRequests = [];
+    const stub = await startModelStub(async request => {
 
-        const latest = messagesOf(request).filter(message => message.role === "user" && message.content === "chat terminal fixture").at(-1);
+        if (messagesOf(request).some(message => message.role === "user" && message.content === "extend this fixture run")) {
+            budgetRequests.push(request);
+            if (budgetRequests.length === 1) {
+                await budgetResponse;
+                return call("fs_list", { path: "." });
+            }
+            return final("updated fixture deadline");
+        }
+
+        const latest = messagesOf(request).findLast(message => message.role === "user" && message.content === "chat terminal fixture");
         if (latest) return final("matched chat fixture");
 
         const plan = planIn(request);
@@ -271,6 +289,33 @@ async function main() {
         assert.equal(chatEnd?.ok, true);
         assert.equal(chatEnd?.action.response.content, "matched chat fixture");
 
+        assert.equal((await api("POST", "/api/settings", { key: "MAX_RUN_MS", value: 30000 })).status, 200);
+        const extendedJob = await api("POST", "/api/projects/prj-a/chat", { message: "extend this fixture run" });
+        assert.equal(extendedJob.status, 202);
+        await waitFor(() => budgetRequests.length === 1, { label: "the first model request", timeoutMs: 5000 });
+        const jobUrl = `/api/projects/prj-a/jobs/${extendedJob.body.job_id}`;
+        const active = (await api("GET", jobUrl)).body;
+        assert.equal(active.status, "running");
+        const original = runtime.runManager.get(active.run_id);
+        assert.ok(original?.started_at);
+        const extension = await api("POST", "/api/runs/extend-budget", { run_id: active.run_id });
+        assert.equal(extension.status, 200);
+        assert.equal(extension.body.run_id, active.run_id);
+        assert.equal(extension.body.deadline_at_ms, original.started_at + 210000);
+        assert.equal(runtime.settings.get("MAX_RUN_MS"), 30000);
+        releaseBudgetResponse();
+        await waitFor(async () => {
+            const status = await api("GET", jobUrl);
+            return status.body.status === "done" && status.body.run_id === active.run_id;
+        }, { label: "extended project run to finish", timeoutMs: 5000 });
+        const remaining = request => messagesOf(request).map(message => {
+            try { return JSON.parse(message.content)?.run_remaining_ms; } catch { return undefined; }
+        }).findLast(Number.isFinite);
+        assert.equal(budgetRequests.length, 2);
+        assert.ok(remaining(budgetRequests[0]) <= 30000 && remaining(budgetRequests[0]) > 0);
+        assert.ok(remaining(budgetRequests[1]) > 180000);
+        console.log("  ok   extending a live scoped run changes its next deadline, not the global setting");
+
         console.log("  ok   auto-continue cycles all run for the same project and complete that project's plan");
 
     } catch (error) {
@@ -280,10 +325,11 @@ async function main() {
         console.log("  FAIL auto-continue cycles all run for the same project and complete that project's plan");
         console.log(`       ${message}`);
     } finally {
+        releaseBudgetResponse();
         runtime.events.bus.off("event", onEvent);
     }
 
-    console.log(`\n${ok ? 1 : 0}/1 passed`);
+    console.log(`\n${ok ? 2 : 0}/2 passed`);
 
     try {
         if (typeof server.closeAllConnections === "function") server.closeAllConnections();

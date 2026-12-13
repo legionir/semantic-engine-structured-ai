@@ -307,7 +307,7 @@ module.exports = async function aFinalAnswerIsRefusedWhileCases(ctx) {
         run.cleanup();
     });
 
-    await test("raising the timeout from the store extends a running deadline", async () => {
+    await test("the configured starting deadline is included in the model context", async () => {
 
         const stub =
             await startStub((request, index) => {
@@ -322,7 +322,7 @@ module.exports = async function aFinalAnswerIsRefusedWhileCases(ctx) {
                         ).content
                     ).context;
 
-                /* the model can see the budget move */
+                /* the model sees the initial and current budget */
                 return {
                     message:
                         index === 1
