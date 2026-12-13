@@ -120,6 +120,29 @@ test("A53: pending sampling reserves quota before the in-memory model mock compl
     }
 });
 
+test("A53: sampling rate admission follows the connection's bound project", async () => {
+    const sampling = require("../../agent/mcp/McpInteractions");
+    const config = { sampling: true, workspaceRoot: "/example/workspace" };
+    const request = { maxTokens: 16, messages: [{ role: "user", content: { type: "text", text: "hello" } }] };
+    const settings = require("../../agent/config");
+    const original = settings.get;
+    const key = "offline-rate-fixture";
+    settings.get = name => ({ MCP_SAMPLING_ENABLED: true, MCP_SAMPLING_MAX_TOKENS: 16, MCP_SAMPLING_BUDGET_TOKENS: 20000 })[name] ?? original(name);
+    sampling.setModelCaller(async () => ({ choices: [{ message: { content: "fixture" } }], usage: { total_tokens: 4 } }));
+    try {
+        for (let index = 0; index < 12; index++) await sampling.sample(key, config, request, "project-a");
+        await assert.rejects(() => sampling.sample(key, config, request, "project-a"), /sampling rate limit/);
+        assert.equal(sampling.usage(key, config, "project-a").used_tokens, 48);
+        assert.equal(sampling.usage(key, config, "project-b").used_tokens, 0);
+        await sampling.sample(key, config, request, "project-b");
+        assert.equal(sampling.usage(key, config, "project-b").used_tokens, 4);
+    } finally {
+        sampling.resetSampling(key);
+        sampling.setModelCaller(null);
+        settings.get = original;
+    }
+});
+
 test("A02/A07: project identities keep separate MCP manager caches even on the same root", () => {
     const { createMcpManagerRegistry } = require("../../agent/mcp/McpManagerRegistry");
     class OfflineManager { constructor(root) { this.root = root; } }

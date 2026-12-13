@@ -127,9 +127,9 @@ class McpManager {
     | for a project never reads another workspace's .mcp.json or caches its
     | catalogue; McpManagerRegistry keeps one instance per root.
     */
-    constructor(boundRoot = null) {
-
+    constructor(boundRoot = null, projectId = null) {
         this.boundRoot = boundRoot;
+        this.projectId = projectId;
 
         this.clients = new Map();
 
@@ -262,7 +262,7 @@ class McpManager {
 
             this.clients.set(
                 definition.name,
-                new McpClient(definition)
+                new McpClient(definition, this.projectId)
             );
         }
 
@@ -683,7 +683,7 @@ class McpManager {
         const previous = this.clients.get(normalized.name);
 
         const client =
-            new McpClient(normalized);
+            new McpClient(normalized, this.projectId);
 
         try {
 

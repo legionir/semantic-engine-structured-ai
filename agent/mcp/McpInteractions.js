@@ -217,7 +217,9 @@ function cancelFor(serverName) {
 
 const samplingUsage = new Map();
 const samplingPending = new Map();
+const recentSamplingStarts = new Map();
 const MAX_PENDING_PER_SERVER_PROJECT = 2;
+const MAX_STARTS_PER_MINUTE = 12;
 
 let modelCaller = null;
 
@@ -259,13 +261,13 @@ function messageText(content) {
 }
 
 
-function samplingKey(serverName, config) {
-    return JSON.stringify([serverName, config?.workspaceRoot || null, currentProjectId()]);
+function samplingKey(serverName, config, projectId) {
+    return JSON.stringify([serverName, config?.workspaceRoot || null, projectId]);
 }
 
 
-function usage(serverName, config) {
-    const key = samplingKey(serverName, config);
+function usage(serverName, config, projectId = currentProjectId()) {
+    const key = samplingKey(serverName, config, projectId);
     const used = samplingUsage.get(key) || 0;
     const reserved = samplingPending.get(key)?.tokens || 0;
     const budget = settings.get("MCP_SAMPLING_BUDGET_TOKENS");
@@ -273,7 +275,7 @@ function usage(serverName, config) {
 }
 
 
-async function sample(serverName, config, params = {}) {
+async function sample(serverName, config, params = {}, projectId = currentProjectId()) {
 
     if (!samplingAllowed(config)) {
         throw Object.assign(
@@ -298,16 +300,20 @@ async function sample(serverName, config, params = {}) {
     const cap = settings.get("MCP_SAMPLING_MAX_TOKENS");
     const maxTokens = Math.max(1, Math.floor(Math.min(Number(params.maxTokens) || cap, cap)));
     const prompt = estimateTokens(messages.map(message => message.content).join("\n"));
-    const key = samplingKey(serverName, config);
-    const { used_tokens: used, budget_tokens: budget, remaining_tokens: remaining } = usage(serverName, config);
+    const key = samplingKey(serverName, config, projectId);
+    const { used_tokens: used, budget_tokens: budget, remaining_tokens: remaining } = usage(serverName, config, projectId);
     const pending = samplingPending.get(key) || { count: 0, tokens: 0 };
     const reservation = prompt + maxTokens;
-    if (reservation > remaining || pending.count >= MAX_PENDING_PER_SERVER_PROJECT) {
-        const reason = reservation > remaining ? "budget" : "concurrency";
+    const now = Date.now();
+    const recent = (recentSamplingStarts.get(key) || []).filter(start => start > now - 60_000);
+    if (reservation > remaining || pending.count >= MAX_PENDING_PER_SERVER_PROJECT || recent.length >= MAX_STARTS_PER_MINUTE) {
+        const reason = reservation > remaining ? "budget" : pending.count >= MAX_PENDING_PER_SERVER_PROJECT ? "concurrency" : "rate";
         emit("mcp:sampling", { server: serverName, ok: false, reason, used_tokens: used, budget_tokens: budget });
         throw Object.assign(new Error(`the sampling ${reason} limit of "${serverName}" does not allow this request`), { code: -32600 });
     }
 
+    recent.push(now);
+    recentSamplingStarts.set(key, recent);
     pending.count++;
     pending.tokens += reservation;
     samplingPending.set(key, pending);
@@ -359,8 +365,8 @@ async function sample(serverName, config, params = {}) {
 
 function resetSampling(serverName) {
 
-    for (const key of samplingUsage.keys()) {
-        if (!serverName || JSON.parse(key)[0] === serverName) samplingUsage.delete(key);
+    for (const source of [samplingUsage, recentSamplingStarts]) {
+        for (const key of source.keys()) if (!serverName || JSON.parse(key)[0] === serverName) source.delete(key);
     }
 }
 

@@ -54,7 +54,7 @@ module.exports = [
         "default": 20000,
         "min": 0,
         "max": 10000000,
-        "description": "Tokens (prompt plus completion) each MCP server may spend on sampling while this process runs; a request beyond it is refused. 0 refuses every request."
+        "description": "Estimated admission budget for sampling, per server and project while this process runs. Reported usage settles reservations when available. 0 refuses every request."
     },
     {
         "key": "MCP_ELICITATION_TIMEOUT_MS",

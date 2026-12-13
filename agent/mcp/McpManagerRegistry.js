@@ -52,7 +52,7 @@ class McpManagerRegistry {
 
         if (!instance) {
 
-            instance = new McpManager(resolved);
+            instance = new McpManager(resolved, projectId);
 
             this.instances.set(key, instance);
         }
