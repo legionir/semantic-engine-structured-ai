@@ -25,6 +25,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { StringDecoder } = require("string_decoder");
 
 const dataRoot = require("./DataRoot");
 const AppendQueue = require("./AppendQueue");
@@ -195,21 +196,30 @@ function ttfbStatsFromRecords(records, provider, model, limit = 40) {
 }
 
 
-function ttfbStats(provider, model) {
+/* Keep the request path independent of disk. Cold starts use the configured
+   timeout until this runtime has observed a matching request. */
+const recentTtfb = new Map();
+const ttfbKey = (root, provider, model) => JSON.stringify([root, text(provider), text(model)]);
 
-    const roots = [
-        dataRoot.currentRoot(),
-        dataRoot.defaultDataRoot()
-    ];
-
-    const records = read({
-        roots: [...new Set(roots.filter(Boolean))],
-        since: Date.now() - 30 * LIMITS.dayMs,
-        limit: LIMITS.maxRecords
-    }).records;
-
-    return ttfbStatsFromRecords(records, provider, model);
+function rememberTtfb(root, record) {
+    if (!(record.ttfb_ms > 0)) return;
+    const key = ttfbKey(root, record.provider, record.model);
+    const entries = recentTtfb.get(key) || [];
+    entries.unshift(record);
+    if (entries.length > 40) entries.pop();
+    recentTtfb.delete(key);
+    recentTtfb.set(key, entries);
+    if (recentTtfb.size > 256) recentTtfb.delete(recentTtfb.keys().next().value);
 }
+
+function ttfbStats(provider, model) {
+    const root = dataRoot.currentRoot();
+    const entries = (recentTtfb.get(ttfbKey(root, provider, model)) || [])
+        .filter(record => record.at >= Date.now() - 30 * LIMITS.dayMs);
+    return ttfbStatsFromRecords(entries, text(provider), text(model));
+}
+
+
 function append(event) {
 
     const record = recordOf(event);
@@ -227,6 +237,7 @@ function append(event) {
         return Promise.resolve(false);
     }
 
+    rememberTtfb(root, record);
     return AppendQueue.append(
         path.join(folder(root), `${dayOf(record.at)}.jsonl`),
         `${JSON.stringify(record)}\n`,
@@ -249,30 +260,44 @@ function listDays(root) {
 }
 
 
-function readDay(root, day) {
-
-    let content;
-
+/* Bound an individual record and stream the file in 64 KiB chunks. */
+function* readDay(root, day, budget) {
+    let fd;
     try {
-        content = fs.readFileSync(path.join(folder(root), `${day}.jsonl`), "utf8");
+        fd = fs.openSync(path.join(folder(root), `${day}.jsonl`), "r");
     } catch {
-        return [];
+        return;
     }
-
-    const out = [];
-
-    for (const line of content.split("\n")) {
-
-        if (line.trim() === "") continue;
-
-        /* a line cut by a crash parses to null; the others still count */
-        const record = BestEffort.parseJson(line);
-        if (record && Number.isFinite(record.at)) out.push(record);
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    const decoder = new StringDecoder("utf8");
+    let carry = "";
+    let oversized = false;
+    const parse = line => {
+        const record = line.trim() ? BestEffort.parseJson(line) : null;
+        return record && Number.isFinite(record.at) ? record : null;
+    };
+    try {
+        let bytes;
+        while (budget.bytes > 0 && (bytes = fs.readSync(fd, buffer, 0, Math.min(buffer.length, budget.bytes), null)) > 0) {
+            budget.bytes -= bytes;
+            const lines = decoder.write(buffer.subarray(0, bytes)).split("\n");
+            carry += lines[0];
+            for (let i = 1; i < lines.length; i++) {
+                if (!oversized && carry.length <= buffer.length) yield parse(carry);
+                oversized = false;
+                carry = lines[i];
+            }
+            if (carry.length > buffer.length) {
+                oversized = true;
+                carry = "";
+            }
+        }
+        if (budget.bytes === 0) budget.truncated = true;
+        else if (!oversized && carry) yield parse(carry + decoder.end());
+    } finally {
+        fs.closeSync(fd);
     }
-
-    return out;
 }
-
 
 /*
 | The requests of some data roots (default: the console's default
@@ -288,25 +313,24 @@ function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * L
     const records = [];
     const turns = Array.isArray(turnIds) && turnIds.length > 0 ? new Set(turnIds) : null;
 
-    for (const root of [...new Set((roots || []).filter(Boolean))]) {
-
-        for (const day of listDays(root)) {
-
-            if (day < first || day > last) continue;
-
-            for (const record of readDay(root, day)) {
-
-                if (record.at < start || record.at > end) continue;
-
-                /* RT-10/R38: "this run" — only one run's requests */
-                if (runId && record.run_id !== runId) continue;
-
-                /* M5-5: "this conversation" — only the requests of its turns */
-                if (turns && !turns.has(record.turn_id)) continue;
-
-                records.push(record);
+    const budget = { bytes: 32 * 1024 * 1024, truncated: false };
+    let scanned = 0;
+    const selectedRoots = [...new Set((roots || []).filter(Boolean))];
+    const files = selectedRoots.flatMap(root => listDays(root)
+        .filter(day => day >= first && day <= last).map(day => ({ root, day })));
+    files.sort((a, b) => b.day.localeCompare(a.day));
+    scan: for (const { root, day } of files) {
+        for (const record of readDay(root, day, budget)) {
+            if (++scanned > 50000) {
+                budget.truncated = true;
+                break scan;
             }
+            if (!record || record.at < start || record.at > end) continue;
+            if (runId && record.run_id !== runId) continue;
+            if (turns && !turns.has(record.turn_id)) continue;
+            records.push(record);
         }
+        if (budget.truncated) break;
     }
 
     records.sort((a, b) => b.at - a.at);
@@ -318,7 +342,8 @@ function read({ roots = [dataRoot.defaultDataRoot()], since = Date.now() - 7 * L
         until: end,
         ...summarize(records),
         records: records.slice(0, max),
-        truncated: records.length > max
+        truncated: budget.truncated || records.length > max,
+        scan_truncated: budget.truncated
     };
 }
 

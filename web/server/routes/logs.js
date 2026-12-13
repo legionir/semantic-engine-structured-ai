@@ -7,7 +7,7 @@
 |
 |   GET    /api/logs           entries {level, source, q, after, limit} + summary
 |   POST   /api/logs           the console reports its own browser errors
-|   DELETE /api/logs           clear (the file is rotated, not deleted)
+|   DELETE /api/logs           clear through an observed generation and id
 |   GET    /api/logs/stream    SSE: summary snapshot, then each new entry
 |   GET    /api/logs/download  the persisted JSONL log
 |
@@ -76,7 +76,23 @@ module.exports = async function LogRoutes(shared, request) {
         }
 
         if (req.method === "DELETE") {
-            await logs.clear();
+            const raw = url.searchParams.get("through");
+            const through = Number(raw);
+            const { generation, last_id } = logs.summary();
+            if (url.searchParams.get("generation") !== generation) {
+                sendJson(res, 409, { error: "Log changed; refresh before clearing." });
+                return true;
+            }
+            if (raw === null || !/^\d+$/.test(raw) || !Number.isSafeInteger(through) || through > last_id) {
+                sendJson(res, 400, { error: "A valid log boundary is required." });
+                return true;
+            }
+            try {
+                await logs.clear(through);
+            } catch {
+                sendJson(res, 500, { error: "The log could not be cleared." });
+                return true;
+            }
             sendJson(res, 200, { ok: true, summary: logs.summary() });
             return true;
         }

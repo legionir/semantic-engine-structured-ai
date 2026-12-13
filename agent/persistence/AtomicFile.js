@@ -150,9 +150,11 @@ function writeFile(filePath, content, options) {
             fs.closeSync(fd);
         }
 
+        const revision = options?.returnRevision === true ? fs.lstatSync(tempPath, { bigint: true }) : undefined;
         renameSyncRetrying(tempPath, filePath);
 
         if (syncDir) syncDirectory(path.dirname(filePath));
+        return revision;
 
     } catch (error) {
 

@@ -21,7 +21,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const BestEffort = require("../agent/runtime/BestEffort");
+const EventStore = require("../agent/persistence/EventStoreRepository");
 
 let workspace =
     require("../agent/config").get("WORKSPACE_ROOT") ||
@@ -34,82 +34,27 @@ for (let i = 2; i < process.argv.length; i++) {
     }
 }
 
-const sessionsDir =
-    path.join(workspace, ".agent", "sessions");
-
-const storeDir =
-    path.join(workspace, ".agent", "eventstore");
+const root = path.resolve(workspace, ".agent");
+const sessionsDir = path.join(root, "sessions");
 
 
-function dayOf(at) {
-
-    return new Date(at || Date.now()).toISOString().slice(0, 10);
-}
-
-
-function append(event) {
-
-    fs.mkdirSync(storeDir, { recursive: true });
-
-    const file = path.join(storeDir, `${dayOf(event.at)}.jsonl`);
-
-    fs.appendFileSync(file, `${JSON.stringify(event)}\n`, "utf8");
+function keyOf(event) {
+    return JSON.stringify([event.run_id || null, event.run_id ? null : event.backfill_session, event.seq]);
 }
 
 
 function existingKeys() {
-
     const keys = new Set();
-
-    if (!fs.existsSync(storeDir)) {
-        return keys;
-    }
-
-    for (const name of fs.readdirSync(storeDir)) {
-
-        if (!/\.jsonl$/.test(name)) {
-            continue;
-        }
-
-        for (const line of fs.readFileSync(path.join(storeDir, name), "utf8").split("\n")) {
-
-            if (line.trim() === "") {
-                continue;
-            }
-
-            /* a corrupt line is skipped */
-            const e = BestEffort.parseJson(line);
-            if (e) keys.add(`${e.run_id || ""}|${e.seq}`);
+    for (const day of EventStore.listDays(root)) {
+        for (const event of EventStore.eachEvent(day, root)) {
+            if (event && typeof event === "object") keys.add(keyOf(event));
         }
     }
-
     return keys;
 }
 
 
-function reconstructRuns(events) {
-
-    const runs = [];
-    let current = null;
-
-    for (const event of events) {
-
-        if (event.type === "run:start") {
-            current = { run_id: event.run_id || `run-${event.at}`, start: event.seq, end: Infinity };
-            runs.push(current);
-            continue;
-        }
-
-        if (current && (event.seq ?? 0) >= current.start) {
-            current.end = Math.max(current.end, event.seq ?? 0);
-        }
-    }
-
-    return runs;
-}
-
-
-function main() {
+async function main() {
 
     if (!fs.existsSync(sessionsDir)) {
 
@@ -147,40 +92,35 @@ function main() {
         }
 
         /* sort by seq so run:start boundaries are meaningful */
-        const sorted = [...events].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+        const sorted = events.filter(event => event && Number.isSafeInteger(event.seq) && typeof event.type === "string")
+            .sort((a, b) => a.seq - b.seq);
 
-        const runs = reconstructRuns(sorted);
-
+        let current = null;
         for (const event of sorted) {
-
-            let run_id = event.run_id || null;
-
-            if (!run_id) {
-
-                const run =
-                    runs.find(
-                        r => (event.seq ?? 0) >= r.start && (event.seq ?? 0) <= r.end
-                    );
-
-                run_id = run ? run.run_id : null;
-            }
+            const explicit = typeof event.run_id === "string" && event.run_id ? event.run_id : null;
+            if (event.type === "run:start") current = explicit || `legacy-${name}-${event.seq}`;
+            const run_id = explicit || current;
+            if ((event.type === "run:end" || event.type === "run:error") && run_id === current) current = null;
 
             const enriched = {
                 ...event,
                 run_id,
+                ...(!run_id ? { backfill_session: name } : {}),
                 turn_id: event.turn_id || null,
                 scope: event.scope || event.agent || null,
                 iteration: event.iteration ?? null
             };
 
-            const key = `${run_id || ""}|${event.seq}`;
+            const key = keyOf(enriched);
 
             if (keys.has(key)) {
                 skipped++;
                 continue;
             }
 
-            append(enriched);
+            if (!await EventStore.appendToRoot(enriched, root)) {
+                throw new Error(`could not append event ${event.seq} from ${name}`);
+            }
             keys.add(key);
             added++;
         }
@@ -190,4 +130,7 @@ function main() {
 }
 
 
-main();
+main().catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+});

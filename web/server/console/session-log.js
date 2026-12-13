@@ -291,15 +291,15 @@ module.exports = function createSessionLog(shared) {
 
     function activateSession(id, root) {
 
-        const loaded =
-            sessions.loadSession(id, root);
+        const sessionRoot = root || sessions.defaultRoot();
+        const loaded = sessions.loadSession(id, sessionRoot);
 
         if (!loaded) {
             return null;
         }
 
         state.session = loaded;
-        sessionRoots.set(loaded, root || sessions.defaultRoot());
+        sessionRoots.set(loaded, sessionRoot);
 
         /* the foreground is the default workspace's conversation; a
            project's conversations open in that project (conversations.openSession) */
@@ -320,35 +320,17 @@ module.exports = function createSessionLog(shared) {
             typeof runtime.eventstore.query === "function"
         ) {
 
-            const run_ids =
-                new Set(
-                    loaded.events
-                        .filter(event => event.run_id)
-                        .map(event => event.run_id)
-                );
-
-            const stored =
-                runtime.eventstore.query();
-
-            const have =
-                new Set(
-                    state.events.map(event => `${event.run_id || ""}|${event.seq}`)
-                );
+            const runIds = new Set(loaded.events.map(event => event.run_id).filter(Boolean));
+            const stored = runIds.size > 0
+                ? runtime.eventstore.query({ run_ids: runIds, root: sessionRoot })
+                : [];
+            const have = new Set(state.events.map(event => `${event.run_id || ""}|${event.seq}`));
 
             for (const event of stored) {
-
-                if (
-                    run_ids.size === 0 ||
-                    (event.run_id && run_ids.has(event.run_id))
-                ) {
-
-                    const key = `${event.run_id || ""}|${event.seq}`;
-
-                    if (!have.has(key)) {
-
-                        state.events.push(event);
-                        have.add(key);
-                    }
+                const key = `${event.run_id}|${event.seq}`;
+                if (runIds.has(event.run_id) && !have.has(key)) {
+                    state.events.push(event);
+                    have.add(key);
                 }
             }
 

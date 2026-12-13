@@ -15,6 +15,8 @@
 */
 
 const fs = require("fs");
+const { randomUUID } = require("crypto");
+const AtomicFile = require("../persistence/AtomicFile");
 const path = require("path");
 const { EventEmitter } = require("events");
 
@@ -99,6 +101,8 @@ class LogStore extends EventEmitter {
         this.setMaxListeners(0);
         this.entries = [];
         this.nextId = 1;
+        this.generation = randomUUID();
+        this.clearing = null;
         this.dir = null;
         this.pending = [];
         this.writing = null;
@@ -208,19 +212,52 @@ class LogStore extends EventEmitter {
             sources: [...sources].sort(),
             total: this.entries.length,
             last_id: this.nextId - 1,
+            generation: this.generation,
             capacity: this.capacity(),
             file: this.dir ? path.join(this.dir, FILE_NAME) : null
         };
     }
 
 
-    /* The ring is emptied and the current file rotated away, so cleared
-       entries do not come back on restart but stay in the .1 file. */
-    async clear() {
-        this.entries = [];
-        await this.flush();
-        if (this.file()) await BestEffort.settle(this.rotate()); /* nothing to rotate yet */
-        this.emit("cleared");
+    async clear(through = this.summary().last_id) {
+        if (!Number.isSafeInteger(through) || through < 0 || through >= this.nextId) {
+            throw new RangeError("invalid log boundary");
+        }
+        /* Pause the append drain during the file rewrite. New entries stay
+           in pending and in the ring, and are written when the clear ends. */
+        while (this.clearing) await BestEffort.settle(this.clearing);
+        const running = this.writing;
+        const operation = (async () => {
+            await running;
+            const file = this.file();
+            if (file && through > 0) {
+                const text = await fs.promises.readFile(file, "utf8").catch(error => {
+                    if (error.code === "ENOENT") return "";
+                    throw error;
+                });
+                if (text) {
+                    const kept = text.split("\n").filter(line => {
+                        const id = BestEffort.parseJson(line)?.id;
+                        return Number.isSafeInteger(id) && id > through;
+                    });
+                    if (kept.length) {
+                        await AtomicFile.writeFileAsync(file, `${kept.join("\n")}\n`, { mode: 0o600 });
+                    } else {
+                        await this.rotate();
+                    }
+                }
+            }
+            this.pending = this.pending.filter(line => JSON.parse(line).id > through);
+            this.entries = this.entries.filter(entry => entry.id > through);
+            this.emit("cleared", through);
+        })();
+        this.clearing = operation;
+        try {
+            await operation;
+        } finally {
+            this.clearing = null;
+            this.startDrain();
+        }
     }
 
 
@@ -275,10 +312,11 @@ class LogStore extends EventEmitter {
             }
         }
 
-        /* restored records come first; ids are reassigned once, at startup,
-           before any console has read an id */
-        let id = 1;
-        this.entries = [...restored, ...this.entries].map(entry => ({ ...entry, id: id++ }));
+        /* Preserve persisted ids so a partial clear compares the same ids
+           in the ring and on disk, even after a rotation or restart. */
+        const high = restored.reduce((max, entry) => Math.max(max, Number.isSafeInteger(entry.id) ? entry.id : 0), 0);
+        let id = high + 1;
+        this.entries = [...restored, ...this.entries.map(entry => ({ ...entry, id: id++ }))];
         this.nextId = id;
         const overflow = this.entries.length - this.capacity();
         if (overflow > 0) this.entries.splice(0, overflow);
@@ -288,13 +326,18 @@ class LogStore extends EventEmitter {
     enqueue(entry) {
         if (!this.dir || !setting("LOG_FILE_ENABLED", true)) return;
         this.pending.push(`${JSON.stringify(entry)}\n`);
-        if (!this.writing) this.writing = new Promise(resolve => setImmediate(resolve)).then(() => this.drain());
+        this.startDrain();
+    }
+
+
+    startDrain() {
+        if (!this.clearing && !this.writing && this.pending.length) this.writing = new Promise(resolve => setImmediate(resolve)).then(() => this.drain());
     }
 
 
     async drain() {
         try {
-            while (this.pending.length > 0) {
+            while (!this.clearing && this.pending.length > 0) {
                 const chunk = this.pending.splice(0).join("");
                 await this.rotateIfNeeded(Buffer.byteLength(chunk));
                 await fs.promises.appendFile(this.file(), chunk, { mode: 0o600 });
@@ -341,7 +384,10 @@ class LogStore extends EventEmitter {
 
     /* Resolves once everything recorded so far is on disk. */
     async flush() {
-        while (this.writing) await this.writing;
+        while (this.clearing || this.writing) {
+            if (this.clearing) await BestEffort.settle(this.clearing);
+            else await this.writing;
+        }
     }
 
 

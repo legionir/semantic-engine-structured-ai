@@ -98,7 +98,7 @@ module.exports = function createOperatorTools(shared, terminalOptions = {}) {
 
     const logHub = new SseHub();
     const forwardEntry = entry => logHub.broadcast({ type: "entry", entry });
-    const forwardCleared = () => logHub.broadcast({ type: "cleared", summary: logs.summary() });
+    const forwardCleared = through => logHub.broadcast({ type: "cleared", through, summary: logs.summary() });
     logs.on("entry", forwardEntry);
     logs.on("cleared", forwardCleared);
 

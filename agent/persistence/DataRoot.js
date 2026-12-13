@@ -78,17 +78,27 @@ function migrateLegacyOnce(workspaceRoot, root) {
         return;
     }
 
-    migratedRoots.add(root);
-
-    if (fs.existsSync(root) || !fs.existsSync(legacyDataRoot(workspaceRoot))) {
+    const marker = path.join(root, ".legacy-migration-complete");
+    if (fs.existsSync(marker) || !fs.existsSync(legacyDataRoot(workspaceRoot))) {
+        migratedRoots.add(root);
         return;
     }
 
+    /* Mark in progress to prevent a logging callback from re-entering. */
+    migratedRoots.add(root);
     try {
-        require("../projects/ProjectMigration").migrateProject({ id: "default", rootPath: workspaceRoot, dataRoot: root });
+        const report = require("../projects/ProjectMigration").migrateProject({ id: "default", rootPath: workspaceRoot, dataRoot: root });
+        if (report.errors.length > 0) {
+            throw new Error(report.errors.map(item => `${item.file || "migration"}: ${item.error}`).join("; "));
+        }
+        require("./AtomicFile").writeFile(marker, "1\n", { mode: 0o600, fsync: true, syncDir: true });
     } catch (error) {
-        /* a failed copy leaves the old files where they were */
-        require("../runtime/LogStore").logs.warn("persistence", `could not copy the legacy .agent data to the central data root: ${error && error.message}`); /* plan D9 */
+        /* A later lookup can fill remaining gaps. The legacy files remain. */
+        try {
+            require("../runtime/LogStore").logs.warn("persistence", `could not copy the legacy .agent data to the central data root: ${error.message}`);
+        } finally {
+            migratedRoots.delete(root);
+        }
     }
 }
 

@@ -322,6 +322,26 @@ const TRUNCATED_WHOLE_MEMORY =
         }
     });
 
+    await test("parallel folds for one root keep both results", async () => {
+        settings.set("KEEP_RECENT_EXCHANGES", 1);
+        bindHost(async prompt => {
+            await new Promise(resolve => setImmediate(resolve));
+            return JSON.stringify({ facts: [prompt.includes("parallel-one") ? "first distinct fold" : "second distinct fold"] });
+        });
+        try {
+            const reports = await Promise.all([
+                contextKit.foldIntoMemory(transcript("parallel-one", 3, 120), "main_agent"),
+                contextKit.foldIntoMemory(transcript("parallel-two", 3, 120), "main_agent")
+            ]);
+            assert.ok(reports.every(Boolean));
+            const memory = memoryRepository.loadMemory();
+            assert.ok(memory.facts.includes("first distinct fold"));
+            assert.ok(memory.facts.includes("second distinct fold"));
+        } finally {
+            settings.reset("KEEP_RECENT_EXCHANGES");
+        }
+    });
+
     await test("backoff: a fold that absorbed nothing waits N turns before calling the summariser again", async () => {
         FoldBackoff.reset();
         settings.set("KEEP_RECENT_EXCHANGES", 2);

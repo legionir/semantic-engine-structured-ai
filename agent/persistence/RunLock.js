@@ -12,8 +12,8 @@
 |
 | - Re-entrant inside one process: the server's concurrent runs on one
 |   project share the lock (counted) and the last one out removes it.
-| - A lock whose pid is no longer alive (or is a zombie) is stale: it is
-|   removed and taken over. A lock from another host is never taken over.
+| - After abnormal exit, stop every runtime sharing the data root before
+|   manually removing its leftover run.lock. No automatic stale takeover.
 | - Another live process holding it: acquire() throws RUN_LOCKED with
 |   "in use by pid N".
 |--------------------------------------------------------------------------
@@ -21,29 +21,12 @@
 
 const fs = require("fs");
 const os = require("os");
+const crypto = require("crypto");
 const path = require("path");
 const BestEffort = require("../runtime/BestEffort");
 
 const LOCK_NAME = "run.lock";
-const held = new Map(); /* resolved root → hold count */
-
-
-function isAlive(pid) {
-
-    try {
-        process.kill(pid, 0);
-    } catch (error) {
-        return error.code === "EPERM";
-    }
-
-    try {
-        const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
-        /* "pid (comm) S ...": a zombie (Z) is not running */
-        return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) !== "Z";
-    } catch {
-        return true;
-    }
-}
+const held = new Map(); /* canonical root -> owner and hold count */
 
 
 function lockFile(root) {
@@ -63,18 +46,10 @@ function read(root) {
 }
 
 
-function isStale(lock) {
-
-    if (!lock || !Number.isInteger(lock.pid)) return true; /* unreadable */
-    if (lock.host && lock.host !== os.hostname()) return false;
-    return !isAlive(lock.pid);
-}
-
-
 class RunLockedError extends Error {
 
     constructor(root, lock) {
-        super(`the project data at ${root} is in use by pid ${lock.pid}${lock.owner ? ` (${lock.owner})` : ""}; wait for that run to finish or stop it first`);
+        super(`the project data at ${root} is ${lock.pid ? `in use by pid ${lock.pid}${lock.owner ? ` (${lock.owner})` : ""}` : "locked"}; wait for the owner or, after stopping all runtimes sharing this data root, remove a leftover run.lock manually`);
         this.name = "RunLockedError";
         this.code = "RUN_LOCKED";
         this.pid = lock.pid;
@@ -86,68 +61,43 @@ class RunLockedError extends Error {
 /* Takes the lock for `root` (or joins this process's hold); returns release() */
 function acquire(root, { owner = null } = {}) {
 
-    const resolved = path.resolve(root);
+    fs.mkdirSync(root, { recursive: true });
+    const resolved = fs.realpathSync(root);
+    const existing = held.get(resolved);
 
-    if (held.has(resolved)) {
-        held.set(resolved, held.get(resolved) + 1);
+    if (existing) {
+        if (read(resolved)?.id !== existing.id) throw new RunLockedError(resolved, read(resolved) || {});
+        existing.count++;
         return once(() => release(resolved));
     }
 
-    fs.mkdirSync(resolved, { recursive: true });
-
-    for (let attempt = 0; attempt < 3; attempt++) {
-
-        try {
-            fs.writeFileSync(lockFile(resolved), `${JSON.stringify({
-                pid: process.pid,
-                host: os.hostname(),
-                owner,
-                acquired_at: new Date().toISOString()
-            })}\n`, { flag: "wx" });
-            held.set(resolved, 1);
-            return once(() => release(resolved));
-        } catch (error) {
-            if (error.code !== "EEXIST") throw error;
-        }
-
-        const lock = read(resolved);
-
-        if (lock && lock.pid === process.pid) {
-            /* left by this process (e.g. an earlier hold that was not released) */
-            held.set(resolved, 1);
-            return once(() => release(resolved));
-        }
-
-        if (lock && !isStale(lock)) throw new RunLockedError(resolved, lock);
-
-        try {
-            fs.unlinkSync(lockFile(resolved));
-        } catch (error) {
-            if (error.code !== "ENOENT") throw error;
-        }
+    const id = crypto.randomUUID();
+    const temp = path.join(resolved, `.run-lock-${id}`);
+    try {
+        fs.writeFileSync(temp, `${JSON.stringify({
+            id, pid: process.pid, host: os.hostname(), owner, acquired_at: new Date().toISOString()
+        })}\n`, { flag: "wx", mode: 0o600 });
+        /* Publish complete metadata with an exclusive link. Never automatically
+           remove anyone else's lock, including corrupt or abandoned ones. */
+        fs.linkSync(temp, lockFile(resolved));
+        held.set(resolved, { id, count: 1 });
+    } catch (error) {
+        if (error.code === "EEXIST") throw new RunLockedError(resolved, read(resolved) || {});
+        throw error;
+    } finally {
+        BestEffort.removeFile(temp);
     }
 
-    throw new RunLockedError(resolved, read(resolved) || { pid: null });
+    return once(() => release(resolved));
 }
 
 
 function release(resolved) {
 
-    const count = held.get(resolved) || 0;
-
-    if (count > 1) {
-        held.set(resolved, count - 1);
-        return;
-    }
-
+    const hold = held.get(resolved);
+    if (!hold || --hold.count > 0) return;
     held.delete(resolved);
-
-    const lock = read(resolved);
-
-    if (lock && lock.pid === process.pid) {
-        /* already removed: nothing left to release */
-        BestEffort.removeFile(lockFile(resolved));
-    }
+    if (read(resolved)?.id === hold.id) BestEffort.removeFile(lockFile(resolved));
 }
 
 
@@ -165,7 +115,7 @@ function once(fn) {
 /* An exiting process leaves no lock behind for the roots it still holds */
 process.once("exit", () => {
     for (const resolved of held.keys()) {
-        held.set(resolved, 1);
+        held.get(resolved).count = 1;
         release(resolved);
     }
 });

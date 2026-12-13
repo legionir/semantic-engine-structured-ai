@@ -713,7 +713,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MAX_RUNS_PER_PROJECT` | number | `1` | Active runs allowed inside one project. Default 1 serializes a project's runs. |
 | `MAX_WORKERS_PER_USER` | number | `8` | Hard cap on total inflight runs for this process. |
 | `RUN_QUEUE_LIMIT` | number | `16` | Per-project waiting-run depth. Overflow is rejected with RUN_QUEUE_FULL rather than hanging. |
-| `PROJECT_MEMORY_LIMIT` | number | `0` | Bytes of recorded per-project memory after which new runs are refused. 0 disables the cap; the value is always exposed on /api/metrics. |
+| `PROJECT_MEMORY_LIMIT` | number | `0` | Reserved. The built-in server cannot measure per-project memory in its shared process and does not enforce this setting. |
 | `PROJECT_CPU_LIMIT` | number | `0` | Observational CPU percent ceiling per project. 0 means unlimited; the live percent is reported on /api/metrics. |
 | `RESOURCE_MONITOR_INTERVAL_MS` | number | `30000` | How often the console samples CPU, memory and disk and checks the low-memory and low-disk limits. 0 turns the warnings off; the System view still samples on demand. |
 | `RESOURCE_MIN_FREE_MEMORY_MB` | number | `200` | Available memory in MB below which a warning goes to the global log and the System view. 0 disables the memory warning. |

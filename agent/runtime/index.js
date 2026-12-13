@@ -26,15 +26,6 @@ const {
 
 observability.attach();
 
-runScheduler.memoryFor = key => {
-
-    const bucket = observability.projects.get(key);
-
-    return bucket ? bucket.project_memory_bytes : 0;
-};
-
-
-
 module.exports = {
     AgentRunContext,
     RunCancellation,

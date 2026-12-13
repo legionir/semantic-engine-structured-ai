@@ -61,27 +61,21 @@ const IDENTITY = {
 
 
 class SnapshotError extends Error {
-
     constructor(code, message) {
         super(message);
         this.code = code;
     }
 }
 
-
 function notRepository(root) {
-
     return new SnapshotError(
         "NOT_A_REPOSITORY",
         `${root} is not a git repository, so task snapshots (per-task diff and revert) are not available. Run "git init" in the project to enable them.`
     );
 }
 
-
 function git(cwd, argv, { env = {}, input = null, encoding = "utf8" } = {}) {
-
     return new Promise((resolve, reject) => {
-
         const started = execGit(
             argv,
             {
@@ -109,9 +103,7 @@ function git(cwd, argv, { env = {}, input = null, encoding = "utf8" } = {}) {
     });
 }
 
-
 function assertRunId(runId) {
-
     if (typeof runId !== "string" || !RUN_ID.test(runId)) {
         throw new SnapshotError("INVALID_RUN", `not a run id: ${runId}`);
     }
@@ -125,11 +117,9 @@ function assertRunId(runId) {
    spawning one blocks the event loop for a few milliseconds, and a run in
    a workspace without git must not pay that at its start and end. */
 function hasGitAbove(root) {
-
     let current = path.resolve(root);
 
     for (;;) {
-
         if (fs.existsSync(path.join(current, ".git"))) {
             return true;
         }
@@ -147,7 +137,6 @@ function hasGitAbove(root) {
 
 /* { top, prefix } of the repository holding `root`, or a NOT_A_REPOSITORY error */
 async function repositoryOf(root) {
-
     if (typeof root !== "string" || root === "" || !fs.existsSync(root) || !hasGitAbove(root)) {
         throw notRepository(root);
     }
@@ -180,21 +169,17 @@ async function repositoryOf(root) {
 | plan, sessions), which a revert must never rewind
 */
 function scope(repository) {
-
     const base = repository.prefix === "" ? "." : repository.prefix;
     const state = repository.prefix === "" ? ".agent" : `${repository.prefix}/.agent`;
 
     return [base, `:(exclude)${state}`];
 }
 
-
 async function withPrivateIndex(repository, fn) {
-
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sai-snapshot-"));
     const file = path.join(directory, "index");
 
     try {
-
         if (fs.existsSync(repository.index)) {
             fs.copyFileSync(repository.index, file);
         }
@@ -206,14 +191,26 @@ async function withPrivateIndex(repository, fn) {
     }
 }
 
-
 async function resolveRef(top, ref) {
-
     try {
         return (await git(top, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).trim() || null;
     } catch {
         return null;
     }
+}
+
+
+/* A live preview creates only an unreferenced tree, never an after ref. */
+function workingTree(repository) {
+
+    return withPrivateIndex(repository, async env => {
+        const [base, exclusion] = scope(repository);
+        /* an exclude pathspec on an ignored folder makes `git add` fail, so
+           stage everything in scope, then drop the runtime folder again */
+        await git(repository.top, ["add", "--all", "--", base], { env });
+        await git(repository.top, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", exclusion.slice(":(exclude)".length)], { env });
+        return (await git(repository.top, ["write-tree"], { env })).trim();
+    });
 }
 
 
@@ -231,15 +228,7 @@ async function capture(root, runId, phase) {
 
     const repository = await repositoryOf(root);
     const ref = `${REF_ROOT}/${runId}/${phase}`;
-
-    const tree = await withPrivateIndex(repository, async env => {
-        const [base, exclusion] = scope(repository);
-        /* an exclude pathspec on an ignored folder makes `git add` fail, so
-           stage everything in scope, then drop the runtime folder again */
-        await git(repository.top, ["add", "--all", "--", base], { env });
-        await git(repository.top, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", exclusion.slice(":(exclude)".length)], { env });
-        return (await git(repository.top, ["write-tree"], { env })).trim();
-    });
+    const tree = await workingTree(repository);
 
     const parents = [];
 
@@ -296,7 +285,6 @@ async function lineCounts(repository, from, to) {
     return counts;
 }
 
-
 async function reviewsFile(repository, runId) {
 
     const relative = (await git(repository.top, ["rev-parse", "--git-path", `structured-ai/reviews/${runId}.json`])).trim();
@@ -316,14 +304,12 @@ async function readReviews(repository, runId) {
     }
 }
 
-
 async function writeReviews(repository, runId, reviews) {
 
     const file = await reviewsFile(repository, runId);
 
     await AtomicFile.writeFileAsync(file, `${JSON.stringify(reviews, null, 2)}\n`); /* plan D1 */
 }
-
 
 async function recordDecision(repository, runId, paths, decision) {
 
@@ -338,7 +324,6 @@ async function recordDecision(repository, runId, paths, decision) {
 
     return reviews;
 }
-
 
 async function runCommits(repository, runId) {
 
@@ -364,11 +349,7 @@ async function diff(root, runId, { maxChars = 200000 } = {}) {
 
     const repository = await repositoryOf(root);
     const { before, after } = await runCommits(repository, runId);
-    let target = after;
-
-    if (!target) {
-        target = (await capture(root, runId, "after")).commit;
-    }
+    const target = after || await workingTree(repository);
 
     const files = await changedPaths(repository, before, target);
     const counts = await lineCounts(repository, before, target);
@@ -378,7 +359,7 @@ async function diff(root, runId, { maxChars = 200000 } = {}) {
     return {
         run_id: runId,
         before,
-        after: target,
+        after,
         finished: Boolean(after),
         files: files.map(file => {
             const relative = stripPrefix(repository, file.path);
@@ -389,7 +370,6 @@ async function diff(root, runId, { maxChars = 200000 } = {}) {
         truncated: patch.length > maxChars
     };
 }
-
 
 function stripPrefix(repository, repoPath) {
 
@@ -425,7 +405,6 @@ async function currentBlob(repository, repoPath) {
     return (await git(repository.top, ["hash-object", "--", repoPath])).trim();
 }
 
-
 async function blobIn(repository, commit, repoPath) {
 
     const output = await git(repository.top, ["ls-tree", "-z", commit, "--", repoPath]);
@@ -439,9 +418,7 @@ async function blobIn(repository, commit, repoPath) {
 | Puts the files the run changed back as they were before it. Returns
 | { run_id, restored: [], removed: [], conflicts: [] , reverted }.
 */
-async function revert(root, runId, { force = false, paths = null } = {}) {
-
-    const repository = await repositoryOf(root);
+async function planRevert(repository, runId, { force = false, paths = null } = {}, projected = new Map()) {
     const { before, after } = await runCommits(repository, runId);
 
     if (!after) {
@@ -463,15 +440,17 @@ async function revert(root, runId, { force = false, paths = null } = {}) {
     for (const change of all) {
 
         const expected = await blobIn(repository, after, change.path);
-        const current = await currentBlob(repository, change.path);
+        const current = projected.has(change.path) ? projected.get(change.path) : await currentBlob(repository, change.path);
+        const original = await blobIn(repository, before, change.path);
 
         /* already back as it was before the run (rejected earlier) */
-        if (current === await blobIn(repository, before, change.path)) {
+        if (current === original) {
             already.push(stripPrefix(repository, change.path));
             continue;
         }
 
         changes.push(change);
+        projected.set(change.path, original);
 
         if (expected !== current) {
             conflicts.push(stripPrefix(repository, change.path));
@@ -482,6 +461,28 @@ async function revert(root, runId, { force = false, paths = null } = {}) {
         return { run_id: runId, reverted: false, restored: [], removed: [], conflicts };
     }
 
+    return { before, changes, already, conflicts, reverted: true };
+}
+
+
+/* Walk newest-first without touching files, accounting for each earlier
+   snapshot against the virtual output of reverting later snapshots. */
+async function preflightReverts(root, runIds, options) {
+    if (runIds.length === 0) return null;
+    const repository = await repositoryOf(root);
+    const projected = new Map();
+    for (const runId of runIds) {
+        const plan = await planRevert(repository, runId, options, projected);
+        if (!plan.reverted) return plan;
+    }
+    return null;
+}
+
+async function revert(root, runId, options = {}) {
+    const repository = await repositoryOf(root);
+    const plan = await planRevert(repository, runId, options);
+    if (!plan.reverted) return plan;
+    const { before, changes, already, conflicts } = plan;
     const restore = changes.filter(change => change.status !== "A").map(change => change.path);
     const remove = changes.filter(change => change.status === "A").map(change => change.path);
 
@@ -535,7 +536,7 @@ async function decide(root, runId, paths, decision) {
     }
 
     const changed = new Set(
-        (await changedPaths(repository, before, after || (await capture(root, runId, "after")).commit))
+        (await changedPaths(repository, before, after || await workingTree(repository)))
             .map(change => stripPrefix(repository, change.path))
     );
     const unknown = paths.filter(item => !changed.has(String(item)));
@@ -564,7 +565,6 @@ async function summary(root, runId) {
         removed: counts.reduce((sum, item) => sum + item.removed, 0)
     };
 }
-
 
 function removeEmptyParents(directory, top) {
 
@@ -630,7 +630,6 @@ async function remove(root, runId) {
     return { run_id: runId, removed: true };
 }
 
-
 function enabled() {
 
     return settings.get("RUN_SNAPSHOTS") === true;
@@ -680,6 +679,7 @@ module.exports = {
     captureQuietly,
     diff,
     revert,
+    preflightReverts,
     decide,
     summary,
     list,

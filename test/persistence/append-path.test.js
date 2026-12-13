@@ -15,6 +15,7 @@ const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { spawnSync } = require("child_process");
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "append-path-"));
 process.env.WORKSPACE_ROOT = ROOT;
@@ -107,21 +108,23 @@ test("query() on a 100 MB day holds only what matches", async () => {
     fs.closeSync(descriptor);
     assert.ok(fs.statSync(file).size >= 100 * 1024 * 1024);
 
-    global.gc && global.gc();
-    const baseline = process.memoryUsage().heapUsed;
-    let peak = baseline;
-    let count = 0;
-    for (const event of eventstore.eachEvent(day, root)) {
-        if (++count % 50000 === 0) peak = Math.max(peak, process.memoryUsage().heapUsed);
-    }
     const found = eventstore.query({ run_id: "wanted", date: `${day}T12:00:00Z`, root });
-    peak = Math.max(peak, process.memoryUsage().heapUsed);
+    assert.deepEqual(found.map(event => event.seq), Array.from({ length: 100 }, (_, index) => index));
 
-    assert.equal(found.length, 100);
-    assert.deepEqual(found.map(event => event.seq), Array.from({ length: 100 }, (_, index) => index), "a line cut by a chunk edge is still whole");
-    const grownMb = (peak - baseline) / 1024 / 1024;
-    console.log(`       heap grew ${grownMb.toFixed(1)} MB while reading 100 MB`);
-    assert.ok(grownMb < 40, `heap grew ${grownMb.toFixed(1)} MB`);
+    /* A fresh process runs only query; maxRSS is an OS high-water mark
+       that includes the Buffer allocations a heap sample cannot see. */
+    const script = `
+        const store = require(process.argv[1]);
+        const base = process.resourceUsage().maxRSS;
+        const found = store.query({ run_id: "wanted", date: process.argv[2], root: process.argv[3] });
+        if (found.length !== 100) process.exit(2);
+        console.log(process.resourceUsage().maxRSS - base);
+    `;
+    const child = spawnSync(process.execPath, ["-e", script,
+        path.join(REPO, "agent", "persistence", "EventStoreRepository.js"), day, root], { encoding: "utf8", timeout: 30000 });
+    assert.equal(child.status, 0, child.stderr || child.error?.message);
+    const peakKb = Number(child.stdout.trim());
+    assert.ok(child.stdout.trim() && Number.isFinite(peakKb) && peakKb < 80 * 1024, `query peak grew by ${peakKb} KiB`);
 });
 
 

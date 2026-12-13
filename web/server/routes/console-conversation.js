@@ -73,10 +73,11 @@ async function rewindAndRun(shared, res, projectId, body, projectAccess) {
 
         result = { ...conversationRewind.rewind(projectId, body.turn_id), ...(files ? { files } : {}) };
     } catch (error) {
-        sendJson(res, error.status || (error.code === "NOT_A_REPOSITORY" ? 409 : 400), {
+        sendJson(res, error.status || (error.restore_incomplete || error.code === "NOT_A_REPOSITORY" ? 409 : 400), {
             error: error.message,
             ...(error.code ? { code: error.code } : {}),
-            ...(error.conflicts ? { conflicts: error.conflicts, restored_runs: error.restored_runs } : {}),
+            ...(error.conflicts ? { conflicts: error.conflicts } : {}),
+            ...(error.restored_runs ? { restored_runs: error.restored_runs, restore_incomplete: error.restore_incomplete } : {}),
             ...(projectId ? { project_id: projectId } : {})
         });
         return true;

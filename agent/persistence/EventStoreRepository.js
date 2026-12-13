@@ -106,7 +106,13 @@ async function appendQueued(event) {
        file; only an operator's forced reload is recorded */
     if (event.type === "registry:loaded" && !event.forced) return false;
 
-    const root = eventRoot(event);
+    return appendToRoot(event, eventRoot(event));
+}
+
+
+/* Explicit-root writer for offline migrations; same privacy as live writes. */
+async function appendToRoot(event, root) {
+    if (!event || typeof event.type !== "string") return false;
     const file = fileFor(event.at, root);
     /* Redacted now, so a later mutation of the event cannot change
        what is written and the secret never waits in the queue. */
@@ -128,6 +134,7 @@ async function flush() {
 
 function query({
     run_id = null,
+    run_ids = null,
     turn_id = null,
     scope = null,
     seq_from = null,
@@ -140,6 +147,8 @@ function query({
 } = {}) {
 
     const result = [];
+    const runs = run_ids === null ? null : new Set(run_ids);
+    if (runs?.size === 0) return result;
 
     /* Resolve the set of day files to scan: an explicit date, a range, or
        every stored day. Without date filters, the whole store is scanned so
@@ -168,6 +177,8 @@ function query({
             if (run_id !== null && event.run_id !== run_id) {
                 continue;
             }
+
+            if (runs && !runs.has(event.run_id)) continue;
 
             if (turn_id !== null && event.turn_id !== turn_id) {
                 continue;
@@ -332,6 +343,7 @@ module.exports = {
     dayOf,
     fileFor,
     appendQueued,
+    appendToRoot,
     flush,
     readDay,
     eachEvent,

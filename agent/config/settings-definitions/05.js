@@ -106,7 +106,7 @@ module.exports = [
         "type": "number",
         "default": 0,
         "min": 0,
-        "description": "Bytes of recorded per-project memory after which new runs are refused. 0 disables the cap; the value is always exposed on /api/metrics."
+        "description": "Reserved. The built-in server cannot measure per-project memory in its shared process and does not enforce this setting."
     },
     {
         "key": "PROJECT_CPU_LIMIT",
