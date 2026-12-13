@@ -460,6 +460,24 @@ async function main() {
     });
 
 
+    await test("one run has independent file provenance for each project", async () => {
+        const runId = "run-shared-provenance";
+        const ctxA = { ...contextFor(projectA), runId };
+        const ctxB = { ...contextFor(projectB), runId };
+        const telemetry = tools.telemetry;
+        await telemetry.reset(runId, ROOT_A);
+
+        await tools.executeTool("fs_write", { path: "scope-a.txt", content: "same run, first project" }, ctxA);
+        await tools.executeTool("fs_write", { path: "scope-b.txt", content: "same run, second project" }, ctxB);
+
+        assert.deepEqual(telemetry.ownedFiles(runId), ["scope-a.txt"]);
+        assert.deepEqual(telemetry.ownedFiles(runId, ROOT_B, projectB.id), ["scope-b.txt"]);
+        assert.ok(!(await telemetry.changedFiles(runId)).includes("scope-b.txt"));
+        assert.deepEqual((await telemetry.changedFiles(runId, ROOT_B, projectB.id)), ["scope-b.txt"]);
+        assert.equal(telemetry.changeTrackingComplete(runId), false, "non-Git baseline is not trusted");
+        assert.equal(telemetry.changeTrackingComplete(runId, ROOT_B, projectB.id), true);
+    });
+
     await test("project identity never travels through arguments (rule 9)", async () => {
 
         const ctxA = contextFor(projectA);
