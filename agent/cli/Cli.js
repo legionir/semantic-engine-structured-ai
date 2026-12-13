@@ -149,8 +149,8 @@ Options
       --version             Print the version and exit
 
 Headless / CI
-      --json-schema <file>  The final answer must be JSON matching this schema;
-                            it is validated and printed alone on stdout
+      --json-schema <file>  Validate against a JSON Schema Draft 7 file offline;
+                            valid output is printed alone on stdout
       --plan                Plan only: investigate and write a plan, change
                             nothing (writes are refused by the policy)
       --goal <text>         The condition that ends the run; the final answer

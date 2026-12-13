@@ -81,3 +81,20 @@ test("discussion reaches the engine with only fake dependencies", async () => {
     assert.equal(received.projectId, "local");
     assert.equal(received.llmCaller, callAI);
 });
+
+
+test("headless schema validation is strict, local and Draft 7 aware", () => {
+    const Headless = require("../../agent/cli/HeadlessOutput");
+    const schema = {
+        $schema: "http://json-schema.org/draft-07/schema#",
+        type: "object",
+        properties: { values: { $ref: "#/definitions/list" } },
+        required: ["values"],
+        definitions: { list: { type: "array", items: { type: "string" }, uniqueItems: true } }
+    };
+    assert.deepEqual(Headless.validate({ values: ["one", "two"] }, schema), []);
+    assert.match(Headless.validate({ values: ["one", "one"] }, schema)[0], /duplicate/);
+    assert.throws(() => Headless.validate({}, { $ref: "https://schemas.example.invalid/missing.json" }), /resolve reference/);
+    assert.throws(() => Headless.validate({}, { type: "object", unsupported: true }), /unknown keyword/);
+    assert.equal(Headless.checkOutput({ response: { content: 'prefix {"values":["one"]}' } }, schema).ok, false);
+});

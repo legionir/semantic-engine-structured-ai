@@ -102,6 +102,21 @@ function run(file) {
         assert.strictEqual(runner.summaryOf("# tests 2\n# pass 2"), null);
     });
 
+    await test("test children get fresh state and only allowed runner variables", () => {
+        const scratch = path.join(os.tmpdir(), "isolated-fixture");
+        const base = { PATH: "/toolchain", HOME: "/operator", NODE_OPTIONS: "--inspect", AGENT_API_KEY: "fixture", HTTP_PROXY: "fixture", TEST_TIME_SCALE: "4", NODE_V8_COVERAGE: "/coverage" };
+        const env = runner.childEnvironment(base, process.platform, scratch);
+        assert.equal(env.PATH, base.PATH);
+        assert.equal(env.TEST_TIME_SCALE, "4");
+        assert.equal(env.NODE_V8_COVERAGE, "/coverage");
+        for (const name of ["NODE_OPTIONS", "AGENT_API_KEY", "HTTP_PROXY"]) assert.equal(env[name], undefined);
+        assert.equal(env.HOME, path.join(scratch, "home"));
+        assert.equal(env.TMPDIR, path.join(scratch, "tmp"));
+        assert.equal(env.STRUCTURED_AI_DATA_HOME, path.join(scratch, "data"));
+        assert.equal(env.STRUCTURED_AI_ROOT, path.join(scratch, "root"));
+        assert.equal(env.AGENT_ENV_FILE, "none");
+    });
+
     await test("the tracked-file check names a file a run changed", () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tracked-"));
         try {

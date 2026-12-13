@@ -384,10 +384,10 @@ async function main() {
         assert.deepEqual(Headless.validate({ status: "ok", items: [{ name: "a" }], count: 2, id: 3 }, schema), []);
 
         const errors = Headless.validate({ status: "maybe", items: [{}], count: -1, extra: 1 }, schema);
-        assert.ok(errors.some(item => /must be one of/.test(item)));
-        assert.ok(errors.some(item => /\$\.items\[0\]: missing required property name/.test(item)));
+        assert.ok(errors.some(item => /must be equal to one of/.test(item)));
+        assert.ok(errors.some(item => /\/items\/0 must have required property 'name'/.test(item)));
         assert.ok(errors.some(item => /must be >= 0/.test(item)));
-        assert.ok(errors.some(item => /property extra is not allowed/.test(item)));
+        assert.ok(errors.some(item => /must NOT have additional properties/.test(item)));
 
         assert.deepEqual(Headless.extractJson("```json\n{\"a\":1}\n```"), { a: 1 });
         assert.equal(Headless.checkOutput({ response: { content: "not json" } }, schema).ok, false);

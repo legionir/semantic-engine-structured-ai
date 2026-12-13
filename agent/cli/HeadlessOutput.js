@@ -20,127 +20,33 @@
 |   0 success   1 failed   2 usage   3 output does not match --json-schema
 |   4 budget reached (time, MAX_RUN_COST_USD / --max-cost)   130 cancelled
 |
-| The validator covers the JSON Schema keywords structured outputs use:
-| type (with arrays of types), properties, required, additionalProperties
-| (false or a schema), items, enum, const, minimum/maximum,
-| exclusiveMinimum/Maximum, minLength/maxLength, pattern, minItems/
-| maxItems, anyOf, oneOf, allOf, nullable. $ref is not followed.
+| Validation is offline JSON Schema Draft 7 (default if $schema is
+| omitted), with Ajv's OpenAPI nullable support. Local references resolve;
+| external references and unsupported keywords/formats are rejected.
 |--------------------------------------------------------------------------
 */
 
 const fs = require("fs");
+const compiled = new WeakMap();
 
+function compile(schema) {
 
-function typeOf(value) {
+    if (typeof schema === "boolean") return () => schema ? [] : ["$: no value is allowed here"];
+    if (!schema || typeof schema !== "object" || Array.isArray(schema)) throw new Error("expected a schema object or boolean");
+    if (compiled.has(schema)) return compiled.get(schema);
 
-    if (value === null) return "null";
-    if (Array.isArray(value)) return "array";
-    if (Number.isInteger(value)) return "integer";
-
-    return typeof value;
+    const Ajv = require("ajv");
+    // Do not load external schemas or let validation modify the value.
+    const validator = new Ajv({ allErrors: true, strictSchema: true, ownProperties: true, logger: false }).compile(schema);
+    const check = value => validator(value) ? [] : validator.errors.map(error => `${error.instancePath || "$"} ${error.message}`);
+    compiled.set(schema, check);
+    return check;
 }
 
 
-function typeMatches(value, type) {
+function validate(value, schema) {
 
-    const actual = typeOf(value);
-
-    if (type === "number") return actual === "number" || actual === "integer";
-
-    return actual === type;
-}
-
-
-function validate(value, schema, at = "$", errors = []) {
-
-    if (schema === true || schema === undefined || schema === null) return errors;
-
-    if (schema === false) {
-        errors.push(`${at}: no value is allowed here`);
-        return errors;
-    }
-
-    if (schema.nullable === true && value === null) return errors;
-
-    if (schema.type !== undefined) {
-
-        const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-
-        if (!types.some(type => typeMatches(value, type))) {
-            errors.push(`${at}: expected ${types.join(" or ")}, got ${typeOf(value)}`);
-            return errors;
-        }
-    }
-
-    if (schema.const !== undefined && JSON.stringify(value) !== JSON.stringify(schema.const)) {
-        errors.push(`${at}: must equal ${JSON.stringify(schema.const)}`);
-    }
-
-    if (Array.isArray(schema.enum) && !schema.enum.some(item => JSON.stringify(item) === JSON.stringify(value))) {
-        errors.push(`${at}: must be one of ${schema.enum.map(item => JSON.stringify(item)).join(", ")}`);
-    }
-
-    if (typeof value === "number") {
-        if (Number.isFinite(schema.minimum) && value < schema.minimum) errors.push(`${at}: must be >= ${schema.minimum}`);
-        if (Number.isFinite(schema.maximum) && value > schema.maximum) errors.push(`${at}: must be <= ${schema.maximum}`);
-        if (Number.isFinite(schema.exclusiveMinimum) && value <= schema.exclusiveMinimum) errors.push(`${at}: must be > ${schema.exclusiveMinimum}`);
-        if (Number.isFinite(schema.exclusiveMaximum) && value >= schema.exclusiveMaximum) errors.push(`${at}: must be < ${schema.exclusiveMaximum}`);
-    }
-
-    if (typeof value === "string") {
-        if (Number.isInteger(schema.minLength) && value.length < schema.minLength) errors.push(`${at}: shorter than ${schema.minLength}`);
-        if (Number.isInteger(schema.maxLength) && value.length > schema.maxLength) errors.push(`${at}: longer than ${schema.maxLength}`);
-        if (typeof schema.pattern === "string") {
-            try {
-                if (!new RegExp(schema.pattern, "u").test(value)) errors.push(`${at}: does not match ${schema.pattern}`);
-            } catch {
-                errors.push(`${at}: the schema pattern ${schema.pattern} is not a valid expression`);
-            }
-        }
-    }
-
-    if (Array.isArray(value)) {
-        if (Number.isInteger(schema.minItems) && value.length < schema.minItems) errors.push(`${at}: fewer than ${schema.minItems} items`);
-        if (Number.isInteger(schema.maxItems) && value.length > schema.maxItems) errors.push(`${at}: more than ${schema.maxItems} items`);
-        if (schema.items && typeof schema.items === "object" && !Array.isArray(schema.items)) {
-            value.forEach((item, index) => validate(item, schema.items, `${at}[${index}]`, errors));
-        }
-    }
-
-    if (typeOf(value) === "object") {
-
-        const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
-
-        for (const name of Array.isArray(schema.required) ? schema.required : []) {
-            if (!Object.prototype.hasOwnProperty.call(value, name)) errors.push(`${at}: missing required property ${name}`);
-        }
-
-        for (const [name, item] of Object.entries(value)) {
-
-            if (Object.prototype.hasOwnProperty.call(properties, name)) {
-                validate(item, properties[name], `${at}.${name}`, errors);
-            } else if (schema.additionalProperties === false) {
-                errors.push(`${at}: property ${name} is not allowed`);
-            } else if (schema.additionalProperties && typeof schema.additionalProperties === "object") {
-                validate(item, schema.additionalProperties, `${at}.${name}`, errors);
-            }
-        }
-    }
-
-    if (Array.isArray(schema.allOf)) {
-        schema.allOf.forEach(part => validate(value, part, at, errors));
-    }
-
-    if (Array.isArray(schema.anyOf) && !schema.anyOf.some(part => validate(value, part, at, []).length === 0)) {
-        errors.push(`${at}: matches none of anyOf`);
-    }
-
-    if (Array.isArray(schema.oneOf)) {
-        const matching = schema.oneOf.filter(part => validate(value, part, at, []).length === 0).length;
-        if (matching !== 1) errors.push(`${at}: matches ${matching} of oneOf, expected exactly 1`);
-    }
-
-    return errors;
+    return compile(schema)(value);
 }
 
 
@@ -156,10 +62,10 @@ function loadSchema(file) {
 
     try {
         const schema = JSON.parse(text);
-        if (!schema || typeof schema !== "object") throw new Error("not an object");
+        compile(schema);
         return schema;
     } catch (error) {
-        throw new Error(`--json-schema: ${file} is not a JSON schema object: ${error.message}`);
+        throw new Error(`--json-schema: ${file} is not a supported JSON Schema: ${error.message}`);
     }
 }
 
@@ -185,9 +91,6 @@ function extractJson(text) {
     try {
         return JSON.parse(body);
     } catch {
-        const start = body.search(/[[{]/);
-        const end = Math.max(body.lastIndexOf("}"), body.lastIndexOf("]"));
-        if (start !== -1 && end > start) return JSON.parse(body.slice(start, end + 1));
         throw new Error("the final answer is not JSON");
     }
 }

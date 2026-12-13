@@ -63,7 +63,9 @@ jobs:
       - name: Run the P0 group
         run: |
           set +e
-          node ci/run-tests.js --group p0 --out out.txt --junit junit.xml
+          runner=()
+          if [[ "$RUNNER_OS" == Linux ]]; then runner=(bash ci/test-network.sh); fi
+          "${runner[@]}" node ci/run-tests.js --group p0 --out out.txt --junit junit.xml
           code=$?
           echo "$code" > code.txt
           exit $code
@@ -111,13 +113,18 @@ jobs:
       - name: Run each npm test file separately
         run: |
           set +e
-          node ci/run-tests.js --out out.txt --junit junit.xml
+          runner=()
+          if [[ "$RUNNER_OS" == Linux ]]; then runner=(bash ci/test-network.sh); fi
+          "${runner[@]}" node ci/run-tests.js --out out.txt --junit junit.xml
           code=$?
           echo "$code" > code.txt
           exit $code
       - name: Enforce P1 policy, MCP, and tools line coverage
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22
-        run: npm run test:coverage
+        run: |
+          C8_PATH="$(npx --yes --package=c8@11.0.0 -c 'command -v c8')"
+          bash ci/test-network.sh "$C8_PATH" --check-coverage --reporter=text --reporter=json-summary node ci/run-tests.js
+          node ci/check-coverage.js
       - name: Upload output
         if: always()
         uses: actions/upload-artifact@v4

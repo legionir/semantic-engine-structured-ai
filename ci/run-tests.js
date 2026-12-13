@@ -141,38 +141,31 @@ function canonicalTemp() {
 }
 
 
-function childEnvironment(base = process.env, platform = process.platform, dataHome = null) {
+/* Only process/toolchain inputs needed by the suite. Do not inherit parent
+   settings, proxy variables, tokens, NODE_OPTIONS, or real user homes. */
+function childEnvironment(base, platform, scratch) {
 
     const env = {};
-
+    const allow = new Set(["PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT",
+        "CI", "TEST_TIME_SCALE", "CHROME_PATH", "CHROME_HEADLESS", "REQUIRE_BROWSER", "NODE_V8_COVERAGE"]);
     for (const [key, value] of Object.entries(base)) {
-        if (!/^(TMPDIR|TEMP|TMP)$/i.test(key)) {
-            env[key] = value;
-        }
+        if (allow.has(platform === "win32" ? key.toUpperCase() : key) && value !== undefined) env[key] = value;
     }
 
-    const temp = canonicalTemp();
-
-    if (platform === "win32") {
-        env.TEMP = temp;
-        env.TMP = temp;
-    } else {
-        env.TMPDIR = temp;
-    }
-
-    env.CI = base.CI || "true";
-
-    /* the default project's state lives in the data home (plan S5); a test
-       file never writes into the developer's real one */
-    env.STRUCTURED_AI_DATA_HOME = dataHome || path.join(temp, "structured-ai-test-data");
-
-    /* and the workspace's projects (agent/projects/Layout.js) stay beside it,
-       not in ../structured-temp next to the checkout */
-    env.STRUCTURED_AI_ROOT = `${env.STRUCTURED_AI_DATA_HOME}-root`;
-
-    /* nor reads the developer's .env (agent/config/EnvFile.js) */
-    env.AGENT_ENV_FILE = "none";
-
+    const home = path.join(scratch, "home");
+    const temp = path.join(scratch, "tmp");
+    Object.assign(env, {
+        CI: base.CI || "true",
+        HOME: home,
+        TMPDIR: temp,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: path.join(home, ".gitconfig"),
+        GIT_TERMINAL_PROMPT: "0",
+        STRUCTURED_AI_DATA_HOME: path.join(scratch, "data"),
+        STRUCTURED_AI_ROOT: path.join(scratch, "root"),
+        AGENT_ENV_FILE: "none"
+    });
+    if (platform === "win32") Object.assign(env, { TEMP: temp, TMP: temp, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home });
     return env;
 }
 
@@ -251,21 +244,25 @@ function summaryOf(text) {
 function runOne(entry, options) {
 
     const started = Date.now();
-    const dataHome = fs.mkdtempSync(path.join(canonicalTemp(), "structured-ai-data-"));
-
-    const child = spawnSync(process.execPath, [entry.file, ...entry.args], {
-        cwd: options.packageFile ? path.dirname(options.packageFile) : ROOT,
-        input: "",
-        encoding: "utf8",
-        timeout: options.timeoutMs,
-        killSignal: "SIGKILL",
-        maxBuffer: 64 * 1024 * 1024,
-        windowsHide: true,
-        env: childEnvironment(process.env, process.platform, dataHome)
-    });
-
-    fs.rmSync(dataHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    fs.rmSync(`${dataHome}-root`, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    const scratch = fs.mkdtempSync(path.join(canonicalTemp(), "structured-ai-test-"));
+    let child;
+    try {
+        const env = childEnvironment(process.env, process.platform, scratch);
+        fs.mkdirSync(env.HOME);
+        fs.mkdirSync(env.TMPDIR);
+        child = spawnSync(process.execPath, [entry.file, ...entry.args], {
+            cwd: options.packageFile ? path.dirname(options.packageFile) : ROOT,
+            input: "",
+            encoding: "utf8",
+            timeout: options.timeoutMs,
+            killSignal: "SIGKILL",
+            maxBuffer: 64 * 1024 * 1024,
+            windowsHide: true,
+            env
+        });
+    } finally {
+        fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
 
     const seconds = (Date.now() - started) / 1000;
     const output = `${child.stdout || ""}${child.stderr ? `\n${child.stderr}` : ""}`;
