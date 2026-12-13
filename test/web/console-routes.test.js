@@ -662,7 +662,7 @@ async function main() {
         assert.equal(projA.project_id, "prj-a");
         assert.equal(projA.workspace, PROJECT_ROOT);
         assert.equal(projA.limits.workspace_root, PROJECT_ROOT);
-        assert.ok(projA.project && typeof projA.project === "object");
+        assert.deepEqual(projA.project, { id: "prj-a", name: "Alpha 2", rootPath: PROJECT_ROOT });
         assert.equal(projA.discussion, null);
         assert.equal(projA.session, null);
         assert.deepEqual(projA.pending_approvals.map(a => a.id), ["ap-a"]);

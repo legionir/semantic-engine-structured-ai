@@ -332,7 +332,11 @@ module.exports = function createSnapshot(shared) {
                 const projectCtx = runtime.resolveRunProjectContext({ projectId });
                 if (projectCtx) {
                     projectWorkspace = projectCtx.workspaceRoot;
-                    projectRecord = runtime.runWithProject(projectCtx, () => runtime.project.loadProject());
+                    if (scoped) {
+                        projectRecord = { id: projectCtx.projectId, name: projectCtx.projectName, rootPath: projectWorkspace };
+                    } else {
+                        projectRecord = runtime.runWithProject(projectCtx, () => runtime.project.loadProject());
+                    }
                 }
             } catch {
                 projectWorkspace = null;

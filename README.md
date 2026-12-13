@@ -1076,10 +1076,7 @@ discussion حفظ شده‌اند. مسیر project-scoped علاوه بر `acce
 
 ### استریم و امنیت
 
-`GET /api/events?projectId=<id>` فقط eventهای همان پروژه را می‌فرستد؛ eventهای
-global در stream پروژه‌ای صرفاً metadata aggregate هستند. token master یا
-توکن scoped با permissionهای `project:read`، `project:write`،
- کنترل می‌شود. خطاهای validation کلید
+`GET /api/events?projectId=<id>` برای توکن scoped با مجوز `project:read` فقط eventهای همان پروژه را می‌فرستد. metadata رویدادهای سراسری فقط برای توکن master در دسترس است. snapshot توکن scoped تنظیمات، فهرست MCP یا پیکربندی سراسری کنسول را برنمی‌گرداند. خطاهای validation کلید
 `error` و در صورت نیاز `code` را به‌صورت additive حفظ می‌کنند.
 
 ## ۷. کاتالوگ کامل ابزارها و گروه‌ها (Tools & Tool Groups)
