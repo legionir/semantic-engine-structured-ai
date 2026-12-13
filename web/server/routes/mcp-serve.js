@@ -23,8 +23,8 @@
 | git and process tools run for the caller in the project it names, with
 | that project's boundary. Reading needs project:read, changing files
 | project:write, commands the admin token (a shell reaches past any
-| project); MCP_SERVE_WORKSPACE_TOOLS caps the set, the policy's deny
-| rules still apply, and every call is a line in the console's log.
+| project); MCP_SERVE_WORKSPACE_TOOLS caps the set. The direct path has
+| no approval exchange, so only a definite policy allow can execute.
 */
 
 const core = require("../../../agent");
@@ -255,10 +255,13 @@ function createAdapter(shared, claims) {
                 ? core.AuditLog.recordAudit(logs, { ...(evaluation || {}), tool: name, project_id: projectId }, { actor, outcome })
                 : null;
 
-            if (evaluation && evaluation.decision === "deny") {
+            if (evaluation?.decision !== "allow") {
+                const reason = evaluation?.decision === "require_approval"
+                    ? "approval required; use the console's approval-capable workflow"
+                    : evaluation?.reason || "no explicit policy allow";
                 audit("refused");
-                log("warn", `external agent refused by policy: ${summary}`, { tool: name, project_id: projectId, reason: evaluation.reason });
-                throw httpError(403, `policy refused ${name}: ${evaluation.reason || "denied"}`);
+                log("warn", `external agent refused by policy: ${summary}`, { tool: name, project_id: projectId, reason });
+                throw httpError(403, `policy refused ${name}: ${reason}`);
             }
 
             const context = projectContext
