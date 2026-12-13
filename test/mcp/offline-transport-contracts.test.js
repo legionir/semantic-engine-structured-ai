@@ -73,12 +73,14 @@ test("A03: a built server retains its pin, root and network setting after reload
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const loader = require("../../agent/mcp/McpConfigLoader");
     const validator = require("../../agent/mcp/McpConfigValidator");
-    const { pin, mismatch } = require("../../agent/mcp/ServerIntegrity");
-    const dir = path.join(root, ".agent", "mcp-servers", "fixture");
-    const script = path.join(dir, "server.js");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(script, "// offline fixture\n");
-    const definition = { command: process.execPath, args: [script], cwd: dir, integrity: pin(dir), network: true };
+    const { mismatch } = require("../../agent/mcp/ServerIntegrity");
+    const builder = require("../../agent/mcp/McpServerBuilder");
+    const openapi = builder.fromOpenApi({ openapi: "3.0.0", servers: [{ url: "https://fixture.example.test" }], paths: {
+        "/status": { get: { operationId: "readStatus", summary: "Read fixture status" } }
+    } });
+    assert.deepEqual(openapi.operations.map(operation => operation.name), ["readStatus"]);
+    const built = builder.scaffold({ workspaceRoot: root, name: "fixture", openapi });
+    const definition = { ...builder.definitionFor({ ...built, name: "fixture" }), network: true };
     const normalized = validator.normalizeOne("fixture", definition, root);
     const file = loader.persist(root, normalized);
     const stored = loader.readJsonFile(file).mcpServers.fixture;
@@ -105,31 +107,35 @@ test("A02: the offline OAuth binding includes exact name, scope, workspace and d
     assert.throws(() => key(config, null), { code: "MCP_OAUTH_REQUIRED" });
 });
 
-test("A02: streamable HTTP sends the negotiated header with its bound credentials", async t => {
+test("A02: streamable HTTP keeps the negotiated header and renews its bound credentials once", async t => {
     const http = require("node:http");
     const { EventEmitter } = require("node:events");
     const { HttpTransport } = require("../../agent/mcp/transports/HttpTransport");
-    const value = "fixture-placeholder";
+    const first = "fixture-initial";
+    const renewed = "fixture-renewed";
     const transport = new HttpTransport({ url: "http://fixture.example.test" });
     transport.setProtocolVersion("2025-03-26");
-    transport.auth = { accessToken: async () => value };
-    let recorded;
+    let refreshes = 0;
+    transport.auth = { accessToken: async () => first, afterUnauthorized: async () => { refreshes++; return renewed; } };
+    const recorded = [];
     t.mock.method(http, "request", (_url, options, callback) => {
-        recorded = options.headers;
+        recorded.push(options.headers);
         const request = new EventEmitter();
         request.write = () => {};
         request.end = () => {
             const response = new EventEmitter();
             response.headers = {};
-            response.statusCode = 202;
+            response.destroy = () => {};
+            response.statusCode = recorded.length === 1 ? 401 : 202;
             callback(response);
             response.emit("end");
         };
         return request;
     });
     await transport.post({ jsonrpc: "2.0", method: "notifications/initialized" });
-    assert.equal(recorded.authorization, `Bearer ${value}`);
-    assert.equal(recorded["mcp-protocol-version"], "2025-03-26");
+    assert.equal(refreshes, 1);
+    assert.deepEqual(recorded.map(headers => headers.authorization), [`Bearer ${first}`, `Bearer ${renewed}`]);
+    assert.deepEqual(recorded.map(headers => headers["mcp-protocol-version"]), ["2025-03-26", "2025-03-26"]);
 });
 
 test("A53: pending sampling reserves quota before the in-memory model mock completes", async () => {
@@ -181,10 +187,11 @@ test("A53: sampling rate admission follows the connection's bound project", asyn
 
 test("A02/A07: project identities keep separate MCP manager caches even on the same root", () => {
     const { createMcpManagerRegistry } = require("../../agent/mcp/McpManagerRegistry");
-    class OfflineManager { constructor(root) { this.root = root; } }
+    class OfflineManager { constructor(root, projectId) { this.root = root; this.projectId = projectId; } }
     const { manager } = createMcpManagerRegistry({ McpManager: OfflineManager, settings: { get: () => null }, currentProject: () => null });
     const root = require("node:path").resolve("offline-workspace");
     assert.equal(manager.forRoot(root, "one"), manager.forRoot(root, "one"));
+    assert.equal(manager.forRoot(root, "one").projectId, "one");
     assert.notEqual(manager.forRoot(root, "one"), manager.forRoot(root, "two"));
     assert.notEqual(manager.forRoot(root, "one"), manager.forRoot(root));
 });
