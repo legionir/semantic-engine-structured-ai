@@ -231,7 +231,7 @@ module.exports = async function McpCompletionRoutes(shared, request) {
         if (root && root !== project.workspaceRoot) {
             throw Object.assign(new Error("the OAuth project's workspace changed"), { status: 409 });
         }
-        return manager().forRoot(project.workspaceRoot);
+        return manager().forRoot(project.workspaceRoot, projectId);
     };
 
     /* ------------------------------------------------------- P4-08 OAuth */

@@ -881,6 +881,9 @@ async function main() {
         assert.equal((await api("POST", "/api/mcp/catalog/project-needs-id/activate", { scope: "project" })).status, 404);
         assert.equal((await api("POST", "/api/mcp/catalog/local/activate", { scope: "project", inputs: {} })).status, 400);
 
+        const unmatched = await api("POST", "/api/mcp/catalog/local-project/deactivate", { project_id: "other-project" });
+        assert.equal(unmatched.status, 404);
+        assert.deepEqual(loader.readUserServer("local-project").projects, ["prj-cat"]);
         const removed = await api("POST", "/api/mcp/catalog/local-project/deactivate", { project_id: "prj-cat" });
 
         assert.equal(removed.status, 200, removed.text);
@@ -891,7 +894,7 @@ async function main() {
 
     await test("deactivating the last user of a secret can delete it; the server is gone", async () => {
 
-        const removed = await api("POST", "/api/mcp/catalog/local/deactivate", { forget_secrets: true });
+        const removed = await api("POST", "/api/mcp/catalog/local/deactivate", { all_projects: true, forget_secrets: true });
 
         assert.equal(removed.status, 200, removed.text);
         assert.deepEqual(removed.body.secrets_removed, ["LOCAL_TOKEN"]);

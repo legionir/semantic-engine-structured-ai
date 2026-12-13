@@ -119,3 +119,13 @@ test("A53: pending sampling reserves quota before the in-memory model mock compl
         settings.get = original;
     }
 });
+
+test("A02/A07: project identities keep separate MCP manager caches even on the same root", () => {
+    const { createMcpManagerRegistry } = require("../../agent/mcp/McpManagerRegistry");
+    class OfflineManager { constructor(root) { this.root = root; } }
+    const { manager } = createMcpManagerRegistry({ McpManager: OfflineManager, settings: { get: () => null }, currentProject: () => null });
+    const root = require("node:path").resolve("offline-workspace");
+    assert.equal(manager.forRoot(root, "one"), manager.forRoot(root, "one"));
+    assert.notEqual(manager.forRoot(root, "one"), manager.forRoot(root, "two"));
+    assert.notEqual(manager.forRoot(root, "one"), manager.forRoot(root));
+});

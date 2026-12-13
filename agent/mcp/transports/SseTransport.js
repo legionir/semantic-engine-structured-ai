@@ -417,7 +417,8 @@ class SseTransport {
         const body =
             JSON.stringify(message);
 
-        return new Promise((resolve, reject) => {
+        let deadline;
+        const sent = new Promise((resolve, reject) => {
 
             const refusal = checkPostUrl(this.streamUrl, this.postUrl);
             if (refusal) return reject(new Error(`MCP server "${this.name}": ${refusal}`));
@@ -431,48 +432,22 @@ class SseTransport {
                         headers: this.headers(
                             { "content-length": Buffer.byteLength(body) },
                             { "content-type": "application/json" }
-                        ),
-
-                        timeout: timeoutMs
+                        )
                     },
                     response => {
 
-                        const chunks = [];
-
-                        response.on("data", chunk => chunks.push(chunk));
-
-                        response.on("end", () => {
-
-                            if (response.statusCode >= 400) {
-
-                                reject(
-                                    new Error(
-                                        `MCP server "${this.name}" answered ${
-                                            response.statusCode
-                                        } to a posted message: ${
-                                            Buffer.concat(chunks).toString("utf8").slice(0, 300)
-                                        }`
-                                    )
-                                );
-
-                                return;
-                            }
-
-                            resolve();
-                        });
+                        const status = response.statusCode;
+                        response.destroy();
+                        if (status >= 200 && status < 300) resolve();
+                        else reject(new Error(`MCP server "${this.name}" refused the message (HTTP ${status}).`));
                     }
                 );
 
-            request.on("timeout", () => {
-
+            deadline = setTimeout(() => {
+                reject(new Error(`MCP server "${this.name}" did not accept the message within ${timeoutMs}ms.`));
                 request.destroy();
-
-                reject(
-                    new Error(
-                        `MCP server "${this.name}" did not accept "${message.method}" within ${timeoutMs}ms.`
-                    )
-                );
-            });
+            }, timeoutMs);
+            deadline.unref?.();
 
             request.on("error", error => {
 
@@ -487,6 +462,7 @@ class SseTransport {
 
             request.end();
         });
+        return sent.finally(() => clearTimeout(deadline));
     }
 
 

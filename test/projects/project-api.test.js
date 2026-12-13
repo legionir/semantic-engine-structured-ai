@@ -334,7 +334,7 @@ async function main() {
         const text = '{\n  "mcpServers": {}\n}';
         const saved = await request(baseUrl, "PUT", "/api/mcp/config", {
             token: master,
-            body: { text }
+            body: { text, target: loaded.body.target, revision: loaded.body.revision }
         });
         assert.equal(saved.status, 200, saved.body.error);
         assert.deepEqual(JSON.parse(fs.readFileSync(saved.body.path, "utf8")), { mcpServers: {} });
