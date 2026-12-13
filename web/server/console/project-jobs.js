@@ -7,7 +7,7 @@ const terminal = new Set(["done", "failed", "cancelled"]);
 const stores = new WeakMap();
 
 function jobsFor(shared) {
-    const owner = shared.state;
+    const owner = shared.state || shared;
     let jobs = stores.get(owner);
     if (jobs) return jobs;
     const records = new Map();

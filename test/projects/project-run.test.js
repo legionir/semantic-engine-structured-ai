@@ -557,10 +557,12 @@ async function main() {
         });
         const regular = await request("tasks", "Summarize the project safely");
         assert.equal(regular.status, 202);
-        await regular.text();
-        const queued = await request("queue", "Summarize the test workspace next");
-        assert.equal(queued.status, 201);
-        await queued.text();
+        const first = await regular.json();
+        const queued = await request("tasks", "Summarize the test workspace next");
+        assert.equal(queued.status, 202);
+        const second = await queued.json();
+        assert.notEqual(first.job_id, second.job_id);
+        assert.ok(first.job_id && second.job_id);
         const expectedTasks = new Set(["Summarize the project safely", "Summarize the test workspace next"]);
         const scopedRequests = () => stub.state.requests.slice(before).filter(({ messages }) =>
             expectedTasks.has(messages.findLast(message => message.role === "user")?.content));
@@ -577,6 +579,20 @@ async function main() {
             assert.deepEqual(context.available_projects || [], []);
         }
         assert.equal((await waitForTerminal(baseUrl, 5000, "?projectId=prj-a")).status, "done");
+        const readJob = async job => {
+            const response = await fetch(`${baseUrl}/api/projects/prj-a/jobs/${job.job_id}`, {
+                headers: { authorization: `Bearer ${scopedToken}` }
+            });
+            assert.equal(response.status, 200);
+            return response.json();
+        };
+        for (const { job_id } of [first, second]) {
+            const job = await readJob({ job_id });
+            assert.equal(job.job_id, job_id);
+            assert.equal(job.project_id, "prj-a");
+            assert.equal(job.status, "done");
+            assert.match(job.run_id, /^run-/);
+        }
     });
 
     await test("run access accepts its own project and is not defaulted by unrelated caller state", () => {

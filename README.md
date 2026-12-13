@@ -469,8 +469,8 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `AGENT_CONSOLE_TOKENS` | string · secret | `""` | JSON map of extra console tokens to { allowedProjects, permissions }. The AGENT_CONSOLE_TOKEN itself remains a master token. |
 | `AGENT_CONSOLE_PASSWORD_REQUIRED` | boolean · fixed at startup | `false` | Require a password login before the web console UI is loaded. Configure AGENT_CONSOLE_PASSWORD and restart to change this. |
 | `AGENT_CONSOLE_PASSWORD` | string · secret, fixed at startup | `""` | Password used by the web console login when AGENT_CONSOLE_PASSWORD_REQUIRED=true. Set through the environment and restart to change it. |
-| `CONSOLE_PASSWORD_SESSION_TTL_MS` | number | `86400000` | How long one password sign-in stays valid when AGENT_CONSOLE_PASSWORD_REQUIRED is on, in milliseconds. Each sign-in gets its own session; a restart ends all of them. |
-| `CONSOLE_PASSWORD_SESSIONS_MAX` | number | `500` | Most password sign-in sessions kept at once. Expired sessions go first, then the oldest is dropped to make room for a new sign-in. |
+| `CONSOLE_PASSWORD_SESSION_TTL_MS` | number | `86400000` | How long a browser session stays valid after token or password sign-in, in milliseconds. Restart ends all sessions. |
+| `CONSOLE_PASSWORD_SESSIONS_MAX` | number | `500` | Most browser sign-in sessions kept at once. Expired sessions go first, then the oldest is dropped to make room for a new sign-in. |
 | `TRUSTED_PROXIES` | string · fixed at startup | `""` | Comma-separated list of trusted reverse proxy IP addresses (for example 127.0.0.1,::1). Empty ignores X-Forwarded-Host and X-Forwarded-Proto headers. |
 | `DASHBOARD_PRIVATE_SOURCES` | boolean | `false` | Whether a home-page widget may read its data from a loopback, private or link-local address (a service on this machine or its network). Off: only public addresses. |
 | `CHAT_MAX_ATTACHMENT_BYTES` | number | `5000000` | Largest file, in bytes, that can be sent with one message in the home page's direct chat. Images go to the model as images, text files as text. |
@@ -831,19 +831,20 @@ AGENT_CONSOLE_PASSWORD_REQUIRED=true AGENT_CONSOLE_PASSWORD='choose-a-long-passw
 - بدون رمز، صفحهٔ ورود token کنسول را می‌گیرد و `POST /auth/login` با
   `{token}` آن را بررسی و cookie را تنظیم می‌کند. `/auth/status` وضعیت واقعی
   ورود را برمی‌گرداند.
-- با رمز، هر ورود یک نشست جدا با عمر `CONSOLE_PASSWORD_SESSION_TTL_MS` می‌سازد
-  (حداکثر `CONSOLE_PASSWORD_SESSIONS_MAX` نشست هم‌زمان).
+- ورود با توکن یا رمز یک نشست جدا با عمر `CONSOLE_PASSWORD_SESSION_TTL_MS` می‌سازد
+  (حداکثر `CONSOLE_PASSWORD_SESSIONS_MAX` نشست هم‌زمان). cookie فقط شناسهٔ نشست را دارد
+  و بعد از restart باید دوباره وارد شوید. cookieهای قدیمی که خود توکن را نگه می‌داشتند دیگر معتبر نیستند.
+  کلاینت‌های API همچنان می‌توانند توکن را در هدر `Authorization` بفرستند.
 - **خروج:** دکمهٔ **Sign out** آخرین گزینهٔ منوی بالای پنل است و در پالت فرمان هم هست. بعد از تأیید، `POST /auth/logout` فرستاده می‌شود:
-  - نشست رمزدار همان مرورگر در سرور باطل می‌شود، پس کپی cookie هم دیگر کار نمی‌کند.
+  - نشست همان مرورگر در سرور باطل و استریم‌های آن بسته می‌شوند؛ کپی cookie هم دیگر کار نمی‌کند.
   - هر دو cookie کنسول با `Max-Age=0` منقضی می‌شوند.
   - token یا نشستی که در حافظهٔ تب بوده پاک می‌شود و صفحه بدون query دوباره بارگذاری می‌شود تا صفحهٔ ورود بیاید.
   - این مسیر فقط از همان origin پذیرفته می‌شود و بدون اعتبار معتبر هم پاسخ `200 {ok, revoked}` می‌دهد، پس تکرارش بی‌خطر است. اگر سرور خروج را تأیید نکند، کاربر وارد می‌ماند و خطا نمایش داده می‌شود.
   - تسک‌های در حال اجرا متوقف نمی‌شوند. token کنسول هم باطل نمی‌شود، چون جزو تنظیمات است نه نشست.
 - روی HTTPS cookie با `Secure; SameSite=None; Partitioned` صادر می‌شود تا پنل
   داخل iframe هم کار کند. روی HTTP همان `SameSite=Strict` می‌ماند.
-- اگر مرورگر cookie را در iframe مسدود کند، صفحه token یا نشست را فقط در
-  حافظهٔ همان تب نگه می‌دارد و با هدر (`Authorization` یا `x-console-session`)
-  می‌فرستد. فقط EventSource و لینک دانلود، که هدر نمی‌پذیرند، آن را در آدرس
+- اگر مرورگر cookie را در iframe مسدود کند، صفحه فقط شناسهٔ نشست را در
+  حافظهٔ همان تب نگه می‌دارد و با هدر `x-console-session` می‌فرستد. فقط EventSource و لینک دانلود، که هدر نمی‌پذیرند، آن را در آدرس
   می‌گذارند. سرور `?session=` را فقط برای `GET` و `HEAD` می‌پذیرد.
 - `X-Forwarded-Host` و `X-Forwarded-Proto` فقط وقتی درخواست از نشانی‌ای در
   `TRUSTED_PROXIES` بیاید حساب می‌شوند: در بررسی Origin (کنسول و `/mcp`)، در

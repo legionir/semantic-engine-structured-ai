@@ -188,7 +188,7 @@ module.exports = [
         "default": 86400000,
         "min": 60000,
         "max": 2592000000,
-        "description": "How long one password sign-in stays valid when AGENT_CONSOLE_PASSWORD_REQUIRED is on, in milliseconds. Each sign-in gets its own session; a restart ends all of them."
+        "description": "How long a browser session stays valid after token or password sign-in, in milliseconds. Restart ends all sessions."
     },
     {
         "key": "CONSOLE_PASSWORD_SESSIONS_MAX",
@@ -197,7 +197,7 @@ module.exports = [
         "default": 500,
         "min": 1,
         "max": 100000,
-        "description": "Most password sign-in sessions kept at once. Expired sessions go first, then the oldest is dropped to make room for a new sign-in."
+        "description": "Most browser sign-in sessions kept at once. Expired sessions go first, then the oldest is dropped to make room for a new sign-in."
     },
     {
         "key": "CONSOLE_TERMINAL_ENABLED",
