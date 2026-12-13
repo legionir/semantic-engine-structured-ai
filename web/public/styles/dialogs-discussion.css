@@ -220,8 +220,16 @@ button.ghost.active {
 
 /* Token usage (More → Usage) */
 .usage-view { display: grid; gap: 12px; }
+/* a grid item keeps its content's minimum size: let the children shrink, so the
+   480px table scrolls inside .table-scroll instead of widening the whole dialog */
+.usage-view > * { min-width: 0; }
 .usage-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .usage-toolbar .usage-range { flex: 1 1 260px; }
+/* phones: the ranges wrap onto two lines; none hides in a sideways scroll strip */
+@media (max-width: 639.98px) {
+  .usage-toolbar .usage-range { display: flex; flex-wrap: wrap; overflow-x: visible; }
+  .usage-toolbar .usage-range .segment { flex: 1 1 auto; }
+}
 .usage-views .segment { min-height: 30px; font-size: 12.5px; }
 .usage-table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .usage-table th, .usage-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--s-line); white-space: nowrap; }

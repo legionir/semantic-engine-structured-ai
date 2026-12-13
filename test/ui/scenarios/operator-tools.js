@@ -556,25 +556,12 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         await settle(10);
         const reopened = dialog("files");
 
-        /* Switch lists every root as a card and moves to the chosen one */
-        reopened.querySelector(".files-root-switch").dispatch("click");
-        await settle(10);
-        const sheet = document.querySelector(".modal.root-sheet-modal");
-        assert.ok(sheet, "Switch opens the projects sheet");
-        assert.doesNotMatch(sheet.textContent, /workspace/i, "the sheet lists projects only");
-        const cards = [...sheet.querySelectorAll(".root-card")];
-        assert.equal(cards[0].getAttribute("aria-checked"), "true", "the current root is checked");
-        assert.match(cards[0].textContent, /default/);
-        sheet.querySelector(".modal-close").dispatch("click");
-        await settle(10);
-        assert.equal(document.querySelector(".modal.root-sheet-modal"), null);
         assert.match(reopened.querySelector(".file-group-head").textContent, /Folders\s*1/, "folders and files under their own headings");
 
-        /* the header carries the root, its path and size and Switch; no card in the body */
+        /* the header carries the root, path and size, without a Switch button */
         const head = reopened.querySelector(".modal-head .modal-title .modal-head-extra");
-        assert.ok(head?.querySelector(".files-root-switch"), "Switch is in the dialog's header");
         assert.match(head.querySelector(".files-head-meta").textContent, /default · .+ · 2 entries/);
-        assert.equal(reopened.querySelector(".modal-body .files-root-switch"), null);
+        assert.equal(reopened.querySelector(".files-root-switch"), null);
 
         /* a row has @ and ⋯; rename, delete and the absolute path are in ⋯ */
         const row = reopened.querySelector('button[aria-label="More actions for README.md"]').closest(".file-entry");
@@ -671,7 +658,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(modal.querySelector(".modal-body .files-toolbar"), null);
         assert.deepEqual([...toolbar.querySelectorAll("button")].map(button => button.textContent.trim()), ["+ File", "+ Folder", "⇪ Upload", "⇩ ZIP", "↻ Refresh"]);
         assert.ok(modal.querySelector(".modal-body .files-filter"), "the filter is fixed at the top of the body");
-        assert.ok(modal.querySelector(".modal-head .files-root-switch"), "the workspace is in the header");
+        assert.ok(modal.querySelector(".modal-head .files-head-meta"), "the workspace is in the header");
         assert.ok(input && input.hidden && input.multiple, "a hidden multi-file picker backs the button");
         let picked = 0;
         input.click = () => { picked++; };

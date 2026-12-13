@@ -278,7 +278,7 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
     const isChanged = setting => !setting.secret && ui.seen.has(setting.key) &&
         String(setting.value ?? "") !== ui.seen.get(setting.key);
     /* the hub (settings-hub.js, loaded on first open): Basic shows the
-       everyday runtime settings only; a chip narrows to its groups */
+       everyday runtime settings only; a tab narrows to its groups */
     const basic = Boolean(hub) && ui.level === "basic";
     const away = id => Boolean(hub) && Boolean(ui.hub) && ui.hub !== id;
     const changed = ui.changedOnly ? list.filter(isChanged) : list;
@@ -316,60 +316,14 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
 
     const shared = { status, catalog, catalogLoading, term, onSave, onReset, onClear, onModels };
 
-    return html`
-        <input
-            class="filter"
-            type="search"
-            placeholder="filter settings and policy"
-            defaultValue=${ui.initial || ""}
-            onInput=${event => onFilter(event.currentTarget.value.trim().toLowerCase())}
-        />
-        ${hasLlmSections ? html`<${ModelListBanner} catalog=${catalog} catalogLoading=${catalogLoading} onModels=${onModels} />` : null}
-        ${hasLlmSections ? html`<div class="llm-sections">
-            <${ProvidersSection} setting=${providers} term=${term} onSave=${onSave} />
-            <${LayersSection}
-                layers=${layers}
-                agents=${agents}
-                status=${status}
-                catalog=${catalog}
-                catalogLoading=${catalogLoading}
-                term=${term}
-                onSave=${onSave}
-                onReset=${onReset}
-                onClear=${onClear}
-                onModels=${onModels}
-            />
-            <${EffectiveModels} roles=${catalog?.catalog?.roles || roles} term=${term} />
-            <${ConfigSection}
-                title="global config"
-                note="Applies to every layer; a value a layer sets of its own overrides it for that layer."
-                settings=${global}
-                ...${shared}
-            />
-            ${roleSections.map((settings, index) => html`<${ConfigSection}
-                key=${ROLE_GROUPS[index]}
-                title=${ROLE_TITLES[ROLE_GROUPS[index]]}
-                note="A value set here overrides the global config for this layer."
-                settings=${settings}
-                ...${shared}
-            />`)}
-        </div>` : null}
+    const groups = groupSettings(rest);
+    const groupShown = (name, settings) => !away(hub?.hubOf(name)) &&
+        settings.some(setting => settingMatches(setting, term));
+    const hasMatch = (policy && !away("runtime") && UNTIL_DONE_POLICY_TEXT.includes(term)) ||
+        (defaultModel && hub?.sectionShown("models", ui)) || (appearanceApi && appearanceHit) ||
+        hub?.sectionShown("data", ui) || groups.some(([name, settings]) => groupShown(name, settings));
+    const rows = html`
         ${policy ? html`<${PolicyRow} policy=${policy} term=${term} away=${away("runtime")} />` : null}
-        ${policy && hub ? html`<${hub.HubBar} ui=${ui} onHub=${onHub} onLevel=${onLevel} />` : null}
-        <div class="settings-tools">
-            <label class="settings-tools-changed"><span>Changed only</span><${Toggle}
-                checked=${Boolean(ui.changedOnly)}
-                label="Show only settings changed in this session"
-                onChange=${onChangedOnly}
-            /></label>
-            <button
-                type="button"
-                class="ghost settings-undo"
-                disabled=${ui.undo.length === 0}
-                title=${ui.undo.length ? `Undo ${ui.undo[ui.undo.length - 1].key}` : "Nothing to undo yet"}
-                onClick=${onUndo}
-            >Undo${ui.undo.length ? ` (${ui.undo.length})` : ""}</button>
-        </div>
         ${policy && hub ? html`<${hub.DefaultModelRow}
             setting=${defaultModel}
             providers=${providersSetting}
@@ -415,11 +369,11 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
         </div>` : null}
         ${policy && hub ? html`<${hub.LocalDataRow} ui=${ui} onDelete=${onDeleteLocal} />` : null}
         ${loading && list.length === 0 ? html`<${SkeletonRows} count=${6} label="Loading settings…" />` : null}
-        ${groupSettings(rest).map(([name, settings]) => html`<div
+        ${groups.map(([name, settings]) => html`<div
             class="group"
             key=${name}
             data-hub=${hub ? hub.hubOf(name) : undefined}
-            hidden=${!settings.some(setting => settingMatches(setting, term)) || (hub ? away(hub.hubOf(name)) : false)}
+            hidden=${!groupShown(name, settings)}
         >
             <h3>${name === "workspace" ? "project" : String(name).replace(/\./g, " · ")}</h3>
             <div class="group-card">${settings.map(setting => html`<${Row}
@@ -435,5 +389,69 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
                 onModels=${onModels}
             />`)}</div>
         </div>`)}
+        ${hub && !loading && !hasMatch ? html`<p class="hint settings-tab-empty">${term || ui.changedOnly ? "No matching settings." : "No settings in this section at this level."}</p>` : null}
+    `;
+
+    return html`
+        <input
+            class="filter"
+            type="search"
+            placeholder="filter settings and policy"
+            defaultValue=${ui.initial || ""}
+            onInput=${event => {
+                const value = event.currentTarget.value.trim().toLowerCase();
+                const strip = event.currentTarget.parentElement.querySelector(".settings-hub-tabs [role=tablist]");
+                if (strip && value && ui.hub) strip.scrollLeft = 0;
+                onFilter(value);
+            }}
+        />
+        ${hasLlmSections ? html`<${ModelListBanner} catalog=${catalog} catalogLoading=${catalogLoading} onModels=${onModels} />` : null}
+        ${hasLlmSections ? html`<div class="llm-sections">
+            <${ProvidersSection} setting=${providers} term=${term} onSave=${onSave} />
+            <${LayersSection}
+                layers=${layers}
+                agents=${agents}
+                status=${status}
+                catalog=${catalog}
+                catalogLoading=${catalogLoading}
+                term=${term}
+                onSave=${onSave}
+                onReset=${onReset}
+                onClear=${onClear}
+                onModels=${onModels}
+            />
+            <${EffectiveModels} roles=${catalog?.catalog?.roles || roles} term=${term} />
+            <${ConfigSection}
+                title="global config"
+                note="Applies to every layer; a value a layer sets of its own overrides it for that layer."
+                settings=${global}
+                ...${shared}
+            />
+            ${roleSections.map((settings, index) => html`<${ConfigSection}
+                key=${ROLE_GROUPS[index]}
+                title=${ROLE_TITLES[ROLE_GROUPS[index]]}
+                note="A value set here overrides the global config for this layer."
+                settings=${settings}
+                ...${shared}
+            />`)}
+        </div>` : null}
+        ${policy && hub ? html`<${hub.HubBar} ui=${ui} onHub=${onHub} onLevel=${onLevel} />` : null}
+        <div class="settings-tools">
+            <label class="settings-tools-changed"><span>Changed only</span><${Toggle}
+                checked=${Boolean(ui.changedOnly)}
+                label="Show only settings changed in this session"
+                onChange=${onChangedOnly}
+            /></label>
+            <button
+                type="button"
+                class="ghost settings-undo"
+                disabled=${ui.undo.length === 0}
+                title=${ui.undo.length ? `Undo ${ui.undo[ui.undo.length - 1].key}` : "Nothing to undo yet"}
+                onClick=${onUndo}
+            >Undo${ui.undo.length ? ` (${ui.undo.length})` : ""}</button>
+        </div>
+        ${policy && hub ? html`<div class="settings-hub-panel" id="settings-tab-panel"
+            role="tabpanel" aria-labelledby=${`settings-tab-${ui.hub || "all"}`} tabIndex="0"
+        >${rows}</div>` : rows}
     `;
 }

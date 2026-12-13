@@ -6,8 +6,8 @@
 |--------------------------------------------------------------------------
 |
 | web/public/app/settings-hub.js drawn through SettingsBody in happy-dom:
-| a group chip narrows the modal to its groups and a second tap shows all
-| again; Basic shows the everyday runtime settings only; the search box
+| section tabs narrow the modal, and an explicit All tab shows every
+| group; Basic shows the everyday runtime settings only; the search box
 | hides the hub sections it does not match; the default model accepts a
 | provider-qualified `id/model` only (no bare name, no "default/", no
 | unknown provider) and warns about a stored bare one; Delete local data
@@ -96,26 +96,38 @@ async function main() {
     const visibleKeys = root => [...root.querySelectorAll(".setting[data-key]")]
         .filter(row => !row.hidden && !row.closest(".group[hidden]")).map(row => row.dataset.key);
 
-    await test("the filter stays first and the policy row second (modal contract)", () => {
+    await test("the filter stays first and the tablist is paired with the settings panel", () => {
         const root = draw(newUi());
         assert.ok(root.children[0].classList.contains("filter"));
-        assert.ok(root.children[1].classList.contains("runtime-policy-settings"));
-        assert.ok(root.children[2].classList.contains("settings-hub-bar"), "the hub bar follows");
+        const panel = root.querySelector('[role="tabpanel"]');
+        const current = root.querySelector('[role="tab"][aria-selected="true"]');
+        assert.equal(current.dataset.hub, "");
+        assert.equal(current.getAttribute("aria-controls"), panel.id);
+        assert.equal(panel.getAttribute("aria-labelledby"), current.id);
+        assert.equal(panel.querySelector(".runtime-policy-settings h3").textContent, "runtime policy");
     });
 
-    await test("a group chip narrows to its groups; tapping it again shows everything", () => {
-        let picked = null;
-        const root = draw(newUi(), { onHub: id => { picked = id; } });
-        const chips = [...root.querySelectorAll(".settings-hub-chip")].map(chip => chip.dataset.hub);
-        assert.deepEqual(chips, ["runtime", "context", "agents", "tools", "project", "models", "appearance", "data"]);
-        root.querySelector('.settings-hub-chip[data-hub="runtime"]').click();
-        assert.equal(picked, "runtime");
+    await test("the section tabs and overflow menu select one group, and All shows every group", () => {
+        const choices = [];
+        const root = draw(newUi(), { onHub: id => choices.push(id) });
+        const keys = ["", "runtime", "context", "agents", "tools", "project", "models", "appearance", "data"];
+        assert.deepEqual([...root.querySelectorAll('[role="tab"]')].map(tab => tab.dataset.hub), keys);
+        const menu = root.querySelector(".mcp-tab-menu");
+        assert.deepEqual([...menu.querySelectorAll("button")].map(tab => tab.dataset.hub), keys);
+        root.querySelector('[role="tab"][data-hub="runtime"]').click();
+        menu.open = true;
+        menu.querySelector('button[data-hub="data"]').click();
+        assert.equal(menu.open, false);
+        root.querySelector('[role="tablist"]').dispatchEvent(new window.KeyboardEvent("keydown", { key: "End", bubbles: true }));
+        assert.deepEqual(choices, ["runtime", "data", "data"]);
+        assert.equal(document.activeElement.id, "settings-tab-data");
         document.body.innerHTML = "";
 
         const runtime = draw(newUi({ hub: "runtime" }));
         assert.deepEqual(visibleKeys(runtime).filter(key => key !== "UNTIL_DONE"), ["MAX_RUN_MS", "AGENT_APPROVAL"]);
-        assert.ok(runtime.querySelector(".settings-local-data") === null, "the Data section is another chip's");
-        runtime.querySelector('.settings-hub-chip[data-hub="runtime"]').click();
+        assert.equal(runtime.querySelector('[role="tabpanel"]').getAttribute("aria-labelledby"), "settings-tab-runtime");
+        assert.equal(runtime.querySelector('[role="tab"][aria-selected="true"]').tabIndex, 0);
+        assert.ok([...runtime.querySelectorAll('[role="tab"][aria-selected="false"]')].every(tab => tab.tabIndex === -1));
         document.body.innerHTML = "";
 
         const data = draw(newUi({ hub: "data" }));

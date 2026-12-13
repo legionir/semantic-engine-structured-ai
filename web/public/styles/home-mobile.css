@@ -53,18 +53,6 @@
 
 /* ---- widget edit mode (UI-1.2, B12) ---- */
 
-.home-edit-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-3);
-}
-
-.home-edit-hint {
-  font-size: var(--fs-xs);
-  color: var(--s-text-muted);
-}
-
 .widget-remove {
   flex: none;
   min-height: 44px;
@@ -222,6 +210,11 @@
 
 .s-fab:active {
   transform: scale(.96);
+}
+
+/* phones: the tabs are a fixed bottom bar; the FAB floats above it, not over it */
+@media (max-width: 639.98px) {
+  .s-fab { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
 }
 
 .s-fab .s-icon {

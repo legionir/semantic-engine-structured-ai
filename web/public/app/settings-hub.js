@@ -6,9 +6,9 @@
 | What the general Settings modal draws on top of its setting rows, loaded
 | on the first open (lazy, so the console's first paint is unchanged):
 |
-|   HubBar          one chip per group (Runtime, Context, Agents, Tools,
+|   HubBar          one tab per group (Runtime, Context, Agents, Tools,
 |                   Project, Models, Appearance, Data) that narrows the
-|                   modal to that group — any setting is two taps away —
+|                   modal to that group, plus an All tab and an overflow menu,
 |                   and the Basic / Advanced switch
 |   DefaultModelRow the model every role runs on unless an agent or a
 |                   layer sets its own: Main's layer model. It only ever
@@ -38,7 +38,7 @@ export const LEVEL_KEY = "structured-ai.settings.level";
 /* the app's own keys in localStorage / sessionStorage start with one of these */
 export const LOCAL_PREFIXES = Object.freeze(["structured-ai.", "structured-ai-"]);
 
-/* chip → the setting groups (settings-definitions "group") it covers */
+/* The setting groups (settings-definitions "group") each tab covers. */
 export const HUB_GROUPS = Object.freeze([
     { id: "runtime", label: "Runtime", groups: ["budget", "policy", "persistence"], words: "runtime budget policy approval sandbox" },
     { id: "context", label: "Context", groups: ["memory", "archive", "journal", "context"], words: "context memory archive journal" },
@@ -87,7 +87,7 @@ export function writeLevel(level) {
 }
 
 
-/* which chip a settings group belongs to ("" for none) */
+/* Which tab a settings group belongs to ("" for none). */
 export function hubOf(group) {
 
     return HUB_GROUPS.find(entry => entry.groups.includes(group))?.id || "";
@@ -100,7 +100,7 @@ export function isBasic(setting) {
 }
 
 
-/* is a hub section (models / appearance / data) shown for this chip and term? */
+/* Is a hub section (models / appearance / data) shown for this tab and term? */
 export function sectionShown(id, ui) {
 
     if (ui.hub && ui.hub !== id) return false;
@@ -126,23 +126,78 @@ export function qualifiedRefProblem(value, providers) {
 
     if (id === "default") return "There is no “default” provider: pick the model from a provider group.";
     if (!entries.some(entry => entry.id === id)) return `No provider named “${id}” exists in PROVIDERS.`;
+    if (entries.some(entry => entry.id === id && entry.enabled === false)) return `Provider “${id}” is disabled: enable it in Providers or pick a model from an enabled provider.`;
 
     return null;
+}
+
+
+const TABS = [{ id: "", label: "All" }, ...HUB_GROUPS];
+
+
+function pickTab(row, id, onHub) {
+
+    const tab = [...row.querySelectorAll('[role="tab"]')].find(item => item.dataset.hub === id);
+    if (!tab) return;
+
+    const menu = row.querySelector("details");
+    if (menu) menu.open = false;
+    onHub(id);
+    tab.focus({ preventScroll: true });
+    const strip = tab.parentElement;
+    const bounds = strip.getBoundingClientRect();
+    const button = tab.getBoundingClientRect();
+    if (button.left < bounds.left) strip.scrollLeft += button.left - bounds.left;
+    else if (button.right > bounds.right) strip.scrollLeft += button.right - bounds.right;
 }
 
 
 export function HubBar({ ui, onHub, onLevel }) {
 
     return html`<div class="settings-hub-bar">
-        <div class="settings-hub-chips" role="toolbar" aria-label="Settings groups">
-            ${HUB_GROUPS.map(entry => html`<button
-                key=${entry.id}
-                type="button"
-                class=${`s-chip settings-hub-chip${ui.hub === entry.id ? " is-active" : ""}`}
-                data-hub=${entry.id}
-                aria-pressed=${ui.hub === entry.id ? "true" : "false"}
-                onClick=${() => onHub(ui.hub === entry.id ? "" : entry.id)}
-            >${entry.label}</button>`)}
+        <div class="mcp-tabs-row settings-hub-tabs">
+            <div class="mcp-tabs" role="tablist" aria-label="Settings sections"
+                onKeyDown=${event => {
+                    const index = TABS.findIndex(tab => tab.id === ui.hub);
+                    const last = TABS.length - 1;
+                    const next = { ArrowLeft: index > 0 ? index - 1 : last,
+                        ArrowRight: index < last ? index + 1 : 0, Home: 0, End: last }[event.key];
+                    if (!Number.isInteger(next)) return;
+                    event.preventDefault();
+                    pickTab(event.currentTarget.parentElement, TABS[next].id, onHub);
+                }}>
+                ${TABS.map(({ id, label }) => html`<button
+                    key=${label}
+                    id=${`settings-tab-${id || "all"}`}
+                    type="button"
+                    role="tab"
+                    class=${`mcp-tab${ui.hub === id ? " active" : ""}`}
+                    data-hub=${id}
+                    aria-selected=${ui.hub === id ? "true" : "false"}
+                    aria-controls="settings-tab-panel"
+                    tabIndex=${ui.hub === id ? 0 : -1}
+                    onClick=${event => pickTab(event.currentTarget.closest(".settings-hub-tabs"), id, onHub)}
+                >${label}</button>`)}
+            </div>
+            <details class="mcp-tab-menu" onKeyDown=${event => {
+                if (event.key !== "Escape" || !event.currentTarget.open) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary").focus();
+            }}>
+                <summary class="ghost mcp-tab-menu-button" title="All settings tabs" aria-label="All settings tabs">⋯</summary>
+                <div class="mcp-tab-menu-list" role="group" aria-label="Settings sections">
+                    ${TABS.map(({ id, label }) => html`<button
+                        key=${label}
+                        type="button"
+                        class=${`mcp-tab-menu-item${ui.hub === id ? " active" : ""}`}
+                        data-hub=${id}
+                        aria-current=${ui.hub === id ? "true" : undefined}
+                        onClick=${event => pickTab(event.currentTarget.closest(".settings-hub-tabs"), id, onHub)}
+                    >${label}</button>`)}
+                </div>
+            </details>
         </div>
         <${Segmented}
             className="settings-level"
@@ -153,7 +208,6 @@ export function HubBar({ ui, onHub, onLevel }) {
         />
     </div>`;
 }
-
 
 /*
 | The default model: Main's layer model (ENDPOINT_MAIN_MODEL), which every

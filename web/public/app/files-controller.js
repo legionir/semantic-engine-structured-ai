@@ -18,7 +18,7 @@
 import { state, touch } from "./store.js";
 import { createFilesState, downloadUrl, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, FilesFooter, FilesHead, isDirty } from "./files-view.js";
 import { apiRequest, confirmDialog, promptDialog, query } from "./operator-api.js";
-import { copyText, insertMention, openRootSheet, openWithFooter } from "./files-extras.js";
+import { copyText, insertMention, openWithFooter } from "./files-extras.js";
 import { openEntryMenu } from "./files-transfer.js";
 import { uploadFiles } from "./files-upload.js";
 
@@ -174,31 +174,9 @@ const actions = {
         return inserted;
     },
 
-    chooseRoot() {
-        openRootSheet({
-            files,
-            projects: () => state.projects || [],
-            choose: async projectId => {
-                if ((files().projectId || "") !== projectId) await actions.root(projectId);
-            }
-        });
-    },
-
     async navigate(dirPath) {
         files().filter = "";
         return listDirectory(dirPath);
-    },
-
-    async root(projectId) {
-        const target = files();
-        if (isDirty(target) && !(await confirmed("Discard the unsaved changes?", "Discard"))) {
-            changed();
-            return false;
-        }
-        target.projectId = projectId || "";
-        target.open = null;
-        target.path = ".";
-        return listDirectory(".");
     },
 
     refresh() {
@@ -457,9 +435,9 @@ export async function openFiles() {
         contentClass: "files-modal-content",
         footerClass: "files-foot",
         regions: ["files", "projects"],
-        Body: () => FilesBody({ files: state.files, projects: state.projects, actions }),
+        Body: () => FilesBody({ files: state.files, actions }),
         Footer: () => FilesFooter({ files: state.files, actions }),
-        Head: () => FilesHead({ files: state.files, projects: state.projects, actions }),
+        Head: () => FilesHead({ files: state.files, projects: state.projects }),
         onClose: () => {
             state.fileEditorModal?.close("parent");
             state.filesModal = null;

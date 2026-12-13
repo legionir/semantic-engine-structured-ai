@@ -315,6 +315,10 @@ button.model-option-custom { color: var(--s-accent); font-family: var(--sans); }
 .providers-section .provider-entry { align-items: center; }
 .provider-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .provider-actions button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+/* Enable / Disable: a disabled provider's config stays, dimmed; its models are hidden */
+.provider-actions .provider-toggle[aria-checked="true"] { color: var(--s-ok); border-color: var(--s-ok-line); }
+.provider-actions .provider-toggle[aria-checked="false"] { color: var(--s-text-muted); }
+.providers-section .provider-entry.is-disabled > div:first-child { opacity: .6; }
 .provider-empty { margin: 6px 4px; font-size: 12px; }
 .provider-empty code { font-family: var(--mono); }
 .provider-section-error { margin: 6px 4px; font-size: 12px; color: var(--s-bad); }

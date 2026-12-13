@@ -114,6 +114,9 @@ export function createSheet({ title, content, trigger, onClose, label, className
     function onPopState() {
         /* the popstate of an earlier sheet's history.back() is not ours */
         if (pendingBacks > 0) return;
+        /* One browser Back pops one sheet, not every sheet listening. */
+        const sheets = document.querySelectorAll(".s-sheet-backdrop");
+        if (sheets[sheets.length - 1] !== backdrop) return;
         if (historyPushed) openEntries = Math.max(0, openEntries - 1);
         historyPushed = false;
         close({ fromBack: true });

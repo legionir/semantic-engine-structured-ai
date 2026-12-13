@@ -144,10 +144,9 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
             card.log().children.length >= 5
         );
 
-        assert.match(
-            document.getElementById("sessionTitle").textContent,
-            /an earlier conversation/
-        );
+        const title = document.getElementById("sessionTitle");
+        assert.match(title.textContent, /an earlier conversation/);
+        assert.equal(title.getAttribute("title"), title.textContent, "the full title is available when truncated");
     });
 
     await test("settings open in a modal from the header button", async () => {
@@ -538,7 +537,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
 
         /* the header is one row: the name, then health and the run status */
         const brand = document.querySelector(".brand");
-        assert.deepEqual([...brand.children].filter(child => child.tagName !== "BUTTON").map(child => child.id || child.className), ["brand-home", "gatewayHealth", "statusText", "sandboxModeChip"], "then the test-mode chip (hidden outside test mode)");
+        assert.deepEqual([...brand.children].filter(child => child.id !== "mobileMenuToggle").map(child => child.id || child.className), ["brand-home", "gatewayHealth", "statusText", "sandboxModeChip"], "then the Test mode badge button (hidden outside test mode)");
         /* the name is the logo, one image per theme, linking home */
         const logo = brand.querySelector(":scope > a.brand-home");
         assert.equal(logo.getAttribute("href"), "/");
@@ -580,8 +579,7 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
 
         const settings = dialog.querySelector(".settings");
         assert.ok(settings.children[0].classList.contains("filter"), "filter remains first");
-        assert.ok(settings.children[1].classList.contains("runtime-policy-settings"), "policy follows the filter");
-        assert.equal(settings.children[1].querySelector("h3").textContent, "runtime policy");
+        assert.equal(settings.querySelector(".runtime-policy-settings h3").textContent, "runtime policy");
 
         const untilDoneRow = dialog.querySelector('.policy-row[data-key="UNTIL_DONE"]');
         assert.ok(untilDoneRow, "UNTIL_DONE row exists");
@@ -615,10 +613,10 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         const filter = settings.children[0];
         filter.value = "max_iter";
         filter.dispatch("input");
-        assert.equal(settings.children[1].hidden, true);
+        assert.equal(settings.querySelector(".runtime-policy-settings").hidden, true);
         filter.value = "until";
         filter.dispatch("input");
-        assert.equal(settings.children[1].hidden, false);
+        assert.equal(settings.querySelector(".runtime-policy-settings").hidden, false);
         assert.equal(untilDoneRow.hidden, false);
 
         Modal.closeTop("test");

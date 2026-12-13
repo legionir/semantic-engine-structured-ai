@@ -101,7 +101,7 @@ export function timeAgo(ms, now = Date.now()) {
 }
 
 
-export function rootName(files, projects) {
+function rootName(files, projects) {
 
     if (!files.projectId) return "default";
 
@@ -220,8 +220,8 @@ function UploadStatus({ upload }) {
 }
 
 
-/* the Files header, beside the title: the root, its path and size, and Switch */
-export function FilesHead({ files, projects, actions }) {
+/* the Files header: the root, its path and size */
+export function FilesHead({ files, projects }) {
 
     const listing = files.listing;
     const count = listing ? (listing.entries || []).length : null;
@@ -232,14 +232,7 @@ export function FilesHead({ files, projects, actions }) {
         isDirty(files) ? "unsaved changes" : null
     ].filter(Boolean).join(" · ");
 
-    return html`<span class="files-head-meta" title=${meta}>${meta}</span>
-        <button
-            type="button"
-            class="ghost files-root-switch"
-            aria-haspopup="dialog"
-            title="Switch to another project"
-            onClick=${() => actions.chooseRoot()}
-        >Switch</button>`;
+    return html`<span class="files-head-meta" title=${meta}>${meta}</span>`;
 }
 
 
@@ -428,43 +421,15 @@ export function FileEditorFooter({ files, actions }) {
 }
 
 
-/* the sheet Switch opens: every root as a card, the current one checked */
-export function RootSheet({ files, projects, onChoose }) {
-
-    const roots = [
-        { id: "", name: "default", detail: "The project used when none is chosen" },
-        ...(projects || []).map(project => ({ id: project.id, name: project.name || project.id, detail: project.rootPath || project.id }))
-    ];
-
-    return html`<div class="root-sheet" role="radiogroup" aria-label="Projects">
-        ${roots.map(root => html`<button
-            type="button"
-            role="radio"
-            key=${root.id || "default"}
-            class="root-card"
-            aria-checked=${(files.projectId || "") === root.id ? "true" : "false"}
-            onClick=${() => onChoose(root.id)}
-        >
-            <span class="file-tile root" aria-hidden="true"><span class="file-icon dir"></span></span>
-            <span class="file-text">
-                <span class="root-card-name">${root.name}</span>
-                <span class="file-meta">${root.detail}</span>
-            </span>
-            <span class="root-card-check" aria-hidden="true"></span>
-        </button>`)}
-    </div>`;
-}
-
-
 export function FileEditorBody({ files, actions }) {
 
     return html`<${Editor} files=${files} actions=${actions} />`;
 }
 
 
-export function FilesBody({ files, projects, actions }) {
+export function FilesBody({ files, actions }) {
 
     return html`<div class="files-workspace">
-        <${Browser} files=${files} projects=${projects || []} actions=${actions} />
+        <${Browser} files=${files} actions=${actions} />
     </div>`;
 }

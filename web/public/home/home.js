@@ -142,7 +142,7 @@ function ProjectList() {
                 ${shown.map(project => html`
                     <li key=${project.id}>
                         <a class=${`home-project-row${project.enabled === false ? " disabled" : ""}`}
-                            href=${`/console?project=${encodeURIComponent(project.id)}`} title=${project.rootPath}>
+                            href=${`/console?project=${encodeURIComponent(project.id)}`}>
                             <span class=${`home-project-avatar ${avatarTone(project.name)}`} aria-hidden="true">
                                 ${String(project.name || "?").charAt(0).toUpperCase()}
                             </span>

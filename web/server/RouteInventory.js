@@ -76,6 +76,7 @@ const ROUTES = Object.freeze([
     ["POST", "/api/approval-mode"],
     ["GET", "/api/settings"],
     ["POST", "/api/settings"],
+    ["POST", "/api/settings/providers/:id/enabled"],
     ["GET", "/api/stats"],
     ["GET", "/api/metrics"],
     ["GET", "/api/usage"],

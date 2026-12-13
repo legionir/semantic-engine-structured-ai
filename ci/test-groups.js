@@ -319,6 +319,7 @@ const GROUPS = [
             "test/web/mcp-routes.test.js",
             "test/web/mcp-completion-routes.test.js",
             "test/web/home-routes.test.js",
+            "test/web/provider-enabled.test.js",
             "test/web/schedule-routes.test.js",
             "test/web/update.test.js",
             "test/web/walkthrough.test.js",

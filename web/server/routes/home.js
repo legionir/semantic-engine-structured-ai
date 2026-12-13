@@ -161,7 +161,8 @@ async function chatModelGroups(settings, { refresh = false } = {}) {
         errors.providers = String(error.message || error);
     }
 
-    for (const entry of Array.isArray(entries) ? entries : []) {
+    /* a disabled provider (enabled: false) is left out of the picker */
+    for (const entry of (Array.isArray(entries) ? entries : []).filter(core.ProviderCatalog.isEnabled)) {
         await push(entry.id, entry.id, () => listModelsDetailed({
             provider: entry.id,
             refresh

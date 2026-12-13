@@ -7,17 +7,18 @@
 | isolated). The run-outcome card says it after a run; the operator has
 | to know it BEFORE one starts:
 |
-|   - test mode     a red banner above the composer and a red "Test mode"
-|                   chip in the header, for as long as it lasts: commands
-|                   run without isolation, on this machine
+|   - test mode     only the red "Test mode" badge in the header, for as
+|                   long as it lasts (commands run without isolation, on
+|                   this machine); the badge is a button that opens
+|                   Settings filtered to the sandbox settings. There is
+|                   no banner in the chat for it.
 |   - deny          an amber banner: terminal commands are disabled
 |   - bwrap/docker… nothing (isolated, the normal case)
 |
-| The banner's action opens Settings filtered to the sandbox settings.
-| The amber banner can be dismissed for this page; the red one stays
-| (the chip also stays) — it is the one that must never be missed. It is
-| drawn with the chat's first paint (main.js), before the rest of the
-| console has loaded, from a /api/health asked for at the same time.
+| The banner's action opens the same sandbox settings; it can be
+| dismissed for this page. It is drawn with the chat's first paint
+| (main.js), before the rest of the console has loaded, from a
+| /api/health asked for at the same time.
 |--------------------------------------------------------------------------
 */
 
@@ -57,7 +58,7 @@ export function sandboxNotice(health) {
 }
 
 
-async function openSandboxSettings() {
+export async function openSandboxSettings() {
 
     const { openSettings } = await import("./settings-controller.js");
 
@@ -69,12 +70,13 @@ export function SandboxBanner() {
 
     const notice = sandboxNotice(state.gatewayHealth);
 
-    if (!notice) return null;
+    /* test mode is said by the header's badge alone */
+    if (!notice || notice.tone === "danger") return null;
     if (notice.dismissible && state.sandboxNoticeDismissed === notice.label) return null;
 
     return html`<section
         class=${`sandbox-banner tone-${notice.tone}`}
-        role=${notice.tone === "danger" ? "alert" : "status"}
+        role="status"
         data-testid="sandbox-banner"
         key="sandbox-banner"
     >
@@ -94,7 +96,7 @@ export function SandboxBanner() {
 }
 
 
-/* the header chip: red while the server is in test mode */
+/* the header badge: red while the server is in test mode */
 function syncTestModeChip() {
 
     const chip = el("sandboxModeChip");
@@ -104,6 +106,18 @@ function syncTestModeChip() {
     const test = sandboxNotice(state.gatewayHealth)?.tone === "danger";
 
     chip.hidden = !test;
+}
+
+
+/* the badge opens the sandbox settings, as the old banner's button did */
+function bindTestModeChip() {
+
+    const chip = el("sandboxModeChip");
+
+    if (!chip || chip.dataset.bound === "1") return;
+
+    chip.dataset.bound = "1";
+    chip.addEventListener("click", () => void openSandboxSettings());
 }
 
 
@@ -121,5 +135,6 @@ export function mountSandboxNotice() {
 
     if (host) mount(host, SandboxBanner, ["health"]);
 
+    bindTestModeChip();
     bind(["health"], syncTestModeChip);
 }

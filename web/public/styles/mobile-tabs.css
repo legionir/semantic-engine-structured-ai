@@ -40,7 +40,7 @@
     border-radius: 0;
     background: transparent;
     color: var(--s-text-muted);
-    font-size:var(--fs-xs);
+    font-size: .625rem;
     font-weight: 600;
     letter-spacing: .01em;
   }
@@ -212,3 +212,24 @@
 .quick-settings-note { margin: 0; font-size: 12px; }
 .options-sheet .modal-row { justify-content: stretch; }
 .options-sheet .modal-row button { flex: 1 1 0; }
+
+/* A model list is not a single compact settings control. Give the list
+   the full sheet width and let source/provider metadata wrap below it. */
+@media (max-width: 639.98px) {
+  .options-sheet .quick-settings .effective-models-row { grid-template-columns: minmax(0, 1fr); }
+  .options-sheet .quick-settings .effective-models-row .hint { display: block; overflow: visible; }
+  .options-sheet .effective-model {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3.5fr);
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .options-sheet .effective-model :is(.effective-source, .effective-provider, .effective-error) {
+    grid-column: 2;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--fs-xs);
+  }
+  .options-sheet .effective-model :is(.effective-role, .effective-model-name) { min-width: 0; }
+  .options-sheet .effective-model .model-picker-trigger { min-height: 44px; }
+}

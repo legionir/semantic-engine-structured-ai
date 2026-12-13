@@ -114,15 +114,16 @@
 .conversation-tabs-host:empty { display: none; }
 .conversation-tabs-host { flex: 0 1 auto; min-width: 0; }
 .conversation .panel-head { position: relative; }
-/* one line: the switcher names the conversation, the session title gives way */
-.conversation .head-tools:has(.conversation-switch) { flex-wrap: nowrap; min-width: 0; }
-.conversation .head-tools:has(.conversation-switch) #sessionTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* keep a long session title on one line, with or without the switcher */
+.conversation .panel-head h2 { flex: 0 0 auto; white-space: nowrap; }
+.conversation .head-tools { flex-wrap: nowrap; }
+#sessionTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 639.98px) {
   .conversation .head-tools:has(.conversation-switch) #sessionTitle { display: none; }
 }
 .conversation-switch { position: relative; min-width: 0; }
 button.conversation-switch-trigger {
-  display: inline-flex; align-items: center; gap: 7px; max-width: 240px; min-height: 32px;
+  display: inline-flex; align-items: center; gap: 7px; max-width: min(100%, 240px); min-height: 32px;
   padding: 4px 8px 4px 10px; border: 1px solid var(--s-line); border-radius: var(--r-pill);
   background: var(--s-surface-2); color: var(--s-text); font-size: 12px; font-weight: 600;
 }

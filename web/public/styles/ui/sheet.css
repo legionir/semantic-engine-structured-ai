@@ -9,6 +9,10 @@
   background: var(--s-backdrop);
 }
 
+/* A sheet opened after a modal shares its layer, so DOM order wins.
+   Full-page mobile tabs are not overlays. A later modal still stacks above. */
+.modal-backdrop:not(.as-page) ~ .s-sheet-backdrop { z-index: var(--z-modal, 85); }
+
 .s-sheet {
   position: absolute;
   left: 0;

@@ -23,6 +23,9 @@
 |   streamUsage     optional "on" | "off" | "auto" (default): send
 |                   stream_options.include_usage on a streamed request;
 |                   auto sends it to hosts known to accept it (RT-17)
+|   enabled         optional, default true: false hides the provider's
+|                   models from every model list and picker (Home chat,
+|                   LLM settings, role pickers) while its config stays
 |
 | A layer's model may be a "Provider/Model" reference: split on the FIRST
 | slash, so "p3/qwen/qwen-2.5" is provider "p3" + model "qwen/qwen-2.5".
@@ -120,7 +123,7 @@ function validate(entry, index, seen) {
         throw configError(`${at} must be an object {id, type, baseUrl, apiKey}`);
     }
 
-    const { id, type, baseUrl, apiKey, region, apiVersion, maxTokens, idleTimeoutMs, streamUsage } = entry;
+    const { id, type, baseUrl, apiKey, region, apiVersion, maxTokens, idleTimeoutMs, streamUsage, enabled } = entry;
 
     if (typeof id !== "string" || !ID_PATTERN.test(id)) {
         throw configError(`${at}: id must match [a-z0-9_-] and contain no "/"`);
@@ -173,6 +176,10 @@ function validate(entry, index, seen) {
         throw configError(`${at} ("${id}"): streamUsage must be one of ${STREAM_USAGE.join(", ")}`);
     }
 
+    if (enabled !== undefined && enabled !== null && typeof enabled !== "boolean") {
+        throw configError(`${at} ("${id}"): enabled must be true or false`);
+    }
+
     return {
         id,
         type,
@@ -182,8 +189,26 @@ function validate(entry, index, seen) {
         ...(apiVersion ? { apiVersion: String(apiVersion) } : {}),
         ...(maxTokens ? { maxTokens } : {}),
         ...(idleTimeoutMs ? { idleTimeoutMs } : {}),
-        ...(streamUsage ? { streamUsage } : {})
+        ...(streamUsage ? { streamUsage } : {}),
+        ...(enabled === false ? { enabled: false } : {})
     };
+}
+
+
+/* a provider is on unless its entry says enabled: false */
+function isEnabled(entry) {
+
+    return Boolean(entry) && entry.enabled !== false;
+}
+
+
+/* the error a model list of a switched-off provider answers with */
+function disabledError(id) {
+
+    return Object.assign(
+        new Error(`provider "${id}" is disabled: enable it in LLM settings → Providers to list its models`),
+        { status: 409, code: "provider_disabled", kind: "disabled" }
+    );
 }
 
 
@@ -332,6 +357,8 @@ function parseRoleFallbacks(role, raw) {
 module.exports = {
     parse,
     findEntry,
+    isEnabled,
+    disabledError,
     resolveRef,
     resolveApiKey,
     rawSpecFor,

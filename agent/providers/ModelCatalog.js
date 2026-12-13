@@ -4,7 +4,7 @@ const { catalogErrorKind } = require("./CatalogErrorKind");
 const crypto = require("crypto");
 const settings = require("../config");
 const { httpTransport } = require("./HttpTransport");
-const { signRequest } = require("./AwsSigV4");
+const { requestFor } = require("./ModelCatalogRequest");
 const ProviderCatalog = require("./ProviderCatalog");
 const ProviderResolution = require("./ProviderResolution");
 
@@ -40,14 +40,6 @@ function catalogTtlMs(settingsStore) {
 }
 
 
-function appendPath(baseUrl, suffix) {
-    const url = new URL(baseUrl);
-    url.pathname = `${url.pathname.replace(/\/+$/, "")}/${suffix.replace(/^\/+/, "")}`;
-    url.hash = "";
-    return url;
-}
-
-
 function modelNames(payload) {
     const entries = Array.isArray(payload?.data)
         ? payload.data
@@ -60,76 +52,6 @@ function modelNames(payload) {
     return [...new Set(entries
         .map(item => String(item?.id || item?.name || item?.modelId || "").replace(/^models\//, ""))
         .filter(Boolean))].sort((a, b) => a.localeCompare(b));
-}
-
-
-function requestFor({ provider, baseUrl, apiKey, store }) {
-    const headers = { accept: "application/json" };
-    let url;
-
-    if (["openai-compatible", "openai", "openai-responses", "openrouter"].includes(provider)) {
-        url = appendPath(baseUrl, "models");
-        if (apiKey) headers.authorization = `Bearer ${apiKey}`;
-    } else if (provider === "anthropic") {
-        const suffix = new URL(baseUrl).pathname.replace(/\/+$/, "").endsWith("/v1")
-            ? "models"
-            : "v1/models";
-        url = appendPath(baseUrl, suffix);
-        headers["x-api-key"] = apiKey;
-        headers["anthropic-version"] = "2023-06-01";
-    } else if (provider === "gemini") {
-        const path = new URL(baseUrl).pathname.replace(/\/+$/, "").endsWith("/v1beta")
-            ? "models"
-            : "v1beta/models";
-        url = appendPath(baseUrl, path);
-        if (apiKey) headers["x-goog-api-key"] = apiKey;
-    } else if (provider === "azure-openai") {
-        const base = new URL(baseUrl);
-        if (base.pathname.replace(/\/+$/, "").endsWith("/openai/v1")) {
-            url = appendPath(baseUrl, "models");
-        } else {
-            url = appendPath(baseUrl, "openai/models");
-            url.searchParams.set("api-version", store.get("AZURE_OPENAI_API_VERSION"));
-        }
-        if (apiKey) headers["api-key"] = apiKey;
-    } else if (provider === "ollama") {
-        const base = new URL(baseUrl);
-        base.pathname = base.pathname.replace(/\/+$/, "").replace(/\/v1$/, "");
-        url = appendPath(base.href, "api/tags");
-        if (apiKey) headers.authorization = `Bearer ${apiKey}`;
-    } else if (provider === "bedrock") {
-        const region = store.get("AGENT_PROVIDER_REGION") || "us-east-1";
-        url = new URL(`https://bedrock.${region}.amazonaws.com/foundation-models`);
-        const accessKeyId = store.get("BEDROCK_ACCESS_KEY_ID");
-        const secretAccessKey = store.get("BEDROCK_SECRET_ACCESS_KEY");
-        if (apiKey) {
-            headers.authorization = `Bearer ${apiKey}`;
-        } else {
-            if (!accessKeyId || !secretAccessKey) {
-                throw Object.assign(
-                    new Error("Bedrock model discovery requires AGENT_API_KEY or BEDROCK_ACCESS_KEY_ID and BEDROCK_SECRET_ACCESS_KEY."),
-                    { status: 400 }
-                );
-            }
-            Object.assign(headers, signRequest({
-                method: "GET",
-                url: url.href,
-                headers,
-                region,
-                service: "bedrock",
-                accessKeyId,
-                secretAccessKey,
-                sessionToken: store.get("BEDROCK_SESSION_TOKEN") || undefined
-            }));
-        }
-    } else {
-        throw Object.assign(
-            new Error(`Model discovery is not supported for provider "${provider}".`),
-            { status: 400 }
-        );
-    }
-
-    return { url: url.href, headers };
 }
 
 
@@ -235,6 +157,11 @@ function endpointForRole(role, settingsStore) {
     const chosen = own || (role !== "MAIN" ? specificModel(settingsStore.get("ENDPOINT_MAIN_MODEL")) : "");
 
     if (chosen) {
+        /* a model of a switched-off provider lists nothing, before its key is even looked up */
+        const prefix = chosen.includes("/") ? chosen.slice(0, chosen.indexOf("/")) : "";
+        const owner = prefix ? ProviderCatalog.findEntry(safeEntries(settingsStore), prefix) : null;
+        if (owner && !ProviderCatalog.isEnabled(owner)) throw ProviderCatalog.disabledError(owner.id);
+
         const resolved = ProviderResolution.resolveProvider(settingsStore, role, chosen);
 
         if (resolved.error) {
@@ -266,6 +193,17 @@ function endpointForRole(role, settingsStore) {
     const provider = String(settingsStore.get("AGENT_PROVIDER") || "openai-compatible");
     const apiKey = settingsStore.get(`ENDPOINT_${role}_API_KEY`) || settingsStore.get("AGENT_API_KEY");
     return { provider, providerName: provider, request: requestFor({ provider, baseUrl: primary.baseUrl, apiKey, store: settingsStore }) };
+}
+
+
+/* PROVIDERS for a lookup that must not throw (a broken list is reported by resolveProvider) */
+function safeEntries(settingsStore) {
+
+    try {
+        return ProviderCatalog.parse(settingsStore.get("PROVIDERS"));
+    } catch {
+        return [];
+    }
 }
 
 
@@ -309,6 +247,9 @@ async function listModelsDetailed({ role = "MAIN", provider = null, refresh = fa
                 { status: 404 }
             );
         }
+
+        /* a switched-off provider lists nothing anywhere (its config stays) */
+        if (!ProviderCatalog.isEnabled(entry)) throw ProviderCatalog.disabledError(entry.id);
 
         /* the entry's own baseUrl and key — never AGENT_BASE_URL */
         return fetchListing({

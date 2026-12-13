@@ -94,6 +94,8 @@ async function main() {
 
     await runScenario("./scenarios/providers-layers", { test, Modal, backdrops, card, console_ });
 
+    await runScenario("./scenarios/provider-toggle", { test, Modal, console_ });
+
     await runScenario("./scenarios/key-bar-tabs", { test, backdrops, console_ });
 
     await runScenario("./scenarios/events-log", { test, Modal, backdrops, card, console_ });

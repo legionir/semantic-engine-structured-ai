@@ -3,9 +3,9 @@ import { state, touch } from "./store.js";
 import { apiFetch } from "./auth-transport.js";
 import { confirmDialog } from "./operator-api.js";
 import { showToast } from "../ui/toast.js";
-import { ID_PATTERN, recordProviderTest, isLayerModelSetting, parseProviders, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
+import { ID_PATTERN, recordProviderTest, isLayerModelSetting, parseProviders, providerEnabled, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
 import { openDialog } from "./dialog.js";
-export { isLayerModelSetting, parseProviders, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
+export { isLayerModelSetting, parseProviders, providerEnabled, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
 /* --------------------------- the section --------------------------- */
 
 const testStatus = new Map();
@@ -209,6 +209,40 @@ function openProviderDialog({ entry, entries, setting, onSave }) {
 }
 
 
+/*
+| Enable / Disable: the server flips the entry's `enabled` flag (the rest
+| of its config stays) and every client reads it from PROVIDERS; the
+| saved setting it answers with replaces ours, so the pickers drop or
+| bring back the provider's models at once.
+*/
+async function setProviderEnabled(entry, enabled) {
+
+    try {
+        const response = await apiFetch(`/api/settings/providers/${encodeURIComponent(entry.id)}/enabled`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ enabled })
+        });
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            setSectionError(payload.error || `${entry.id} was not ${enabled ? "enabled" : "disabled"} (${response.status})`);
+            return;
+        }
+
+        if (payload.setting) {
+            state.settings = state.settings.map(item => (item.key === payload.setting.key ? payload.setting : item));
+        }
+
+        delete state.providerModels[entry.id];
+        sectionError = null;
+        touch("settings");
+    } catch (error) {
+        setSectionError(`${entry.id} was not ${enabled ? "enabled" : "disabled"}: ${error.message || "network error"}`);
+    }
+}
+
+
 async function deleteProvider(entry, index, entries, setting, onSave) {
 
     const used = providersInUse(entries, state.settings);
@@ -251,7 +285,7 @@ export function ProvidersSection({ setting, term = "", onSave }) {
             ${entries.length === 0 && !error
                 ? html`<p class="muted provider-empty">No named providers yet. Add one, then point a layer at it with an <code>id/model</code> reference.</p>`
                 : null}
-            ${entries.map((entry, index) => html`<div class="setting provider-entry" key=${entry.id} data-provider=${entry.id}>
+            ${entries.map((entry, index) => html`<div class=${`setting provider-entry${providerEnabled(entry) ? "" : " is-disabled"}`} key=${entry.id} data-provider=${entry.id} data-enabled=${providerEnabled(entry) ? "true" : "false"}>
                 <div>
                     <div class="setting-title">
                         <span class="label" title=${entry.id}>${entry.id}</span>
@@ -275,6 +309,15 @@ export function ProvidersSection({ setting, term = "", onSave }) {
                     </div>
                 </div>
                 <div class="provider-actions">
+                    <button
+                        type="button"
+                        role="switch"
+                        class="ghost provider-toggle"
+                        aria-checked=${providerEnabled(entry) ? "true" : "false"}
+                        aria-label=${`${entry.id} enabled`}
+                        title=${providerEnabled(entry) ? "Disable: hide this provider's models from every model list (its config is kept)" : "Enable: list this provider's models again"}
+                        onClick=${() => setProviderEnabled(entry, !providerEnabled(entry))}
+                    >${providerEnabled(entry) ? "Enabled" : "Disabled"}</button>
                     <button type="button" class="ghost" title="Ask this provider for its model list" onClick=${() => runTest(entry.id)}>Test</button>
                     <button type="button" class="ghost" onClick=${() => openProviderDialog({ entry, entries, setting, onSave })}>Edit</button>
                     <button type="button" class="ghost danger" onClick=${() => deleteProvider(entry, index, entries, setting, onSave)}>Delete</button>

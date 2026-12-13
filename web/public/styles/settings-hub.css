@@ -1,16 +1,26 @@
 /* ------------------------------------------------ settings hub (G6-1) */
 
-.settings-hub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; }
-.settings-hub-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: 1 1 auto; }
-.settings-hub-chip {
-  min-height: var(--tap-min);
-  border: 1px solid var(--s-line);
-  color: var(--s-text);
-  font: inherit;
-  font-size: var(--fs-sm);
-  cursor: pointer;
+/* Match the MCP panel's tab strip and overflow menu, without masking
+   the text at either edge when an end tab is selected. */
+.settings-hub-bar { display: grid; gap: var(--sp-2); min-width: 0; }
+.settings-hub-tabs { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.settings-hub-tabs .mcp-tabs { mask-image: none; }
+.settings-hub-tabs .mcp-tab:focus-visible { outline-offset: -3px; }
+.settings-hub-tabs .mcp-tab-menu { display: contents; }
+.settings-hub-tabs .mcp-tab-menu-button { border-inline-start: 1px solid var(--s-line); }
+.settings-hub-tabs .mcp-tab-menu-list {
+  position: static;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  margin-block: var(--sp-2);
 }
-.settings-hub-chip.is-active { border-color: var(--s-accent); background: var(--s-accent-faint); color: var(--s-accent); }
-.settings-level { flex: 0 0 auto; }
+.settings-hub-tabs .mcp-tab-menu:not([open]) .mcp-tab-menu-list { display: none; }
+.settings-level { justify-self: start; }
+.settings-hub-panel { min-width: 0; }
+.settings-tab-empty { margin: var(--sp-3) 0; color: var(--s-text-muted); }
+@media (max-width: 639.98px) {
+  .settings-hub-tabs .mcp-tab, .settings-hub-tabs .mcp-tab-menu-button { min-height: var(--tap-min); }
+}
 .local-data-row .local-data-delete { min-height: var(--tap-min); }
 .theme-row .segmented { display: flex; flex-wrap: wrap; }
