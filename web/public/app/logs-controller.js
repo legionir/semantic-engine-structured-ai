@@ -24,6 +24,23 @@ let badgeTimer = null;
 let badgeDisabled = false;
 /* the timer of a Clear that still waits on its Undo */
 let pendingClear = null;
+let logsRequest = 0;
+
+function adoptGeneration(target, summary) {
+    const generation = summary?.generation;
+    if (generation == null || target.generation === generation) return false;
+    if (pendingClear && pendingClear.generation !== generation) {
+        clearTimeout(pendingClear.timer);
+        pendingClear = null;
+    }
+    target.generation = generation;
+    target.entries = [];
+    target.expanded.clear();
+    target.appliedThrough = 0;
+    target.clearedThrough = 0;
+    target.seenId = 0;
+    return true;
+}
 
 
 function logs() {
@@ -65,7 +82,7 @@ function addEntries(incoming) {
 
 /* Preserve streamed entries newer than a response's snapshot. */
 function applyClear(target, through, summary) {
-    if (!Number.isSafeInteger(through) || through <= 0) return false;
+    if (!Number.isSafeInteger(through) || through <= 0 || summary?.generation !== target.generation) return false;
     target.appliedThrough = Math.max(target.appliedThrough || 0, through);
     target.entries = target.entries.filter(entry => entry.id > target.appliedThrough);
     target.expanded = new Set([...target.expanded].filter(id => id > target.appliedThrough));
@@ -85,6 +102,8 @@ function applyClear(target, through, summary) {
 export async function refreshLogs(incremental = false) {
 
     const target = logs();
+    const request = ++logsRequest;
+    const generation = target.generation;
     target.loading = !incremental;
     touch("logs");
 
@@ -92,6 +111,7 @@ export async function refreshLogs(incremental = false) {
     const after = incremental ? Math.max(maxId(target.entries), beforeClear) : 0;
     const result = await apiRequest(`/api/logs${query({ after: after || undefined })}`);
 
+    if (request !== logsRequest || target.generation !== generation) return false;
     target.loading = false;
 
     if (!result.ok) {
@@ -101,11 +121,14 @@ export async function refreshLogs(incremental = false) {
     }
 
     target.error = null;
-    if ((target.appliedThrough || 0) !== beforeClear) { touch("logs"); return false; }
-    const future = target.entries.filter(entry => entry.id > (result.payload.summary?.last_id || 0));
+    const summary = result.payload.summary;
+    if (incremental && summary?.generation != null && summary.generation !== generation) return refreshLogs(false);
+    if (!incremental) adoptGeneration(target, summary);
+    if (target.generation === generation && (target.appliedThrough || 0) !== beforeClear) { touch("logs"); return false; }
+    const future = target.entries.filter(entry => entry.id > (summary?.last_id || 0));
     if (!incremental) target.entries = [];
     addEntries(result.payload.entries || []);
-    target.summary = result.payload.summary || target.summary;
+    target.summary = summary || target.summary;
     if (!incremental) addEntries(future);
     markSeen();
     state.logsModal?.setSubtitle(logsSubtitle(target));
@@ -136,9 +159,10 @@ function openStream() {
     let first = true;
 
     stream = openSideStream("/api/logs/stream");
+    const source = stream;
 
     stream.onmessage = message => {
-
+        if (stream !== source) return;
         let data;
         try {
             data = JSON.parse(message.data);
@@ -149,7 +173,11 @@ function openStream() {
         if (data.type === "snapshot") {
             target.live = true;
             /* a reconnect: fetch what arrived while the stream was down */
-            if (!first) refreshLogs(true);
+            if (data.summary?.generation != null && data.summary.generation !== target.generation) {
+                adoptGeneration(target, data.summary);
+                target.summary = data.summary;
+                void refreshLogs(false);
+            } else if (!first) void refreshLogs(true);
             first = false;
         } else if (data.type === "entry" && data.entry) {
             addEntries([data.entry]);
@@ -163,6 +191,7 @@ function openStream() {
     };
 
     stream.onerror = () => {
+        if (stream !== source) return;
         target.live = false;
         touch("logs");
     };
@@ -223,7 +252,7 @@ const actions = {
         target.clearedThrough = through;
         touch("logs");
 
-        const operation = { timer: null };
+        const operation = { timer: null, generation };
         pendingClear = operation;
         const undo = () => {
             if (pendingClear !== operation || operation.timer === null) return;
@@ -236,12 +265,14 @@ const actions = {
         operation.timer = setTimeout(async () => {
             operation.timer = null;
             const result = await apiRequest(`/api/logs?${params}`, { method: "DELETE" });
+            if (pendingClear !== operation || target.generation !== generation) return;
             pendingClear = null;
             target.clearedThrough = 0;
             if (!result.ok) target.error = result.error;
+            else if (applyClear(target, through, result.payload?.summary)) target.error = null;
             else {
-                applyClear(target, through, result.payload.summary);
-                target.error = null;
+                target.error = "The server did not confirm this log generation. Refresh to verify what remains.";
+                void refreshLogs(false);
             }
             state.logsModal?.setSubtitle(logsSubtitle(target));
             touch("logs");

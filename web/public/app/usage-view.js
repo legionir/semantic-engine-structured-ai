@@ -232,7 +232,7 @@ export function UsageBody({ view, actions }) {
 
 function selectionKey(view) {
     const conversation = view.range === "conversation" ? conversationTurns(state.messages) : null;
-    return JSON.stringify([state.projectNavigation, state.currentProjectId, view.range, view.runId,
+    return JSON.stringify([state.projectNavigation, state.currentProjectId, view.range, view.runId, view.runId ? state.currentRunId : null,
         conversation ? state.session?.id || null : null, conversation?.turnIds || null]);
 }
 
@@ -245,6 +245,7 @@ async function refresh() {
     const view = usage();
     const handle = usageHandle;
     const request = ++usageRequest;
+    if (view.runId !== state.currentRunId) view.runId = null;
     const key = selectionKey(view);
     const projectId = state.currentProjectId || null;
     const conversation = view.range === "conversation" ? conversationTurns(state.messages) : null;

@@ -153,11 +153,13 @@ export function loadProviderModels(id, { refresh = false } = {}) {
 
     /* while a list loads, an earlier SUCCESSFUL list stays on screen; a
        failure never leaves an empty list looking like "no models" */
-    state.providerModels[id] = { models: cached?.models || [], error: null, errorKind: null, loading: true, expiresAt: 0, fetchedAt: cached?.fetchedAt || null };
+    const request = { models: cached?.models || [], error: null, errorKind: null, loading: true, expiresAt: 0, fetchedAt: cached?.fetchedAt || null };
+    state.providerModels[id] = request;
 
     apiFetch(`/api/models?provider=${encodeURIComponent(id)}${refresh ? "&refresh=1" : ""}`)
         .then(async response => {
             const payload = await response.json().catch(() => ({}));
+            if (state.providerModels[id] !== request) return;
             if (!response.ok) throw Object.assign(new Error(payload.error || `HTTP ${response.status}`), { kind: payload.kind || null });
             if (!Array.isArray(payload.models)) throw Object.assign(new Error("the endpoint sent no model list"), { kind: "bad_response" });
             state.providerModels[id] = {
@@ -170,6 +172,7 @@ export function loadProviderModels(id, { refresh = false } = {}) {
             };
         })
         .catch(error => {
+            if (state.providerModels[id] !== request) return;
             state.providerModels[id] = {
                 models: state.providerModels[id]?.models || [],
                 error: error.message || "could not load models",

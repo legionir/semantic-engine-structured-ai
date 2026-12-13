@@ -229,8 +229,11 @@ async function resetSetting(setting) {
 }
 
 
-export async function loadSettings() {
+let settingsRequest = 0;
 
+export async function loadSettings() {
+    const request = ++settingsRequest;
+    const revision = state.providerSettingsRevision;
     if (state.settings.length === 0) {
         state.settingsLoading = true;
         touch("settings");
@@ -240,13 +243,16 @@ export async function loadSettings() {
         const response = await apiFetch("/api/settings");
         if (!response.ok) return;
         const payload = await response.json();
-        if (!Array.isArray(payload.settings)) return;
-        state.settings = payload.settings;
+        if (request !== settingsRequest || !Array.isArray(payload.settings)) return;
+        const confirmedProvider = state.settings.find(item => item.key === "PROVIDERS");
+        state.settings = revision !== state.providerSettingsRevision && confirmedProvider
+            ? payload.settings.map(item => item.key === "PROVIDERS" ? confirmedProvider : item)
+            : payload.settings;
     } catch {
         /* the modal keeps the list it has; Reload tries again */
         return;
     } finally {
-        state.settingsLoading = false;
+        if (request === settingsRequest) state.settingsLoading = false;
     }
 
     touch("settings");

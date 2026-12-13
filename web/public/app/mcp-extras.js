@@ -139,6 +139,7 @@ export function createExtrasActions({ state, touch, refreshMcp }) {
             if (!scope) return;
             const { name } = server;
             const owner = state.mcp;
+            const navigation = state.projectNavigation;
             rowError(name, null);
 
             /* opened first, so the browser does not treat it as a pop-up */
@@ -151,7 +152,7 @@ export function createExtrasActions({ state, touch, refreshMcp }) {
 
             const result = await request(`/api/mcp/${encodeURIComponent(name)}/oauth/start`, { method: "POST", body: JSON.stringify(scope) });
 
-            if (state.mcp !== owner) { popup?.close(); return; }
+            if (state.mcp !== owner || (scope.project_id && navigation !== state.projectNavigation)) { popup?.close(); return; }
             if (!result.ok) {
                 if (popup) popup.close();
                 rowError(name, result.error);

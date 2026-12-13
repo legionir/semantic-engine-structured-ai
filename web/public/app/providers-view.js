@@ -55,11 +55,15 @@ function mutateProvider(id, method, body, suffix = "") {
     const request = mutationTail.then(async () => {
         const result = await apiRequest(`${providerPath(id)}${suffix}`, { method, json: body });
         const setting = result.payload?.setting;
-        if (result.ok && setting?.key === "PROVIDERS") {
+        const confirmed = method === "DELETE" ? result.payload?.provider === null
+            : result.payload?.provider?.id === id && (suffix === "/enabled" || result.payload.revision != null);
+        if (result.ok && confirmed && setting?.key === "PROVIDERS") {
             state.settings = state.settings.map(item => item.key === "PROVIDERS" ? setting : item);
+            state.providerSettingsRevision = (state.providerSettingsRevision || 0) + 1;
             state.modelCatalog = null;
             state.modelCatalogResult = null;
-            forgetProviderModels();
+            state.modelCatalogLoading = false;
+            delete state.providerModels[id];
             sectionError = null;
             touch("settings");
         }

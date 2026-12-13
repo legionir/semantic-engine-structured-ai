@@ -236,6 +236,37 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(server.calls.length, before, "no more polling once the log is forbidden");
     });
 
+    await test("a confirmed log generation replacement does not accept an old clear result", async () => {
+        const id = 1;
+        const newEntry = { id, at: "2026-11-25T10:02:00.000Z", level: "info", source: "run", message: "Log after service restart" };
+        let finish;
+        server.on("DELETE", "/api/logs", () => new Promise(resolve => { finish = resolve; }));
+        state.logs.undoMs = 15;
+        try {
+            server.on("GET", "/api/logs", () => ({ entries: logEntries, summary: summary() }));
+            document.getElementById("logsButton").dispatch("click");
+            await waitFor(() => dialog("logs")?.querySelector(".logs-clear") && state.logs.live === false, { label: "log actions" });
+            await settle();
+            const stream = console_.streams.at(-1);
+            const oldGeneration = state.logs.generation;
+            assert.ok(oldGeneration);
+            dialog("logs").querySelector(".logs-clear").dispatch("click");
+            await waitFor(() => typeof finish === "function", { label: "previous-generation clear request" });
+            const nextSummary = { counts: { debug: 0, info: 1, warn: 0, error: 0 }, sources: ["run"], total: 1, last_id: id, generation: "new-store" };
+            server.on("GET", "/api/logs", () => ({ entries: [newEntry], summary: nextSummary }));
+            deliver(stream, { type: "snapshot", summary: nextSummary });
+            await waitFor(() => dialog("logs")?.textContent.includes(newEntry.message), { label: "fresh generation with smaller IDs" });
+            finish({ ok: true, through: 6, summary: { ...nextSummary, last_id: 6, generation: oldGeneration } });
+            await settle();
+            assert.equal(state.logs.generation, "new-store");
+            assert.match(dialog("logs").querySelector(".log-message").textContent, /Log after service restart/);
+        } finally {
+            finish?.({});
+            state.logs.undoMs = 6000;
+            close("logs");
+        }
+    });
+
     await test("panel errors are reported once each, and opaque cross-origin errors are skipped", async () => {
         const target = new window.EventTarget();
         server.on("POST", "/api/logs", () => ({ __status: 201, body: { id: 9 } }));
