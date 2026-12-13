@@ -180,7 +180,7 @@ async function main() {
 
         scheduler.tick(at("2026-11-25T02:00:20Z"));
         assert.strictEqual(fake.started.length, 1);
-        assert.deepStrictEqual(fake.started[0].options, { projectId: "prj-a", kind: "schedule", runFlags: { approvalPolicy: { mode: "auto", threshold: "high" } } });
+        assert.deepStrictEqual(fake.started[0].options, { projectId: "prj-a", kind: "schedule", projectAccess: null, runFlags: { approvalPolicy: { mode: "auto", threshold: "high" } } });
         assert.strictEqual(scheduler.isRunning(job.id), true);
         assert.strictEqual(scheduler.view(Store.get(job.id)).running, true);
 

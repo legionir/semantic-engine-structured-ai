@@ -30,7 +30,7 @@ test("the repository passes: no core cycle, one facade, budgeted lazy requires, 
     const result = arch.check();
     assert.deepEqual(result.problems, []);
     assert.ok(result.entries.length <= arch.maxEntryPoints());
-    assert.deepEqual(result.entries, ["agent/index.js"]);
+    assert.deepEqual(result.entries, ["agent/index.js", "agent/mcp/McpRegistryInstall.js"]);
 });
 
 test("the facade is lazy: requiring it loads no runtime module", () => {

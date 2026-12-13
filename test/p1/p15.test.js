@@ -164,13 +164,15 @@ async function main() {
 
             assert.equal(child.status, 0, child.stdout + child.stderr);
 
-            const env = runner.childEnvironment({ PATH: "x", tmp: "a", Temp: "b", TMPDIR: "c" }, "win32");
-            assert.deepEqual(Object.keys(env).filter(key => /^te?mp(dir)?$/i.test(key)).sort(), ["TEMP", "TMP"]);
-            assert.equal(env.TEMP, runner.canonicalTemp());
+            const env = runner.childEnvironment({ PATH: "x", tmp: "a", Temp: "b", TMPDIR: "c" }, "win32", dir);
+            assert.deepEqual(Object.keys(env).filter(key => /^te?mp(dir)?$/i.test(key)).sort(), ["TEMP", "TMP", "TMPDIR"]);
+            assert.equal(env.TEMP, path.join(dir, "tmp"));
+            assert.equal(env.TMP, env.TEMP);
+            assert.equal(env.TMPDIR, env.TEMP);
 
-            const posix = runner.childEnvironment({ PATH: "x", TMPDIR: "c" }, "linux");
-            assert.equal(posix.TMPDIR, runner.canonicalTemp());
-            assert.equal(runner.childEnvironment({ STRUCTURED_AI_DATA_HOME: "/home/me/.local/share/structured-ai" }, "linux", "/tmp/d").STRUCTURED_AI_DATA_HOME, "/tmp/d", "a test file never sees the real data home");
+            const posix = runner.childEnvironment({ PATH: "x", TMPDIR: "c" }, "linux", dir);
+            assert.equal(posix.TMPDIR, path.join(dir, "tmp"));
+            assert.equal(runner.childEnvironment({ STRUCTURED_AI_DATA_HOME: "/home/me/.local/share/structured-ai" }, "linux", dir).STRUCTURED_AI_DATA_HOME, path.join(dir, "data"), "a test file never sees the real data home");
 
         } finally {
 
