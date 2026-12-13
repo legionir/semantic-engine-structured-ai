@@ -2,10 +2,10 @@
 
 Tool: `npm run test:visual` → `ci/visual/capture-after.js` (F0-5).
 Puppeteer-core + system Chrome on the project server (playwright is not installed).
-Matrix: 360x800, 390x844, 412x915 x light/dark = 42 shots in `screenshots/after/` + `_audit.json`.
+Current matrix: phones (360, 390, 412), tablet (768), desktop (1440), light and dark = 62 shots in `screenshots/after/` + `_audit.json`. The visual gate requires every filename in `ci/visual/shot-manifest.js` in both fresh and baseline directories.
 Server: ephemeral (temp workspace/data, stub model, fixed token).
 
-## Results
+## Initial phone-only results
 - hOverflow: false on all 42 shots (no page overflow at 360px+).
 - console errors: none, except one 404 on light-360-home-dashboard (asset; TBD).
 - tinyText (<12px computed): 0 on home pages; 2-7 on console pages (mono metadata/xterm vendor CSS).

@@ -21,6 +21,7 @@
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const { expectedShots } = require("./shot-manifest");
 
 
 function usageError(message) {
@@ -248,7 +249,7 @@ function renderReport({ thresholdPct, shots, failed }) {
         const detail = shot.status === "pass"
             ? `${shot.pct.toFixed(3)}% changed`
             : escapeHtml(shot.error || `${shot.pct.toFixed(3)}% changed`);
-        const images = shot.status === "missing-baseline" || shot.status === "unreadable"
+        const images = shot.status === "unreadable" || shot.status.startsWith("missing-") || shot.status === "unexpected"
             ? ""
             : `<a href="fresh/${escapeHtml(shot.file)}"><img src="fresh/${escapeHtml(shot.file)}" loading="lazy" alt="fresh"></a>` +
               `<a href="baseline/${escapeHtml(shot.file)}"><img src="baseline/${escapeHtml(shot.file)}" loading="lazy" alt="baseline"></a>`;
@@ -268,26 +269,36 @@ function listPngFiles(directory) {
 }
 
 
-/* Compares every fresh PNG with its baseline twin. Never throws for bad
-   inputs: every problem becomes a failing shot entry. */
-function diffDirs({ freshDir, baselineDir, outDir, thresholdPct }) {
+/* Every manifest entry needs a readable PNG on both sides. Extra names
+   also fail so a renamed or stale capture cannot pass silently. */
+function diffDirs({ freshDir, baselineDir, outDir, thresholdPct, expected = expectedShots }) {
 
-    const freshFiles = listPngFiles(freshDir);
+    if (!Array.isArray(expected) || expected.length === 0 || new Set(expected).size !== expected.length ||
+        !expected.every(name => typeof name === "string" && /^[a-z0-9][a-z0-9._-]*\.png$/i.test(name))) {
+        throw new Error("visual manifest must contain unique PNG basenames");
+    }
+    const required = new Set(expected);
+    const freshFiles = new Set(listPngFiles(freshDir));
     const baselineFiles = new Set(listPngFiles(baselineDir));
     const shots = [];
 
     fs.mkdirSync(path.join(outDir, "fresh"), { recursive: true });
     fs.mkdirSync(path.join(outDir, "baseline"), { recursive: true });
 
-    for (const file of freshFiles) {
-        fs.copyFileSync(path.join(freshDir, file), path.join(outDir, "fresh", file));
-
-        if (!baselineFiles.has(file)) {
-            shots.push({ file, status: "missing-baseline", changed: 0, total: 0, pct: 100, error: "no baseline shot with this name" });
+    const failure = (file, status, error) => ({ file, status, changed: 0, total: 0, pct: 100, error });
+    for (const file of new Set([...freshFiles, ...baselineFiles])) {
+        if (!required.has(file)) shots.push(failure(file, "unexpected", "not declared in the expected screenshot manifest"));
+    }
+    for (const file of expected) {
+        const hasFresh = freshFiles.has(file);
+        const hasBaseline = baselineFiles.has(file);
+        if (hasFresh) fs.copyFileSync(path.join(freshDir, file), path.join(outDir, "fresh", file));
+        if (hasBaseline) fs.copyFileSync(path.join(baselineDir, file), path.join(outDir, "baseline", file));
+        if (!hasFresh || !hasBaseline) {
+            const missing = !hasFresh && !hasBaseline ? "both" : !hasFresh ? "fresh" : "baseline";
+            shots.push(failure(file, `missing-${missing}`, `expected screenshot missing from ${missing === "both" ? "both directories" : `${missing} directory`}`));
             continue;
         }
-
-        fs.copyFileSync(path.join(baselineDir, file), path.join(outDir, "baseline", file));
 
         const fresh = decodePng(fs.readFileSync(path.join(freshDir, file)));
         const baseline = decodePng(fs.readFileSync(path.join(baselineDir, file)));

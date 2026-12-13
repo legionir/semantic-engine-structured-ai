@@ -5,6 +5,7 @@
 /* audit (overflow, small targets, tiny text, clipped labels, console errors) */
 /* and writes PNGs + _audit.json + report to docs/audit-evidence/screenshots/after. */
 const assert = require("assert");
+const { WIDTHS, THEMES, PAGE_NAMES, NARROW_TABS, WIDE_TABS, expectedShots } = require("./shot-manifest");
 const fs = require("fs");
 const http = require("http");
 const os = require("os");
@@ -15,22 +16,22 @@ const { useTestModels } = require(path.join(REPO, "test", "helpers", "test-model
 const OUT = process.argv[2] || path.join(REPO, "docs", "audit-evidence", "screenshots", "after");
 const TOKEN = "testtoken-after1";
 /* Q7-6: phones + tablet/desktop widths in one baseline run. */
-const WIDTHS = [360, 390, 412, 768, 1440];
 const HEIGHTS = { 360: 800, 390: 844, 412: 915, 768: 1024, 1440: 900 };
-const THEMES = ["light", "dark"];
 function findBrowser() {
   return [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter(Boolean).find(f => f && fs.existsSync(f)) || null; // existsSync returns false (never throws) for missing paths
 }
 /* optional peer: neither package is a dependency, so missing module is a normal skip, not an error. */
 function loadPuppeteer() { for (const n of ["puppeteer-core", "puppeteer"]) { try { return require(n); } catch { /* not installed: fall through to null */ } } return null; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const PAGES = [
-  ["home-dashboard", "/?token=" + TOKEN],
-  ["home-chat", "/?tab=chat&token=" + TOKEN],
-  ["home-projects", "/?tab=projects&token=" + TOKEN],
-  ["console-chat", "/console?token=" + TOKEN],
-];
-const CLICKS = [["console-terminal", "#tabTerminal"], ["console-files", "#tabFiles"], ["console-more", "#tabMore"]];
+const PAGE_ROUTES = {
+  "home-dashboard": "/?",
+  "home-chat": "/?tab=chat&",
+  "home-projects": "/?tab=projects&",
+  "console-chat": "/console?"
+};
+const TAB_SELECTORS = { "console-terminal": "#tabTerminal", "console-files": "#tabFiles", "console-more": "#tabMore" };
+const PAGES = PAGE_NAMES.map(name => [name, PAGE_ROUTES[name] + "token=" + TOKEN]);
+const CLICKS = NARROW_TABS.map(name => [name, TAB_SELECTORS[name]]);
 /* The terminal tab is ready once its session is connected and the shell
    prompt has been drawn (the connection starts "idle", so waiting for idle
    never ended). xterm draws rows as DOM text; the prompt is "$ ". */
@@ -181,10 +182,25 @@ async function main() {
       /* Q7-6: phones keep the bottom-tab clicks; at >=768px the console uses the
          desktop side nav, so the mobile tab selectors do not exist — capture the
          console once as console-wide instead of forcing clicks that cannot work. */
-      if (!wide) { for (const [n, sel] of CLICKS) { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await sleep(1200); try { await page.click(sel, { timeout: 4000 }); } catch (e) { report.push({ file: `${theme}-${w}-${n}.png`, clickErr: String(e.message || e).slice(0, 120) }); } if (n === "console-terminal") { try { await waitTerminal(page); } catch (err) { console.error("visual terminal wait timed out:", err.message); } try { await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }); } catch (err) { console.error("visual blur failed:", err.message); } } await shot(n); } }
-      else { await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" }); await shot("console-wide"); }
+      if (!wide) {
+        for (const [name, selector] of CLICKS) {
+          await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" });
+          await sleep(1200);
+          await page.waitForSelector(selector, { visible: true, timeout: 4000 });
+          await page.click(selector);
+          if (name === "console-terminal") {
+            await waitTerminal(page);
+            await page.evaluate(() => document.activeElement?.blur());
+          }
+          await shot(name);
+        }
+      } else {
+        await page.goto(B + "/console?token=" + TOKEN, { waitUntil: "load" });
+        await shot(WIDE_TABS[0]);
+      }
       await page.close();
     } }
+    assert.deepEqual(report.map(item => item.file).sort(), [...expectedShots].sort(), "capture must produce each expected shot once");
     fs.writeFileSync(path.join(OUT, "_audit.json"), JSON.stringify(report, null, 1));
     const bad = report.filter(r => r.hOverflow || (r.errors && r.errors.length) || r.tinyText > 0);
     console.log(`captured ${report.length} shots; pages with overflow/errors/tiny-text: ${bad.length}`);
