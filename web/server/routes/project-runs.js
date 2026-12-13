@@ -13,6 +13,7 @@
 | is not one of its routes, so the next group gets it.
 */
 
+const { RunProjectAccess } = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 
@@ -43,6 +44,8 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         requireRecord,
         suffix
     } = project;
+
+    const projectAccess = RunProjectAccess.fromClaims(request.claims, projectId);
 
     if (suffix === "/cancel" && req.method === "POST") {
 
@@ -163,7 +166,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
             try {
 
                 const item =
-                    projectQueue.add(projectId, task, { reasoningEffort, runFlags });
+                    projectQueue.add(projectId, task, { reasoningEffort, runFlags, projectAccess });
 
                 sendJson(res, 202, {
                     accepted: true,
@@ -209,7 +212,8 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
             projectId: record.id,
             reasoningEffort,
             runFlags,
-            schedulerTicket: admission.ticket
+            schedulerTicket: admission.ticket,
+            projectAccess
         }).catch(error => {
             shared.logs?.error("task", error?.message || "project task failed", {
                 project_id: record.id,

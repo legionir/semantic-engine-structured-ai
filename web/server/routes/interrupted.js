@@ -66,7 +66,7 @@ module.exports = async function InterruptedRoutes(shared, request) {
 
             const body = await readBody(req);
 
-            sendJson(res, 202, await interrupted.resume(id, { message: body.message }));
+            sendJson(res, 202, await interrupted.resume(id, { message: body.message, projectAccess: core.RunProjectAccess.fromClaims(claims, entry.project_id) }));
             return true;
         }
 

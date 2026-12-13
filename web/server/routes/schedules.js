@@ -162,7 +162,7 @@ module.exports = async function ScheduleRoutes(ctx, request) {
 
         if (refuse(consoleAuth.authorize(claims, { projectId: job.project_id, permission: "project:write" }))) return true;
 
-        sendJson(res, 202, scheduler.fire(job, "manual"));
+        sendJson(res, 202, scheduler.fire(job, "manual", { projectAccess: core.RunProjectAccess.fromClaims(claims, job.project_id) }));
         return true;
     }
 

@@ -69,7 +69,7 @@ module.exports = function createUpdater(shared, { install = INSTALL } = {}) {
         const saved = [];
         const take = (projectId, holder) => {
             if (holder && Array.isArray(holder.queue) && holder.queue.length > 0) {
-                saved.push({ project_id: projectId, items: holder.queue.map(item => ({ text: item.text, reasoningEffort: item.reasoningEffort, runFlags: item.runFlags, kind: item.kind })) });
+                saved.push({ project_id: projectId, items: holder.queue.map(item => ({ text: item.text, reasoningEffort: item.reasoningEffort, runFlags: item.runFlags, projectAccess: item.projectAccess, kind: item.kind })) });
             }
         };
 
@@ -96,7 +96,7 @@ module.exports = function createUpdater(shared, { install = INSTALL } = {}) {
 
         for (const group of Array.isArray(saved) ? saved : []) {
             try {
-                for (const item of group.items || []) shared.projectQueue.add(group.project_id || null, item.text, item);
+                for (const item of group.items || []) shared.projectQueue.add(group.project_id || null, item.text, { ...item, projectAccess: Object.hasOwn(item, "projectAccess") ? item.projectAccess : core.RunProjectAccess.restrict(group.project_id) });
                 shared.projectQueue.setPaused(group.project_id || null, true);
             } catch (error) {
                 core.LogStore.logs.warn("update", `queued messages of ${group.project_id || "the console"} were not restored: ${error.message}`);

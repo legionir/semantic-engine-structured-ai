@@ -75,7 +75,7 @@ module.exports = function createScheduler(shared) {
     }
 
     /* starts one run of a job now; resolves once it has started (or was skipped) */
-    function fire(job, trigger) {
+    function fire(job, trigger, { projectAccess = null } = {}) {
 
         if (running.has(job.id)) return skip(job, trigger, "the previous run is still going");
         if (conversations.busy(job.project_id)) return skip(job, trigger, "the project was busy with another run");
@@ -94,6 +94,7 @@ module.exports = function createScheduler(shared) {
         startTask(job.task, {
             projectId: job.project_id,
             kind: "schedule",
+            projectAccess,
             runFlags: { approvalPolicy: { ...job.approval } }
         }).then(() => {
             const conv = conversations.get(job.project_id);

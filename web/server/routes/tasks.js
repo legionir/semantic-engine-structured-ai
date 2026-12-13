@@ -136,6 +136,8 @@ module.exports = async function TasksRoutes(shared, request) {
         url
     } = request;
 
+    const projectAccess = core.RunProjectAccess.fromClaims(claims, null);
+
     /* ---------------------------------------------- @ completion */
 
     if (
@@ -280,7 +282,7 @@ module.exports = async function TasksRoutes(shared, request) {
 
             try {
 
-                const item = projectQueue.add(null, task, { reasoningEffort, runFlags });
+                const item = projectQueue.add(null, task, { reasoningEffort, runFlags, projectAccess });
 
                 sendJson(res, 202, {
                     accepted: true,
@@ -320,7 +322,7 @@ module.exports = async function TasksRoutes(shared, request) {
 
         /* the run continues in the background */
 
-        startTask(task, { reasoningEffort, runFlags }).catch(error => {
+        startTask(task, { reasoningEffort, runFlags, projectAccess }).catch(error => {
             shared.logs?.error("task", error?.message || "background task failed", {
                 status: error?.status || 500
             });

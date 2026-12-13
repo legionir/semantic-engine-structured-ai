@@ -129,6 +129,7 @@ function createAdapter(shared, claims) {
 
             allow(projectId, "project:write");
 
+            const projectAccess = core.RunProjectAccess.fromClaims(claims, projectId);
             const runFlags = planFirst ? { planMode: true } : {};
 
             if (projectSlotBusy(projectId)) {
@@ -137,7 +138,7 @@ function createAdapter(shared, claims) {
                     throw httpError(409, `project ${projectId} already has a run in progress`);
                 }
 
-                const item = projectQueue.add(projectId, task, { runFlags });
+                const item = projectQueue.add(projectId, task, { runFlags, projectAccess });
 
                 return { accepted: true, queued: true, queued_message: item.id || null, project_id: projectId };
             }
@@ -154,7 +155,8 @@ function createAdapter(shared, claims) {
             const work = startTask(task, {
                 projectId,
                 runFlags,
-                schedulerTicket: admission.ticket
+                schedulerTicket: admission.ticket,
+                projectAccess
             }).catch(core.LogStore.logs.failed("mcp", "a task started over MCP failed"));
 
             running.set(projectId, work);

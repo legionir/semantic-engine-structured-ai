@@ -247,7 +247,9 @@ module.exports = function createInterruptedRuns(shared) {
         const started =
             shared.startTask(task, {
                 ...(projectId ? { projectId } : {}),
-                kind: "resume"
+                kind: "resume",
+                projectAccess: options.projectAccess || session.project_access ||
+                    (Object.hasOwn(session, "project_access") ? null : core.RunProjectAccess.restrict(projectId))
             });
 
         BestEffort.observed(started);

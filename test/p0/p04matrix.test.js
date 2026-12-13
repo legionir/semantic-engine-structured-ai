@@ -422,7 +422,7 @@ async function main() {
                 }
 
                 const own = await as(token, "GET", `/api/projects/prj-a${suffix}`);
-                if (!own.status || own.status === 401 || own.status === 403) {
+                if (own.status !== 200) {
                     failures.push(`${token.slice(0, 18)} GET prj-a${suffix} -> ${own.status || own.error}`);
                 }
             }

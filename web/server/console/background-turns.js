@@ -56,6 +56,10 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
             stopRequested: false
         });
 
+        if (conv.session) {
+            if (runOptions.projectAccess && !conv.session.project_access) conv.history = [];
+            conv.session.project_access ||= runOptions.projectAccess || null;
+        }
         rememberPlan(conv, runOptions);
 
         /* one counter for every turn the console starts keeps ids unique */
@@ -89,6 +93,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
                     projectId,
                     ...(runOptions.reasoningEffort ? { reasoning_effort: runOptions.reasoningEffort } : {}),
                     ...(runOptions.schedulerTicket ? { scheduler_ticket: runOptions.schedulerTicket } : {}),
+                    project_access: conv.session?.project_access || runOptions.projectAccess,
                     ...runFlagOptions(runOptions.runFlags)
                 });
 
@@ -191,6 +196,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
                     projectId,
                     reasoningEffort: next.reasoningEffort,
                     runFlags: next.runFlags,
+                    projectAccess: next.projectAccess,
                     kind: next.kind,
                     fromQueue: true
                 });

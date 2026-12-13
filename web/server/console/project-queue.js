@@ -138,6 +138,7 @@ module.exports = function createProjectQueue(shared) {
             text,
             reasoningEffort: options.reasoningEffort || null,
             runFlags: options.runFlags && Object.keys(options.runFlags).length > 0 ? { ...options.runFlags } : null,
+            projectAccess: options.projectAccess || null,
             kind: options.kind || "message",
             createdAt: now,
             updatedAt: now
@@ -155,7 +156,7 @@ module.exports = function createProjectQueue(shared) {
     }
 
 
-    function edit(projectId, id, text) {
+    function edit(projectId, id, text, projectAccess) {
 
         const conv = holderOf(projectId);
         const item = conv ? conv.queue.find(entry => entry.id === id) : null;
@@ -165,6 +166,7 @@ module.exports = function createProjectQueue(shared) {
         }
 
         item.text = text;
+        item.projectAccess ||= projectAccess || null;
         item.updatedAt = Date.now();
 
         changed(conv);
@@ -281,7 +283,7 @@ module.exports = function createProjectQueue(shared) {
 
 
     /* hands a correction to the running turn; null when nothing is running */
-    function offerCorrection(projectId, text) {
+    function offerCorrection(projectId, text, projectAccess) {
 
         const conv = conversations.get(projectId);
 
@@ -291,7 +293,7 @@ module.exports = function createProjectQueue(shared) {
 
         const context = runContextFor(conv);
 
-        if (!context) {
+        if (!context || (projectAccess && !context.projectAccess)) {
             return null;
         }
 
@@ -333,6 +335,7 @@ module.exports = function createProjectQueue(shared) {
                     id: correction.id || `c${++conv.queueSeq}-${now.toString(36)}`,
                     text: correction.text,
                     reasoningEffort: null,
+                    projectAccess: context.projectAccess,
                     kind: "correction",
                     createdAt: correction.at || now,
                     updatedAt: now

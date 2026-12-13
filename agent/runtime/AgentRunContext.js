@@ -34,7 +34,8 @@ class AgentRunContext {
         planMode = false,
         goal = null,
         maxCostUsd = null,
-        approvalPolicy = null
+        approvalPolicy = null,
+        projectAccess = null
     } = {}) {
 
         this.runId = runId;
@@ -42,6 +43,7 @@ class AgentRunContext {
         /* The ProjectContext this run is scoped to (Phase 2); null when
            a project could not be resolved or the phase-2 mode is legacy. */
         this.project = project;
+        Object.defineProperty(this, "projectAccess", { value: projectAccess, enumerable: false });
 
         this.task = task;
 

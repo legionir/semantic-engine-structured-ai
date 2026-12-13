@@ -85,6 +85,7 @@ module.exports = function createTaskRunner(shared) {
                         projectQueue.add(runOptions.projectId || null, task, {
                             reasoningEffort: runOptions.reasoningEffort,
                             runFlags: runOptions.runFlags,
+                            projectAccess: runOptions.projectAccess,
                             kind: runOptions.kind,
                             front: true
                         });
@@ -169,6 +170,8 @@ module.exports = function createTaskRunner(shared) {
 
         rememberPlan(state, runOptions);
 
+        if (runOptions.projectAccess && !state.session.project_access) state.history = [];
+        state.session.project_access ||= runOptions.projectAccess || null;
         state.task = task;
         state.answer = null;
         state.error = null;
@@ -236,6 +239,7 @@ module.exports = function createTaskRunner(shared) {
                     ...(runOptions.reasoningEffort
                         ? { reasoning_effort: runOptions.reasoningEffort }
                         : {}),
+                    project_access: state.session.project_access,
                     ...runFlagOptions(runOptions.runFlags)
                 });
 
@@ -435,6 +439,7 @@ module.exports = function createTaskRunner(shared) {
                     projectId: nextProjectId,
                     reasoningEffort: next.reasoningEffort,
                     runFlags: next.runFlags,
+                    projectAccess: next.projectAccess,
                     kind: next.kind,
                     fromQueue: true
                 });
