@@ -31,8 +31,6 @@
 */
 
 const crypto = require("crypto");
-const fs = require("fs");
-const path = require("path");
 
 const settings = require("../config");
 const { httpTransport } = require("../providers/HttpTransport");
@@ -50,91 +48,15 @@ const expiryMarginMs = () => settings.get("MCP_OAUTH_REFRESH_MARGIN_MS");
 const flowTtlMs = () => settings.get("MCP_OAUTH_FLOW_TTL_MS");
 
 const flows = new Map();
+const flowGenerations = new Map();
 const refreshing = new Map();
 
 
-/* ------------------------------------------------------------- storage */
-
-function metadataFile() {
-
-    return path.join(require("../projects/ProjectStore").resolveDataHome(), "mcp-oauth.json");
-}
-
-
-function readMetadata() {
-
-    try {
-        const document = JSON.parse(fs.readFileSync(metadataFile(), "utf8"));
-        return document && typeof document.servers === "object" && document.servers ? document.servers : {};
-    } catch {
-        return {};
-    }
-}
-
-
-function writeMetadata(servers) {
-
-    const file = metadataFile();
-
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    require("./McpConfigLoader").writePrivateFile(file, `${JSON.stringify({ servers }, null, 2)}\n`);
-}
-
-
-function metadataOf(server) {
-
-    return readMetadata()[server] || null;
-}
-
-
-function saveMetadata(server, patch) {
-
-    const all = readMetadata();
-
-    all[server] = { ...(all[server] || {}), ...patch };
-
-    writeMetadata(all);
-
-    return all[server];
-}
-
-
-/* a secret-store name per server and kind: MCP_OAUTH_<SERVER>_<KIND> */
-function secretName(server, kind) {
-
-    let stem = String(server).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-
-    if (stem.length > 36) {
-        stem = `${stem.slice(0, 27)}_${crypto.createHash("sha256").update(String(server)).digest("hex").slice(0, 8).toUpperCase()}`;
-    }
-
-    return `MCP_OAUTH_${stem || "SERVER"}_${kind}`;
-}
-
-
-function store() {
-
-    return require("../secrets/SecretStore");
-}
-
-
-function readSecret(server, kind) {
-
-    try {
-        return store().resolve(secretName(server, kind));
-    } catch {
-        return null;
-    }
-}
-
-
-function writeSecret(server, kind, value) {
-
-    const name = secretName(server, kind);
-
-    if (value) store().set(name, value);
-    else if (store().has(name)) store().remove(name);
-}
+const storage = require("./McpOAuthStorage");
+const { digest, readMetadata, metadataOf, saveMetadata, writeMetadata, readSecret, writeSecret } = storage;
+const { effectiveProjectId } = require("../runtime/ProjectOverride");
+const { normalizeEndpoint } = require("./transports/HttpTransport");
+const bindingKey = (config, projectId = effectiveProjectId()) => storage.bindingKey(config, projectId, assertHttpUrl, normalizeEndpoint);
 
 
 /* --------------------------------------------------------------- http */
@@ -149,8 +71,10 @@ function assertHttpUrl(rawUrl, label = "OAuth endpoint") {
         throw Object.assign(new Error(`${label} is not a valid URL`), { status: 400 });
     }
 
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-        throw Object.assign(new Error(`${label} must use http or https`), { status: 400 });
+    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+    if ((parsed.protocol !== "https:" && !(parsed.protocol === "http:" && loopback)) ||
+        parsed.username || parsed.password || parsed.hash) {
+        throw Object.assign(new Error(`${label} must be HTTPS (HTTP on loopback only) and have no user info or fragment`), { status: 400 });
     }
 
     return parsed.href;
@@ -269,32 +193,38 @@ function canonicalResource(serverUrl) {
 
 async function discover(serverUrl, { wwwAuthenticate = null, authorizationServer = null } = {}) {
 
-    const server = new URL(serverUrl);
+    const server = new URL(assertHttpUrl(serverUrl, "MCP resource"));
+    const resource = canonicalResource(server.href);
     const candidates = [];
     const hinted = resourceMetadataFrom(wwwAuthenticate);
-
-    if (hinted) candidates.push(hinted);
-
-    const pathPart = server.pathname.replace(/\/$/, "");
-
-    if (pathPart) candidates.push(`${server.origin}/.well-known/oauth-protected-resource${pathPart}`);
-
-    candidates.push(`${server.origin}/.well-known/oauth-protected-resource`);
-
-    let resourceMetadata = null;
-
-    for (const candidate of candidates) {
-        resourceMetadata = await getJson(candidate);
-        if (resourceMetadata && Array.isArray(resourceMetadata.authorization_servers)) break;
-        resourceMetadata = null;
+    if (hinted) {
+        const url = new URL(assertHttpUrl(hinted, "resource metadata"));
+        if (url.origin !== server.origin) throw new Error("resource metadata must share the MCP origin");
+        candidates.push(url.href);
     }
 
-    const issuer =
-        authorizationServer ||
-        (resourceMetadata && resourceMetadata.authorization_servers[0]) ||
-        server.origin;
+    const pathPart = server.pathname.replace(/\/$/, "");
+    if (pathPart) candidates.push(`${server.origin}/.well-known/oauth-protected-resource${pathPart}`);
+    candidates.push(`${server.origin}/.well-known/oauth-protected-resource`);
 
-    const issuerUrl = new URL(issuer);
+    const issuerUrl = new URL(assertHttpUrl(authorizationServer || server.origin, "OAuth issuer"));
+    if (issuerUrl.search) throw new Error("the OAuth issuer may not have a query string");
+    const issuer = canonicalResource(issuerUrl.href);
+    let resourceMetadata = null;
+    for (const candidate of new Set(candidates)) {
+        const entry = await getJson(candidate);
+        if (!entry) continue;
+        if (typeof entry.resource !== "string" || canonicalResource(assertHttpUrl(entry.resource)) !== resource) {
+            throw new Error("OAuth metadata names a different MCP resource");
+        }
+        if (!Array.isArray(entry.authorization_servers) || !entry.authorization_servers.some(value =>
+            typeof value === "string" && canonicalResource(assertHttpUrl(value, "advertised issuer")) === issuer)) {
+            throw new Error("the MCP resource does not advertise the trusted issuer; configure oauth.authorization_server explicitly");
+        }
+        resourceMetadata = entry;
+        break;
+    }
+
     const issuerPath = issuerUrl.pathname.replace(/\/$/, "");
     const asCandidates = [
         `${issuerUrl.origin}/.well-known/oauth-authorization-server${issuerPath}`,
@@ -307,11 +237,18 @@ async function discover(serverUrl, { wwwAuthenticate = null, authorizationServer
 
     for (const candidate of asCandidates) {
         metadata = await getJson(candidate);
-        if (metadata && metadata.authorization_endpoint && metadata.token_endpoint) break;
+        if (metadata) {
+            if (typeof metadata.issuer !== "string" || canonicalResource(assertHttpUrl(metadata.issuer, "OAuth issuer")) !== issuer ||
+                !metadata.authorization_endpoint || !metadata.token_endpoint) {
+                throw new Error("OAuth discovery did not identify the configured issuer and its required endpoints");
+            }
+            break;
+        }
         metadata = null;
     }
 
     if (!metadata) {
+        if (authorizationServer) throw new Error("metadata for the configured OAuth issuer was unavailable");
         /* 2025-03-26: the defaults on the server's own origin */
         metadata = {
             issuer: issuerUrl.origin,
@@ -326,14 +263,21 @@ async function discover(serverUrl, { wwwAuthenticate = null, authorizationServer
         throw Object.assign(new Error(`the authorization server ${metadata.issuer || issuer} does not support PKCE with S256, which OAuth 2.1 requires`), { status: 502 });
     }
 
+    const endpoint = (value, label) => {
+        const checked = new URL(assertHttpUrl(value, label));
+        if (checked.origin !== issuerUrl.origin) {
+            throw new Error(`${label} must use the approved issuer origin`);
+        }
+        return checked.href;
+    };
+
     return {
-        resource: (resourceMetadata && resourceMetadata.resource) || canonicalResource(serverUrl),
+        resource,
         scopes_supported: (resourceMetadata && resourceMetadata.scopes_supported) || metadata.scopes_supported || null,
-        issuer: metadata.issuer || issuer,
-        authorization_endpoint: assertHttpUrl(metadata.authorization_endpoint, "authorization_endpoint"),
-        token_endpoint: assertHttpUrl(metadata.token_endpoint, "token_endpoint"),
-        registration_endpoint: metadata.registration_endpoint ? assertHttpUrl(metadata.registration_endpoint, "registration_endpoint") : null,
-        token_endpoint_auth_methods: metadata.token_endpoint_auth_methods_supported || null
+        issuer,
+        authorization_endpoint: endpoint(metadata.authorization_endpoint, "authorization_endpoint"),
+        token_endpoint: endpoint(metadata.token_endpoint, "token_endpoint"),
+        registration_endpoint: metadata.registration_endpoint ? endpoint(metadata.registration_endpoint, "registration_endpoint") : null
     };
 }
 
@@ -409,11 +353,9 @@ function redirectUriFor(requestBase) {
     const configured = String(settings.get("MCP_OAUTH_REDIRECT_BASE") || "").trim().replace(/\/$/, "");
     const base = configured || String(requestBase || "").replace(/\/$/, "");
 
-    if (!/^https?:\/\//.test(base)) {
-        throw Object.assign(new Error("the console's address is unknown; set MCP_OAUTH_REDIRECT_BASE"), { status: 400 });
-    }
-
-    return `${base}/api/mcp/oauth/callback`;
+    const checked = new URL(assertHttpUrl(base, "console callback base"));
+    if (checked.search) throw new Error("the console callback base must not have a query string");
+    return `${checked.href.replace(/\/$/, "")}/api/mcp/oauth/callback`;
 }
 
 
@@ -431,62 +373,51 @@ function pruneFlows() {
 | Starts a sign-in for a configured server: the authorization URL the
 | console opens. config is the server's normalized definition.
 */
-async function start(config, { requestBase, wwwAuthenticate = null } = {}) {
+async function start(config, { requestBase, wwwAuthenticate = null, projectId } = {}) {
 
-    if (!config || config.transport === "stdio" || !config.url) {
-        throw Object.assign(new Error("OAuth sign-in is for remote (http, sse, websocket) servers"), { status: 400 });
-    }
-
+    projectId ??= effectiveProjectId() || null;
+    const key = bindingKey(config, projectId);
     pruneFlows();
 
-    const options = config.oauth || {};
+    const options = config.oauth;
     const redirectUri = redirectUriFor(requestBase);
-    const endpoints = await discover(config.url, { wwwAuthenticate, authorizationServer: options.authorization_server || null });
+    const resourceUrl = normalizeEndpoint(config.url).href;
+    const endpoints = await discover(resourceUrl, { wwwAuthenticate, authorizationServer: options.authorization_server || null });
+    const endpointBinding = digest(endpoints);
     const scopes = options.scopes || endpoints.scopes_supported || null;
-
-    let saved = metadataOf(config.name) || {};
+    const saved = metadataOf(key) || {};
     let clientId = options.client_id || null;
     let clientSecret = options.client_secret || null;
+    let authMethod = clientSecret ? "client_secret_post" : "none";
 
     if (!clientId) {
-
-        /* a registration is tied to its redirect URI and issuer */
-        if (saved.client_id && saved.redirect_uri === redirectUri && saved.issuer === endpoints.issuer) {
+        if (saved.client_id && saved.redirect_uri === redirectUri && saved.endpoint_binding === endpointBinding) {
             clientId = saved.client_id;
-            clientSecret = readSecret(config.name, "CLIENT_SECRET");
+            clientSecret = readSecret(key, "CLIENT_SECRET");
+            authMethod = saved.auth_method;
         } else {
             const registered = await register(endpoints, redirectUri, scopes);
             clientId = registered.client_id;
             clientSecret = registered.client_secret || null;
-            writeSecret(config.name, "CLIENT_SECRET", clientSecret);
-            saved = saveMetadata(config.name, {
-                client_id: clientId,
-                redirect_uri: redirectUri,
-                issuer: endpoints.issuer,
-                registered_at: Date.now(),
-                auth_method: registered.token_endpoint_auth_method || (clientSecret ? "client_secret_post" : "none")
-            });
+            authMethod = registered.token_endpoint_auth_method || (clientSecret ? "client_secret_post" : "none");
         }
     }
-
-    saveMetadata(config.name, {
-        issuer: endpoints.issuer,
-        token_endpoint: endpoints.token_endpoint,
-        authorization_endpoint: endpoints.authorization_endpoint,
-        resource: endpoints.resource,
-        ...(options.client_id ? { client_id: options.client_id, auth_method: options.client_secret ? "client_secret_post" : "none" } : {})
-    });
 
     const { verifier, challenge } = pkce();
     const state = base64url(crypto.randomBytes(24));
 
     flows.set(state, {
         server: config.name,
+        key,
+        projectId,
+        workspaceRoot: config.workspaceRoot,
+        endpointBinding,
+        issuer: endpoints.issuer,
         verifier,
         redirect_uri: redirectUri,
         client_id: clientId,
         client_secret: clientSecret,
-        auth_method: (metadataOf(config.name) || {}).auth_method || "none",
+        auth_method: authMethod,
         token_endpoint: endpoints.token_endpoint,
         resource: endpoints.resource,
         expires_at: Date.now() + flowTtlMs()
@@ -508,13 +439,14 @@ async function start(config, { requestBase, wwwAuthenticate = null } = {}) {
 }
 
 
-function storeTokens(server, payload) {
+function storeTokens(server, payload, { fresh = false, metadata = {} } = {}) {
 
     writeSecret(server, "ACCESS", payload.access_token);
 
-    if (payload.refresh_token) writeSecret(server, "REFRESH", payload.refresh_token);
+    if (payload.refresh_token || fresh) writeSecret(server, "REFRESH", payload.refresh_token);
 
     return saveMetadata(server, {
+        ...metadata,
         expires_at: Number(payload.expires_in) > 0 ? Date.now() + Number(payload.expires_in) * 1000 : null,
         scope: payload.scope || null,
         token_type: payload.token_type || "Bearer",
@@ -525,7 +457,7 @@ function storeTokens(server, payload) {
 
 
 /* the provider's redirect: the code for tokens, once, for a known state */
-async function complete({ state, code, error, error_description: description } = {}) {
+async function complete({ state, code, error, error_description: description, iss } = {}, { resolveConfig } = {}) {
 
     pruneFlows();
 
@@ -536,15 +468,25 @@ async function complete({ state, code, error, error_description: description } =
     }
 
     flows.delete(state);
+    const generation = flowGenerations.get(flow.key);
 
     if (error) {
         throw Object.assign(new Error(`the provider refused the sign-in: ${error}${description ? ` (${description})` : ""}`), { status: 400, server: flow.server });
     }
 
+    if (iss && canonicalResource(assertHttpUrl(iss, "OAuth callback issuer")) !== flow.issuer) {
+        throw Object.assign(new Error("the callback issuer does not match the sign-in"), { status: 400 });
+    }
     if (!code) {
         throw Object.assign(new Error("the provider sent no authorization code"), { status: 400, server: flow.server });
     }
 
+    const checkCurrent = () => {
+        if (flowGenerations.get(flow.key) !== generation || typeof resolveConfig !== "function" || bindingKey(resolveConfig(flow), flow.projectId) !== flow.key) {
+            throw Object.assign(new Error("the server configuration changed; start sign-in again"), { status: 409 });
+        }
+    };
+    checkCurrent();
     const payload = await postForm(flow.token_endpoint, {
         grant_type: "authorization_code",
         code,
@@ -553,7 +495,14 @@ async function complete({ state, code, error, error_description: description } =
         resource: flow.resource
     }, { clientId: flow.client_id, clientSecret: flow.client_secret, authMethod: flow.auth_method });
 
-    storeTokens(flow.server, payload);
+    checkCurrent();
+    flowGenerations.set(flow.key, Symbol());
+    writeSecret(flow.key, "CLIENT_SECRET", flow.client_secret);
+    storeTokens(flow.key, payload, { fresh: true, metadata: {
+        issuer: flow.issuer, token_endpoint: flow.token_endpoint, resource: flow.resource,
+        redirect_uri: flow.redirect_uri, client_id: flow.client_id, auth_method: flow.auth_method,
+        endpoint_binding: flow.endpointBinding, grant: base64url(crypto.randomBytes(18))
+    } });
 
     emitEvent("mcp:oauth", { server: flow.server, status: "signed_in" });
 
@@ -563,137 +512,109 @@ async function complete({ state, code, error, error_description: description } =
 
 /* ------------------------------------------------------------- refresh */
 
-async function refresh(server, config = {}) {
+function loginRequired(server) {
 
-    if (refreshing.has(server)) return refreshing.get(server);
+    return Object.assign(new Error(`MCP server "${server}" needs a sign-in from the console`), { code: "MCP_OAUTH_REQUIRED" });
+}
 
+
+async function refresh(config, projectId) {
+
+    const server = config.name;
+    const key = bindingKey(config, projectId);
+    if (refreshing.has(key)) return refreshing.get(key);
     const work = (async () => {
-
-        const saved = metadataOf(server) || {};
-        const refreshToken = readSecret(server, "REFRESH");
-        const options = config.oauth || {};
-
-        if (!refreshToken || !saved.token_endpoint) {
-            throw Object.assign(new Error(`MCP server "${server}" needs a sign-in from the console (MCP panel → Sign in)`), { code: "MCP_OAUTH_REQUIRED" });
+        const saved = metadataOf(key);
+        const refreshToken = readSecret(key, "REFRESH");
+        if (!refreshToken || !saved?.grant || !saved.token_endpoint || !saved.issuer ||
+            new URL(assertHttpUrl(saved.token_endpoint)).origin !== new URL(assertHttpUrl(saved.issuer)).origin) {
+            throw loginRequired(server);
         }
-
         try {
-
             const payload = await postForm(saved.token_endpoint, {
-                grant_type: "refresh_token",
-                refresh_token: refreshToken,
-                resource: saved.resource
+                grant_type: "refresh_token", refresh_token: refreshToken, resource: saved.resource
             }, {
-                clientId: options.client_id || saved.client_id,
-                clientSecret: options.client_secret || readSecret(server, "CLIENT_SECRET"),
-                authMethod: saved.auth_method
+                clientId: saved.client_id, clientSecret: readSecret(key, "CLIENT_SECRET"), authMethod: saved.auth_method
             });
-
-            storeTokens(server, payload);
-
+            if (metadataOf(key)?.grant !== saved.grant) throw loginRequired(server);
+            storeTokens(key, payload);
             emitEvent("mcp:oauth", { server, status: "refreshed" });
-
             return payload.access_token;
-
         } catch (error) {
-
-            if (error.oauthError === "invalid_grant") {
-                writeSecret(server, "ACCESS", null);
-                writeSecret(server, "REFRESH", null);
-                saveMetadata(server, { expires_at: null, signed_in_at: null });
+            if (error.oauthError === "invalid_grant" && metadataOf(key)?.grant === saved.grant) {
+                signOut(config, { projectId });
                 emitEvent("mcp:oauth", { server, status: "expired" });
             }
-
-            throw Object.assign(new Error(`MCP server "${server}": the token could not be refreshed (${error.message}); sign in again from the console`), { code: "MCP_OAUTH_REQUIRED" });
+            throw loginRequired(server);
         }
     })();
-
-    refreshing.set(server, work);
-
+    refreshing.set(key, work);
     try {
         return await work;
     } finally {
-        refreshing.delete(server);
+        refreshing.delete(key);
     }
 }
 
 
 function providerFor(config) {
 
-    const server = config.name;
-
     return {
-
         async accessToken() {
-
-            const token = readSecret(server, "ACCESS");
-            const saved = metadataOf(server) || {};
-
-            if (token && (!saved.expires_at || saved.expires_at - expiryMarginMs() > Date.now())) {
-                return token;
-            }
-
-            if (readSecret(server, "REFRESH")) {
-                return refresh(server, config);
-            }
-
-            if (token) return token;
-
-            throw Object.assign(new Error(`MCP server "${server}" needs a sign-in from the console (MCP panel → Sign in)`), { code: "MCP_OAUTH_REQUIRED" });
+            const key = bindingKey(config);
+            const saved = metadataOf(key);
+            const token = saved?.grant && readSecret(key, "ACCESS");
+            const now = Date.now();
+            if (token && (!saved.expires_at || saved.expires_at - expiryMarginMs() > now)) return token;
+            if (saved?.grant && readSecret(key, "REFRESH")) return refresh(config);
+            if (token && saved.expires_at > now) return token;
+            throw loginRequired(config.name);
         },
-
-        async afterUnauthorized(wwwAuthenticate) {
-
-            if (wwwAuthenticate) saveMetadata(server, { last_challenge: String(wwwAuthenticate).slice(0, 500) });
-
-            return refresh(server, config);
+        afterUnauthorized() {
+            return refresh(config);
         }
     };
 }
 
 
-function status(server) {
+function status(config, projectId) {
 
-    const saved = metadataOf(server) || {};
-    const access = Boolean(readSecret(server, "ACCESS"));
-    const refreshable = Boolean(readSecret(server, "REFRESH"));
-
+    let key;
+    try {
+        key = bindingKey(config, projectId);
+    } catch {
+        return { server: config?.name, signed_in: false, refreshable: false };
+    }
+    const saved = metadataOf(key) || {};
+    const access = Boolean(saved.grant && readSecret(key, "ACCESS"));
+    const refreshable = Boolean(saved.grant && readSecret(key, "REFRESH"));
     return {
-        server,
-        signed_in: access || refreshable,
-        /* the expiry of a token that is still held, nothing after a sign-out */
+        server: config.name, signed_in: access || refreshable,
         expires_at: access ? saved.expires_at || null : null,
         expired: Boolean(access && saved.expires_at && saved.expires_at < Date.now()),
-        refreshable,
-        scope: saved.scope || null,
-        issuer: saved.issuer || null,
-        client_id: saved.client_id || null,
-        signed_in_at: saved.signed_in_at || null,
+        refreshable, scope: saved.scope || null, issuer: saved.issuer || null,
+        client_id: saved.client_id || null, signed_in_at: saved.signed_in_at || null,
         refreshed_at: saved.refreshed_at || null
     };
 }
 
 
-function signOut(server, { forgetClient = false } = {}) {
+function signOut(config, { forgetClient = false, projectId } = {}) {
 
-    writeSecret(server, "ACCESS", null);
-    writeSecret(server, "REFRESH", null);
-
+    const key = bindingKey(config, projectId);
+    flowGenerations.set(key, Symbol());
+    for (const [state, flow] of flows) if (flow.key === key) flows.delete(state);
     const all = readMetadata();
-
-    if (all[server]) {
-        if (forgetClient) {
-            writeSecret(server, "CLIENT_SECRET", null);
-            delete all[server];
-        } else {
-            for (const key of ["expires_at", "scope", "signed_in_at", "refreshed_at", "token_type"]) delete all[server][key];
-        }
+    if (all[key]) {
+        if (forgetClient) delete all[key];
+        else for (const field of ["grant", "expires_at", "scope", "signed_in_at", "refreshed_at", "token_type"]) delete all[key][field];
         writeMetadata(all);
     }
-
-    emitEvent("mcp:oauth", { server, status: "signed_out" });
-
-    return status(server);
+    writeSecret(key, "ACCESS", null);
+    writeSecret(key, "REFRESH", null);
+    if (forgetClient) writeSecret(key, "CLIENT_SECRET", null);
+    emitEvent("mcp:oauth", { server: config.name, status: "signed_out" });
+    return status(config, projectId);
 }
 
 
@@ -705,7 +626,6 @@ function emitEvent(type, payload) {
 
 
 module.exports = {
-    secretName,
     discover,
     register,
     start,

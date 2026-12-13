@@ -97,6 +97,8 @@ const CONTROL_ONLY = ["source", "origin", "include", "exclude", "agents", "appro
 
 function sameConnection(left, right) {
 
+    if (left.oauth || right.oauth) return false;
+
     const strip = config => {
         const copy = { ...config };
         for (const field of CONTROL_ONLY) delete copy[field];
@@ -109,6 +111,8 @@ function sameConnection(left, right) {
 
 /* two definitions of one server that differ only in where they were read */
 function sameServer(left, right) {
+
+    if (left.oauth || right.oauth) return false;
 
     const strip = config => JSON.stringify({ ...config, source: null, origin: null });
 
@@ -278,6 +282,7 @@ class McpManager {
         this.loadedAt = Date.now();
 
         this.catalogue.clear();
+        this.lastDiscoveryAt = null;
 
         for (const problem of this.problems) {
 
@@ -330,50 +335,36 @@ class McpManager {
 
     async discover(options = {}) {
 
-        if (!this.enabled()) {
-            return [];
-        }
-
+        if (!this.enabled()) return [];
+        const projectId = options.projectId ?? currentProjectId();
         this.load();
-
-        if (
-            !options.force &&
-            this.lastDiscoveryAt &&
-            this.catalogue.size >= 0 &&
-            Date.now() - this.lastDiscoveryAt <
-                (settings.get("MCP_DISCOVERY_TTL_MS") || 300000)
-        ) {
-            return [...this.catalogue.values()];
-        }
-
-        /* one runDiscovery at a time, even against force: a forced call
-           awaits the run in flight, then starts a fresh one — a slower
-           older run never overwrites a newer catalogue (BestEffort.settle) */
         while (this.discovering) {
             const inflight = this.discovering;
-            if (!options.force) return inflight;
-            await require("../runtime/BestEffort").settle(inflight);
+            if (!options.force && inflight.projectId === projectId) return inflight.promise;
+            await require("../runtime/BestEffort").settle(inflight.promise);
         }
-
-        const settled = value => {
-            this.discovering = null;
-            return value;
-        };
-
-        this.discovering = this.runDiscovery(options).then(settled, error => {
-            settled(null);
-            throw error;
+        if (!options.force && this.lastDiscoveryAt && this.lastDiscoveryProjectId === projectId &&
+            Date.now() - this.lastDiscoveryAt < (settings.get("MCP_DISCOVERY_TTL_MS") || 300000)) {
+            return [...this.catalogue.values()];
+        }
+        const flight = { projectId };
+        this.discovering = flight;
+        flight.promise = this.runDiscovery({ ...options, projectId }).then(next => {
+            if (this.discovering !== flight) return [];
+            this.catalogue = next;
+            this.lastDiscoveryAt = Date.now();
+            this.lastDiscoveryProjectId = projectId;
+            return [...next.values()];
+        }).finally(() => {
+            if (this.discovering === flight) this.discovering = null;
         });
-
-        return this.discovering;
+        return flight.promise;
     }
 
 
     async runDiscovery(options) {
 
-        const clients =
-            this.activeClients();
-
+        const clients = this.activeClients().filter(client => trust.serverVisibleTo(client.config, options.projectId));
         const next = new Map();
 
         await Promise.all(
@@ -419,11 +410,7 @@ class McpManager {
             })
         );
 
-        this.catalogue = next;
-
-        this.lastDiscoveryAt = Date.now();
-
-        return [...next.values()];
+        return next;
     }
 
 
@@ -556,7 +543,6 @@ class McpManager {
             options.projectId || currentProjectId();
 
         if (
-            projectId &&
             !trust.serverVisibleTo(client.config, projectId)
         ) {
 
@@ -691,8 +677,10 @@ class McpManager {
         const target =
             options.target || (references.size > 0 ? "user" : "workspace");
 
-        const previous =
-            this.clients.get(normalized.name);
+        if (!trust.isActive(normalized) || !trust.serverVisibleTo(normalized, options.projectId ?? currentProjectId())) {
+            throw new Error(`MCP server "${normalized.name}" is not trusted or not in this project's scope.`);
+        }
+        const previous = this.clients.get(normalized.name);
 
         const client =
             new McpClient(normalized);
@@ -744,7 +732,7 @@ class McpManager {
 
         this.lastDiscoveryAt = null;
 
-        await this.discover({ force: true });
+        await this.discover({ force: true, projectId: options.projectId });
 
         events.emit("mcp:added", {
             server: normalized.name,

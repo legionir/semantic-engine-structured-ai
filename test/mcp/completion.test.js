@@ -429,8 +429,8 @@ async function main() {
 
         await assert.rejects(() => remote.ensureReady(), error => error.code === "MCP_OAUTH_REQUIRED");
 
-        const started = await oauth.start(config, { requestBase: "http://console.test" });
-        assert.strictEqual(started.redirect_uri, "http://console.test/api/mcp/oauth/callback");
+        const started = await oauth.start(config, { requestBase: "https://console.test" });
+        assert.strictEqual(started.redirect_uri, "https://console.test/api/mcp/oauth/callback");
 
         const authorize = new URL(started.authorization_url);
         assert.strictEqual(authorize.searchParams.get("code_challenge_method"), "S256");
@@ -441,11 +441,11 @@ async function main() {
 
         const redirect = await fetch(started.authorization_url, { redirect: "manual" });
         const callback = new URL(redirect.headers.get("location"));
-        await oauth.complete(Object.fromEntries(callback.searchParams));
+        await oauth.complete(Object.fromEntries(callback.searchParams), { resolveConfig: () => config });
 
         await assert.rejects(() => oauth.complete(Object.fromEntries(callback.searchParams)), /unknown|expired/, "a state works once");
 
-        const status = oauth.status("remote");
+        const status = oauth.status(config);
         assert.strictEqual(status.signed_in, true);
         assert.ok(!JSON.stringify(status).match(/access_token|refresh_token/), "status shows no token");
 
@@ -457,19 +457,19 @@ async function main() {
         assert.strictEqual(mock.state.log.filter(line => line === "POST /token").length, 2);
 
         /* a second sign-in reuses the registration */
-        await oauth.start(config, { requestBase: "http://console.test" });
+        await oauth.start(config, { requestBase: "https://console.test" });
         assert.strictEqual(mock.state.clients.size, 1);
 
         mock.state.expireAccess();
         mock.state.revokeRefresh();
         await assert.rejects(() => remote.callTool("whoami", {}), error => error.code === "MCP_OAUTH_REQUIRED");
-        const revoked = oauth.status("remote");
+        const revoked = oauth.status(config);
         assert.strictEqual(revoked.signed_in, false);
         assert.strictEqual(revoked.expires_at, null, "no stale expiry after a revoked refresh");
         assert.ok(seen.some(event => event.type === "mcp:oauth" && event.status === "expired"));
 
-        oauth.signOut("remote", { forgetClient: true });
-        assert.strictEqual(oauth.status("remote").signed_in, false);
+        oauth.signOut(config, { forgetClient: true });
+        assert.strictEqual(oauth.status(config).signed_in, false);
     });
 
     /* ------------------------------------------------------------ P4-09 */

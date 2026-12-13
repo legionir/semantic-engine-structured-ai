@@ -216,6 +216,8 @@ function cancelFor(serverName) {
 /* --------------------------------------------------------------- sampling */
 
 const samplingUsage = new Map();
+const samplingPending = new Map();
+const MAX_PENDING_PER_SERVER_PROJECT = 2;
 
 let modelCaller = null;
 
@@ -257,12 +259,17 @@ function messageText(content) {
 }
 
 
-function usage(serverName) {
+function samplingKey(serverName, config) {
+    return JSON.stringify([serverName, config?.workspaceRoot || null, currentProjectId()]);
+}
 
-    const used = samplingUsage.get(serverName) || 0;
+
+function usage(serverName, config) {
+    const key = samplingKey(serverName, config);
+    const used = samplingUsage.get(key) || 0;
+    const reserved = samplingPending.get(key)?.tokens || 0;
     const budget = settings.get("MCP_SAMPLING_BUDGET_TOKENS");
-
-    return { server: serverName, used_tokens: used, budget_tokens: budget, remaining_tokens: Math.max(0, budget - used) };
+    return { server: serverName, used_tokens: used, reserved_tokens: reserved, budget_tokens: budget, remaining_tokens: Math.max(0, budget - used - reserved) };
 }
 
 
@@ -289,41 +296,57 @@ async function sample(serverName, config, params = {}) {
     }
 
     const cap = settings.get("MCP_SAMPLING_MAX_TOKENS");
-    const maxTokens = Math.max(1, Math.min(Number(params.maxTokens) || cap, cap));
+    const maxTokens = Math.max(1, Math.floor(Math.min(Number(params.maxTokens) || cap, cap)));
     const prompt = estimateTokens(messages.map(message => message.content).join("\n"));
-    const { used_tokens: used, budget_tokens: budget } = usage(serverName);
-
-    if (used + prompt + maxTokens > budget) {
-        emit("mcp:sampling", { server: serverName, ok: false, reason: "budget", used_tokens: used, budget_tokens: budget });
-        throw Object.assign(
-            new Error(`the sampling budget of "${serverName}" is spent (${used} of ${budget} tokens used; this request needs up to ${prompt + maxTokens})`),
-            { code: -32600 }
-        );
+    const key = samplingKey(serverName, config);
+    const { used_tokens: used, budget_tokens: budget, remaining_tokens: remaining } = usage(serverName, config);
+    const pending = samplingPending.get(key) || { count: 0, tokens: 0 };
+    const reservation = prompt + maxTokens;
+    if (reservation > remaining || pending.count >= MAX_PENDING_PER_SERVER_PROJECT) {
+        const reason = reservation > remaining ? "budget" : "concurrency";
+        emit("mcp:sampling", { server: serverName, ok: false, reason, used_tokens: used, budget_tokens: budget });
+        throw Object.assign(new Error(`the sampling ${reason} limit of "${serverName}" does not allow this request`), { code: -32600 });
     }
 
-    const response = await callModel({
-        messages,
-        agentDefinition: {
-            name: `mcp_sampling_${serverName}`,
-            temperature: Number.isFinite(params.temperature) ? params.temperature : 0.2,
-            max_tokens: maxTokens
-        },
-        tools: undefined,
-        responseFormat: null,
-        role: "L1",
-        scope: `mcp:${serverName}`
-    });
+    pending.count++;
+    pending.tokens += reservation;
+    samplingPending.set(key, pending);
+
+    let response;
+    try {
+        response = await callModel({
+            messages,
+            agentDefinition: {
+                name: `mcp_sampling_${serverName}`,
+                temperature: Number.isFinite(params.temperature) ? params.temperature : 0.2,
+                max_tokens: maxTokens
+            },
+            tools: undefined,
+            responseFormat: null,
+            role: "L1",
+            scope: `mcp:${serverName}`
+        });
+    } catch (error) {
+        /* Without usage information a failed request may still have cost tokens. */
+        samplingUsage.set(key, (samplingUsage.get(key) || 0) + reservation);
+        throw error;
+    } finally {
+        pending.count--;
+        pending.tokens -= reservation;
+        if (pending.count === 0) samplingPending.delete(key);
+    }
 
     const choice = response && response.choices && response.choices[0];
     const text = choice && choice.message && typeof choice.message.content === "string" ? choice.message.content : "";
     const spent =
-        response && response.usage && Number.isFinite(response.usage.total_tokens)
+        response && response.usage && Number.isFinite(response.usage.total_tokens) && response.usage.total_tokens >= 0
             ? response.usage.total_tokens
             : prompt + estimateTokens(text);
 
-    samplingUsage.set(serverName, used + spent);
+    const total = (samplingUsage.get(key) || 0) + spent;
+    samplingUsage.set(key, total);
 
-    emit("mcp:sampling", { server: serverName, ok: true, tokens: spent, used_tokens: used + spent, budget_tokens: budget });
+    emit("mcp:sampling", { server: serverName, ok: true, tokens: spent, used_tokens: total, budget_tokens: budget });
 
     return {
         role: "assistant",
@@ -336,8 +359,9 @@ async function sample(serverName, config, params = {}) {
 
 function resetSampling(serverName) {
 
-    if (serverName) samplingUsage.delete(serverName);
-    else samplingUsage.clear();
+    for (const key of samplingUsage.keys()) {
+        if (!serverName || JSON.parse(key)[0] === serverName) samplingUsage.delete(key);
+    }
 }
 
 

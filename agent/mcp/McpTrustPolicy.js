@@ -13,17 +13,11 @@
 const settings = require("../config");
 
 
-/* Phase 9: without a projectId (legacy run) every server stays
-   visible. A project-scoped server is visible only to the ids in
-   its `projects` list; global is visible to every project. */
+/* A project-scoped server is visible only to explicitly listed projects. */
 function serverVisibleTo(config, projectId) {
 
     if (!config) {
         return false;
-    }
-
-    if (!projectId) {
-        return true;
     }
 
     if ((config.scope || "global") !== "project") {
@@ -32,7 +26,7 @@ function serverVisibleTo(config, projectId) {
 
     const list = config.projects || [];
 
-    return list.includes(projectId);
+    return Boolean(projectId) && list.includes(projectId);
 }
 
 
@@ -54,7 +48,7 @@ function isUntrustedStdio(config) {
 
 function folderTrusted(config) {
 
-    const root = config.sandbox && config.sandbox.root;
+    const root = config.sandbox?.root || config.workspaceRoot;
 
     try {
         return Boolean(root) && require("../projects/WorkspaceTrust").isTrusted(root) === true;
@@ -70,6 +64,8 @@ function isActive(config) {
         return false;
     }
 
+    if (config.oauth && ["project", "workspace"].includes(config.source) &&
+        settings.get("MCP_TRUST_PROJECT_CONFIG") !== true && !folderTrusted(config)) return false;
     return !isUntrustedStdio(config);
 }
 

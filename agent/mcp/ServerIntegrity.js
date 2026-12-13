@@ -31,11 +31,13 @@ function filesOf(dir) {
         for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
             const full = path.join(current, entry.name);
             if (entry.isDirectory()) walk(full);
-            else found.push(full);
+            else if (entry.isFile()) found.push(full);
+            else throw new Error("MCP server integrity requires regular files and directories");
             if (found.length > LIMITS.files) throw new Error(`more than ${LIMITS.files} files in ${dir}`);
         }
     };
 
+    if (!fs.lstatSync(dir).isDirectory()) throw new Error("MCP server directory is not a real directory");
     walk(dir);
 
     return found.sort();
@@ -90,14 +92,15 @@ function mismatch(integrity) {
 
 function normalize(value) {
 
-    if (!value || typeof value !== "object" || typeof value.dir !== "string" || !value.files || typeof value.files !== "object") {
+    if (!value || typeof value !== "object" || typeof value.dir !== "string" || !path.isAbsolute(value.dir) ||
+        !value.files || typeof value.files !== "object" || Array.isArray(value.files)) {
         return null;
     }
-
-    return {
-        dir: value.dir,
-        files: Object.fromEntries(Object.entries(value.files).map(([name, hash]) => [String(name), String(hash)]))
-    };
+    const files = Object.entries(value.files);
+    if (files.length === 0 || files.length > LIMITS.files || files.some(([name, hash]) =>
+        name.split("/").some(part => !part || part === "." || part === ".." || part.includes("\\")) ||
+        typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))) return null;
+    return { dir: value.dir, files: Object.fromEntries(files) };
 }
 
 

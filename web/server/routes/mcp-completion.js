@@ -1,33 +1,10 @@
 "use strict";
 
-/*
-|--------------------------------------------------------------------------
-| MCP completion routes (roadmap P4-05 … P4-12)
-|--------------------------------------------------------------------------
-|
-|   POST  /api/mcp/import/preview              {text, name?} what a merge would do
-|   POST  /api/mcp/import                      {text, name?, target, resolutions, only?}
-|   PATCH /api/mcp/:name/controls              {tool, enabled} | {disabled_tools} |
-|                                              {approval} | {agents} | {projects}
-|   POST  /api/mcp/:name/oauth/start           the provider's sign-in URL
-|   GET   /api/mcp/oauth/callback              the provider's redirect (state-bound)
-|   POST  /api/mcp/:name/oauth/signout
-|   GET   /api/mcp/elicitations                questions servers are waiting on
-|   POST  /api/mcp/elicitations/:id            {action, content}
-|   GET   /api/mcp/:name/resources[?uri=]      list, or read one
-|   GET   /api/mcp/:name/prompts               list
-|   POST  /api/mcp/:name/prompts/:prompt       {arguments} the rendered text
-|   GET   /api/mcp/registry?q=&cursor=         search the MCP registry
-|   GET   /api/mcp/registry/server?name=       one registry record
-|   POST  /api/mcp/registry/add                {name, version?, choice?, inputs?,
-|                                               server_name?, acknowledge_untrusted}
-|
-| Configuration changes need the admin token, like the older MCP routes;
-| answering a server's question and reading resources and prompts need a
-| token allowed on every project. Every answer is masked by value.
-*/
+/* MCP import, controls, OAuth, interactions and registry routes. */
 
 const core = require("../../../agent");
+const { randomUUID } = require("node:crypto");
+const { commitRegistryInstall } = require("../../../agent/mcp/McpRegistryInstall");
 const { isTrustedProxy } = require("../Middleware");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
@@ -247,6 +224,16 @@ module.exports = async function McpCompletionRoutes(shared, request) {
         return true;
     }
 
+    const oauthManager = (projectId, root = null) => {
+        if (!projectId) return manager();
+        const record = runtime.projects.registry().get(projectId);
+        const project = runtime.projects.createProjectContext(record);
+        if (root && root !== project.workspaceRoot) {
+            throw Object.assign(new Error("the OAuth project's workspace changed"), { status: 409 });
+        }
+        return manager().forRoot(project.workspaceRoot);
+    };
+
     /* ------------------------------------------------------- P4-08 OAuth */
 
     if (pathname === "/api/mcp/oauth/callback" && method === "GET") {
@@ -255,19 +242,12 @@ module.exports = async function McpCompletionRoutes(shared, request) {
 
         try {
 
-            const done = await oauth.complete(params);
-
-            /* the next call uses the new token: reconnect now */
-            const client = manager().client(done.server);
-
-            if (client && typeof client.reconnectNow === "function") {
-                await client.reconnectNow().catch(core.LogStore.logs.failed("mcp", "MCP reconnect failed"));
-                await toolRuntime.discoverMcpTools({ force: true }).catch(core.LogStore.logs.failed("mcp", "MCP discovery failed"));
-            } else {
-                await reload();
-            }
-
-            callbackPage(res, true, `"${done.server}" is connected. Its token refreshes by itself from now on.`, done.server);
+            const done = await oauth.complete(params, { resolveConfig: flow => {
+                const current = oauthManager(flow.projectId, flow.workspaceRoot);
+                current.invalidate();
+                return current.client(flow.server)?.config;
+            } });
+            callbackPage(res, true, `"${done.server}" signed in. The next connection will use this sign-in.`, done.server);
 
         } catch (error) {
             callbackPage(res, false, error.message, error.server);
@@ -284,12 +264,14 @@ module.exports = async function McpCompletionRoutes(shared, request) {
 
         try {
 
-            const client = manager().client(signingIn);
+            const body = await readBody(req);
+            const projectId = typeof body?.project_id === "string" && body.project_id ? body.project_id : null;
+            const client = oauthManager(projectId).client(signingIn);
 
             if (!client) throw Object.assign(new Error(`unknown MCP server: ${signingIn}`), { status: 404 });
 
-            const config = client.config.oauth ? client.config : { ...client.config, oauth: {} };
-            const started = await oauth.start(config, {
+            const started = await oauth.start(client.config, {
+                projectId,
                 requestBase: requestBase(
                     req,
                     runtime.settings && typeof runtime.settings.get === "function"
@@ -315,7 +297,14 @@ module.exports = async function McpCompletionRoutes(shared, request) {
 
         const body = await readBody(req).catch(() => ({}));
 
-        sendJson(res, 200, { ok: true, ...oauth.signOut(signingOut, { forgetClient: body.forget_client === true }) });
+        try {
+            const projectId = typeof body?.project_id === "string" && body.project_id ? body.project_id : null;
+            const config = oauthManager(projectId).client(signingOut)?.config;
+            if (!config) throw Object.assign(new Error("unknown MCP server"), { status: 404 });
+            sendJson(res, 200, { ok: true, ...oauth.signOut(config, { projectId, forgetClient: body.forget_client === true }) });
+        } catch (error) {
+            fail(error);
+        }
         return true;
     }
 
@@ -507,7 +496,7 @@ module.exports = async function McpCompletionRoutes(shared, request) {
             }
 
             /* secret inputs go to the secret store; the file keeps a reference */
-            const secretStore = core.SecretStore;
+            const pendingSecrets = new Map();
             const inputs = { ...(body.inputs || {}) };
             const secretInputs = [
                 ...server.packages.flatMap(item => item.env),
@@ -517,8 +506,8 @@ module.exports = async function McpCompletionRoutes(shared, request) {
             for (const input of secretInputs) {
                 const value = inputs[input.name];
                 if (typeof value === "string" && value !== "" && !/^\$\{secret:/.test(value)) {
-                    const secret = `${localName.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_${input.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`.slice(0, 64);
-                    secretStore.set(secret, value);
+                    const secret = `MCP_REGISTRY_${randomUUID().replace(/-/g, "").toUpperCase()}`;
+                    pendingSecrets.set(secret, value);
                     inputs[input.name] = `\${secret:${secret}}`;
                 }
             }
@@ -547,7 +536,7 @@ module.exports = async function McpCompletionRoutes(shared, request) {
 
             await runtime.policyEngine.enforce("mcp_add", { name: localName, ...stored }, "web_console");
 
-            const file = core.McpConfigLoader.writeUserServer(localName, JSON.parse(JSON.stringify(stored)));
+            const file = commitRegistryInstall(manager(), localName, stored, pendingSecrets);
 
             await reload();
 

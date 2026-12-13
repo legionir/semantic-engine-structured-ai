@@ -5,24 +5,7 @@ const protocol = require("../protocol");
 const BestEffort = require("../../runtime/BestEffort");
 
 
-/*
-|--------------------------------------------------------------------------
-| HTTP + SSE Transport
-|--------------------------------------------------------------------------
-|
-| The transport that came before Streamable HTTP, and the one a good
-| number of deployed servers still speak. It uses two channels:
-|
-|   GET  /sse       a stream that stays open and delivers every message
-|                   the server sends, starting with an "endpoint" event
-|                   naming where the client must post
-|   POST <endpoint> one request per message, answered with 202
-|
-| The answer to a request therefore does not arrive on the POST, it
-| arrives later on the stream, which is why this transport keeps its own
-| table of calls that are still waiting.
-|--------------------------------------------------------------------------
-*/
+/* Legacy MCP pairs one GET event stream with message POSTs. */
 
 function agentFor(url) {
 
@@ -247,35 +230,15 @@ class SseTransport {
                                 if (this.postUrl) return;
 
                                 try {
-
-                                    const postUrl =
-                                        new URL(event.data, this.streamUrl);
-
-                                    const refusal =
-                                        checkPostUrl(this.streamUrl, postUrl);
-
-                                    if (refusal) {
-
-                                        throw new Error(refusal);
-                                    }
-
-                                    this.postUrl =
-                                        postUrl;
-
+                                    const postUrl = new URL(event.data, this.streamUrl);
+                                    if (checkPostUrl(this.streamUrl, postUrl)) throw new Error("invalid endpoint");
+                                    this.postUrl = postUrl;
                                     clearTimeout(timer);
-
                                     resolve(this);
-
                                 } catch {
-
                                     clearTimeout(timer);
                                     this.destroyStream();
-
-                                    reject(
-                                        new Error(
-                                            `MCP server "${this.name}" sent an unusable SSE endpoint.`
-                                        )
-                                    );
+                                    reject(new Error(`MCP server "${this.name}" sent an unusable SSE endpoint.`));
                                 }
 
                                 return;
@@ -456,20 +419,8 @@ class SseTransport {
 
         return new Promise((resolve, reject) => {
 
-            /* A04: never post to a destination the endpoint check refused */
-            const refusal =
-                checkPostUrl(this.streamUrl, this.postUrl);
-
-            if (refusal) {
-
-                reject(
-                    new Error(
-                        `MCP server "${this.name}": ${refusal}`
-                    )
-                );
-
-                return;
-            }
+            const refusal = checkPostUrl(this.streamUrl, this.postUrl);
+            if (refusal) return reject(new Error(`MCP server "${this.name}": ${refusal}`));
 
             const request =
                 agentFor(this.postUrl).request(

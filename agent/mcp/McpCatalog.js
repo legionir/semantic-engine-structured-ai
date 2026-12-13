@@ -456,12 +456,7 @@ function secretsStillUsed(exceptName) {
 }
 
 
-/*
-| deactivate(manager, name, { projectId, forgetSecrets }) → what changed.
-| A project-scoped server shared by several projects only loses the
-| given project; otherwise the server is removed from the user file and
-| disconnected, and the user file is back to what it was before.
-*/
+/* Project deactivation removes only that membership. */
 async function deactivate(manager, name, options = {}) {
 
     const definition = loader.readUserServer(name);

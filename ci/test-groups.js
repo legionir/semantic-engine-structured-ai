@@ -236,7 +236,8 @@ const GROUPS = [
             "test/mcp/project-scope.test.js",
             "test/mcp/platform.test.js",
             "test/mcp/completion.test.js",
-            "test/mcp/trust-tie.test.js"
+            "test/mcp/trust-tie.test.js",
+            "test/mcp/offline-transport-contracts.test.js"
         ]
     },
     {

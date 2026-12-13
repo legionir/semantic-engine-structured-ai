@@ -4,20 +4,7 @@ const https = require("https");
 const protocol = require("../protocol");
 
 
-/*
-|--------------------------------------------------------------------------
-| Streamable HTTP Transport
-|--------------------------------------------------------------------------
-|
-| One POST carries one message. The server may answer with a JSON body,
-| or with an event stream when it wants to send progress notifications
-| before the result. Both are handled here, because which one arrives is
-| the server's choice and not something a call site should care about.
-|
-| A session id handed out by the server on initialize is echoed on every
-| later request, which is what lets a stateful server keep the session.
-|--------------------------------------------------------------------------
-*/
+/* Streamable HTTP carries JSON-RPC messages with JSON or SSE replies. */
 
 const MAX_POST_RESPONSE_BYTES = 16 * 1024 * 1024;
 
@@ -183,7 +170,7 @@ class HttpTransport {
     }
 
 
-    headers(extra = {}) {
+    headers(extra = {}, accessToken = null) {
 
         const configured = this.config.headers || {};
         const headers = {};
@@ -201,8 +188,9 @@ class HttpTransport {
             headers.authorization = `Bearer ${this.config.token}`;
         }
 
-        if (this.accessToken) {
-            headers.authorization = `Bearer ${this.accessToken}`;
+        if (accessToken) {
+            for (const key of Object.keys(headers)) if (key.toLowerCase() === "authorization") delete headers[key];
+            headers.authorization = `Bearer ${accessToken}`;
         }
 
         if (this.sessionId && !hasHeader(headers, "mcp-session-id")) {
@@ -236,11 +224,11 @@ class HttpTransport {
         }
 
         /* P4-08: a valid token first; one refresh and retry on a 401 */
-        this.accessToken = await this.auth.accessToken();
+        const accessToken = await this.auth.accessToken();
 
         try {
 
-            return await this.postOnce(message, options);
+            return await this.postOnce(message, options, accessToken);
 
         } catch (error) {
 
@@ -248,14 +236,13 @@ class HttpTransport {
                 throw error;
             }
 
-            this.accessToken = await this.auth.afterUnauthorized(error.wwwAuthenticate);
-
-            return this.postOnce(message, options);
+            const renewed = await this.auth.afterUnauthorized();
+            return this.postOnce(message, options, renewed);
         }
     }
 
 
-    postOnce(message, options = {}) {
+    postOnce(message, options = {}, accessToken = null) {
 
         const timeoutMs =
             options.timeoutMs || 30000;
@@ -587,7 +574,7 @@ class HttpTransport {
         | specification says the client should say when it is done.
         */
 
-        if (this.sessionId) {
+        if (this.sessionId && !this.auth) {
 
             await new Promise(resolve => {
 

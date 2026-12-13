@@ -923,7 +923,7 @@ class McpClient {
             /* P4-08: whether a sign-in is needed, never the token */
             oauth:
                 this.config.oauth
-                    ? require("./McpOAuth").status(this.name)
+                    ? require("./McpOAuth").status(this.config)
                     : null
         };
     }

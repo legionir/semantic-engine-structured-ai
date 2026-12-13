@@ -56,3 +56,66 @@ test("A17: Responses streams require a terminal event", async () => {
     const answer = await provider.readStream(responseOf([delta, final]), { model: "fixture" }, () => {});
     assert.equal(answer.choices[0].message.content, "hello");
 });
+
+test("A03: a built server retains its pin, root and network setting after reload", t => {
+    const fs = require("node:fs");
+    const os = require("node:os");
+    const path = require("node:path");
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mcp-built-contract-")));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const loader = require("../../agent/mcp/McpConfigLoader");
+    const validator = require("../../agent/mcp/McpConfigValidator");
+    const { pin, mismatch } = require("../../agent/mcp/ServerIntegrity");
+    const dir = path.join(root, ".agent", "mcp-servers", "fixture");
+    const script = path.join(dir, "server.js");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(script, "// offline fixture\n");
+    const definition = { command: process.execPath, args: [script], cwd: dir, integrity: pin(dir), network: true };
+    const normalized = validator.normalizeOne("fixture", definition, root);
+    const file = loader.persist(root, normalized);
+    const stored = loader.readJsonFile(file).mcpServers.fixture;
+    const context = { source: "workspace", origin: file, workspaceRoot: root };
+    const loaded = validator.normalize("fixture", stored, context);
+    assert.deepEqual(loaded.integrity, definition.integrity);
+    assert.deepEqual(loaded.sandbox, { root, network: true });
+    assert.equal(mismatch(loaded.integrity), null);
+    assert.throws(() => validator.normalize("fixture", { ...stored, integrity: undefined }, context), /reviewed and saved again/);
+});
+
+test("A02: the offline OAuth binding includes exact name, scope, workspace and destination", () => {
+    const { bindingKey } = require("../../agent/mcp/McpOAuthStorage");
+    const { normalizeEndpoint } = require("../../agent/mcp/transports/HttpTransport");
+    const config = { name: "fixture-one", workspaceRoot: "/example/workspace", source: "user", origin: "fixture", transport: "http",
+        url: "https://mcp.example.test", oauth: { authorization_server: "https://login.example.test" }, scope: "project", projects: ["one", "two"] };
+    const key = (value, id) => bindingKey(value, id, String, normalizeEndpoint);
+    const base = key(config, "one");
+    assert.notEqual(base, key(config, "two"));
+    assert.notEqual(base, key({ ...config, name: "fixture_one" }, "one"));
+    assert.notEqual(base, key({ ...config, workspaceRoot: "/example/elsewhere" }, "one"));
+    assert.notEqual(base, key({ ...config, url: "https://mcp.example.test/another" }, "one"));
+    assert.throws(() => key(config, null), { code: "MCP_OAUTH_REQUIRED" });
+});
+
+test("A53: pending sampling reserves quota before the in-memory model mock completes", async () => {
+    const sampling = require("../../agent/mcp/McpInteractions");
+    const config = { sampling: true, workspaceRoot: "/example/workspace" };
+    const request = { maxTokens: 16, messages: [{ role: "user", content: { type: "text", text: "hello" } }] };
+    const settings = require("../../agent/config");
+    const original = settings.get;
+    settings.get = key => ({ MCP_SAMPLING_ENABLED: true, MCP_SAMPLING_MAX_TOKENS: 16, MCP_SAMPLING_BUDGET_TOKENS: 20 })[key] ?? original(key);
+    let finish;
+    sampling.setModelCaller(() => new Promise(resolve => { finish = resolve; }));
+    try {
+        const pending = sampling.sample("offline-fixture", config, request);
+        assert.equal(sampling.usage("offline-fixture", config).reserved_tokens, 18);
+        await assert.rejects(sampling.sample("offline-fixture", config, request), /sampling budget limit/);
+        finish({ choices: [{ message: { content: "world" } }], usage: { total_tokens: 8 } });
+        assert.equal((await pending).content.text, "world");
+        assert.equal(sampling.usage("offline-fixture", config).used_tokens, 8);
+        assert.equal(sampling.usage("offline-fixture", config).reserved_tokens, 0);
+    } finally {
+        sampling.resetSampling("offline-fixture");
+        sampling.setModelCaller(null);
+        settings.get = original;
+    }
+});
