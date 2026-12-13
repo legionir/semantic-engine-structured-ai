@@ -252,7 +252,8 @@ const GROUPS = [
         name: "cli",
         description: "CLI modules",
         files: [
-            "test/cli/modules.test.js"
+            "test/cli/modules.test.js",
+            "test/cli/workflows.test.js"
         ]
     },
     {

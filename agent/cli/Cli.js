@@ -28,7 +28,7 @@ const { ServeCommand } = require("./ServeCommand");
 const { resolveWebServerOptions, hasExplicitNonWebCommand, hasConfiguredPort } = require("./WebServerOptions");
 const { InteractiveCommand } = require("./InteractiveCommand");
 const { actionError } = require("./OutputFormatter");
-const { createCliWorkflows } = require("./CliWorkflows");
+const { createCliWorkflows, runOptionsFor, runOptionConflict } = require("./CliWorkflows");
 const { createCliOptions } = require("./CliOptions");
 const { createCliWorkspaceCommands } = require("./CliWorkspaceCommands");
 const Headless = require("./HeadlessOutput");
@@ -155,7 +155,7 @@ Headless / CI
                             nothing (writes are refused by the policy)
       --goal <text>         The condition that ends the run; the final answer
                             is checked against it (GOAL_MAX_CHECKS)
-      --max-cost <dollars>  Stop the run once it has cost this much
+      --max-cost <dollars>  Stop each run (each --until-done cycle) at this cost
       review [target]       Review a change set: diff (default), staged,
                             commit <ref>, branch <ref> [--base <b>], pr <n>
                             [--post]; exits 1 when a finding is high or worse
@@ -322,6 +322,9 @@ async function main() {
         await commands.execute("help", "version");
         process.exit(EXIT.SUCCESS);
     }
+
+    const conflict = runOptionConflict(options);
+    if (conflict) fail(conflict);
 
     /*
     | P4-11: `agent mcp-serve [url]` — an MCP client starts this command; its
@@ -683,7 +686,12 @@ async function main() {
     if (options.untilDone) {
 
         const code =
-            await runUntilDone(runtime, options, task);
+            await runUntilDone(runtime, options, task || runtime.readTask().trim());
+
+        await runtime.application.lifecycle.shutdown({
+            tools: require(path.join(REPO_ROOT, "agent", "tools")),
+            eventstore: runtime.eventstore
+        });
 
         process.exit(code);
     }
@@ -693,12 +701,7 @@ async function main() {
     try {
 
         action =
-            await runtime.runAgent({
-                ...(options.project ? { projectId: options.project } : {}),
-                ...(options.planMode ? { plan_mode: true } : {}),
-                ...(options.goal ? { goal: options.goal } : {}),
-                ...(options.maxCost !== undefined ? { max_cost_usd: options.maxCost } : {})
-            });
+            await runtime.runAgent(runOptionsFor(options));
 
     } catch (error) {
 

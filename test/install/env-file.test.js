@@ -100,28 +100,25 @@ async function main() {
         assert.deepEqual(EnvFile.defaultFile({}), { file: path.join(REPO, ".env"), required: false }, "the install folder's .env, never a workspace's");
     });
 
-    await test("bin/agent.js loads the file before a setting is read, and doctor names it", () => {
+    await test("bin/agent.js applies a valid dotenv setting and fails for a missing explicit file", () => {
         const file = path.join(temp, "cli.env");
-        fs.writeFileSync(file, "ENDPOINT_MAIN_MODEL=model-from-dotenv\n");
-        const env = { ...process.env, AGENT_ENV_FILE: file, STRUCTURED_AI_DATA_HOME: path.join(temp, "data") };
-        delete env.ENDPOINT_MAIN_MODEL;
+        fs.writeFileSync(file, "AGENT_APPROVAL=deny\n");
+        const workspace = path.join(temp, "workspace");
+        fs.mkdirSync(workspace);
+        const env = {
+            PATH: process.env.PATH,
+            ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot } : {}),
+            HOME: temp, USERPROFILE: temp, TMPDIR: temp, TEMP: temp, TMP: temp,
+            AGENT_ENV_FILE: file, STRUCTURED_AI_ROOT: path.join(temp, "root"), STRUCTURED_AI_DATA_HOME: path.join(temp, "data"),
+            WORKSPACE_ROOT: workspace
+        };
+        const run = spawnSync(process.execPath, ["bin/agent.js", "--list-policy"], { cwd: REPO, env, encoding: "utf8", timeout: 10000 });
+        assert.equal(run.status, 0, run.stderr || run.error?.message);
+        assert.match(run.stdout, /approval mode\s*:\s*deny/);
 
-        const run = spawnSync(process.execPath, ["-e", [
-            "process.argv = [process.argv[0], 'bin/agent.js'];",
-            "require('./agent/config/EnvFile').load();",
-            "console.log(JSON.stringify({ model: require('./agent/config').get('ENDPOINT_MAIN_MODEL'), loaded: require('./agent/config/EnvFile').loaded() }));"
-        ].join("\n")], { cwd: REPO, env, encoding: "utf8" });
-        assert.equal(run.status, 0, run.stderr);
-        const out = JSON.parse(run.stdout.trim().split("\n").pop());
-        assert.equal(out.model, "model-from-dotenv");
-        assert.deepEqual(out.loaded.keys, ["ENDPOINT_MAIN_MODEL"]);
-
-        const missing = spawnSync(process.execPath, ["bin/agent.js", "--help"], { cwd: REPO, env: { ...env, AGENT_ENV_FILE: path.join(temp, "nope.env") }, encoding: "utf8" });
+        const missing = spawnSync(process.execPath, ["bin/agent.js", "--help"], { cwd: REPO, env: { ...env, AGENT_ENV_FILE: path.join(temp, "nope.env") }, encoding: "utf8", timeout: 10000 });
         assert.equal(missing.status, 2);
         assert.match(missing.stderr, /AGENT_ENV_FILE names .*nope\.env, which does not exist/);
-
-        const source = fs.readFileSync(path.join(REPO, "bin", "agent.js"), "utf8");
-        assert.ok(source.indexOf("EnvFile\").load()") < source.indexOf("require(\"../agent/cli\")"), "loaded before the CLI (and settings) are required");
     });
 
     await test("AGENT_MODEL in .env is ignored with one warning, and doctor says so", () => {

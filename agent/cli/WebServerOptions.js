@@ -14,6 +14,7 @@ function hasExplicitNonWebCommand(options, env, { pipedStdin = false } = {}) {
         options.version ||
         options.planMode ||
         options.goal ||
+        options.maxCost !== undefined ||
         options.jsonSchema ||
         options.quiet ||
         options.json ||
