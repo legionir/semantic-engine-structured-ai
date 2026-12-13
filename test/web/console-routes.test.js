@@ -238,6 +238,35 @@ async function main() {
         }
     });
 
+    await test("settings and provider routes report a durable write failure without applying changes", async () => {
+        const settings = runtime.settings;
+        const original = settings.get("MAX_ITERATIONS");
+        const providers = JSON.stringify([{ id: "px", type: "openai-compatible", baseUrl: "http://127.0.0.1:1/v1" }]);
+        settings.set("PROVIDERS", providers);
+        const realRename = fs.renameSync;
+        const filename = path.join(DATA_HOME, "settings-overrides.json");
+        const disk = fs.readFileSync(filename, "utf8");
+        try {
+            fs.renameSync = (from, to) => {
+                if (to === filename) throw new Error("injected private diagnostic");
+                return realRename(from, to);
+            };
+            for (const response of [
+                await call("POST", "/api/settings", { key: "MAX_ITERATIONS", value: original + 1 }),
+                await call("POST", "/api/settings/providers/px/enabled", { enabled: false })
+            ]) {
+                assert.equal(response.status, 500, JSON.stringify(response.body));
+                assert.deepEqual(response.body, { error: "Settings could not be saved to disk; no change was applied." });
+            }
+            assert.equal(settings.get("MAX_ITERATIONS"), original);
+            assert.equal(settings.get("PROVIDERS"), providers);
+            assert.equal(fs.readFileSync(filename, "utf8"), disk);
+        } finally {
+            fs.renameSync = realRename;
+            settings.reset("PROVIDERS");
+        }
+    });
+
     await test("auth/status reports real token authentication and auth/login exchanges tokens for a cookie", async () => {
 
         const unauthStatus = await fetch(`${baseUrl}/auth/status`);
