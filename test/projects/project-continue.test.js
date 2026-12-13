@@ -134,6 +134,9 @@ async function main() {
 
     const stub = await startModelStub(request => {
 
+        const latest = messagesOf(request).filter(message => message.role === "user" && message.content === "chat terminal fixture").at(-1);
+        if (latest) return final("matched chat fixture");
+
         const plan = planIn(request);
 
         if (!plan.exists) {
@@ -244,6 +247,30 @@ async function main() {
         assert.deepEqual(ends.map(e => e.run_id), starts.map(e => e.run_id));
         assert.ok(ids.every(id => id === "prj-a"), `every cycle must run for prj-a, saw: ${JSON.stringify(ids)}`);
 
+        const beforeChat = events.length;
+        const chat = await api("POST", "/api/projects/prj-a/chat", { message: "chat terminal fixture" });
+        assert.equal(chat.status, 202);
+        assert.equal(typeof chat.body.job_id, "string");
+        const chatStatus = `/api/projects/prj-a/jobs/${chat.body.job_id}`;
+        const limit = Date.now() + 5000;
+        let finished;
+        do {
+            const response = await api("GET", chatStatus);
+            assert.equal(response.status, 200);
+            finished = response.body;
+            if (!["queued", "running"].includes(finished.status)) break;
+            await new Promise(resolve => setTimeout(resolve, 20));
+        } while (Date.now() < limit);
+        assert.equal(finished.status, "done");
+        assert.equal(finished.project_id, "prj-a");
+        const scoped = events.slice(beforeChat).filter(event => event.run_id === finished.run_id);
+        const chatStart = scoped.find(event => event.type === "run:start");
+        assert.equal(chatStart?.task, "chat terminal fixture");
+        const chatEnd = scoped.find(event => event.type === "run:end");
+        assert.equal(chatEnd?.turn_id, chatStart.turn_id);
+        assert.equal(chatEnd?.ok, true);
+        assert.equal(chatEnd?.action.response.content, "matched chat fixture");
+
         console.log("  ok   auto-continue cycles all run for the same project and complete that project's plan");
 
     } catch (error) {
@@ -252,6 +279,8 @@ async function main() {
         message = error.message;
         console.log("  FAIL auto-continue cycles all run for the same project and complete that project's plan");
         console.log(`       ${message}`);
+    } finally {
+        runtime.events.bus.off("event", onEvent);
     }
 
     console.log(`\n${ok ? 1 : 0}/1 passed`);
