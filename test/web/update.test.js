@@ -492,6 +492,43 @@ async function main() {
         assert.strictEqual(Swap.readState(repo.install).status, "failed");
     });
 
+    await test("spawn handoff waits for supervisor readiness before closing the old server", async () => {
+        const repo = fixture();
+        const port = await availablePort();
+        const log = path.join(repo.install, ".update", "supervisor.log");
+        const startOld = spawn(process.execPath, ["-e", `
+            const path = require("path");
+            const fs = require("fs");
+            const install = process.argv[1];
+            const port = process.argv[2];
+            const Manager = require(process.argv[3]);
+            const updater = new Manager({ install, container: false, settings: { get: name => name === "UPDATE_RESTART" ? "spawn" : 0 } });
+            updater.attach({
+                cwd: install,
+                argv: [path.join(install, "bin", "agent.js"), "--serve", port],
+                close() {
+                    const log = path.join(install, ".update", "supervisor.log");
+                    if (!fs.existsSync(log)) throw new Error("supervisor not ready");
+                    fs.writeFileSync(path.join(install, ".update", "close.marker"), "ready");
+                },
+                exit: process.exit
+            });
+            updater.begin("restart");
+        `, repo.install, String(port), path.join(REPO, "agent", "update", "UpdateManager")], {
+            env: { ...process.env, FAKE_PID_DIR: PIDS, FAKE_CONFIRM: path.join(REPO, "agent", "update", "UpdateSwap.js") },
+            stdio: "ignore"
+        });
+        try {
+            const code = await new Promise(resolve => startOld.on("exit", resolve));
+            assert.equal(code, 0);
+            assert.equal(fs.readFileSync(path.join(repo.install, ".update", "close.marker"), "utf8"), "ready");
+            await until(() => fs.existsSync(log) && /the server is up/.test(fs.readFileSync(log, "utf8")), 10000, "supervisor confirmation");
+            assert.equal(Swap.readState(repo.install).status, "done");
+        } finally {
+            killStarted();
+        }
+    });
+
     await test("spawn mode: the supervisor switches and starts the new version; one that dies is rolled back", async () => {
 
         for (const mode of ["ok", "crash-live"]) {

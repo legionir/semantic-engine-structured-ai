@@ -231,13 +231,14 @@ class UpdateManager {
 
         const options = this.options();
         const checkedAt = Date.now();
+        let info;
 
         try {
             const remoteUrl = (await UpdateGit.git(this.install, ["remote", "get-url", options.remote])).stdout;
             const target = await UpdateGit.fetchTarget(this.install, options);
             const head = (await UpdateGit.git(this.install, ["rev-parse", "HEAD"])).stdout;
 
-            this.info = { ...options, remote_url: remoteUrl, checked_at: checkedAt, error: null, head, latest: null, available: false, blockers: [], relation: "none" };
+            info = { ...options, remote_url: remoteUrl, checked_at: checkedAt, error: null, head, latest: null, available: false, blockers: [], relation: "none" };
 
             if (target.commit) {
                 const manifest = await UpdateGit.packageAt(this.install, target.commit);
@@ -247,32 +248,33 @@ class UpdateManager {
                 const between = relation === "behind" || relation === "diverged" ? await UpdateGit.commitsBetween(this.install, head, target.commit) : { total: 0, commits: [] };
                 const modules = relation === "behind" ? await UpdateGit.dependenciesChanged(this.install, head, target.commit) : false;
 
-                this.info.relation = relation;
-                this.info.available = relation === "behind" || relation === "diverged";
-                this.info.latest = { ref: target.ref, commit: target.commit, short: short(target.commit), version: manifest.version || null, ...between, dependencies_changed: modules };
+                info.relation = relation;
+                info.available = relation === "behind" || relation === "diverged";
+                info.latest = { ref: target.ref, commit: target.commit, short: short(target.commit), version: manifest.version || null, ...between, dependencies_changed: modules };
 
                 if (relation === "diverged") {
-                    this.info.blockers.push({ code: "diverged", message: `This installation has commits that are not in ${target.ref}.`, hint: "Push or drop them (git log, git reset) before updating." });
+                    info.blockers.push({ code: "diverged", message: `This installation has commits that are not in ${target.ref}.`, hint: "Push or drop them (git log, git reset) before updating." });
                 } else if (relation === "behind") {
-                    this.info.blockers.push(...await UpdateGit.switchBlockers(this.install, { target: target.commit, needsModules: modules }));
+                    info.blockers.push(...await UpdateGit.switchBlockers(this.install, { target: target.commit, needsModules: modules }));
                 }
             }
         } catch (error) {
-            this.info = { ...options, checked_at: checkedAt, error: error.message, latest: this.info?.latest || null, available: false, blockers: [] };
+            info = { ...options, checked_at: checkedAt, error: error.message, latest: this.info?.latest || null, available: false, blockers: [] };
         }
 
+        this.info = info;
         this.emit();
 
-        return this.view();
+        return this.view(info);
     }
 
 
     /* what the panel shows (no secrets, no paths beyond the install folder) */
-    view() {
+    view(info = this.info) {
 
-        const options = this.options();
+        const options = info || this.options();
         const state = Swap.readState(this.install);
-        const head = this.info?.head || this.running.commit;
+        const head = info?.head || this.running.commit;
         const switched = previousPlan(state);
         const previous = switched && head === switched.to.commit ? switched.from : null;
 
@@ -283,18 +285,18 @@ class UpdateManager {
             channel: options.channel,
             branch: options.branch,
             remote: options.remote,
-            remote_url: this.info?.remote_url || null,
+            remote_url: info?.remote_url || null,
             check_hours: Number(this.setting("UPDATE_CHECK_HOURS", 12)),
             restart_mode: this.restartMode(),
             can_restart: Boolean(this.attached),
             running: { ...this.running, short: short(this.running.commit) },
             files_changed: Boolean(head && this.running.commit && head !== this.running.commit),
-            checked_at: this.info?.checked_at || null,
-            check_error: this.info?.error || null,
-            latest: this.info?.latest || null,
-            relation: this.info?.relation || null,
-            available: Boolean(this.info?.available),
-            blockers: this.info?.blockers || [],
+            checked_at: info?.checked_at || null,
+            check_error: info?.error || null,
+            latest: info?.latest || null,
+            relation: info?.relation || null,
+            available: Boolean(info?.available),
+            blockers: info?.blockers || [],
             warnings: this.warnings(),
             job: this.job ? { ...this.job, controller: undefined } : null,
             last: this.lastOutcome(),
@@ -413,6 +415,7 @@ class UpdateManager {
         const head = (await UpdateGit.git(this.install, ["rev-parse", "HEAD"])).stdout;
         const branch = (await UpdateGit.git(this.install, ["symbolic-ref", "--quiet", "--short", "HEAD"], { allowFail: true })).stdout || null;
         let to;
+        let blockers;
 
         if (job.kind === "rollback") {
             const switched = previousPlan(Swap.readState(this.install));
@@ -426,6 +429,7 @@ class UpdateManager {
             }
             if (!view.available) throw new Error("this server already runs the approved version, or the remote is behind it");
             to = { commit: job.selected_commit, branch: view.channel === "branch" ? view.branch : null, ref: view.latest.ref, version: view.latest.version };
+            blockers = view.blockers;
             if (view.channel === "branch" && branch !== view.branch && (await UpdateGit.git(this.install, ["rev-parse", "--verify", "--quiet", `refs/heads/${view.branch}`], { allowFail: true })).ok &&
                 !await UpdateGit.isAncestor(this.install, `refs/heads/${view.branch}`, to.commit)) {
                 throw new Error(`the local branch ${view.branch} has commits that are not on the remote`);
@@ -433,7 +437,7 @@ class UpdateManager {
         }
 
         const modules = await UpdateGit.dependenciesChanged(this.install, head, to.commit);
-        const blockers = job.kind === "rollback" ? await UpdateGit.switchBlockers(this.install, { target: to.commit, needsModules: modules }) : this.info.blockers;
+        if (!blockers) blockers = await UpdateGit.switchBlockers(this.install, { target: to.commit, needsModules: modules });
 
         if (blockers.length > 0) throw new Error(blockers.map(item => item.message).join(" "));
 
