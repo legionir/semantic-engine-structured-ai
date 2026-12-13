@@ -177,6 +177,8 @@ const GROUPS = [
             "test/runtime/delegation-plan-guard.test.js",
             "test/runtime/write-guidance.test.js",
             "test/runtime/run-budget-extension.test.js",
+            "test/runtime/remediation-invariants.test.js",
+            "test/runtime/process-recovery.test.js",
             "test/runtime/run-budget-default.test.js",
             "test/runtime/sandbox-health.test.js",
             "test/runtime/snapshot-git-init.test.js"
