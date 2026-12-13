@@ -1,7 +1,7 @@
 "use strict";
 
 /*--------------------------------------------------------------------------
-| Visual baseline gate (UI-0.3)
+| Manual visual baseline comparison (UI-0.3)
 |--------------------------------------------------------------------------
 | Compares fresh screenshots against the committed baseline, pixel by pixel,
 | with no image library: PNGs are decoded with the built-in zlib (8-bit,
@@ -10,7 +10,7 @@
 |   node ci/visual/diff-shots.js <fresh-dir> <baseline-dir> <out-dir>
 |
 | Env: VISUAL_DIFF_PCT (default 0.1): the largest changed-pixel fraction, in
-| percent, a shot may have before it fails the gate.
+| percent, a shot may have before the comparison reports a difference.
 |
 | Output: visual-diff.json + visual-report.html in <out-dir> (both PNG sets
 | are copied next to the report so the artifact is self-contained).

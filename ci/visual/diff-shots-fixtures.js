@@ -1,7 +1,7 @@
 "use strict";
 
 /*--------------------------------------------------------------------------
-| UI-0.3: the visual gate decodes and compares PNGs with the built-in zlib
+| UI-0.3: the manual comparator decodes and compares PNGs with the built-in zlib
 | only. Fixtures are encoded here, so the test needs no image library.
 |--------------------------------------------------------------------------*/
 
@@ -11,7 +11,7 @@ const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
 
-const shots = require(path.join(__dirname, "..", "..", "ci", "visual", "diff-shots.js"));
+const shots = require(path.join(__dirname, "diff-shots.js"));
 
 const results = [];
 
@@ -196,7 +196,7 @@ test("manifest rejects missing fresh shots, empty sets, and stale extras", () =>
 });
 
 test("the committed baseline matches the expected capture plan", () => {
-    const { expectedShots } = require("../../ci/visual/shot-manifest");
+    const { expectedShots } = require("./shot-manifest");
     const baseline = path.join(__dirname, "../../docs/audit-evidence/screenshots/after");
     assert.ok(expectedShots.length > 0);
     assert.deepEqual(fs.readdirSync(baseline).filter(name => name.endsWith(".png")).sort(), [...expectedShots].sort());

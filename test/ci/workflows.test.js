@@ -39,7 +39,7 @@ function parse(text, name) {
     const triggers = flow.on;
     const pullRequest = typeof triggers === "string" ? triggers === "pull_request"
         : Array.isArray(triggers) ? triggers.includes("pull_request") : Object.hasOwn(triggers || {}, "pull_request");
-    return { name, pullRequest, jobs: Object.entries(flow.jobs).map(([name, config]) => ({ name, ...config })) };
+    return { name, pullRequest, jobs: Object.entries(flow.jobs).map(([id, config]) => ({ ...config, id })) };
 }
 
 function matrixRows(job) {
@@ -71,6 +71,27 @@ jobs:
 test("every job of every workflow has timeout-minutes", () => {
     const missing = workflows.flatMap(flow => flow.jobs.filter(job => !Number.isInteger(job["timeout-minutes"]) || job["timeout-minutes"] <= 0).map(job => `${flow.name}:${job.name}`));
     assert.deepEqual(missing, []);
+});
+
+test("workflow dependencies refer to jobs in the same workflow", () => {
+    for (const flow of workflows) {
+        const jobs = new Set(flow.jobs.map(job => job.id));
+        for (const job of flow.jobs) {
+            for (const dependency of [job.needs || []].flat()) {
+                assert.ok(jobs.has(dependency), `${flow.name}:${job.id} needs missing job ${dependency}`);
+            }
+        }
+    }
+});
+
+test("CI keeps browser and accessibility jobs without screenshot comparison", () => {
+    const config = YAML.parse(fs.readFileSync(path.join(DIR, "p0-regression.yml"), "utf8")).jobs;
+    assert.ok(config.browser && config.a11y);
+    assert.ok(!Object.hasOwn(config, "visual"));
+    for (const file of workflows.map(item => item.name)) {
+        const text = fs.readFileSync(path.join(DIR, file), "utf8");
+        assert.doesNotMatch(text, /capture-after\.js|diff-shots\.js|visual-report/, file);
+    }
 });
 
 test("every setup-node step caches npm", () => {
