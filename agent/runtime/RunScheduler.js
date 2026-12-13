@@ -172,6 +172,11 @@ class RunScheduler {
     }
 
 
+    releaseAdmission(projectId, ticket) {
+        return this.holds.consume(this.keyOf(projectId), ticket);
+    }
+
+
     async schedule(projectId, fn, meta = {}) {
 
         if (!schedulerEnabled() || !projectId) {

@@ -28,6 +28,7 @@
 
 const core = require("../../../agent");
 const RunCorrections = core.RunCorrections;
+const jobsFor = require("./project-jobs");
 const { runFlagOptions } = require("./run-flags");
 
 
@@ -39,6 +40,8 @@ module.exports = function createProjectQueue(shared) {
         state
     } = shared;
 
+
+    const jobs = jobsFor(shared);
 
     /* the conversation a queue belongs to: a project's, or the console's own */
     function holderOf(projectId) {
@@ -136,6 +139,7 @@ module.exports = function createProjectQueue(shared) {
         const item = {
             id: `q${++conv.queueSeq}-${now.toString(36)}`,
             text,
+            jobId: options.jobId || null,
             reasoningEffort: options.reasoningEffort || null,
             runFlags: options.runFlags && Object.keys(options.runFlags).length > 0 ? { ...options.runFlags } : null,
             projectAccess: options.projectAccess || null,
@@ -184,7 +188,8 @@ module.exports = function createProjectQueue(shared) {
             return false;
         }
 
-        conv.queue.splice(index, 1);
+        const [removed] = conv.queue.splice(index, 1);
+        jobs.update(removed.jobId, "cancelled");
         changed(conv);
 
         return true;
@@ -201,6 +206,7 @@ module.exports = function createProjectQueue(shared) {
 
         const dropped = conv.queue.length;
 
+        for (const item of conv.queue) jobs.update(item.jobId, "cancelled");
         conv.queue = [];
         conv.queuePaused = false;
         changed(conv);

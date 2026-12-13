@@ -109,7 +109,14 @@ module.exports = async function ScheduleRoutes(ctx, request) {
             return true;
         }
 
-        sendJson(res, 202, scheduler.fire(job, "webhook"));
+        const prior = Store.claimDelivery(job.id, signature);
+        if (prior) {
+            sendJson(res, 202, prior);
+            return true;
+        }
+        const result = scheduler.fire(job, "webhook");
+        Store.recordDeliveryResult(job.id, signature, result);
+        sendJson(res, 202, result);
         return true;
     }
 

@@ -48,6 +48,8 @@ const { isInsideRoot } = require("../../context/WorkspaceBoundary");
 const { logs } = require("../../runtime/LogStore");
 const Boundary = require("../../context/WorkspaceBoundary");
 
+const { readBoundedText } = require("../../context/BoundedTextFile");
+
 const SKILL_FILE = "SKILL.md";
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
@@ -197,8 +199,9 @@ function readSkill(directory, origin) {
     let text;
 
     try {
-        if (!fs.statSync(file).isFile()) return null;
-        text = fs.readFileSync(file, "utf8");
+        const loaded = readBoundedText(directory, file, 256 * 1024);
+        if (!loaded || loaded.truncated) return null;
+        text = loaded.text;
     } catch {
         return null;
     }

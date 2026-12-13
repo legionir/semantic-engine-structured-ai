@@ -16,6 +16,7 @@
 const { RunProjectAccess } = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
+const jobsFor = require("../console/project-jobs");
 
 
 module.exports = async function ProjectRunsRoutes(shared, request, project) {
@@ -46,6 +47,15 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
     } = project;
 
     const projectAccess = RunProjectAccess.fromClaims(request.claims, projectId);
+    const jobs = jobsFor(shared);
+    const jobMatch = /^\/jobs\/([a-f0-9-]{36})$/.exec(suffix);
+    if (jobMatch && req.method === "GET") {
+        requireAccess(projectId, "project:read");
+        requireRecord(projectId);
+        const job = jobs.get(projectId, jobMatch[1]);
+        sendJson(res, job ? 200 : 404, job || { error: "Unknown job." });
+        return true;
+    }
 
     if (suffix === "/cancel" && req.method === "POST") {
 
@@ -163,21 +173,24 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
                 return true;
             }
 
+            let jobId;
             try {
-
+                jobId = jobs.create(projectId, "queued");
                 const item =
-                    projectQueue.add(projectId, task, { reasoningEffort, runFlags, projectAccess });
+                    projectQueue.add(projectId, task, { reasoningEffort, runFlags, projectAccess, jobId });
 
                 sendJson(res, 202, {
                     accepted: true,
                     project_id: projectId,
                     queued: true,
+                    job_id: jobId,
                     queued_message: item,
                     queue_length: projectQueue.view(projectId).items.length
                 });
 
             } catch (error) {
 
+                jobs.discard(jobId);
                 sendJson(res, error.status || 400, {
                     error: error.message,
                     project_id: projectId,
@@ -189,6 +202,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         }
 
         const record = requireRecord(projectId);
+        const jobId = jobs.create(projectId, "queued");
 
         const admission =
             runtime.runScheduler &&
@@ -197,6 +211,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
                 : { decision: "start", ticket: null };
 
         if (admission.decision === "reject") {
+            jobs.discard(jobId);
 
             sendJson(res, 429, {
                 error: "run queue is full",
@@ -212,9 +227,12 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
             projectId: record.id,
             reasoningEffort,
             runFlags,
+            jobId,
             schedulerTicket: admission.ticket,
             projectAccess
         }).catch(error => {
+            jobs.update(jobId, "failed");
+            runtime.runScheduler?.releaseAdmission?.(record.id, admission.ticket);
             shared.logs?.error("task", error?.message || "project task failed", {
                 project_id: record.id,
                 status: error?.status || 500
@@ -224,6 +242,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         sendJson(res, 202, {
             accepted: true,
             project_id: record.id,
+            job_id: jobId,
             queued: admission.decision === "queue"
         });
         return true;

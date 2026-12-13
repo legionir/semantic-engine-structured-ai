@@ -17,6 +17,7 @@
 |
 */
 
+const jobsFor = require("./project-jobs");
 const core = require("../../../agent");
 const createTurnSupport = require("./turn-support");
 const createBackgroundTurns = require("./background-turns");
@@ -38,6 +39,7 @@ module.exports = function createTaskRunner(shared) {
     } = shared;
 
     const support = createTurnSupport(shared);
+    const jobs = jobsFor(shared);
 
     const {
         attribution,
@@ -83,6 +85,7 @@ module.exports = function createTaskRunner(shared) {
                 if (error?.status === 409 && runOptions?.fromQueue) {
                     try {
                         projectQueue.add(runOptions.projectId || null, task, {
+                            jobId: runOptions.jobId,
                             reasoningEffort: runOptions.reasoningEffort,
                             runFlags: runOptions.runFlags,
                             projectAccess: runOptions.projectAccess,
@@ -94,6 +97,7 @@ module.exports = function createTaskRunner(shared) {
                         /* the queue is off or full: reported below */
                     }
                 }
+                jobs.update(runOptions?.jobId, "failed");
                 shared.logs?.error("task", error?.message || "scheduled next turn failed", {
                     project_id: runOptions?.projectId || null,
                     status: error?.status || 500
@@ -135,6 +139,7 @@ module.exports = function createTaskRunner(shared) {
             | project_context, shared one session id with every project and
             | was saved in the default data root.
             */
+            runOptions.prepareAdmission?.();
             return background.run(task, runOptions);
 
         }
@@ -147,6 +152,7 @@ module.exports = function createTaskRunner(shared) {
             );
         }
 
+        runOptions.prepareAdmission?.();
         state.status = "running";
         state.stopRequested = false;
         state.projectId = projectId;
@@ -240,6 +246,7 @@ module.exports = function createTaskRunner(shared) {
                         ? { reasoning_effort: runOptions.reasoningEffort }
                         : {}),
                     project_access: state.session.project_access,
+                    ...(runOptions.schedulerTicket ? { scheduler_ticket: runOptions.schedulerTicket } : {}),
                     ...runFlagOptions(runOptions.runFlags)
                 });
 
@@ -437,6 +444,7 @@ module.exports = function createTaskRunner(shared) {
 
                 scheduleNext(next.text, {
                     projectId: nextProjectId,
+                    jobId: next.jobId,
                     reasoningEffort: next.reasoningEffort,
                     runFlags: next.runFlags,
                     projectAccess: next.projectAccess,

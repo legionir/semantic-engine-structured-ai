@@ -10,6 +10,7 @@ const {
     toWorkspaceRelative
 } = require("../../context/WorkspaceBoundary");
 
+const { readFileBounded } = require("../filesystem/BoundedRead");
 const ToolContext = require("../ToolContext");
 const { createSearchMatchers } = require("./SearchMatchers");
 
@@ -28,8 +29,8 @@ const { createSearchMatchers } = require("./SearchMatchers");
 const SESSIONS = new Map();
 
 let sessionCounter = 0;
-
-
+let activeSearches = 0;
+const MAX_ACTIVE_SEARCHES = 4;
 
 /*
 | Paths are shown relative to the search's own root: the project root
@@ -165,8 +166,7 @@ async function runSearch(session) {
 
             try {
 
-                const buffer =
-                    await fs.promises.readFile(fullPath);
+                const { buffer } = await readFileBounded(fullPath);
 
                 if (
                     buffer.subarray(0, settings.get("BINARY_PROBE_BYTES")).includes(0)
@@ -236,9 +236,7 @@ async function runSearch(session) {
 
         session.status = "failed";
         session.error = error.message;
-
     } finally {
-
         if (matcher && typeof matcher.close === "function") {
             await matcher.close();
         }
@@ -375,6 +373,9 @@ async function searchStart(args, context) {
         }
     }
 
+    if (activeSearches >= Math.min(MAX_ACTIVE_SEARCHES, settings.get("MAX_SEARCH_SESSIONS"))) {
+        throw new Error("Too many searches are running; try again after one finishes.");
+    }
     sessionCounter++;
 
     const session = {
@@ -459,9 +460,8 @@ async function searchStart(args, context) {
 
     pruneSessions();
 
-    session.promise =
-        runSearch(session);
-
+    activeSearches++;
+    session.promise = runSearch(session).finally(() => { activeSearches--; });
     const waitMs =
         Number.isInteger(args.wait_ms)
             ? args.wait_ms

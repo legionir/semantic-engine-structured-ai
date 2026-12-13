@@ -3,6 +3,7 @@
 const fs = require("fs");
 
 const PathBoundary = require("./PathBoundary");
+const { readFileBounded } = require("./BoundedRead");
 
 
 /*
@@ -25,18 +26,7 @@ async function fsRead(args, context) {
         return { exists: false, path: ctx.relative(target) };
     }
 
-    const stats =
-        await fs.promises.stat(target);
-
-    if (stats.isDirectory()) {
-
-        throw new Error(
-            `Path is a directory, use fs_list: ${args.path}`
-        );
-    }
-
-    const buffer =
-        await fs.promises.readFile(target);
+    const { buffer, stats } = await readFileBounded(target);
 
     if (PathBoundary.looksBinary(buffer)) {
 
@@ -133,9 +123,6 @@ async function fsRead(args, context) {
 
 async function fsReadMany(args, context) {
 
-    const ctx = PathBoundary.bound(context);
-
-
     const paths =
         Array.isArray(args.paths)
             ? args.paths
@@ -148,45 +135,16 @@ async function fsReadMany(args, context) {
         );
     }
 
-    const files =
-        await Promise.all(
-            paths.map(
-                async item => {
-
-                    try {
-
-                        /* the caller's context MUST be passed on: without it every item
-                           was read in the default project (audit F-009) */
-                        const result =
-                            await fsRead(
-                                {
-                                    path: item,
-
-                                    offset:
-                                        args.offset,
-
-                                    limit:
-                                        args.limit
-                                },
-                                context
-                            );
-
-                        return {
-                            ...result,
-                            success: true
-                        };
-
-                    } catch (error) {
-
-                        return {
-                            path: item,
-                            success: false,
-                            error: error.message
-                        };
-                    }
-                }
-            )
-        );
+    if (paths.length > 32) throw new Error("At most 32 files may be read at once.");
+    const files = [];
+    for (const item of paths) {
+        try {
+            const result = await fsRead({ path: item, offset: args.offset, limit: args.limit }, context);
+            files.push({ ...result, success: true });
+        } catch (error) {
+            files.push({ path: item, success: false, error: error.message });
+        }
+    }
 
     return {
         requested:

@@ -19,8 +19,11 @@ const startCheckpoint = require("./turn-checkpoint");
 const { runFlagOptions } = require("./run-flags");
 
 
+const jobsFor = require("./project-jobs");
+
 module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
 
+    const jobs = jobsFor(shared);
     const {
         conversations,
         projectQueue,
@@ -91,6 +94,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
                     turn_id,
                     history: conv.history,
                     projectId,
+                    ...(runOptions.jobId ? { onRunTracked: (runId, status) => jobs.update(runOptions.jobId, status, runId) } : {}),
                     ...(runOptions.reasoningEffort ? { reasoning_effort: runOptions.reasoningEffort } : {}),
                     ...(runOptions.schedulerTicket ? { scheduler_ticket: runOptions.schedulerTicket } : {}),
                     project_access: conv.session?.project_access || runOptions.projectAccess,
@@ -99,7 +103,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
 
             conv.answer = action.response ? action.response.content : null;
             conv.error = action.error || null;
-            settled = action.error ? "failed" : "done";
+            settled = conv.stopRequested ? "cancelled" : action.error || action.stop_reason ? "failed" : "done";
 
             if (conv.answer) {
                 addMessage({ role: "assistant", kind: "response", turn_id, content: conv.answer });
@@ -176,6 +180,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
             const again =
                 !next && shouldAutoContinue(conv, runOptions);
 
+            jobs.update(runOptions.jobId, again ? "queued" : settled);
             sweepApprovals(turn_id);
 
             runtime.events.emit("run:status", {
@@ -194,6 +199,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
 
                 scheduleNext(next.text, {
                     projectId,
+                    jobId: next.jobId,
                     reasoningEffort: next.reasoningEffort,
                     runFlags: next.runFlags,
                     projectAccess: next.projectAccess,
@@ -203,7 +209,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
 
             } else if (again) {
 
-                scheduleNext(continuationTask(), { ...runOptions, kind: "message", fromQueue: false });
+                scheduleNext(continuationTask(), { ...runOptions, schedulerTicket: null, kind: "message", fromQueue: false });
             }
         }
     }

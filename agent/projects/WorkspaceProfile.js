@@ -618,7 +618,7 @@ module.exports = {
     /* Phase 8 گام ۲ overlay surface */
     overlayFor,
     loadOverlay,
-
+    isWorkspaceTrusted,
     /* P0-1 workspace trust */
     WorkspaceTrust
 };

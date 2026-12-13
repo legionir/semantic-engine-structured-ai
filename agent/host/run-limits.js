@@ -15,6 +15,7 @@
 
 const settings = require("../config");
 const events = require("../events");
+const { AsyncResource } = require("node:async_hooks");
 
 
 module.exports = function createRunLimits(host) {
@@ -163,6 +164,10 @@ module.exports = function createRunLimits(host) {
             Infinity;
         const ceilingIsRaw =
             explicitBudget || settings.get("MODEL_STREAM") !== true;
+        const run = currentRun();
+        const runSignal = run.controller?.signal;
+        const managed = typeof run.refreshBudgetTimer === "function";
+        const requestStartedAt = Date.now();
         const state = { reason: null };
         let timer = null;
         let boundedByRun = false;
@@ -171,30 +176,34 @@ module.exports = function createRunLimits(host) {
         function scheduleTimeout() {
             if (controller.signal.aborted) return;
             clearTimeout(timer);
-            const remainingMs = runRemainingMs();
-            boundedByRun = remainingMs < requestCeiling;
+            const runRemaining = runRemainingMs();
+            const remainingMs = managed && !run.inHook ? Infinity : runRemaining;
+            const requestRemaining = ceilingIsRaw ? requestCeiling - (Date.now() - requestStartedAt) : Infinity;
+            boundedByRun = remainingMs <= requestRemaining && remainingMs !== Infinity;
+            if (requestRemaining === Infinity && remainingMs === Infinity) return;
             timeoutMs = Math.max(
                 1,
                 Math.min(
-                    ceilingIsRaw ? requestCeiling : Infinity,
+                    requestRemaining,
                     remainingMs,
                     2147483647
                 )
             );
             timer = setTimeout(() => {
+                if (boundedByRun && runRemainingMs() > 0) return scheduleTimeout();
                 state.reason = boundedByRun
                     ? budgetSentence()
                     : `request timed out after ${timeoutMs} ms (MAX_REQUEST_MS)`;
-                if (boundedByRun) cancelRun("deadline");
+                if (boundedByRun) cancelRun(run.inHook && managed ? "hook deadline" : "deadline");
                 controller.abort();
             }, timeoutMs);
         }
 
-        const onSettingsChange = ({ key }) => {
+        const onSettingsChange = AsyncResource.bind(({ key }) => {
             if (["MAX_RUN_MS", "MAX_RUN_MS_PER_STEP", "MAX_RUN_MS_CAP"].includes(key)) {
                 scheduleTimeout();
             }
-        };
+        });
 
         settings.bus.on("change", onSettingsChange);
         scheduleTimeout();
@@ -207,22 +216,22 @@ module.exports = function createRunLimits(host) {
             */
 
             state.reason =
-                BUDGET_REASONS.has(currentRun().cancelled_reason)
+                BUDGET_REASONS.has(run.cancelled_reason)
                     ? budgetSentence()
                     : `run cancelled (${
-                        currentRun().cancelled_reason || "unknown"
+                        run.cancelled_reason || "unknown"
                     })`;
 
             controller.abort();
         };
 
-        if (currentRun().controller) {
+        if (runSignal) {
 
-            if (currentRun().controller.signal.aborted) {
+            if (runSignal.aborted) {
                 onRunAbort();
             } else {
 
-                currentRun().controller.signal.addEventListener(
+                runSignal.addEventListener(
                     "abort",
                     onRunAbort,
                     {
@@ -245,13 +254,7 @@ module.exports = function createRunLimits(host) {
                 clearTimeout(timer);
                 settings.bus.off("change", onSettingsChange);
 
-                if (currentRun().controller) {
-
-                    currentRun().controller.signal.removeEventListener(
-                        "abort",
-                        onRunAbort
-                    );
-                }
+                runSignal?.removeEventListener("abort", onRunAbort);
             }
         };
     }

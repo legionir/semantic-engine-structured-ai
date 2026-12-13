@@ -126,16 +126,17 @@ function repositoryHooksAllowed(options) {
 }
 
 
-function configCall(cwd, scope, extraArgs) {
+function configCall(options) {
 
     return [
         "git",
-        ["config", scope, "--includes", "--null", ...extraArgs],
+        ["config", "--show-scope", "--includes", "--null", "--list"],
         {
-            cwd: cwd || process.cwd(),
-            env: gitEnvironment(),
+            cwd: options.cwd || process.cwd(),
+            env: withEnvironment(options).env,
             encoding: "utf8",
             timeout: 5000,
+            maxBuffer: 4 * 1024 * 1024,
             windowsHide: true,
             stdio: ["ignore", "pipe", "ignore"]
         }
@@ -143,63 +144,51 @@ function configCall(cwd, scope, extraArgs) {
 }
 
 
-function configPairs(output) {
+function scopedOverrides(output) {
 
-    return String(output || "")
-        .split("\0")
-        .filter(Boolean)
-        .map(record => {
-            const at = record.indexOf("\n");
-            return at < 0 ? [record, ""] : [record.slice(0, at), record.slice(at + 1)];
-        });
+    const records = String(output || "").split("\0");
+    if (records.pop() !== "" || records.length % 2 !== 0) {
+        throw new Error("Cannot inspect Git configuration: invalid output.");
+    }
+    const local = [];
+    const global = [];
+    for (let index = 0; index < records.length; index += 2) {
+        const scope = records[index];
+        const record = records[index + 1];
+        const at = record.indexOf("\n");
+        const pair = at < 0 ? [record, ""] : [record.slice(0, at), record.slice(at + 1)];
+        if (scope === "local" || scope === "worktree") local.push(pair);
+        if (scope === "global") global.push(pair);
+    }
+    return overridesFrom(local, () => global);
 }
 
 
-/* key/value pairs of one configuration scope, includes resolved */
-function readConfig(cwd, scope, extraArgs = []) {
+function configReadError(cause) {
+    return new Error("Cannot inspect Git configuration; Git operation was not started.", { cause });
+}
 
+
+function localOverrides(cwd, options = {}) {
     try {
-        return configPairs(execFileSync(...configCall(cwd, scope, extraArgs)));
-    } catch {
-        /* not a repository, or no such scope: nothing to override */
-        return [];
+        return scopedOverrides(execFileSync(...configCall({ ...options, cwd })));
+    } catch (error) {
+        throw configReadError(error);
     }
 }
 
 
-/*
-| The same read without blocking the event loop. execGit runs inside the
-| server, beside other runs and the console's streams: a synchronous read
-| froze all of them for as long as git took, so concurrent runs, parallel
-| tools and open event streams queued behind every git call (seen with a
-| slow git in the nightly suite).
-*/
-function readConfigAsync(cwd, scope, extraArgs = []) {
-
-    return new Promise(resolve => {
-        try {
-            execFile(...configCall(cwd, scope, extraArgs), (error, stdout) => resolve(error ? [] : configPairs(stdout)));
-        } catch {
-            resolve([]);
-        }
+function localOverridesAsync(cwd, options = {}) {
+    return new Promise((resolve, reject) => {
+        execFile(...configCall({ ...options, cwd }), (error, stdout) => {
+            if (error) return reject(configReadError(error));
+            try {
+                resolve(scopedOverrides(stdout));
+            } catch (parseError) {
+                reject(configReadError(parseError));
+            }
+        });
     });
-}
-
-
-/* -c pairs that neutralize the programs the local configuration names */
-function localOverrides(cwd) {
-    return overridesFrom(readConfig(cwd, "--local", ["--list"]), () => readConfig(cwd, "--global", ["--list"]));
-}
-
-
-async function localOverridesAsync(cwd) {
-
-    const local = await readConfigAsync(cwd, "--local", ["--list"]);
-    const global = local.some(([key]) => CREDENTIAL_HELPER.test(key.toLowerCase()))
-        ? await readConfigAsync(cwd, "--global", ["--list"])
-        : [];
-
-    return overridesFrom(local, () => global);
 }
 
 
@@ -254,7 +243,7 @@ function configArgs(options = {}, overrides = null) {
     const args = [
         "-c", "core.fsmonitor=false",
         "-c", "protocol.ext.allow=never",
-        ...(options.localConfig === false ? [] : overrides || localOverrides(options.cwd))
+        ...(overrides || localOverrides(options.cwd, options))
     ];
 
     if (!hooks) {
@@ -307,7 +296,7 @@ function hardenedArgs(argv, options = {}, overrides = null) {
 
 async function hardenedArgsAsync(argv, options = {}) {
 
-    const overrides = options.localConfig === false ? [] : await localOverridesAsync(options.cwd);
+    const overrides = await localOverridesAsync(options.cwd, options);
 
     return hardenedArgs(argv, options, overrides);
 }

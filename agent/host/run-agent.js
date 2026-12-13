@@ -112,11 +112,14 @@ module.exports = function createRunAgent(host) {
                 : null;
 
         runManager.enqueue(context);
+        options.onRunTracked?.(context.runId, "queued");
 
         try {
 
         return await runScheduler.schedule(projectId, () =>
             runManager.execute(context, async () => {
+
+            options.onRunTracked?.(context.runId, "running");
 
             /* P3-09: the working tree before and after the task, as hidden refs */
             const snapshotRoot =
@@ -296,6 +299,7 @@ module.exports = function createRunAgent(host) {
                 throw error;
 
             } finally {
+                context.stopBudgetTimer?.();
                 if (!afterSnapshotCaptured) {
                     await RunSnapshots.captureQuietly(snapshotRoot, context.runId, "after", snapshotOptions);
                 }

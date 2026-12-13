@@ -226,39 +226,34 @@ module.exports = function createInterruptedRuns(shared) {
            a project's to that project's own conversation, wherever it was saved */
         const toForeground = !projectId;
 
-        if (toForeground) {
-
-            if (state.status === "running") {
-                throw failure("a task is already running; continue when it is done", 409);
+        let admitted = false;
+        const runOptions = {
+            ...(projectId ? { projectId } : {}),
+            kind: "resume",
+            projectAccess: options.projectAccess || session.project_access ||
+                (Object.hasOwn(session, "project_access") ? null : core.RunProjectAccess.restrict(projectId))
+        };
+        runOptions.prepareAdmission = () => {
+            const scheduler = runtime.runScheduler;
+            const admission = scheduler?.admit?.(projectId);
+            if (admission?.decision === "reject") throw failure("run queue is full", 429);
+            try {
+                if (toForeground ? !activateSession(entry.id, entry.root) : !conversations.openSession(projectId, session)) {
+                    throw failure(`the conversation ${id} could not be opened`, toForeground ? 404 : 409);
+                }
+            } catch (error) {
+                scheduler?.releaseAdmission?.(projectId, admission?.ticket);
+                throw error;
             }
+            runOptions.schedulerTicket = admission?.ticket;
+            interrupted.delete(id);
+            admitted = true;
+        };
 
-            if (!activateSession(entry.id, entry.root)) {
-                throw failure(`the conversation ${id} could not be opened`, 404);
-            }
-
-        } else if (!conversations.openSession(projectId, session)) {
-
-            throw failure(`project ${projectId} already has a run in progress; continue when it is done`, 409);
-        }
-
-        interrupted.delete(id);
-
-        /* not awaited: the turn runs on its own, the answer is the start */
-        const started =
-            shared.startTask(task, {
-                ...(projectId ? { projectId } : {}),
-                kind: "resume",
-                projectAccess: options.projectAccess || session.project_access ||
-                    (Object.hasOwn(session, "project_access") ? null : core.RunProjectAccess.restrict(projectId))
-            });
-
+        const started = shared.startTask(task, runOptions);
         BestEffort.observed(started);
-
-        /* a refusal (409) is reported, not swallowed */
-        await Promise.race([
-            started,
-            new Promise(resolve => setTimeout(resolve, 20))
-        ]);
+        // startTask admits synchronously before handing the run to the engine.
+        if (!admitted) await started;
 
         return {
             ok: true,

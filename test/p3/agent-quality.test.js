@@ -144,7 +144,7 @@ function decide(body) {
 
     if (all.includes("[plan-mode]")) {
         if (tools.length === 0) return call("p1", "fs_write", { path: "planned.txt", content: "no\n" });
-        if (tools.length === 1) return call("p2", "terminal_exec", { command: "git status" });
+        if (tools.length === 1) return call("p2", "git_status", { cwd: "." });
         if (tools.length === 2) return call("p3", "plan_set", { objective: "Write planned.txt", phases: [{ title: "Do it", steps: [{ title: "write planned.txt" }] }] });
         return final("Plan: write planned.txt");
     }
@@ -294,12 +294,11 @@ async function main() {
 
         assert.equal(planModeRefusal("fs_read", { path: "x" }), null);
         assert.equal(planModeRefusal("plan_set", {}), null);
-        assert.equal(planModeRefusal("terminal_exec", { command: "git status" }), null);
-        assert.match(planModeRefusal("terminal_exec", { command: "rm -rf build" }), /read-only commands/);
+        assert.match(planModeRefusal("terminal_exec", { command: "git status" }), /plan mode/);
         assert.equal(planModeRefusal("git_branch", { action: "list" }), null);
         assert.match(planModeRefusal("git_branch", { action: "create", name: "x" }), /plan mode/);
-        assert.match(planModeRefusal("mcp_call", { tool: "x" }), /readOnlyHint/);
-        assert.equal(planModeRefusal("mcp_call", { tool: "x" }, { catalogueEntry: () => ({ annotations: { readOnlyHint: true } }) }), null);
+        assert.match(planModeRefusal("mcp_call", { tool: "x" }), /plan mode/);
+        assert.match(planModeRefusal("mcp_call", { tool: "x" }, { catalogueEntry: () => ({ annotations: { readOnlyHint: true } }) }), /plan mode/);
     });
 
     /* -------------------------------------------------------- P3-05 unit */
@@ -518,7 +517,7 @@ async function main() {
 
         assert.match(toolTexts[0], /plan mode: the plan has not been approved yet/);
         assert.match(toolTexts[0], /PolicyDenied|policy/i);
-        assert.ok(!/plan mode/.test(toolTexts[1]), "a read-only command runs in plan mode");
+        assert.ok(!/plan mode/.test(toolTexts[1]), "a dedicated inspection tool runs in plan mode");
         assert.ok(last.some(message => textOf(message).includes("\"run_status\"") && textOf(message).includes("Plan mode is on")), "the agent is told it plans");
 
         const plan = runtime.currentPlanSummary();

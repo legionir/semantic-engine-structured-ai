@@ -157,7 +157,9 @@ class HookLoader {
     }
 
 
-    projectHookConfig(project) {
+    projectHookConfig(project, trusted) {
+
+        if (!trusted) return null;
 
         if (!project) {
             return this.project.loadProject()?.hooks;
@@ -191,11 +193,19 @@ class HookLoader {
     }
 
 
-    signature(project = this.activeProject()) {
+    projectTrusted(project) {
+        // Injected profiles are application-owned configuration sources.
+        return !this.projectScoped || this.project.isWorkspaceTrusted(
+            project?.projectId ?? project?.id, project?.workspaceRoot
+        );
+    }
+
+
+    signature(project = this.activeProject(), trusted = this.projectTrusted(project)) {
 
         return [
             fileStamp(this.registryPath),
-            this.projectStamp(project),
+            trusted ? this.projectStamp(project) : "untrusted",
             fileStamp(this.toolsPath),
             fileStamp(this.agentsPath),
             this.settings.get("HOOKS_ON_FAILURE")
@@ -237,7 +247,8 @@ class HookLoader {
 
         const key = this.projectKey(project);
 
-        const stamp = this.signature(project);
+        const trusted = this.projectTrusted(project);
+        const stamp = this.signature(project, trusted);
 
         const cached = this.caches.get(key);
 
@@ -257,7 +268,7 @@ class HookLoader {
         });
 
         const merged =
-            mergeConfig(base, this.projectHookConfig(project));
+            mergeConfig(base, this.projectHookConfig(project, trusted));
 
         const config =
             typeof validate === "function"

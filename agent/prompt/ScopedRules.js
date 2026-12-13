@@ -39,6 +39,9 @@ const path = require("path");
 const settings = require("../config");
 const { parseFrontMatter } = require("../tools/skills/MarkdownSkills");
 
+const { readBoundedText } = require("../context/BoundedTextFile");
+const { assertPathSafeInRoot } = require("../context/WorkspaceBoundary");
+
 const RULE_DIRECTORIES = [
     { directory: path.join(".agent", "rules"), extensions: [".md"] },
     { directory: path.join(".claude", "rules"), extensions: [".md"] },
@@ -51,7 +54,6 @@ const PATH_ARGUMENTS = ["path", "source", "destination", "target", "file", "from
 const PATH_LIST_ARGUMENTS = ["paths", "files"];
 
 /* cache of parsed rule files: path -> { mtimeMs, size, rule } */
-const parsedCache = new Map();
 
 
 function toPosix(value) {
@@ -133,17 +135,20 @@ function globList(value) {
 function listRuleFiles(root) {
 
     const files = [];
+    let visited = 0;
 
     for (const { directory, extensions } of RULE_DIRECTORIES) {
 
         const queue = [path.join(root, directory)];
 
-        while (queue.length > 0 && files.length < 200) {
+        while (queue.length > 0 && files.length < 200 && visited < 400) {
 
+            visited++;
             const current = queue.shift();
             let entries = [];
 
             try {
+                assertPathSafeInRoot(root, current, { rejectSymlinks: true });
                 entries = fs.readdirSync(current, { withFileTypes: true });
             } catch {
                 continue;
@@ -154,9 +159,10 @@ function listRuleFiles(root) {
                 const full = path.join(current, entry.name);
 
                 if (entry.isDirectory() && !entry.name.startsWith(".")) {
-                    queue.push(full);
+                    if (visited + queue.length < 400) queue.push(full);
                 } else if (entry.isFile() && extensions.includes(path.extname(entry.name).toLowerCase())) {
                     files.push(full);
+                    if (files.length === 200) break;
                 }
             }
         }
@@ -168,25 +174,13 @@ function listRuleFiles(root) {
 
 function readRule(root, file) {
 
-    let stat;
-
-    try {
-        stat = fs.statSync(file);
-    } catch {
-        return null;
-    }
-
-    const cached = parsedCache.get(file);
-
-    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
-        return cached.rule;
-    }
-
     let rule = null;
 
     try {
 
-        const { meta, body } = parseFrontMatter(fs.readFileSync(file, "utf8"));
+        const loaded = readBoundedText(root, file, 64 * 1024);
+        if (!loaded || loaded.truncated) return null;
+        const { meta, body } = parseFrontMatter(loaded.text);
         const globs = globList(meta.globs ?? meta.paths);
         const always = String(meta.alwaysapply ?? "").toLowerCase();
 
@@ -203,8 +197,6 @@ function readRule(root, file) {
         rule = null;
     }
 
-    parsedCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, rule });
-
     return rule;
 }
 
@@ -215,7 +207,13 @@ function loadRules(root) {
         return [];
     }
 
-    return listRuleFiles(root).map(file => readRule(root, file)).filter(rule => rule && (rule.content || rule.mode === "listed"));
+    let canonical;
+    try {
+        canonical = fs.realpathSync(root);
+    } catch {
+        return [];
+    }
+    return listRuleFiles(canonical).map(file => readRule(canonical, file)).filter(rule => rule && (rule.content || rule.mode === "listed"));
 }
 
 

@@ -194,6 +194,8 @@ async function main() {
             })
         );
 
+        assert.deepEqual(hooks.enabledHooks("before_task"), []);
+        project.WorkspaceTrust.trust(WORKSPACE);
         assert.equal(hooks.load(false).before_task[0].id, "inspect");
         assert.deepEqual(hooks.routine().before_task, ["inspect"]);
 
@@ -221,6 +223,8 @@ async function main() {
             "inspect_again_with_a_different_size"
         );
 
+        project.WorkspaceTrust.revoke(WORKSPACE);
+        assert.deepEqual(hooks.enabledHooks("before_task"), []);
         settings.reset("HOOKS_ENABLED");
     });
 

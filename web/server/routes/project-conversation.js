@@ -17,6 +17,7 @@
 */
 
 const { RunProjectAccess } = require("../../../agent");
+const jobsFor = require("../console/project-jobs");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const { rewindAndRun } = require("./console-conversation");
@@ -86,12 +87,14 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
 
         startTask(next.text, {
             projectId,
+            jobId: next.jobId,
             reasoningEffort: next.reasoningEffort,
             runFlags: next.runFlags,
             projectAccess: next.projectAccess || projectAccess,
             kind: next.kind,
             fromQueue: true
         }).catch(error => {
+            jobsFor(shared).update(next.jobId, "failed");
             shared.logs?.error("task", error?.message || "queued project task failed", {
                 project_id: projectId,
                 status: error?.status || 500

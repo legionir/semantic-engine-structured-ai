@@ -88,7 +88,37 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
         assert.equal(request.signal.aborted, false, "an in-flight request survives an increased run deadline");
         request.release();
 
-        console.log("4/4 run budget extension checks passed");
+        const { RunManager } = require("../../agent/runtime/RunManager");
+        const AgentRunContext = require("../../agent/runtime/AgentRunContext");
+        const manager = new RunManager();
+        const live = createRunLifecycle({ AgentRunContext, runManager: manager, runScheduler: {}, runElapsedMs: () => 0 });
+        settings.set("MAX_RUN_MS", 1000);
+        const first = manager.createRun({ task: "first" });
+        const second = manager.createRun({ task: "second" });
+        const start = run => manager.execute(run, async () => {
+            live.startRun();
+            run.run_open = true;
+            try {
+                await Promise.race([
+                    new Promise(resolve => run.controller.signal.addEventListener("abort", resolve, { once: true })),
+                    sleep(1300)
+                ]);
+                return run.cancelled_reason;
+            } finally {
+                run.stopBudgetTimer?.();
+            }
+        });
+        const firstDone = start(first);
+        const secondDone = start(second);
+        const extension = live.extendRunBudget(second.runId);
+        assert.equal(extension.status, 200);
+        assert.equal(extension.deadline_at_ms - second.started_at, 181000);
+        assert.equal(settings.get("MAX_RUN_MS"), 1000);
+        assert.equal(await firstDone, "deadline");
+        assert.equal(await secondDone, null);
+        assert.equal(live.extendRunBudget(second.runId).status, 409);
+
+        console.log("Run deadline and isolated extension checks passed");
     } finally {
         for (const [key, value] of Object.entries({
             MAX_RUN_MS: original.max,

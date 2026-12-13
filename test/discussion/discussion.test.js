@@ -445,15 +445,11 @@ async function main() {
 
         let called = false;
 
-        try {
-            new DiscussionEngine({
-                task: "t",
-                personas: ["quantum"],
-                llmCaller: async () => { called = true; return { content: "" }; }
-            });
-        } catch (error) {
-            assert.match(error.message, /Unknown persona/);
-        }
+        assert.throws(() => new DiscussionEngine({
+            task: "t",
+            personas: ["quantum"],
+            llmCaller: async () => { called = true; return { content: "" }; }
+        }), /Unknown persona/);
 
         assert.equal(called, false);
     });

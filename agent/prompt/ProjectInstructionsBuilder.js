@@ -36,6 +36,8 @@ const settings = require("../config");
 const { jsonSystem } = require("./PromptMessages");
 const { logs } = require("../runtime/LogStore");
 
+const { readBoundedText } = require("../context/BoundedTextFile");
+
 const OVERRIDE_FILE = "AGENTS.override.md";
 
 const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md"];
@@ -124,18 +126,21 @@ class ProjectInstructionsBuilder {
 
         for (const name of chosen) {
 
-            const full = path.join(root, name);
+            if (remaining <= 0) break;
+            const full = path.join(realRoot, name);
             const real = realpathOrNull(full);
 
             if (!real || !isInside(realRoot, real) || seen.has(real)) {
                 continue;
             }
 
-            let content;
+            let content, byteTruncated;
 
             try {
-                if (!fs.statSync(real).isFile()) continue;
-                content = fs.readFileSync(real, "utf8").replace(/^\uFEFF/, "").trim();
+                const loaded = readBoundedText(realRoot, full, Math.max(1024, remaining * 4));
+                if (!loaded) continue;
+                byteTruncated = loaded.truncated;
+                content = loaded.text.replace(/^\uFEFF/, "").trim();
             } catch {
                 continue;
             }
@@ -147,7 +152,7 @@ class ProjectInstructionsBuilder {
 
             seen.add(real);
 
-            const truncated = content.length > remaining;
+            const truncated = byteTruncated || content.length > remaining;
 
             if (truncated) {
                 this.reportOnce(`${real}:${content.length}:${budget}`, name, content.length, budget);
