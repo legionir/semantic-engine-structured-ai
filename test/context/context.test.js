@@ -446,7 +446,7 @@ async function main() {
 
                 assert.equal(report.compacted, true);
                 assert.ok(
-                    after <= budget || report.dropped_exchanges >= 0,
+                    after <= budget,
                     `budget ${budget} still ${after} after compaction`
                 );
 
@@ -456,6 +456,17 @@ async function main() {
 
         }
 
+    });
+
+
+    await test("required content survives when compaction cannot reach the budget", () => {
+        const content = "required ".repeat(1500);
+        const messages = [{ role: "system", content }];
+        const report = contextLib.compactConversation(messages, { maxChars: 1000 });
+        assert.equal(report.compacted, true);
+        assert.equal(report.dropped_exchanges, 0);
+        assert.equal(messages[0].content, content);
+        assert.ok(contextLib.conversationSize(messages) > 1000);
     });
 
 

@@ -200,8 +200,12 @@ async function main() {
         return { status: response.status, body: await response.json() };
     };
 
-    await api("POST", "/api/settings", { key: "AUTO_CONTINUE", value: true });
-    await api("POST", "/api/settings", { key: "MAX_PLAN_CONTINUATIONS", value: 0 });
+    assert.equal((await api("POST", "/api/settings", { key: "AUTO_CONTINUE", value: true })).status, 200);
+    assert.equal((await api("POST", "/api/settings", { key: "MAX_PLAN_CONTINUATIONS", value: 0 })).status, 200);
+
+    const events = [];
+    const onEvent = event => events.push(event);
+    runtime.events.bus.on("event", onEvent);
 
     const started = await api("POST", "/api/projects/prj-a/tasks", { task: "do the whole plan" });
 
@@ -221,7 +225,7 @@ async function main() {
 
         const deadline = Date.now() + 25000;
 
-        while (Date.now() < deadline && !projectPlan().complete) {
+        while (Date.now() < deadline && (!projectPlan().complete || events.filter(e => e.type === "run:end").length < 2)) {
 
             await new Promise(done => setTimeout(done, 200));
         }
@@ -233,7 +237,11 @@ async function main() {
 
         const ids = stub.requests.map(projectIdIn);
 
-        assert.ok(stub.requests.length >= 3, "expected several cycles");
+        const starts = events.filter(e => e.type === "run:start");
+        const ends = events.filter(e => e.type === "run:end");
+        assert.ok(new Set(starts.map(e => e.run_id)).size >= 2, "expected multiple distinct run IDs");
+        assert.ok([...starts, ...ends].every(e => e.project_id === "prj-a"));
+        assert.deepEqual(ends.map(e => e.run_id), starts.map(e => e.run_id));
         assert.ok(ids.every(id => id === "prj-a"), `every cycle must run for prj-a, saw: ${JSON.stringify(ids)}`);
 
         console.log("  ok   auto-continue cycles all run for the same project and complete that project's plan");
