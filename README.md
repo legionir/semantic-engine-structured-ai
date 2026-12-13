@@ -683,7 +683,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_APPROVAL` | enum | `"inherit"` | Whether calling an MCP tool needs approval. inherit follows the policy rules and each server's trust setting, always asks every time, never asks at all. |
 | `MCP_GATEWAY_APPROVAL_TTL_MS` | number | `900000` | How long an approval answer for a global MCP server is reused before the next call asks again. 0 asks every time. |
 | `SECRET_STORE_KEY` | string | `""` | Passphrase that encrypts the secret store (`<data home>/secrets.enc`). Empty: a random key is kept in `<data home>/secrets.key`. Set through the environment and restart to change it. |
-| `SECRET_STORE_KEY_FILE` | string | `""` | Where the secret store's key file is kept. Empty: `<data home>/secrets.key`. Put it outside the data home so a copy of the data home alone cannot open the store. Not used when `SECRET_STORE_KEY` is set. |
+| `SECRET_STORE_KEY_FILE` | string | `""` | Where the secret store's key file is kept. Empty: `<data home>/secrets.key`. Put it outside the data home and every project root so neither a backup of the data home nor a project export can expose it. Not used when `SECRET_STORE_KEY` is set. |
 | `MCP_RECONNECT_ENABLED` | boolean | `true` | Start an MCP server again on its own when it exits unexpectedly, waiting longer after each failed attempt. |
 | `MCP_RECONNECT_BASE_MS` | number | `1000` | Wait before the first reconnect attempt; each further attempt doubles it (±20% jitter), up to `MCP_RECONNECT_MAX_MS`. |
 | `MCP_RECONNECT_MAX_MS` | number | `60000` | Longest wait between two reconnect attempts. |
@@ -723,7 +723,8 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `RESOURCE_MIN_FREE_DISK_MB` | number | `1024` | Free disk space in MB (where the data home and the workspace live) below which a warning goes to the global log and the System view. 0 disables the disk warning. |
 | `PROJECTS_ROOT` | string | `""` | Advanced: the folder projects are created, cloned and registered in instead of `<workspace>/projects`. Each project is `<folder>/<name>` with its files in `files/` and the agent's state in `agent/`. |
 | `ALLOW_SYSTEM_WORKSPACE` | boolean | `false` | Allow a workspace or project that is, is inside or contains Structured AI's own code or its data home, for developing Structured AI with itself. Off: such a folder is refused, and started from inside the code the agent works in the workspace's default project. |
-| `GIT_CLONE_TOKEN` | string · secret | `""` | Access token for cloning private repositories over https when no secret is named in the clone form. Read from the environment; prefer a secret in the secret store (`GITHUB_PAT` for github.com, `GITLAB_TOKEN` for gitlab.com are used automatically). |
+| `GIT_CLONE_TOKEN` | string · secret | `""` | Token for admin clones over HTTPS. Select `GIT_CLONE_TOKEN` in the clone form and approve the origin explicitly. |
+| `GIT_CLONE_CREDENTIAL_ORIGINS` | string | `""` | JSON object mapping exact HTTPS origins to approved clone secret names or `GIT_CLONE_TOKEN`. `https://github.com` and `https://gitlab.com` accept `GITHUB_PAT` and `GITLAB_TOKEN` by default. No credential is selected automatically. |
 | `GIT_CLONE_TIMEOUT_MS` | number | `900000` | Longest a clone may run before it is stopped and its half-written folder removed. |
 | `LOG_LEVEL` | enum | `"info"` | Lowest level kept in the application log (Logs in the console): failed AI requests and retries, run, tool, hook and MCP failures, server errors and crashes. |
 | `LOG_BUFFER_ENTRIES` | number | `2000` | Application log entries kept in memory for the console. |
@@ -1038,7 +1039,7 @@ Esc، Tab، `^C`، `^D`، `^Z`، `^L`، جهت‌ها، Home/End و PgUp/PgDn. C
 |---|---|---|
 | `GET` | `/api/projects` | فهرست پروژه‌های ثبت‌شده، با فیلتر token |
 | `POST` | `/api/projects` | ثبت پروژه با `rootPath` و permissionهای آن |
-| `GET/POST` | `/api/project-clones` | ریشهٔ پروژه‌ها و jobهای clone / ساخت پروژه از git URL با `{url, branch, shallow, folder, name, secret}` (P1-02)؛ پاسخ `202 {job}`، پوشهٔ موجود `409`. token از secret نام‌برده، سپس `GIT_CLONE_TOKEN`، سپس `GITHUB_PAT`/`GITLAB_TOKEN` خوانده و فقط به‌صورت header به git داده می‌شود. فقط tokenی که به همهٔ پروژه‌ها دسترسی دارد |
+| `GET/POST` | `/api/project-clones` | List clone jobs or start a clone with `{url, branch, shallow, folder, name, secret}`. The token must have global project write access. SSH and an explicit `secret` require admin; HTTPS credentials may only be used for their approved origin. |
 | `GET` | `/api/project-clones/:id` | پیشرفت clone (`phase`، `percent`، خروجی git) و پروژهٔ ثبت‌شده پس از پایان |
 | `GET/PATCH/DELETE` | `/api/projects/:projectId` | دریافت، ویرایش یا حذف یک registry record |
 | `GET` | `/api/projects/:projectId/state` | snapshot محدود به همان پروژه |

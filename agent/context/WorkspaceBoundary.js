@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 
 const settings = require("../config");
+const boundedFile = require("./BoundedFile");
 
 
 /*
@@ -93,15 +94,6 @@ function realpath(target) {
 const WORKSPACE_ROOT =
     resolveWorkspaceRoot();
 
-
-
-/*
-| Capping each string is not enough: a directory tree or a batch read
-| can be enormous while every individual string in it is short.
-*/
-
-
-
 function ignoredDirectories() {
 
     return settings.get("IGNORED_DIRECTORIES")
@@ -126,7 +118,6 @@ function ignoredDirectories() {
 const CASE_INSENSITIVE_PATHS =
     process.platform === "win32" ||
     process.platform === "darwin";
-
 
 function isInsideRoot(
     root,
@@ -156,7 +147,6 @@ function isInsideRoot(
         right.startsWith(prefix)
     );
 }
-
 
 function isInsideWorkspace(target) {
 
@@ -191,7 +181,6 @@ function lexists(target) {
     }
 }
 
-
 function nearestExistingPath(target) {
 
     let current = target;
@@ -212,7 +201,6 @@ function nearestExistingPath(target) {
         current = parent;
     }
 }
-
 
 function resolvePathInRoot(
     root,
@@ -290,13 +278,6 @@ function resolvePathInRoot(
 
 function isSecretStoreFile(target) {
 
-    /* cheap first: a search walk asks this for every file */
-    const name = path.basename(String(target)).toLowerCase();
-
-    if (name !== "secrets.enc" && name !== "secrets.key") {
-        return false;
-    }
-
     let files;
 
     try {
@@ -309,16 +290,19 @@ function isSecretStoreFile(target) {
     }
 
     const wanted = canonicalPath(path.resolve(target));
+    const stat = fs.lstatSync(wanted, { throwIfNoEntry: false });
 
     return files.some(file => {
 
         const real = canonicalPath(path.resolve(file));
 
         /* inside each other both ways: the same path, case rules included */
-        return isInsideRoot(real, wanted) && isInsideRoot(wanted, real);
+        if (isInsideRoot(real, wanted) && isInsideRoot(wanted, real)) return true;
+        if (!stat?.isFile() || stat.nlink < 2) return false;
+        const protectedStat = fs.lstatSync(real, { throwIfNoEntry: false });
+        return protectedStat?.isFile() && protectedStat.dev === stat.dev && protectedStat.ino === stat.ino;
     });
 }
-
 
 function isSecretStoreOrAncestor(target) {
 
@@ -339,7 +323,6 @@ function isSecretStoreOrAncestor(target) {
     });
 }
 
-
 function assertNotSecretStore(target, inputPath) {
 
     if (isSecretStoreFile(target)) {
@@ -349,7 +332,6 @@ function assertNotSecretStore(target, inputPath) {
         );
     }
 }
-
 
 function assertNotSecretStoreOrAncestor(target, inputPath) {
 
@@ -419,7 +401,6 @@ function canonicalPath(target, seen = new Set()) {
         : path.join(realExisting, suffix);
 }
 
-
 function resolveWorkspacePath(
     inputPath,
     options = {}
@@ -431,7 +412,6 @@ function resolveWorkspacePath(
         options
     );
 }
-
 
 function assertPathSafeInRoot(root, target, options = {}) {
 
@@ -462,6 +442,14 @@ function assertPathSafeInRoot(root, target, options = {}) {
 }
 
 
+/* A project-owned path, without allowing redirected components or a secret file. */
+function projectPath(root, relative) {
+    const base = path.resolve(root);
+    const target = assertPathSafeInRoot(base, path.resolve(base, relative), { rejectSymlinks: true });
+    assertNotSecretStore(target, relative);
+    return target;
+}
+
 function assertWorkspacePathSafe(target, options = {}) {
 
     return assertPathSafeInRoot(
@@ -470,7 +458,6 @@ function assertWorkspacePathSafe(target, options = {}) {
         options
     );
 }
-
 
 function toRelativeInRoot(root, target) {
 
@@ -484,7 +471,6 @@ function toRelativeInRoot(root, target) {
         ? "."
         : relative;
 }
-
 
 function toWorkspaceRelative(target) {
 
@@ -567,7 +553,6 @@ function truncateText(
     };
 }
 
-
 function capResult(
     value,
     limit = settings.get("MAX_TOOL_RESULT_CHARS")
@@ -626,7 +611,6 @@ function capResult(
 
     return result;
 }
-
 
 function trimArrays(value, maxItems) {
 
@@ -726,6 +710,9 @@ module.exports = {
     WORKSPACE_ROOT,
     ignoredDirectories,
     isSecretStoreFile,
+    canonicalPath,
+    projectPath,
+    readProjectFile: boundedFile(projectPath),
     assertNotSecretStoreOrAncestor,
     capTotalSize,
     resolveWorkspacePath,

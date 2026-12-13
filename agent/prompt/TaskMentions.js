@@ -63,19 +63,18 @@ function looksBinary(buffer) {
 }
 
 
-function readImage(file, source) {
-
+function readImage(root, file, source) {
     const mediaType = IMAGE_EXTENSIONS.get(path.extname(file).toLowerCase());
-    const stat = fs.statSync(file);
-
     const limit = settings.get("MODEL_IMAGE_MAX_BYTES");
-
-    if (stat.size > limit) {
-        return { type: "image", media_type: mediaType, bytes: stat.size, omitted: `image is larger than MODEL_IMAGE_MAX_BYTES (${limit})` };
+    try {
+        const { size, bytes } = boundary.readProjectFile(root, path.relative(root, file), limit);
+        if (!bytes) {
+            return { type: "image", media_type: mediaType, bytes: size, omitted: `image is larger than MODEL_IMAGE_MAX_BYTES (${limit})` };
+        }
+        return channel.keep({ mediaType, data: bytes.toString("base64"), source });
+    } catch {
+        return null; /* unreadable, or no longer a safe project file */
     }
-
-    return channel.keep({ mediaType, data: fs.readFileSync(file).toString("base64"), source });
-
 }
 
 
@@ -141,8 +140,11 @@ function mentionSections(task, realRoot) {
         if (!found.stat.isFile()) continue;
 
         if (IMAGE_EXTENSIONS.has(path.extname(found.target).toLowerCase())) {
-            images.push(readImage(found.target, `@${relative}`));
-            sections.push(`### @${relative} (picture, attached below)`);
+            const image = readImage(realRoot, found.target, `@${relative}`);
+            if (image) {
+                images.push(image);
+                sections.push(`### @${relative} (picture, attached below)`);
+            }
             continue;
         }
 
@@ -183,12 +185,8 @@ function mentionSections(task, realRoot) {
 /* Pictures the console uploaded into <root>/upload_tmp and named in the task. */
 function attachedPictures(task, realRoot) {
 
-    const uploads = realRootOf(path.join(realRoot, "upload_tmp"));
+    const uploads = path.join(realRoot, "upload_tmp");
     const images = [];
-
-    if (!uploads) {
-        return images;
-    }
 
     const seen = new Set();
 
@@ -198,18 +196,12 @@ function attachedPictures(task, realRoot) {
 
         if (!path.isAbsolute(candidate) || !IMAGE_EXTENSIONS.has(path.extname(candidate).toLowerCase())) continue;
 
-        let real;
-
-        try {
-            real = fs.realpathSync(candidate);
-        } catch {
-            continue;
-        }
-
-        if (seen.has(real) || path.dirname(real) !== uploads || !fs.statSync(real).isFile()) continue;
-
-        seen.add(real);
-        images.push(readImage(real, `attachment ${path.basename(real)}`));
+        const mapped = path.relative(realRoot, candidate);
+        const file = path.resolve(realRoot, mapped);
+        if (seen.has(file) || path.dirname(file) !== uploads) continue;
+        seen.add(file);
+        const image = readImage(realRoot, file, `attachment ${path.basename(file)}`);
+        if (image) images.push(image);
     }
 
     return images;

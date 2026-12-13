@@ -83,8 +83,8 @@ export function CloneForm({ form, refs, actions }) {
             <span>shallow clone (latest commit only; faster, no history)</span>
         </label>
         <p class="mcp-hint">
-            A token is taken from the secret named here, else GIT_CLONE_TOKEN, else GITHUB_PAT (github.com) or
-            GITLAB_TOKEN (gitlab.com) from the secret store. It is sent to git as a header, never stored in the clone.
+            Leave blank for a public HTTP(S) clone. SSH and named credentials require admin access. A token is sent
+            only to its approved HTTPS origin and is never stored in the clone.
         </p>
         ${job ? html`
             <div class=${`clone-progress ${job.status}`}>

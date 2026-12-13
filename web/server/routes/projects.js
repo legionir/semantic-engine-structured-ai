@@ -86,6 +86,7 @@ module.exports = async function ProjectsRoutes(shared, request) {
                         folder: body.folder,
                         name: body.name,
                         secret: body.secret,
+                        allowOperatorCredentials: consoleAuth.isAdmin(claims),
                         registry: runtime.projects.registry(),
                         emit: (type, payload) => runtime.events.emit(type, payload)
                     });

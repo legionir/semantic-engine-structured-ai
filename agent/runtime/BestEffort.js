@@ -38,6 +38,17 @@ function setMode(target, mode) {
 }
 
 
+/* Remove only an empty directory, never its contents. */
+function removeEmptyDirectory(directory) {
+    try {
+        fs.rmdirSync(directory);
+        return true;
+    } catch {
+        return false; /* disappeared or gained contents */
+    }
+}
+
+
 /* true when the signal was sent */
 function kill(child, signal) {
 
@@ -125,6 +136,7 @@ async function settle(promise) {
 
 module.exports = {
     removeFile,
+    removeEmptyDirectory,
     setMode,
     kill,
     end,

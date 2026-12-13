@@ -25,6 +25,7 @@ const path = require("path");
 const settings = require("../config");
 const DataRootModule = require("./DataRoot");
 const BestEffort = require("../runtime/BestEffort");
+const boundary = require("../context/WorkspaceBoundary");
 
 /* a day, in milliseconds: the upload age limit and the sweep interval */
 const dayMs = () => 24 * 60 * 60 * 1000;
@@ -70,11 +71,11 @@ function sweepDays(dir, days, now, { directories }) {
 
 
 /* Attachments the console uploaded more than a day ago; .gitignore stays */
-function sweepUploads(directory, now = Date.now()) {
+function sweepUploads(root, now = Date.now()) {
 
     let entries;
     try {
-        entries = fs.readdirSync(directory, { withFileTypes: true });
+        entries = fs.readdirSync(boundary.projectPath(root, "upload_tmp"), { withFileTypes: true });
     } catch {
         return [];
     }
@@ -85,13 +86,15 @@ function sweepUploads(directory, now = Date.now()) {
 
         if (!entry.isFile() || entry.name === ".gitignore") continue;
 
-        const full = path.join(directory, entry.name);
-
-        /* vanished (stat) or locked (unlink): left for the next sweep */
-        const stat = fs.statSync(full, { throwIfNoEntry: false });
-
-        if (stat && now - stat.mtimeMs > dayMs() && BestEffort.removeFile(full)) {
-            removed.push(entry.name);
+        try {
+            const full = boundary.projectPath(root, path.join("upload_tmp", entry.name));
+            /* vanished, redirected, or locked: leave it alone */
+            const stat = fs.lstatSync(full, { throwIfNoEntry: false });
+            if (stat?.isFile() && now - stat.mtimeMs > dayMs() && BestEffort.removeFile(full)) {
+                removed.push(entry.name);
+            }
+        } catch {
+            continue; /* no longer a safe project path */
         }
     }
 
@@ -136,7 +139,7 @@ async function sweepProject({ dataRoot, workspaceRoot }, { now = Date.now() } = 
     }
 
     if (workspaceRoot) {
-        report.uploads = sweepUploads(path.join(workspaceRoot, "upload_tmp"), now);
+        report.uploads = sweepUploads(workspaceRoot, now);
         report.snapshots = await pruneSnapshots(workspaceRoot);
     }
 

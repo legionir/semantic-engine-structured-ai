@@ -30,7 +30,9 @@
 */
 
 const fs = require("fs");
+const crypto = require("crypto");
 const path = require("path");
+const boundary = require("../context/WorkspaceBoundary");
 
 const LIMITS = Object.freeze({ files: 50, bytes: 64 * 1024, prompt: 20000, maxTurns: 200 });
 const NAME = /^[a-z][a-z0-9_-]{1,47}$/;
@@ -167,26 +169,23 @@ function toProfile(file, text, known) {
 }
 
 
-function agentsDir(root) {
+const DIR = path.join(".agent", "agents");
 
-    return path.join(root, ".agent", "agents");
-}
-
-
-/* the .md files and their sizes and times: the cache key */
-function listing(root) {
-
-    const dir = fs.statSync(agentsDir(root), { throwIfNoEntry: false });
-
-    /* no .agent/agents folder: no project agents */
-    if (!dir || !dir.isDirectory()) return [];
-
-    const names = fs.readdirSync(agentsDir(root)).filter(name => name.endsWith(".md")).sort().slice(0, LIMITS.files);
-
-    return names.map(name => {
-        const stat = fs.statSync(path.join(agentsDir(root), name), { throwIfNoEntry: false });
-        return stat && stat.isFile() ? { name, size: stat.size, mtime: stat.mtimeMs } : null;
-    }).filter(Boolean);
+function readAgentDefinitions(root) {
+    let names;
+    try {
+        names = fs.readdirSync(boundary.projectPath(root, DIR))
+            .filter(name => name.endsWith(".md")).sort().slice(0, LIMITS.files);
+    } catch {
+        return []; /* no readable project agent directory */
+    }
+    return names.flatMap(name => {
+        try {
+            return [{ name, ...boundary.readProjectFile(root, path.join(DIR, name), LIMITS.bytes) }];
+        } catch {
+            return []; /* unreadable, changed, or not a boundary-safe regular file */
+        }
+    });
 }
 
 
@@ -199,8 +198,9 @@ function createProjectAgents({ known, onWarning = () => {} }) {
 
         if (!root) return { agents: [], personas: [], warnings: [] };
 
-        const files = listing(root);
-        const signature = JSON.stringify(files);
+        const files = readAgentDefinitions(root);
+        const signature = JSON.stringify(files.map(({ name, size, bytes }) =>
+            [name, size, bytes ? crypto.createHash("sha256").update(bytes).digest("hex") : null]));
         const cached = cache.get(root);
 
         if (cached && cached.signature === signature) return cached.value;
@@ -213,12 +213,12 @@ function createProjectAgents({ known, onWarning = () => {} }) {
 
             const relative = path.join(".agent", "agents", file.name);
 
-            if (file.size > LIMITS.bytes) {
+            if (!file.bytes) {
                 value.warnings.push(`${relative}: larger than ${LIMITS.bytes} bytes, skipped`);
                 continue;
             }
 
-            const result = toProfile(relative, fs.readFileSync(path.join(agentsDir(root), file.name), "utf8"), names);
+            const result = toProfile(relative, file.bytes.toString("utf8"), names);
 
             if (result.error) {
                 value.warnings.push(result.error);
@@ -271,4 +271,4 @@ function createProjectAgents({ known, onWarning = () => {} }) {
 }
 
 
-module.exports = { parseFrontmatter, toProfile, createProjectAgents };
+module.exports = { parseFrontmatter, toProfile, createProjectAgents, readAgentDefinitions };

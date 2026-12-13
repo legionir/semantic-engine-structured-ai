@@ -403,7 +403,14 @@ module.exports = [
         "type": "string",
         "default": "",
         "secret": true,
-        "description": "Access token for cloning private repositories over https when no secret is named in the clone form. Read from the environment; prefer a secret in the secret store (GITHUB_PAT for github.com, GITLAB_TOKEN for gitlab.com are used automatically)."
+        "description": "Access token for admin clones over HTTPS. Select GIT_CLONE_TOKEN explicitly and approve the HTTPS origin in GIT_CLONE_CREDENTIAL_ORIGINS."
+    },
+    {
+        "key": "GIT_CLONE_CREDENTIAL_ORIGINS",
+        "group": "workspace",
+        "type": "string",
+        "default": "",
+        "description": "JSON object mapping each exact HTTPS origin to one approved clone secret name or GIT_CLONE_TOKEN. github.com and gitlab.com have built-in matches for GITHUB_PAT and GITLAB_TOKEN. Credentials are never auto-selected."
     },
     {
         "key": "GIT_CLONE_TIMEOUT_MS",

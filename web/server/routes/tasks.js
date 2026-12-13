@@ -26,7 +26,7 @@ const path = require("path");
 const { readMultipart } = require("../Multipart");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
-const { resolvePathInRoot } = core.WorkspaceBoundary;
+const { resolvePathInRoot, projectPath } = core.WorkspaceBoundary;
 const Retention = core.Retention;
 const BestEffort = core.BestEffort;
 
@@ -38,18 +38,17 @@ const MENTION_SKIP = new Set([".git", "node_modules", "upload_tmp"]);
 | they are not project files: a .gitignore keeps `git add .` from staging
 | them (plan S5) and day-old ones are swept on the next upload (plan D3).
 */
-function prepareUploadDirectory(directory, now = Date.now()) {
-
-    const ignore = path.join(directory, ".gitignore");
+function prepareUploadDirectory(root, now = Date.now()) {
 
     try {
-        if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, "*\n", { mode: 0o644 });
+        const ignore = projectPath(root, path.join("upload_tmp", ".gitignore"));
+        fs.writeFileSync(ignore, "*\n", { mode: 0o644, flag: "wx" });
     } catch {
         /* a read-only project still accepts the upload */
     }
 
     /* attachments older than a day go (plan D3 also sweeps them daily) */
-    Retention.sweepUploads(directory, now);
+    Retention.sweepUploads(root, now);
 }
 
 
@@ -173,7 +172,9 @@ module.exports = async function TasksRoutes(shared, request) {
 
         if (refuse(permission)) return true;
 
-        let saved = [];
+        const saved = [];
+        const created = [];
+        let uploadRoot;
 
         try {
             const multipart = await readMultipart(req);
@@ -186,17 +187,9 @@ module.exports = async function TasksRoutes(shared, request) {
 
             const rootPath = workspaceRootFor(runtime, projectId);
             const realRoot = fs.realpathSync(rootPath);
-            const uploadDirectory = path.join(realRoot, "upload_tmp");
-
-            fs.mkdirSync(uploadDirectory, { recursive: true });
-            const realUploadDirectory = fs.realpathSync(uploadDirectory);
-            const rootPrefix = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`;
-            if (realUploadDirectory === realRoot || !realUploadDirectory.startsWith(rootPrefix)) {
-                throw new Error("upload_tmp must remain inside the project root");
-            }
-            /* only after the check: a symlinked upload_tmp must not get a
-               .gitignore or a sweep outside the project */
-            prepareUploadDirectory(realUploadDirectory);
+            uploadRoot = realRoot;
+            fs.mkdirSync(projectPath(realRoot, "upload_tmp"), { recursive: true });
+            prepareUploadDirectory(realRoot);
 
             for (const file of files) {
                 const suppliedName = path.win32.basename(path.basename(file.filename || "file"));
@@ -208,9 +201,15 @@ module.exports = async function TasksRoutes(shared, request) {
                     .replace(/^[_-]+|[_-]+$/g, "")
                     .slice(0, 72) || "file";
                 const storedName = `${stem}_${crypto.randomBytes(6).toString("hex")}${extension}`;
-                const filePath = path.join(realUploadDirectory, storedName);
+                const filePath = projectPath(realRoot, path.join("upload_tmp", storedName));
 
-                fs.writeFileSync(filePath, file.data, { flag: "wx", mode: 0o600 });
+                const handle = fs.openSync(filePath, "wx", 0o600);
+                try {
+                    created.push({ filePath, identity: fs.fstatSync(handle) });
+                    fs.writeFileSync(handle, file.data);
+                } finally {
+                    fs.closeSync(handle);
+                }
                 saved.push({
                     name: suppliedName || "file",
                     path: filePath,
@@ -221,9 +220,14 @@ module.exports = async function TasksRoutes(shared, request) {
 
             sendJson(res, 201, { files: saved, project_id: projectId });
         } catch (error) {
-            for (const file of saved) {
-                /* cleanup best-effort */
-                BestEffort.removeFile(file.path);
+            for (const { filePath, identity } of created) {
+                try {
+                    const target = projectPath(uploadRoot, path.relative(uploadRoot, filePath));
+                    const current = fs.lstatSync(target, { throwIfNoEntry: false });
+                    if (current?.isFile() && current.ino === identity.ino && current.dev === identity.dev) BestEffort.removeFile(target);
+                } catch {
+                    continue; /* the original upload path is no longer safe */
+                }
             }
             sendJson(res, error.status || 400, { error: error.message || "file upload failed" });
         }

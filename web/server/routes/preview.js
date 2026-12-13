@@ -66,7 +66,16 @@ async function previewRoutes(ctx, request) {
 
         const body = await jsonBody(req, BODY_LIMIT.small);
 
-        sendJson(res, 202, { tunnel: await preview.startTunnel(body.port, body.provider) });
+        const abort = new AbortController();
+        const closed = () => { if (!res.writableFinished) abort.abort(); };
+        res.once("close", closed);
+        try {
+            if (res.destroyed) return true;
+            const tunnel = await preview.startTunnel(body.port, body.provider, { signal: abort.signal });
+            if (!abort.signal.aborted) sendJson(res, 202, { tunnel });
+        } finally {
+            res.off("close", closed);
+        }
         return true;
     }
 

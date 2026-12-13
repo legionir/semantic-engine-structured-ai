@@ -136,26 +136,10 @@ function projectAgentsOf(runtime, projectId) {
    sees the forbidden tools too (toProfile folds them out of `tools`) */
 function readProjectAgents(runtime, root) {
 
-    const dir = path.join(root, ".agent", "agents");
     const entries = [];
-
-    let files = [];
-    try {
-        files = fs.readdirSync(dir).filter(name => name.endsWith(".md")).sort();
-    } catch {
-        return entries;
-    }
-
-    for (const file of files) {
-        let data = {};
-        let body = "";
-        try {
-            ({ data, body } = core.MarkdownAgents.parseFrontmatter(
-                fs.readFileSync(path.join(dir, file), "utf8")
-            ));
-        } catch {
-            continue;
-        }
+    for (const { name: file, bytes } of core.MarkdownAgents.readAgentDefinitions(root)) {
+        if (!bytes) continue;
+        const { data, body } = core.MarkdownAgents.parseFrontmatter(bytes.toString("utf8"));
         const name = String(data.name || file.replace(/\.md$/, "")).trim().toLowerCase();
         const temperature = Number(data.temperature);
         const maxTurns = Number(data.maxTurns ?? data.max_turns);
@@ -334,11 +318,46 @@ function serialize(name, body) {
 }
 
 
-function writeAgentFile(root, name, body) {
+function agentTarget(root, name) {
+    if (!NAME.test(name)) throw Object.assign(new Error("invalid project agent name"), { status: 400 });
+    try {
+        return core.WorkspaceBoundary.projectPath(root, path.join(".agent", "agents", `${name}.md`));
+    } catch (error) {
+        throw Object.assign(error, { status: 400 });
+    }
+}
 
-    const target = path.join(root, ".agent", "agents", `${name}.md`);
-    core.AtomicFile.writeFile(target, serialize(name, body));
+function writeAgentFile(root, name, body, { create = false } = {}) {
+    const target = agentTarget(root, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const dir = fs.mkdtempSync(path.join(path.dirname(target), ".agent-stage-"));
+    const temp = path.join(dir, "profile");
+    const identity = fs.lstatSync(dir);
+    const ownsStage = () => {
+        try {
+            const current = fs.lstatSync(core.WorkspaceBoundary.projectPath(root, path.relative(root, dir)));
+            return current.isDirectory() && current.ino === identity.ino && current.dev === identity.dev;
+        } catch {
+            return false;
+        }
+    };
+    try {
+        fs.writeFileSync(temp, serialize(name, body), { flag: "wx", mode: 0o644 });
+        agentTarget(root, name);
+        if (!ownsStage()) throw Object.assign(new Error("agent staging directory changed"), { status: 409 });
+        if (create) fs.linkSync(temp, target);
+        else fs.renameSync(temp, target);
+    } finally {
+        if (ownsStage()) {
+            core.BestEffort.removeFile(temp);
+            core.BestEffort.removeEmptyDirectory(dir);
+        }
+    }
     return target;
+}
+
+function deleteAgentFile(root, name) {
+    fs.unlinkSync(agentTarget(root, name));
 }
 
 
@@ -352,5 +371,6 @@ module.exports = {
     findInternal,
     validate,
     validateAgentOverrides,
-    writeAgentFile
+    writeAgentFile,
+    deleteAgentFile
 };

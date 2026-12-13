@@ -18,8 +18,12 @@
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
-const { once } = require("events");
-const { Readable } = require("stream");
+const { addAbortSignal, Readable, Transform } = require("stream");
+const { pipeline } = require("stream/promises");
+const core = require("../../../agent");
+const boundary = core.WorkspaceBoundary;
+const SecretStore = core.SecretStore;
+
 
 const DEFAULTS = Object.freeze({ maxEntries: 5000, maxBytes: 1024 * 1024 * 1024 });
 
@@ -61,7 +65,25 @@ function dosDateTime(date) {
 | readdir names never hold "..", a symlink is never followed, and a file
 | that vanished between readdir and stat is simply not part of the zip.
 */
-async function collect(directory, { maxEntries, maxBytes }) {
+function permitted(root, target, excluded) {
+    const real = boundary.realpath(target);
+    /* Reject redirection anywhere in the archived path, including after discovery. */
+    return boundary.isInsideRoot(root, real) && boundary.isInsideRoot(target, real) &&
+        boundary.isInsideRoot(real, target) && !excluded.some(item => boundary.isInsideRoot(item, real));
+}
+
+function safeEntry(root, target, excluded) {
+    try {
+        if (!permitted(root, target, excluded)) return null;
+        const stat = fs.lstatSync(target);
+        return stat.isFile() && stat.nlink > 1 ? null : stat; /* origin of a hard link cannot be established here */
+    } catch (error) {
+        if (["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(error.code)) return null;
+        throw error;
+    }
+}
+
+async function collect(directory, { maxEntries, maxBytes, excluded, signal }) {
 
     const folders = [];
     const files = [];
@@ -70,6 +92,8 @@ async function collect(directory, { maxEntries, maxBytes }) {
 
     while (queue.length) {
         const { full, rel } = queue.pop();
+        signal?.throwIfAborted();
+        if (!safeEntry(directory, full, excluded)?.isDirectory()) continue;
         let entries;
         try {
             entries = await fs.promises.readdir(full, { withFileTypes: true });
@@ -78,26 +102,24 @@ async function collect(directory, { maxEntries, maxBytes }) {
             throw error;
         }
         for (const entry of entries) {
+            signal?.throwIfAborted();
             const child = path.join(full, entry.name);
             const name = rel === "" ? entry.name : `${rel}/${entry.name}`;
-            if (entry.isSymbolicLink()) continue; /* a link never carries data out of the root */
+            if (entry.isSymbolicLink() || entry.name.startsWith(".file-stage-") || entry.name.startsWith(".agent-stage-")) continue; /* a link never carries data out of the root */
             if (entry.isDirectory()) {
+                if (!safeEntry(directory, child, excluded)?.isDirectory()) continue;
                 if (folders.length + files.length + 1 > maxEntries) throw failure(413, `The folder holds more than ${maxEntries} entries.`);
                 folders.push(name);
                 queue.push({ full: child, rel: name });
                 continue;
             }
             if (!entry.isFile()) continue; /* sockets, fifos, devices */
-            let stats;
-            try {
-                stats = await fs.promises.stat(child);
-            } catch (error) {
-                continue; /* vanished between readdir and stat */
-            }
+            const stats = safeEntry(directory, child, excluded);
+            if (!stats?.isFile()) continue;
             if (folders.length + files.length + 1 > maxEntries) throw failure(413, `The folder holds more than ${maxEntries} entries.`);
             bytes += stats.size;
             if (bytes > maxBytes) throw failure(413, `The folder is larger than ${maxBytes} bytes.`);
-            files.push({ name, full: child, size: stats.size, mtime: stats.mtime, mode: stats.mode });
+            files.push({ name, full: child, size: stats.size, mtime: stats.mtime, ino: stats.ino, dev: stats.dev });
         }
     }
 
@@ -181,7 +203,9 @@ function endRecord(count, directorySize, directoryOffset) {
 
 
 /* every byte of the zip, one entry at a time */
-async function* zipChunks({ folders, files }) {
+async function* zipChunks({ folders, files }, root, { excluded, maxBytes, signal }) {
+
+    let remaining = maxBytes;
 
     const STORED_BELOW = 64; /* smaller files are stored, not deflated */
     const central = [];
@@ -208,18 +232,22 @@ async function* zipChunks({ folders, files }) {
     }
 
     for (const file of files) {
+        signal?.throwIfAborted();
+        if (!safeEntry(root, file.full, excluded)?.isFile()) continue;
         const stamp = dosDateTime(file.mtime);
         const method = file.size < STORED_BELOW ? 0 : 8;
         let handle;
         try {
             /* O_NOFOLLOW where the platform has it: a file replaced by a link is refused here */
-            handle = await fs.promises.open(file.full, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+            handle = await fs.promises.open(file.full, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
         } catch (error) {
             continue; /* vanished, unreadable or a link: it is not part of the zip */
         }
         try {
             const stats = await handle.stat();
-            if (!stats.isFile()) continue;
+            const current = safeEntry(root, file.full, excluded);
+            if (!stats.isFile() || stats.nlink > 1 || stats.ino !== file.ino || stats.dev !== file.dev ||
+                !current?.isFile() || current.ino !== stats.ino || current.dev !== stats.dev) continue;
             const attributes = (((stats.mode & 0o111) ? 0o100755 : 0o100644) << 16) >>> 0;
             const start = offset;
             yield take(fileHeader(file, method, stamp));
@@ -227,31 +255,41 @@ async function* zipChunks({ folders, files }) {
             let size = 0;
             let compressed = 0;
             const source = handle.createReadStream();
+            if (signal) addAbortSignal(signal, source);
+            const account = chunk => {
+                remaining -= chunk.length;
+                if (remaining < 0) throw failure(413, "Folder grew beyond the ZIP byte limit.");
+                crc = crc32(chunk, crc);
+                size += chunk.length;
+            };
             try {
                 if (method === 0) {
                     for await (const chunk of source) {
-                        crc = crc32(chunk, crc);
-                        size += chunk.length;
+                        account(chunk);
                         yield take(chunk);
                     }
                 } else {
                     const deflate = zlib.createDeflateRaw();
-                    const feed = source[Symbol.asyncIterator]();
-                    try {
-                        while (true) {
-                            const { value, done } = await feed.next();
-                            if (done) break;
-                            crc = crc32(value, crc);
-                            size += value.length;
-                            if (!deflate.write(value)) await once(deflate, "drain");
+                    const meter = new Transform({ transform(chunk, encoding, done) {
+                        try {
+                            account(chunk);
+                            done(null, chunk);
+                        } catch (error) {
+                            done(error);
                         }
-                        deflate.end();
+                    } });
+                    const feeding = pipeline(source, meter, deflate, { signal });
+                    /* Observe early rejection while the consumer is paused in a yield. */
+                    core.BestEffort.observed(feeding);
+                    try {
                         for await (const chunk of deflate) {
                             compressed += chunk.length;
                             yield take(chunk);
                         }
+                        await feeding;
                     } finally {
                         deflate.destroy();
+                        await core.BestEffort.settle(feeding);
                     }
                 }
             } finally {
@@ -287,12 +325,19 @@ async function* zipChunks({ folders, files }) {
 | a status and a message.
 */
 async function createZip(directory, options = {}) {
+    const root = boundary.realpath(directory);
+    const excluded = [path.dirname(SecretStore.storeFile()), SecretStore.keyFile(), SecretStore.storeFile(),
+        ...(options.exclude || [])].map(file => boundary.canonicalPath(path.resolve(file)));
+    if (excluded.some(item => boundary.isInsideRoot(item, root))) throw failure(403, "Private application data cannot be exported.");
     const limits = {
+        excluded,
+        signal: options.signal,
         maxEntries: Number(options.maxEntries) > 0 ? Number(options.maxEntries) : DEFAULTS.maxEntries,
         maxBytes: Number(options.maxBytes) > 0 ? Number(options.maxBytes) : DEFAULTS.maxBytes
     };
-    const entries = await collect(directory, limits);
-    return Readable.from(zipChunks(entries), { objectMode: false });
+    const entries = await collect(root, limits);
+    const stream = Readable.from(zipChunks(entries, root, limits), { objectMode: false });
+    return options.signal ? addAbortSignal(options.signal, stream) : stream;
 }
 
 

@@ -21,10 +21,9 @@
 |     checked to be inside the root, and an existing non-empty folder or a
 |     symlink is refused
 |   - a token is sent as an HTTP header that is given to git through its
-|     environment (GIT_CONFIG_*), scoped to the repository's origin: it is
+|     environment (GIT_CONFIG_*), scoped to the approved HTTPS origin: it is
 |     not on the command line (ps), not written to .git/config, and not
-|     sent to another host. It is never sent over plain http except to
-|     the local machine.
+|     sent to another host. It is never sent over plain HTTP or on redirects.
 |   - git never prompts (GIT_TERMINAL_PROMPT=0, ssh BatchMode), so a
 |     missing credential fails instead of hanging the job
 |   - a failed or timed-out clone removes the folder it created
@@ -33,6 +32,7 @@
 
 const crypto = require("crypto");
 const fs = require("fs");
+const { devNull } = require("os");
 const path = require("path");
 const { spawnGit } = require("../tools/git/SafeGit");
 
@@ -250,83 +250,77 @@ function destinationFor(folder) {
 }
 
 
-function isLocalHost(host) {
+/* Only an operator-approved exact HTTPS origin can receive a named credential. */
+function credentialFor(target, secretName, allowOperatorCredentials) {
 
-    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
-}
+    if ((secretName || target.kind === "ssh") && !allowOperatorCredentials) {
+        throw failure("this clone requires the console admin token", 403);
+    }
 
+    if (!secretName) return { token: null, source: null };
 
-/*
-| The token for this clone, and where it came from (for the job, never
-| the value). An explicitly named secret must exist; the fallbacks are
-| quiet.
-*/
-function resolveToken(target, secretName) {
+    if (target.kind !== "https") {
+        throw failure("a clone credential requires an approved HTTPS origin", 403);
+    }
+
+    const builtIn = { "https://github.com": "GITHUB_PAT", "https://gitlab.com": "GITLAB_TOKEN" };
+    let origins;
+    try {
+        origins = JSON.parse(String(settings.get("GIT_CLONE_CREDENTIAL_ORIGINS") || "{}"));
+        if (!origins || typeof origins !== "object" || Array.isArray(origins)) throw new Error();
+    } catch {
+        throw failure("GIT_CLONE_CREDENTIAL_ORIGINS must be a JSON object", 403);
+    }
+    const approved = Object.hasOwn(origins, target.origin) ? origins[target.origin] : builtIn[target.origin];
+    if (approved !== secretName) {
+        throw failure("the selected credential is not approved for this HTTPS origin", 403);
+    }
+
+    if (secretName === "GIT_CLONE_TOKEN") {
+        const token = String(settings.get("GIT_CLONE_TOKEN") || "");
+        if (!token) throw failure("GIT_CLONE_TOKEN is not configured");
+        return { token, source: secretName };
+    }
 
     const store = require("../secrets/SecretStore");
-
-    if (secretName) {
-
-        store.checkName(secretName);
-
-        const value = store.resolve(secretName);
-
-        if (value === null || value === undefined) {
-            throw failure(`secret "${secretName}" is not in the secret store`);
-        }
-
-        return { token: value, source: `secret ${secretName}` };
-    }
-
-    const configured = String(settings.get("GIT_CLONE_TOKEN") || "");
-
-    if (configured) {
-        return { token: configured, source: "GIT_CLONE_TOKEN" };
-    }
-
-    const byHost = {
-        "github.com": "GITHUB_PAT",
-        "gitlab.com": "GITLAB_TOKEN"
-    };
-
-    const fallback = byHost[target.host];
-
-    try {
-
-        if (fallback && store.has(fallback)) {
-            return { token: store.resolve(fallback), source: `secret ${fallback}` };
-        }
-
-    } catch {
-        /* an unreadable store is the same as no token for a public clone */
-    }
-
-    return { token: null, source: null };
+    store.checkName(secretName);
+    const token = store.resolve(secretName);
+    if (!token) throw failure("the selected clone secret is not configured");
+    return { token, source: `secret ${secretName}` };
 }
 
 
-function authEnvironment(target, token) {
+function cloneEnvironment(target, token) {
 
-    if (!token || !target.origin) {
-        return {};
+    const childEnvironment = require("../tools/process/ChildEnvironment");
+    const env = childEnvironment.build();
+    /* No inherited Git settings, helpers, URL rewrites, askpass or tracing. */
+    for (const name of Object.keys(env)) {
+        if (/^(?:GIT_|SSH_ASKPASS|NETRC|CURL_HOME)/i.test(name)) delete env[name];
     }
-
-    if (target.kind === "http" && !isLocalHost(target.host)) {
-
-        throw failure(
-            "a token is never sent over plain http; use the https URL of the repository"
-        );
+    Object.assign(env, {
+        GIT_CONFIG_GLOBAL: devNull,
+        GIT_CONFIG_SYSTEM: devNull,
+        GIT_TERMINAL_PROMPT: "0",
+        GIT_SSH_COMMAND: "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes"
+    });
+    if (target.kind !== "ssh") {
+        /* libcurl may otherwise load credentials from the operator's netrc. */
+        for (const name of Object.keys(env)) {
+            if (/^(?:HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|XDG_CONFIG_HOME)$/i.test(name)) delete env[name];
+        }
+        Object.assign(env, { HOME: devNull, USERPROFILE: devNull, NETRC: devNull });
     }
-
-    /* GitLab wants a user name with a token; GitHub ignores it */
-    const user = /gitlab/.test(target.host) ? "oauth2" : "x-access-token";
-    const header = `Authorization: Basic ${Buffer.from(`${user}:${token}`).toString("base64")}`;
-
-    return {
-        GIT_CONFIG_COUNT: "1",
-        GIT_CONFIG_KEY_0: `http.${target.origin}/.extraHeader`,
-        GIT_CONFIG_VALUE_0: header
-    };
+    if (token) {
+        const user = target.host === "gitlab.com" ? "oauth2" : "x-access-token";
+        const value = Buffer.from(`${user}:${token}`).toString("base64");
+        Object.assign(env, {
+            GIT_CONFIG_COUNT: "1",
+            GIT_CONFIG_KEY_0: `http.${target.origin}/.extraHeader`,
+            GIT_CONFIG_VALUE_0: `Authorization: Basic ${value}`
+        });
+    }
+    return env;
 }
 
 
@@ -430,21 +424,14 @@ function start(options = {}) {
     const branch = checkBranch(options.branch);
     const shallow = options.shallow === true;
     const folder = options.folder ? String(options.folder).trim() : target.name;
+    const secret = options.secret ? String(options.secret).trim() : null;
+    const { token, source } = credentialFor(target, secret, options.allowOperatorCredentials === true);
+    const env = cloneEnvironment(target, token);
     const { destination, existed } = destinationFor(folder);
-    const { token, source } = resolveToken(target, options.secret ? String(options.secret).trim() : null);
-
-    const childEnvironment = require("../tools/process/ChildEnvironment");
-
-    const env = childEnvironment.build({
-        GIT_TERMINAL_PROMPT: "0",
-        GIT_ASKPASS: "",
-        SSH_ASKPASS: "",
-        GCM_INTERACTIVE: "never",
-        GIT_SSH_COMMAND: "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new",
-        ...authEnvironment(target, token)
-    });
-
-    const args = ["clone", "--progress", "--no-recurse-submodules"];
+    const args = [
+        "-c", "credential.helper=", "-c", "http.followRedirects=false",
+        "-c", "http.sslVerify=true", "clone", "--progress", "--no-recurse-submodules"
+    ];
 
     if (branch) {
         args.push("--branch", branch);
@@ -511,6 +498,8 @@ function start(options = {}) {
         /* SafeGit adds no-hooks, no fsmonitor and no ext:: transport (plan S2) */
         child = spawnGit(args, {
             gitCommand: options.gitCommand,
+            localConfig: false,
+            repoHooks: false,
             cwd: path.dirname(destination),
             env,
             stdio: ["ignore", "pipe", "pipe"],
@@ -694,6 +683,7 @@ module.exports = {
     checkFolderName,
     checkBranch,
     parseProgress,
+    credentialFor,
     start,
     get,
     list,
