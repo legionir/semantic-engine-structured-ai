@@ -387,7 +387,7 @@ module.exports = async function ControlRoutes(shared, request) {
 
         } catch (error) {
 
-            sendJson(res, 400, {
+            sendJson(res, error.code === "SETTINGS_PERSIST_FAILED" ? 500 : 400, {
                 error: error.message
             });
         }
