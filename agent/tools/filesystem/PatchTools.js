@@ -276,7 +276,7 @@ function prepareFile(file, context, declaredPaths) {
 
 
 function sameRevision(a, b) {
-    return b && a.ino === b.ino && a.dev === b.dev && a.mtimeNs === b.mtimeNs && a.size === b.size;
+    return b && a.ino === b.ino && a.dev === b.dev && a.mtimeNs === b.mtimeNs && a.size === b.size && a.mode === b.mode;
 }
 
 

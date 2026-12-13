@@ -80,6 +80,36 @@ test("bounded line iteration preserves UTF-8, final newlines and binary detectio
     await withTextLines(file, 512, ({ binary }) => assert.equal(binary, true));
 });
 
+test("a patch failure does not roll back a later edit made by another writer", async () => {
+    const { apply_patch } = require("../../agent/tools/filesystem/PatchTools");
+    const AtomicFile = require("../../agent/persistence/AtomicFile");
+    const one = path.join(scratch, "patch-first.txt");
+    const two = path.join(scratch, "patch-second.txt");
+    fs.writeFileSync(one, "original one\n");
+    fs.writeFileSync(two, "original two\n");
+    const originalWrite = AtomicFile.writeFile;
+    AtomicFile.writeFile = (target, ...args) => {
+        if (target === two) {
+            fs.writeFileSync(one, "saved by another writer\n");
+            throw new Error("fixture write failure");
+        }
+        return originalWrite(target, ...args);
+    };
+    try {
+        await assert.rejects(() => apply_patch({
+            paths: ["patch-first.txt", "patch-second.txt"],
+            patch: [
+                "--- a/patch-first.txt", "+++ b/patch-first.txt", "@@ -1 +1 @@", "-original one", "+first revision",
+                "--- a/patch-second.txt", "+++ b/patch-second.txt", "@@ -1 +1 @@", "-original two", "+second revision"
+            ].join("\n")
+        }), /fixture write failure; rollback skipped for patch-first.txt/);
+        assert.equal(fs.readFileSync(one, "utf8"), "saved by another writer\n");
+        assert.equal(fs.readFileSync(two, "utf8"), "original two\n");
+    } finally {
+        AtomicFile.writeFile = originalWrite;
+    }
+});
+
 test("job status stays scoped and terminal across successive run IDs", () => {
     const jobs = jobsFor({ runtime: { settings: { get: () => path.join(scratch, "jobs-lifecycle") } } });
     const id = jobs.create("a", "queued");
