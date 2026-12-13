@@ -737,7 +737,7 @@ async function main() {
         eventstore: runtime.eventstore
     });
 
-    if (outputSchema) {
+    if (outputSchema !== null) {
 
         const checked = Headless.checkOutput(action, outputSchema);
 

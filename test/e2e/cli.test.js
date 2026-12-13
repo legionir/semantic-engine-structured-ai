@@ -961,6 +961,21 @@ async function main() {
         fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     });
 
+    await test("--json-schema false rejects an otherwise valid JSON answer", async () => {
+        const workspace = makeWorkspace();
+        const stub = await startStub(() => finalAction("{}"));
+        try {
+            const schema = path.join(workspace, "false.json");
+            fs.writeFileSync(schema, "false");
+            const run = await runCli(["--workspace", workspace, "--quiet", "--json-schema", schema, "Return JSON"], { port: stub.port });
+            assert.equal(run.code, 3, run.stderr);
+            assert.match(JSON.parse(run.stdout).violations[0], /no value is allowed/);
+        } finally {
+            await stub.close();
+            fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+        }
+    });
+
     await test("--json-schema: an unreadable schema is a usage error", async () => {
 
         const workspace = makeWorkspace();
