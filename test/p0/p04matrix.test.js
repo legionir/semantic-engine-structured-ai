@@ -423,7 +423,12 @@ async function main() {
 
                 const own = await as(token, "GET", `/api/projects/prj-a${suffix}`);
                 if (own.status !== 200) {
-                    failures.push(`${token.slice(0, 18)} GET prj-a${suffix} -> ${own.status || own.error}`);
+                    failures.push(`GET prj-a${suffix} -> ${own.status || own.error}`);
+                } else {
+                    const result = JSON.parse(own.text);
+                    if ((result.project_id || result.project?.id) !== "prj-a") {
+                        failures.push(`GET prj-a${suffix} did not identify the requested project`);
+                    }
                 }
             }
 
