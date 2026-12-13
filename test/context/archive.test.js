@@ -261,30 +261,32 @@ async function main() {
 
         reset();
 
-        archiveRun(
-            buildRun({ count: 10 }),
-            { agent: "implementation", run: "run-2" }
-        );
+        archive.archiveEvents([
+            { title: "deploy", body: "written", tool: "fs_write", kind: "mutation", agent: "implementation" },
+            { title: "verify", body: "passed", tool: "fs_read", kind: "inspection", agent: "testing" },
+            { title: "reject", body: "failed", tool: "terminal_exec", kind: "failure", agent: "testing" }
+        ]);
+        const ids = options => archive.searchArchive("", { ...options, limit: 50 })
+            .results.map(record => record.id).sort();
+        assert.deepEqual(ids({ agent: "testing" }), ["e2", "e3"]);
+        assert.deepEqual(ids({ kind: "mutation" }), ["e1"]);
+        assert.deepEqual(ids({ min_importance: 0.7 }), ["e1", "e3"]);
+        assert.deepEqual(ids({ agent: "testing", tool: "terminal_exec", min_importance: 0.7 }), ["e3"]);
+    });
 
-        archiveRun(
-            buildRun({ count: 4, size: 500 }),
-            { agent: "testing", run: "run-2" }
-        );
-
-        assert.ok(
-            archive.searchArchive("", { agent: "testing", limit: 50 })
-                .results.every(record => record.agent === "testing")
-        );
-
-        assert.ok(
-            archive.searchArchive("", { kind: "mutation", limit: 50 })
-                .results.every(record => record.kind === "mutation")
-        );
-
-        assert.ok(
-            archive.searchArchive("", { min_importance: 0.7, limit: 50 })
-                .results.every(record => record.importance >= 0.7)
-        );
+    await test("Persian and mixed script queries rank actual matching records", () => {
+        reset();
+        archive.archiveEvents([
+            { title: "پیکربندی جدید", body: "نسخهٔ اول برای index.ts در گزارش ۴۲", kind: "inspection" },
+            { title: "آزمایش", body: "تغییر index.ts", kind: "inspection" },
+            { title: "Deployment", body: "Unrelated change", kind: "failure" }
+        ]);
+        const search = query => archive.searchArchive(query).results.map(record => [record.id, record.matched]);
+        assert.deepEqual(search("پيكربندي"), [["e1", 1]]);
+        assert.deepEqual(search("پیکربندی index.ts 42"), [["e1", 3], ["e2", 1]]);
+        assert.deepEqual(search("آزمایش"), [["e2", 1]]);
+        assert.deepEqual(search("ناپیدا"), []);
+        assert.deepEqual(search("؟"), []);
     });
 
     await test("a full index rolls up cheap records and keeps the important ones", async () => {
