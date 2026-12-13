@@ -37,6 +37,7 @@ const { jsonSystem } = require("./PromptMessages");
 const { logs } = require("../runtime/LogStore");
 
 const { readBoundedText } = require("../context/BoundedTextFile");
+const { assertPathSafeInRoot } = require("../context/WorkspaceBoundary");
 
 const OVERRIDE_FILE = "AGENTS.override.md";
 
@@ -173,7 +174,7 @@ class ProjectInstructionsBuilder {
 
 
     /* Relative paths of instruction files below the root, breadth first. */
-    findNested(root, realRoot) {
+    findNested(realRoot) {
 
         const depthLimit = settings.get("PROJECT_INSTRUCTIONS_SCAN_DEPTH");
 
@@ -182,15 +183,19 @@ class ProjectInstructionsBuilder {
         }
 
         const found = [];
-        const queue = [{ directory: root, depth: 0 }];
+        const queue = [{ directory: realRoot, depth: 0 }];
         let visited = 0;
 
         while (queue.length > 0 && visited < this.maxDirectories && found.length < this.maxNested) {
 
             const { directory, depth } = queue.shift();
-            const entries = directoryNames(directory);
-
             visited += 1;
+            try {
+                assertPathSafeInRoot(realRoot, directory, { rejectSymlinks: true });
+            } catch {
+                continue;
+            }
+            const entries = directoryNames(directory);
 
             if (depth > 0) {
 
@@ -198,10 +203,12 @@ class ProjectInstructionsBuilder {
 
                 for (const name of instructionFilesIn(directory, names)) {
 
-                    const real = realpathOrNull(path.join(directory, name));
-
-                    if (real && isInside(realRoot, real)) {
-                        found.push(path.relative(root, path.join(directory, name)).split(path.sep).join("/"));
+                    const candidate = path.join(directory, name);
+                    try {
+                        assertPathSafeInRoot(realRoot, candidate, { rejectSymlinks: true });
+                        if (fs.lstatSync(candidate).isFile()) found.push(path.relative(realRoot, candidate).split(path.sep).join("/"));
+                    } catch {
+                        /* A file may disappear while the workspace is being scanned. */
                     }
                 }
             }
@@ -213,7 +220,7 @@ class ProjectInstructionsBuilder {
             for (const entry of entries) {
 
                 /* symlinked directories are not followed: no loops, no escapes */
-                if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name)) {
+                if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name) && visited + queue.length < this.maxDirectories) {
                     queue.push({ directory: path.join(directory, entry.name), depth: depth + 1 });
                 }
             }
@@ -260,7 +267,7 @@ class ProjectInstructionsBuilder {
         }
 
         const files = this.readRootFiles(root, realRoot);
-        const nested = this.findNested(root, realRoot);
+        const nested = this.findNested(realRoot);
 
         if (files.length === 0 && nested.length === 0) {
             return null;

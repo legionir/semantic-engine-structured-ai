@@ -53,6 +53,19 @@ test("bounded text readers limit input while preserving small regular files", as
     await assert.rejects(readFileBounded(file), /read limit/);
 });
 
+test("a small native project skill is discoverable and a large skill is left out", () => {
+    const root = path.join(scratch, "skill-workspace");
+    const skillDir = name => path.join(root, ".agent", "skills", name);
+    for (const name of ["fixture-short", "fixture-long"]) {
+        const dir = skillDir(name);
+        fs.mkdirSync(dir, { recursive: true });
+        const content = `---\nname: ${name}\ndescription: Benign test skill.\n---\n`;
+        fs.writeFileSync(path.join(dir, "SKILL.md"), content + (name.endsWith("long") ? "x".repeat(256 * 1024) : "A small guide."));
+    }
+    const { loadMarkdownSkills } = require("../../agent/tools/skills/MarkdownSkills");
+    assert.deepEqual(loadMarkdownSkills({ workspaceRoot: root }).filter(skill => skill.origin === "project").map(skill => skill.name), ["fixture-short"]);
+});
+
 test("bounded line iteration preserves UTF-8, final newlines and binary detection", async () => {
     const file = path.join(scratch, "streamed-lines.txt");
     const line = "x".repeat(16383) + "é";

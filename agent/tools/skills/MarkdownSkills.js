@@ -49,6 +49,7 @@ const { logs } = require("../../runtime/LogStore");
 const Boundary = require("../../context/WorkspaceBoundary");
 
 const { readBoundedText } = require("../../context/BoundedTextFile");
+const { assertPathSafeInRoot } = require("../../context/WorkspaceBoundary");
 const { runManager } = require("../../runtime/RunManager");
 
 const SKILL_FILE = "SKILL.md";
@@ -294,15 +295,14 @@ function loadMarkdownSkills({ takenNames = new Set(), workspaceRoot } = {}) {
 
     for (const { dir, origin, boundary } of skillRoots(workspaceRoot)) {
 
-        let entries = [];
-
+        let entries, realBoundary;
         try {
+            realBoundary = boundary ? fs.realpathSync(boundary) : null;
+            if (realBoundary) assertPathSafeInRoot(realBoundary, path.join(realBoundary, path.relative(boundary, dir)), { rejectSymlinks: true });
             entries = fs.readdirSync(dir, { withFileTypes: true });
         } catch {
             continue;
         }
-
-        const realBoundary = boundary ? fs.realpathSync(boundary) : null;
 
         for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
 
