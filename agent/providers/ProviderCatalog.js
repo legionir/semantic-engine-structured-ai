@@ -42,6 +42,9 @@
 */
 
 const { providerNames } = require("./ProviderRegistry");
+const { bindingFor, isReserved } = require("./ProviderCredential");
+const sharedKeys = new WeakSet();
+const quarantinedKeys = new WeakSet();
 
 const ID_PATTERN = /^[a-z0-9_-]+$/;
 const SECRET_REF = /^\$\{secret:[A-Za-z_][A-Za-z0-9_]*\}$/;
@@ -111,7 +114,22 @@ function parse(raw) {
 
     const seen = new Set();
 
-    return list.map((entry, index) => validate(entry, index, seen));
+    const entries = list.map((entry, index) => validate(entry, index, seen));
+    const byKey = new Map();
+    const quarantined = new Set();
+    for (const entry of entries) {
+        if (entry.keyQuarantined === true && entry.apiKey) quarantined.add(entry.apiKey);
+    }
+    for (const entry of entries) {
+        if (!entry.apiKey) continue;
+        if (quarantined.has(entry.apiKey)) quarantinedKeys.add(entry);
+        const prior = byKey.get(entry.apiKey);
+        if (prior) {
+            sharedKeys.add(prior);
+            sharedKeys.add(entry);
+        } else byKey.set(entry.apiKey, entry);
+    }
+    return entries;
 }
 
 
@@ -190,7 +208,8 @@ function validate(entry, index, seen) {
         ...(maxTokens ? { maxTokens } : {}),
         ...(idleTimeoutMs ? { idleTimeoutMs } : {}),
         ...(streamUsage ? { streamUsage } : {}),
-        ...(enabled === false ? { enabled: false } : {})
+        ...(enabled === false ? { enabled: false } : {}),
+        ...(entry.keyQuarantined === true ? { keyQuarantined: true } : {})
     };
 }
 
@@ -265,6 +284,10 @@ function resolveRef(value, entries, { primaryEndpoint = false } = {}) {
 /* the entry's API key from the SecretStore; never echoed by any route */
 function resolveApiKey(entry) {
 
+    if (sharedKeys.has(entry) || quarantinedKeys.has(entry) || entry.keyQuarantined === true) {
+        throw configError(`PROVIDERS entry "${entry.id}" shares a key reference; explicitly replace or clear it.`);
+    }
+
     const raw = String(entry.apiKey || "").trim();
 
     if (!raw) return undefined;
@@ -274,7 +297,8 @@ function resolveApiKey(entry) {
     let value;
 
     try {
-        value = require("../secrets/SecretStore").resolve(name);
+        const store = require("../secrets/SecretStore");
+        value = isReserved(name) ? store.resolveProviderKey(name, bindingFor(entry)) : store.resolve(name);
     } catch {
         value = undefined;
     }
@@ -356,6 +380,7 @@ function parseRoleFallbacks(role, raw) {
 
 module.exports = {
     parse,
+    bindingFor,
     findEntry,
     isEnabled,
     disabledError,

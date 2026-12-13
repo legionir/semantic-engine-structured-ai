@@ -32,6 +32,7 @@ const { EventEmitter } = require("events");
 
 const settings = require("../config");
 const AtomicFile = require("../persistence/AtomicFile");
+const { isReserved, matches, newName } = require("../providers/ProviderCredential");
 
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const FORMAT_VERSION = "2";
@@ -232,10 +233,15 @@ function writeDocument(document) {
 }
 
 
+function resetRedaction() {
+    require("../events/EventRedactor").resetKnownSecrets();
+}
+
+
 function changed(name, action) {
 
     /* the redactor recomputes within a second anyway; its reset cannot fail */
-    require("../events/EventRedactor").resetKnownSecrets();
+    resetRedaction();
 
     changes.emit("change", { name, action });
 }
@@ -263,6 +269,7 @@ function list() {
     const document = readDocument();
 
     return Object.entries(document.secrets)
+        .filter(([name]) => !isReserved(name))
         .map(([name, entry]) => ({
             name,
             created_at: entry.created_at || null,
@@ -275,6 +282,7 @@ function list() {
 
 function has(name) {
 
+    if (isReserved(name)) return false;
     try {
         return Object.prototype.hasOwnProperty.call(readDocument().secrets, String(name));
     } catch {
@@ -289,6 +297,12 @@ function has(name) {
 | (sent to git through its environment). No route and no tool returns it.
 */
 function resolve(name) {
+    if (isReserved(name)) return undefined;
+    return valueOf(name);
+}
+
+
+function valueOf(name) {
 
     const entry = readDocument().secrets[String(name)];
 
@@ -296,9 +310,21 @@ function resolve(name) {
 }
 
 
-function set(name, value) {
-
+function genericName(name) {
     const checked = checkName(name);
+    if (isReserved(checked)) {
+        throw Object.assign(new Error("Manage this credential from its provider settings."), { status: 403 });
+    }
+    return checked;
+}
+
+
+function set(name, value) {
+    return setValue(genericName(name), value);
+}
+
+
+function setValue(checked, value) {
 
     if (typeof value !== "string" || value.length === 0) {
         const error = new Error(`secret "${checked}" needs a non-empty value`);
@@ -314,7 +340,7 @@ function set(name, value) {
 
     const document = readDocument();
     const now = new Date().toISOString();
-    const previous = document.secrets[checked];
+    const previous = Object.hasOwn(document.secrets, checked) ? document.secrets[checked] : null;
     const next = {
         secrets: {
             ...document.secrets,
@@ -327,15 +353,19 @@ function set(name, value) {
     };
 
     writeDocument(next);
-    changed(checked, previous ? "updated" : "created");
+    if (isReserved(checked)) resetRedaction();
+    else changed(checked, previous ? "updated" : "created");
 
     return { name: checked, created: !previous };
 }
 
 
 function remove(name) {
+    return removeValue(genericName(name));
+}
 
-    const checked = checkName(name);
+
+function removeValue(checked) {
     const document = readDocument();
 
     if (!Object.prototype.hasOwnProperty.call(document.secrets, checked)) {
@@ -347,9 +377,30 @@ function remove(name) {
     delete secrets[checked];
 
     writeDocument({ secrets });
-    changed(checked, "deleted");
+    if (isReserved(checked)) resetRedaction();
+    else changed(checked, "deleted");
 
     return true;
+}
+
+
+/* Provider keys are never resolved by the general-purpose secret API. A
+   fresh name makes failed settings writes inert even if cleanup fails. */
+function createProviderKey(binding, value) {
+    const name = newName(binding);
+    if (Object.hasOwn(readDocument().secrets, name)) throw new Error("provider credential name collision");
+    setValue(name, value);
+    return name;
+}
+
+
+function resolveProviderKey(name, binding) {
+    return matches(name, binding) ? valueOf(name) : undefined;
+}
+
+
+function discardProviderKey(name, binding) {
+    return matches(name, binding) && removeValue(name);
 }
 
 
@@ -399,6 +450,9 @@ module.exports = {
     resolve,
     set,
     remove,
+    createProviderKey,
+    resolveProviderKey,
+    discardProviderKey,
     values,
     referencesIn,
     resetCache,

@@ -168,6 +168,127 @@ async function main() {
             assert.strictEqual(broken.status, 400);
             assert.strictEqual(settings.get("PROVIDERS"), "[not json", "a broken list is reported, never rewritten");
         });
+        await test("per-provider edits enforce revisions and preserve current unrelated rows", async () => {
+            settings.set("PROVIDERS", JSON.stringify(original));
+            const row = id => `/api/settings/providers/${id}`;
+            const [left, right] = await Promise.all([call("GET", row("on-p")), call("GET", row("off-p"))]);
+            assert.strictEqual(await call("PATCH", row("on-p"), { maxTokens: 40 }).then(r => r.status), 428);
+            assert.strictEqual(await call("PATCH", row("on-p"), { revision: left.body.revision, maxTokens: 40 }, { token: SCOPED }).then(r => r.status), 403);
+            const unrelated = await call("PATCH", row("off-p"), { revision: right.body.revision, maxTokens: 100 });
+            assert.strictEqual(unrelated.status, 200, JSON.stringify(unrelated.body));
+            const saved = await call("PATCH", row("on-p"), { revision: left.body.revision, maxTokens: 40 });
+            assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+            assert.strictEqual(entries().find(entry => entry.id === "off-p").maxTokens, 100);
+            const stale = await call("PATCH", row("on-p"), { revision: left.body.revision, maxTokens: 42 });
+            assert.strictEqual(stale.status, 409);
+            assert.strictEqual(stale.body.code, "PROVIDER_REVISION_CONFLICT");
+            const enabled = await call("POST", `${row("on-p")}/enabled`, { enabled: false });
+            assert.strictEqual(enabled.status, 200);
+            assert.strictEqual((await call("POST", `${row("on-p")}/enabled`, { enabled: true })).status, 200);
+            assert.strictEqual((await call("PATCH", row("on-p"), { revision: saved.body.revision, maxTokens: 44 })).status, 409, "an ABA toggle still invalidates the modal revision");
+            assert.strictEqual((await call("POST", "/api/settings", { key: "PROVIDERS", value: "[]" })).status, 409);
+            assert.strictEqual((await call("POST", "/api/settings", { key: "PROVIDERS", reset: true })).status, 409);
+            assert.strictEqual(entries().length, 2);
+        });
+
+        await test("provider credentials are destination-bound, isolated, and saved only after validation", async () => {
+            const store = require(path.join(REPO, "agent", "secrets", "SecretStore"));
+            const row = id => `/api/settings/providers/${id}`;
+            const fakeFirst = "fixture-key-one-not-a-real-credential";
+            const fakeSecond = "fixture-key-two-not-a-real-credential";
+            const firstDestination = "https://one.example.test/compatible";
+            const secondDestination = "https://two.example.test/compatible";
+            const body = (baseUrl, apiKey, revision = null) => ({ revision, type: "openai-compatible", baseUrl, apiKey });
+            assert.strictEqual((await call("PATCH", row("default"), body(firstDestination, fakeFirst))).status, 400);
+            assert.strictEqual((await call("PATCH", row("bad-url"), body("http://insecure.example.test", fakeFirst))).status, 400);
+            assert.strictEqual((await call("PATCH", row("bad-url"), body("https://example.test/path?unused=1", fakeFirst))).status, 400);
+            assert.strictEqual((await call("PATCH", row("bad-url"), { ...body(firstDestination, fakeFirst), type: "invalid" })).status, 400);
+            assert.strictEqual(fs.existsSync(store.storeFile()), false, "invalid requests made no credential writes");
+
+            const a = await call("PATCH", row("named-one"), body(firstDestination, fakeFirst));
+            const b = await call("PATCH", row("named_one"), body(secondDestination, fakeSecond));
+            assert.strictEqual(a.status, 200, JSON.stringify(a.body));
+            assert.strictEqual(b.status, 200, JSON.stringify(b.body));
+            assert.ok(!JSON.stringify([a, b]).includes(fakeFirst));
+            const first = a.body.provider;
+            const second = b.body.provider;
+            assert.notStrictEqual(first.apiKey, second.apiKey);
+            assert.strictEqual(ProviderCatalog.resolveApiKey(first), fakeFirst);
+            assert.strictEqual(ProviderCatalog.resolveApiKey(second), fakeSecond);
+            assert.throws(() => ProviderCatalog.resolveApiKey({ ...first, baseUrl: secondDestination }), /not set/);
+            assert.throws(() => ProviderCatalog.resolveApiKey({ ...first, id: second.id }), /not set/);
+            const name = first.apiKey.slice(9, -1);
+            assert.strictEqual(store.resolve(name), undefined);
+            assert.strictEqual(store.has(name), false);
+            assert.ok(!store.list().some(item => item.name === name));
+            assert.strictEqual((await call("PUT", `/api/secrets/${name}`, { value: fakeSecond })).status, 403);
+            assert.strictEqual((await call("DELETE", `/api/secrets/${name}`)).status, 403);
+
+            const retainAcrossChange = await call("PATCH", row(first.id), { revision: a.body.revision, baseUrl: secondDestination });
+            assert.strictEqual(retainAcrossChange.body.code, "PROVIDER_KEY_REAUTHORIZATION_REQUIRED");
+            assert.strictEqual(retainAcrossChange.status, 409);
+            assert.strictEqual((await call("PATCH", row(first.id), body(firstDestination, fakeSecond))).status, 409);
+            assert.deepStrictEqual(store.values().sort(), [fakeFirst, fakeSecond].sort());
+
+            const settingsFile = path.join(DATA_HOME, "settings-overrides.json");
+            const renameSync = fs.renameSync;
+            try {
+                const failRenameTo = filename => (from, to) => {
+                    if (to === filename) throw new Error("injected write fixture");
+                    return renameSync(from, to);
+                };
+                fs.renameSync = failRenameTo(store.storeFile());
+                const noSecret = await call("PATCH", row(first.id), body(firstDestination, fakeSecond, a.body.revision));
+                assert.strictEqual(noSecret.status, 500, JSON.stringify(noSecret.body));
+                assert.strictEqual(noSecret.body.code, "PROVIDER_SECRET_PERSIST_FAILED");
+                const savedRaw = settings.get("PROVIDERS");
+                fs.renameSync = failRenameTo(settingsFile);
+                const noConfig = await call("PATCH", row(first.id), body(firstDestination, fakeSecond, a.body.revision));
+                assert.strictEqual(noConfig.status, 500, JSON.stringify(noConfig.body));
+                assert.strictEqual(settings.get("PROVIDERS"), savedRaw);
+                assert.deepStrictEqual(store.values().sort(), [fakeFirst, fakeSecond].sort(), "unused staged key was removed");
+            } finally {
+                fs.renameSync = renameSync;
+            }
+
+            const cleared = await call("PATCH", row(first.id), { revision: a.body.revision, apiKey: null, baseUrl: secondDestination });
+            assert.strictEqual(cleared.status, 200, JSON.stringify(cleared.body));
+            assert.strictEqual(cleared.body.provider.apiKey, "");
+            assert.strictEqual(ProviderCatalog.resolveApiKey(second), fakeSecond);
+            assert.deepStrictEqual(store.values(), [fakeSecond]);
+            settings.set("ENDPOINT_MAIN_MODEL", `${second.id}/test-model`);
+            try {
+                const inUse = await call("DELETE", row(second.id), { revision: b.body.revision });
+                assert.strictEqual(inUse.body.code, "PROVIDER_IN_USE");
+                assert.strictEqual(inUse.status, 409);
+            } finally {
+                settings.reset("ENDPOINT_MAIN_MODEL");
+            }
+            const deleted = await call("DELETE", row(second.id), { revision: b.body.revision });
+            assert.strictEqual(deleted.status, 200, JSON.stringify(deleted.body));
+            assert.strictEqual(deleted.body.provider, null);
+            assert.deepStrictEqual(store.values(), []);
+        });
+
+        await test("existing shared key references stay unusable until each provider is migrated", async () => {
+            const store = require(path.join(REPO, "agent", "secrets", "SecretStore"));
+            const fakeOld = "fixture-shared-key-not-a-real-credential";
+            store.set("PROVIDER_OLD_NAME", fakeOld);
+            const apiKey = "${secret:PROVIDER_OLD_NAME}";
+            settings.set("PROVIDERS", JSON.stringify(original.map(row => ({ ...row, apiKey }))));
+            for (const item of ProviderCatalog.parse(settings.get("PROVIDERS"))) {
+                assert.throws(() => ProviderCatalog.resolveApiKey(item), /shares a key reference/);
+            }
+            const leftPath = "/api/settings/providers/on-p";
+            const old = await call("GET", leftPath);
+            const changed = await call("PATCH", leftPath, { revision: old.body.revision, apiKey: null });
+            assert.strictEqual(changed.status, 200, JSON.stringify(changed.body));
+            const [left, right] = ProviderCatalog.parse(settings.get("PROVIDERS"));
+            assert.strictEqual(left.apiKey, "");
+            assert.strictEqual(right.apiKey, apiKey);
+            assert.throws(() => ProviderCatalog.resolveApiKey(right), /shares a key reference/);
+            assert.strictEqual(store.resolve("PROVIDER_OLD_NAME"), fakeOld, "no auto-copy or deletion of a generic reference");
+        });
     } finally {
         settings.reset("PROVIDERS");
         await server.close();

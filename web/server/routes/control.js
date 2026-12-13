@@ -26,7 +26,6 @@ const ProviderCatalog = core.ProviderCatalog;
 
 /* a settings write is checked before it is stored; throws a 400 naming the key */
 function validateSettingWrite(settings, key, value) {
-    if (key === "PROVIDERS") ProviderCatalog.parse(value);
     if (key === "AGENT_OVERRIDES") validateAgentOverrides(value);
 
     const layer = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_FALLBACKS$/.exec(String(key));
@@ -350,14 +349,15 @@ module.exports = async function ControlRoutes(shared, request) {
 
         try {
 
-            /* items 14/15/38: a raw key, a broken list or map, or a model
-               saved without its provider (PROV-1) never reaches the settings */
+            if (body.key === "PROVIDERS") {
+                sendJson(res, 409, { code: "PROVIDER_EDIT_ROUTE_REQUIRED", error: "Use the per-provider settings routes to edit PROVIDERS." });
+                return true;
+            }
+
             if (body.reset !== true) validateSettingWrite(runtime.settings, body.key, body.value);
 
-            const value =
-                body.reset === true
-                    ? runtime.settings.reset(body.key)
-                    : runtime.settings.set(body.key, body.value);
+            if (body.reset === true) runtime.settings.reset(body.key);
+            else runtime.settings.set(body.key, body.value);
 
             const definition =
                 runtime.settings.describe(
@@ -365,7 +365,7 @@ module.exports = async function ControlRoutes(shared, request) {
                 );
 
             if (
-                /^(AGENT_PROVIDER|AGENT_PROVIDER_REGION|AGENT_BASE_URL|AGENT_API_KEY|AGENT_PROXY_URL|AZURE_OPENAI_API_VERSION|BEDROCK_ACCESS_KEY_ID|BEDROCK_SECRET_ACCESS_KEY|BEDROCK_SESSION_TOKEN|PROVIDERS|ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY|MODEL))$/.test(String(body.key))
+                /^(AGENT_PROVIDER|AGENT_PROVIDER_REGION|AGENT_BASE_URL|AGENT_API_KEY|AGENT_PROXY_URL|AZURE_OPENAI_API_VERSION|BEDROCK_ACCESS_KEY_ID|BEDROCK_SECRET_ACCESS_KEY|BEDROCK_SESSION_TOKEN|ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY|MODEL))$/.test(String(body.key))
             ) {
                 clearModelCatalogCache();
             }
@@ -382,8 +382,6 @@ module.exports = async function ControlRoutes(shared, request) {
                 applied_to_running_agent:
                     state.status === "running"
             });
-
-            void value;
 
         } catch (error) {
 
