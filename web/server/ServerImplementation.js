@@ -1,7 +1,6 @@
 "use strict";
 
 const core = require("../../agent");
-const crypto = require("crypto");
 const http = require("http");
 const path = require("path");
 
@@ -24,7 +23,9 @@ const {
     isTrustedProxy,
     newConsoleToken,
     requestPasswordSession,
-    requestToken,
+    requestHeaderToken,
+    requestQueryToken,
+    requestBrowserSession,
     sameOrigin,
     cookieWriteWithoutOrigin,
     tokenMatches,
@@ -35,6 +36,7 @@ const {
     setConsoleCookie
 } = require("./Response");
 const { SseHub } = require("./SseHub");
+const ConsoleSessions = require("./ConsoleSessions");
 const BasePath = require("./BasePath");
 
 const { ConsoleAuth: consoleAuth, policy: { ApprovalStore }, ProcessOutputBus } = core;
@@ -114,7 +116,7 @@ function createServer(runtime, options = {}) {
     /* read per sign-in, so a settings change applies to the next one */
     const passwordSessionTtlMs = () => runtime.settings.get("CONSOLE_PASSWORD_SESSION_TTL_MS");
     const passwordSessionsMax = () => runtime.settings.get("CONSOLE_PASSWORD_SESSIONS_MAX");
-    const passwordSessions = new Map();
+    const browserSessions = new ConsoleSessions({ ttlMs: passwordSessionTtlMs, max: passwordSessionsMax });
 
     if (consolePasswordRequired && consolePassword.length === 0) {
         throw new Error("AGENT_CONSOLE_PASSWORD_REQUIRED is enabled, but AGENT_CONSOLE_PASSWORD is empty.");
@@ -178,59 +180,26 @@ function createServer(runtime, options = {}) {
     }
 
     function issuePasswordSession() {
-        const now = Date.now();
-        for (const [token, expiresAt] of passwordSessions.entries()) {
-            if (expiresAt <= now) {
-                passwordSessions.delete(token);
-            }
-        }
-        while (passwordSessions.size >= passwordSessionsMax()) {
-            const oldest = passwordSessions.keys().next().value;
-            if (!oldest) break;
-            passwordSessions.delete(oldest);
-        }
-        const token = newConsoleToken();
-        passwordSessions.set(token, now + passwordSessionTtlMs());
-        return token;
+        return browserSessions.issue({ password: true }).id;
     }
 
-    function passwordSessionMatches(req, url) {
-        const supplied = requestPasswordSession(req, url);
-        if (typeof supplied !== "string" || supplied.length === 0) return false;
-        const now = Date.now();
-        let matched = false;
-        for (const [token, expiresAt] of passwordSessions.entries()) {
-            if (expiresAt <= now) {
-                passwordSessions.delete(token);
-                continue;
-            }
-            if (tokenMatches(supplied, token)) {
-                matched = true;
-            }
-        }
-        return matched;
+    function issueTokenSession(candidate) {
+        const claims = consoleAuth.resolve(candidate, consoleToken);
+        if (!claims) return null;
+        return browserSessions.issue({ token: candidate, claims }).id;
     }
 
-    /* sign-out: forget the session the request carries, so a copied cookie
-       or in-memory session stops working too */
-    function revokePasswordSession(req, url) {
-        const supplied = requestPasswordSession(req, url);
-        if (typeof supplied !== "string" || supplied.length === 0) return false;
-        let revoked = false;
-        for (const token of [...passwordSessions.keys()]) {
-            if (tokenMatches(supplied, token)) {
-                passwordSessions.delete(token);
-                revoked = true;
-            }
-        }
-        return revoked;
+    function browserCredential(req, url) {
+        return consolePasswordRequired ? requestPasswordSession(req, url) : requestBrowserSession(req, url);
+    }
+
+    function revokeBrowserSession(req, url) {
+        return browserSessions.revoke(browserCredential(req, url));
     }
 
     function passwordMatches(candidate) {
         if (typeof candidate !== "string") return false;
-        const supplied = Buffer.from(candidate);
-        const expected = Buffer.from(consolePassword);
-        return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+        return tokenMatches(candidate, consolePassword);
     }
 
 
@@ -320,7 +289,8 @@ function createServer(runtime, options = {}) {
         logs: shared.logs,
         issuePasswordSession,
         passwordMatches,
-        revokePasswordSession,
+        revokeBrowserSession,
+        issueTokenSession,
         projectQueue: shared.projectQueue,
         projectSlotBusy,
         projectSnapshot: shared.projectSnapshot,
@@ -341,34 +311,34 @@ function createServer(runtime, options = {}) {
         projectRoot: shared.projectRoot,
         terminals: shared.terminals,
         toolRuntime,
-        verifyConsoleToken: candidate => typeof candidate === "string" && candidate.trim() !== "" && Boolean(consoleAuth.resolve(candidate.trim(), consoleToken)),
         workspaceRoot: shared.workspaceRoot
     };
 
 
-    /* who a request is: the password session, or the token it carries */
     function claimsFor(req, url) {
-
-        const passwordSessionAuthenticated =
-            consolePasswordRequired && passwordSessionMatches(req, url);
-
-        if (consolePasswordRequired) {
-            const headerToken =
-                typeof req.headers.authorization === "string"
-                    ? /^Bearer\s+(.+)$/i.exec(req.headers.authorization)?.[1]
-                    : req.headers["x-console-token"];
-            return {
-                passwordSessionAuthenticated,
-                claims: passwordSessionAuthenticated
-                    ? consoleAuth.masterClaims()
-                    : consoleAuth.resolve(headerToken || null, consoleToken)
-            };
+        const header = requestHeaderToken(req);
+        if (header) return { claims: consoleAuth.resolve(header, consoleToken) };
+        if (!consolePasswordRequired) {
+            const query = !preview.PATH_PREFIX.test(url.pathname) && requestQueryToken(req, url);
+            if (query) return { claims: consoleAuth.resolve(query, consoleToken), queryToken: query };
         }
-
-        return {
-            passwordSessionAuthenticated,
-            claims: consoleAuth.resolve(requestToken(req, url), consoleToken)
-        };
+        const session = browserSessions.get(browserCredential(req, url));
+        if (!session) return { claims: null };
+        const passwordSessionAuthenticated = consolePasswordRequired && session.authority.password === true;
+        if (passwordSessionAuthenticated) {
+            return { claims: consoleAuth.masterClaims(), passwordSessionAuthenticated, sessionId: session.id };
+        }
+        const current = !consolePasswordRequired && consoleAuth.resolve(session.authority.token, consoleToken);
+        const issued = session.authority.claims;
+        if (!current || !issued || current.master !== issued.master ||
+            current.permissions.length !== issued.permissions.length ||
+            current.permissions.some(value => !issued.permissions.includes(value)) ||
+            current.allowedProjects.length !== issued.allowedProjects.length ||
+            current.allowedProjects.some(value => !issued.allowedProjects.includes(value))) {
+            browserSessions.revoke(session.id);
+            return { claims: null };
+        }
+        return { claims: current, sessionId: session.id };
     }
 
 
@@ -432,16 +402,22 @@ function createServer(runtime, options = {}) {
                 return;
             }
 
-            const { claims, passwordSessionAuthenticated } = claimsFor(req, url);
+            const { claims, passwordSessionAuthenticated = false, sessionId, queryToken } = claimsFor(req, url);
             const authenticated = Boolean(claims);
+            if (authenticated && sessionId) {
+                req.trackConsoleStream = close => browserSessions.track(sessionId, close);
+            }
 
-            /*
-            | When password login is enabled, browser access uses a distinct,
-            | HttpOnly session cookie. Token query parameters and old console
-            | cookies cannot silently skip the password screen.
-            */
-            if (!consolePasswordRequired && authenticated && url.searchParams.has("token")) {
-                setConsoleCookie(res, CONSOLE_COOKIE, consoleToken, req, { trustForwarded: trustedProxy });
+            /* Only a page navigation exchanges its URL credential for a
+               cookie. API and preview requests do not mint sessions. */
+            if (authenticated && queryToken && req.method === "GET" && !isApiRequest &&
+                !pathname.startsWith("/auth/") && !pathname.startsWith("/hooks/") &&
+                !preview.PATH_PREFIX.test(pathname) && (pathname === "/" || pathname === "/projects" ||
+                    pathname.startsWith("/projects/") || pathname === "/console" || pathname === "/console/" || pathname === "/home.html")) {
+                const sessionToken = issueTokenSession(queryToken);
+                setConsoleCookie(res, CONSOLE_COOKIE, sessionToken, req, { trustForwarded: trustedProxy });
+                res.setHeader("cache-control", "no-store");
+                res.setHeader("referrer-policy", "no-referrer");
             }
 
             /*
@@ -612,7 +588,12 @@ function createServer(runtime, options = {}) {
         }
 
         if (preview.PATH_PREFIX.test(url.pathname)) {
-            preview.upgradePath(req, socket, head, { admin: consoleAuth.authorizeAdmin(claimsFor(req, url).claims).ok });
+            const { claims, sessionId } = claimsFor(req, url);
+            if (sessionId) {
+                const release = browserSessions.track(sessionId, () => socket.destroy());
+                socket.once("close", release);
+            }
+            preview.upgradePath(req, socket, head, { admin: consoleAuth.authorizeAdmin(claims).ok });
             return;
         }
 
@@ -661,6 +642,7 @@ function createServer(runtime, options = {}) {
             /* Do not leave MCP children/background processes behind. */
             toolRuntime.shutdown();
 
+            browserSessions.close();
             sseHub.close();
             dashboardWatch.close();
             shared.scheduler.stop();

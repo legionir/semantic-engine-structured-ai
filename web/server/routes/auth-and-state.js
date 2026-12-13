@@ -30,11 +30,11 @@ module.exports = async function AuthAndStateRoutes(shared, request) {
         loginRateLimiter,
         passwordMatches,
         projectSnapshot,
-        revokePasswordSession,
+        revokeBrowserSession,
+        issueTokenSession,
         snapshot,
         snapshotFor,
-        sseHub,
-        verifyConsoleToken
+        sseHub
     } = shared;
 
     const {
@@ -74,12 +74,14 @@ module.exports = async function AuthAndStateRoutes(shared, request) {
                 return true;
             }
             const candidate = typeof body.token === "string" ? body.token.trim() : "";
-            if (!verifyConsoleToken || !verifyConsoleToken(candidate)) {
+            const sessionToken = issueTokenSession(candidate);
+            if (!sessionToken) {
                 sendJson(res, 401, { error: "invalid console token" });
                 return true;
             }
-            setConsoleCookie(res, CONSOLE_COOKIE, candidate, req, { trustForwarded: trustedProxy });
-            sendJson(res, 200, { ok: true });
+            setConsoleCookie(res, CONSOLE_COOKIE, sessionToken, req, { trustForwarded: trustedProxy });
+            res.setHeader("cache-control", "no-store");
+            sendJson(res, 200, { ok: true, sessionToken });
             return true;
         }
 
@@ -89,18 +91,19 @@ module.exports = async function AuthAndStateRoutes(shared, request) {
         }
         const sessionToken = issuePasswordSession();
         setConsoleCookie(res, "structured_ai_console_password", sessionToken, req, { trustForwarded: trustedProxy });
+        res.setHeader("cache-control", "no-store");
         sendJson(res, 200, { ok: true, sessionToken });
         return true;
     }
 
     /*
-    | Sign out: revoke the password session this browser carries and expire
+    | Sign out: revoke the session this browser carries and expire
     | both console cookies. It needs no valid credential (an expired session
     | can still sign out), is same-origin only, and is safe to repeat. A
     | console token itself stays valid: it is configuration, not a session.
     */
     if (authLogoutRoute) {
-        const revoked = consolePasswordRequired ? revokePasswordSession(req, url) : false;
+        const revoked = revokeBrowserSession(req, url);
         clearConsoleCookies(res, [CONSOLE_COOKIE, "structured_ai_console_password"], req, { trustForwarded: trustedProxy });
         res.setHeader("cache-control", "no-store");
         sendJson(res, 200, { ok: true, revoked });

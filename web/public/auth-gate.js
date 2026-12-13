@@ -98,11 +98,13 @@
             const result = await loginResponse.json().catch(() => ({}));
             throw new Error(result.error || "Sign-in failed.");
         }
+        const result = await loginResponse.json().catch(() => ({}));
         if (await checkCookiePersisted()) {
             window.location.reload();
             return true;
         }
-        window.__structuredAiConsoleToken = candidate;
+        if (!result.sessionToken) throw new Error("Could not start a console session.");
+        window.__structuredAiConsoleSession = result.sessionToken;
         showConsoleBody();
         await enterConsole();
         return true;

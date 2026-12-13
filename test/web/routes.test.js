@@ -342,8 +342,31 @@ async function main() {
     });
 
 
+    await test("console session expiry and eviction close tracked connections", async () => {
+        const ConsoleSessions = require(path.join(REPO, "web", "server", "ConsoleSessions"));
+        let now = 100;
+        const sessions = new ConsoleSessions({ ttlMs: () => 50, max: () => 1, now: () => now });
+        try {
+            const closed = [];
+            const first = sessions.issue({ label: "first" });
+            sessions.track(first.id, () => closed.push("first"));
+            const second = sessions.issue({ label: "second" });
+            assert.deepEqual(closed, ["first"]);
+            assert.equal(sessions.get(first.id), null);
+            sessions.track(second.id, () => closed.push("second"));
+            now += 50;
+            assert.equal(sessions.get(second.id), null);
+            assert.deepEqual(closed, ["first", "second"]);
+        } finally {
+            sessions.close();
+        }
+    });
+
     await test("Middleware centralizes authentication, origin and rate limits", async () => {
 
+        assert.equal(middleware.tokenMatches("é", "x"), false);
+        assert.equal(middleware.tokenMatches("é", "é"), true);
+        assert.equal(middleware.tokenMatches("", ""), false);
         const auth = {
             resolve: (candidate, expected) =>
                 candidate === expected

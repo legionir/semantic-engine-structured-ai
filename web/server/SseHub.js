@@ -74,7 +74,11 @@ class SseHub {
 
         this.timers.set(client, timer);
 
-        req.on("close", () => this.remove(client));
+        client.untrackConsoleStream = req.trackConsoleStream?.(() => {
+            this.remove(client);
+            BestEffort.destroy(res);
+        });
+        res.once?.("close", () => this.remove(client));
         return client;
     }
 
@@ -88,6 +92,7 @@ class SseHub {
             this.timers.delete(client);
         }
 
+        client.untrackConsoleStream?.();
         this.clients.delete(client);
     }
 

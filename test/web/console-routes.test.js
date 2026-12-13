@@ -257,6 +257,7 @@ async function main() {
         assert.equal(goodToken.status, 200);
         const cookie = goodToken.headers.get("set-cookie").split(";")[0];
         assert.match(cookie, /^structured_ai_console=/);
+        assert.notEqual(cookie, `structured_ai_console=${server.token}`, "browser session is not the configured credential");
 
         const authedStatus = await fetch(`${baseUrl}/auth/status`, { headers: { cookie } });
         assert.deepEqual(await authedStatus.json(), { passwordRequired: false, authenticated: true });
@@ -265,8 +266,54 @@ async function main() {
         assert.equal((await fetch(`${baseUrl}/auth/logout`, { method: "POST", headers: { cookie } })).status, 403);
         const logout = await fetch(`${baseUrl}/auth/logout`, { method: "POST", headers: { cookie, "sec-fetch-site": "same-origin" } });
         assert.equal(logout.status, 200);
-        assert.deepEqual(await logout.json(), { ok: true, revoked: false }, "token mode has no session to revoke");
+        assert.deepEqual(await logout.json(), { ok: true, revoked: true });
+        const afterLogout = await fetch(`${baseUrl}/auth/status`, { headers: { cookie } });
+        assert.equal((await afterLogout.json()).authenticated, false);
         assert.ok(logout.headers.getSetCookie().some(line => /^structured_ai_console=;.*Max-Age=0/.test(line)), "the token cookie is expired");
+    });
+
+    await test("a project's browser session keeps its project permissions and closes its stream on sign-out", async () => {
+        const page = await fetch(`${baseUrl}/console?token=${encodeURIComponent(SCOPED)}`);
+        assert.equal(page.status, 200);
+        const cookie = page.headers.get("set-cookie").split(";")[0];
+        await page.text();
+        assert.notEqual(cookie, `structured_ai_console=${SCOPED}`);
+        const own = await fetch(`${baseUrl}/api/projects/prj-a/sessions`, { headers: { cookie } });
+        assert.equal(own.status, 200);
+        await own.text();
+        const resolutions = await Promise.all([
+            fetch(`${baseUrl}/api/projects/prj-b/sessions`, { headers: { cookie } }),
+            fetch(`${baseUrl}/api/stats`, { headers: { cookie } })
+        ]);
+        for (const denied of resolutions) {
+            assert.equal(denied.status, 403);
+            await denied.text();
+        }
+        const stream = await fetch(`${baseUrl}/api/projects/prj-a/events`, { headers: { cookie } });
+        assert.equal(stream.status, 200);
+        const reader = stream.body.getReader();
+        try {
+            assert.equal((await reader.read()).done, false, "authorized stream sends its initial snapshot");
+            const ended = (async () => {
+                try {
+                    for (;;) if ((await reader.read()).done) return true;
+                } catch {
+                    return true;
+                }
+            })();
+            const logout = await fetch(`${baseUrl}/auth/logout`, {
+                method: "POST", headers: { cookie, "sec-fetch-site": "same-origin" }
+            });
+            assert.deepEqual(await logout.json(), { ok: true, revoked: true });
+            let timeout;
+            try {
+                assert.equal(await Promise.race([ended, new Promise(resolve => { timeout = setTimeout(resolve, 1000, false); })]), true);
+            } finally {
+                clearTimeout(timeout);
+            }
+        } finally {
+            await reader.cancel().catch(() => {});
+        }
     });
 
     await test("a project can be renamed but never re-rooted, and unknown projects are 404", async () => {
