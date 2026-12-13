@@ -3,7 +3,8 @@
 const fs = require("fs");
 
 const PathBoundary = require("./PathBoundary");
-const { readFileBounded } = require("./BoundedRead");
+const { withTextLines } = require("./BoundedRead");
+const settings = require("../../config");
 
 
 /*
@@ -26,92 +27,31 @@ async function fsRead(args, context) {
         return { exists: false, path: ctx.relative(target) };
     }
 
-    const { buffer, stats } = await readFileBounded(target);
+    return withTextLines(target, settings.get("BINARY_PROBE_BYTES"), async ({ stats, binary, lines }) => {
+        const relative = ctx.relative(target);
+        if (binary) return { path: relative, binary, size_bytes: stats.size, content: null,
+            note: "Binary file. Read it with a terminal command if inspection is required." };
 
-    if (PathBoundary.looksBinary(buffer)) {
-
-        return {
-            path:
-                ctx.relative(target),
-
-            binary: true,
-
-            size_bytes:
-                stats.size,
-
-            content: null,
-
-            note:
-                "Binary file. Read it with a terminal command if inspection is required."
-        };
-    }
-
-    const text =
-        buffer.toString("utf8");
-
-    const lines =
-        text.split("\n");
-
-    const totalLines =
-        lines.length;
-
-    let startLine = 0;
-    let endLine = totalLines;
-
-    if (Number.isInteger(args.tail)) {
-
-        startLine =
-            Math.max(
-                0,
-                totalLines - args.tail
-            );
-
-    } else {
-
-        if (Number.isInteger(args.offset)) {
-
-            startLine =
-                Math.max(0, args.offset);
+        let total = 0;
+        const tail = Number.isInteger(args.tail) ? Math.max(0, args.tail) : null;
+        let start = tail === null && Number.isInteger(args.offset) ? Math.max(0, args.offset) : 0;
+        const limit = Number.isInteger(args.limit) ? Math.max(0, args.limit) : Infinity;
+        const selected = [];
+        for await (const line of lines()) {
+            if (tail === null && total >= start && total < start + limit) selected.push(line);
+            total++;
         }
-
-        if (Number.isInteger(args.limit)) {
-
-            endLine =
-                Math.min(
-                    totalLines,
-                    startLine + args.limit
-                );
+        if (tail !== null) {
+            start = Math.max(0, total - tail);
+            if (start < total) {
+                let index = 0;
+                for await (const line of lines()) if (index++ >= start) selected.push(line);
+            }
         }
-    }
-
-    const selected =
-        lines.slice(startLine, endLine);
-
-    return {
-        path:
-            ctx.relative(target),
-
-        binary: false,
-
-        size_bytes:
-            stats.size,
-
-        total_lines:
-            totalLines,
-
-        start_line:
-            startLine,
-
-        end_line:
-            endLine,
-
-        partial:
-            startLine !== 0 ||
-            endLine !== totalLines,
-
-        content:
-            selected.join("\n")
-    };
+        const end = tail === null ? Math.min(total, start + limit) : total;
+        return { path: relative, binary: false, size_bytes: stats.size, total_lines: total,
+            start_line: start, end_line: end, partial: start !== 0 || end !== total, content: selected.join("\n") };
+    });
 }
 
 

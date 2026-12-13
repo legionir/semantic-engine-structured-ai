@@ -12,7 +12,7 @@ process.env.STRUCTURED_AI_DATA_HOME = path.join(scratch, "data");
 const { planModeRefusal } = require("../../agent/policy/PlanModeGate");
 const chat = require("../../agent/dashboard/DirectChat");
 const { readBoundedText } = require("../../agent/context/BoundedTextFile");
-const { readFileBounded, MAX_READ_BYTES } = require("../../agent/tools/filesystem/BoundedRead");
+const { readFileBounded, withTextLines, MAX_READ_BYTES } = require("../../agent/tools/filesystem/BoundedRead");
 const jobsFor = require("../../web/server/console/project-jobs");
 
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
@@ -51,6 +51,20 @@ test("bounded text readers limit input while preserving small regular files", as
     assert.equal((await readFileBounded(file)).buffer.toString(), "alpha");
     fs.truncateSync(file, MAX_READ_BYTES + 1);
     await assert.rejects(readFileBounded(file), /read limit/);
+});
+
+test("bounded line iteration preserves UTF-8, final newlines and binary detection", async () => {
+    const file = path.join(scratch, "streamed-lines.txt");
+    const line = "x".repeat(16383) + "é";
+    fs.writeFileSync(file, `${line}\nsecond\n`);
+    await withTextLines(file, 512, async ({ binary, lines }) => {
+        assert.equal(binary, false);
+        const output = [];
+        for await (const line of lines()) output.push(line);
+        assert.deepEqual(output, [line, "second", ""]);
+    });
+    fs.writeFileSync(file, Buffer.from([97, 0, 98]));
+    await withTextLines(file, 512, ({ binary }) => assert.equal(binary, true));
 });
 
 test("job status stays scoped and terminal across successive run IDs", () => {

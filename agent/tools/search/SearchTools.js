@@ -10,7 +10,7 @@ const {
     toWorkspaceRelative
 } = require("../../context/WorkspaceBoundary");
 
-const { readFileBounded } = require("../filesystem/BoundedRead");
+const { withTextLines } = require("../filesystem/BoundedRead");
 const ToolContext = require("../ToolContext");
 const { createSearchMatchers } = require("./SearchMatchers");
 
@@ -162,64 +162,24 @@ async function runSearch(session) {
                 continue;
             }
 
-            let content;
-
             try {
-
-                const { buffer } = await readFileBounded(fullPath);
-
-                if (
-                    buffer.subarray(0, settings.get("BINARY_PROBE_BYTES")).includes(0)
-                ) {
-                    continue;
-                }
-
-                content =
-                    buffer.toString("utf8");
-
+                await withTextLines(fullPath, settings.get("BINARY_PROBE_BYTES"), async ({ binary, lines }) => {
+                    if (binary) return;
+                    let number = 0;
+                    for await (const line of lines()) {
+                        if (session.status !== "running") return;
+                        if (session.results.length >= session.max_results) {
+                            session.result_limit_reached = true;
+                            return;
+                        }
+                        number++;
+                        if (await countMatchesInLine(line, session, matcher)) {
+                            session.results.push({ path: sessionRelative(session, fullPath), line: number, text: line.trim().slice(0, 400) });
+                        }
+                    }
+                });
             } catch {
-
-                continue;
-            }
-
-            const lines =
-                content.split("\n");
-
-            for (
-                let index = 0;
-                index < lines.length;
-                index++
-            ) {
-
-                if (
-                    session.results.length >=
-                    session.max_results
-                ) {
-
-                    session.result_limit_reached = true;
-
-                    return;
-                }
-
-                if (
-                    await countMatchesInLine(
-                        lines[index],
-                        session,
-                        matcher
-                    )
-                ) {
-
-                    session.results.push({
-                        path:
-                            sessionRelative(session, fullPath),
-
-                        line:
-                            index + 1,
-
-                        text:
-                            lines[index].trim().slice(0, 400)
-                    });
-                }
+                continue; /* unreadable, changed or larger than the per-file limit */
             }
         }
     }
