@@ -9,6 +9,7 @@
 | mcp-catalog-view; a failure is shown where the action was taken.
 */
 
+import { confirmDialog } from "./operator-api.js";
 import { state, touch } from "./store.js";
 
 
@@ -162,18 +163,29 @@ export function createCatalogActions({ mcpRequest, refreshMcp }) {
             await Promise.all([loadCatalog(), refreshMcp(false)]);
         },
 
-        async deactivate(entry, install) {
+        async deactivate(entry, install, allProjects = false) {
 
             const mcp = state.mcp;
             const project = currentProject();
+            const projectId = project?.id;
+            const forget = mcp.forgetSecrets;
+            if (!allProjects && (install.scope !== "project" || !projectId || !install.projects?.includes(projectId))) {
+                mcp.entryErrors.set(entry.id, "Choose a project that uses this installation, or explicitly deactivate everywhere.");
+                touch("mcp");
+                return;
+            }
+            if (allProjects && !await confirmDialog(`Deactivate ${install.name} in every project?`, {
+                title: "Deactivate everywhere", confirmLabel: "Deactivate everywhere", confirmClass: "danger"
+            })) return;
+            if (state.mcp !== mcp || mcp.deactivating.has(install.name)) return;
 
             mcp.deactivating.add(install.name);
             mcp.entryErrors.delete(entry.id);
             touch("mcp");
 
             const result = await mcpRequest(`/api/mcp/catalog/${encodeURIComponent(install.name)}/deactivate`, jsonPost({
-                forget_secrets: mcp.forgetSecrets,
-                project_id: install.scope === "project" && project ? project.id : undefined
+                forget_secrets: forget,
+                ...(allProjects ? { all_projects: true } : { project_id: projectId })
             }));
 
             mcp.deactivating.delete(install.name);

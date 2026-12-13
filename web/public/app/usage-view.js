@@ -34,6 +34,9 @@ export const VIEWS = Object.freeze([
     { id: "requests", label: "Requests" }
 ]);
 
+let usageHandle = null;
+let usageRequest = 0;
+
 const LIMITS = Object.freeze({ shownRequests: 200, dayMs: 24 * 60 * 60 * 1000, turnIds: 200, conversationDays: 90 });
 
 
@@ -171,7 +174,7 @@ function RequestTable({ records, truncated }) {
 
 export function UsageBody({ view, actions }) {
 
-    const data = view.data;
+    const data = currentUsage(view) ? view.data : null;
 
     const toolbar = html`<div class="usage-toolbar">
         <div class="segmented usage-range" role="radiogroup" aria-label="Range">
@@ -183,7 +186,7 @@ export function UsageBody({ view, actions }) {
         <button type="button" class="ghost usage-export" title="Download the requests of this range as a CSV file" disabled=${!data || data.records.length === 0} onClick=${() => actions.exportCsv()}>Export CSV</button>
     </div>`;
 
-    if (view.error && !data) return html`<div class="usage-view">${toolbar}<p class="mcp-error">${view.error}</p></div>`;
+    if (view.error && !data && currentUsage(view)) return html`<div class="usage-view">${toolbar}<p class="mcp-error">${view.error}</p></div>`;
 
     if (!data) {
         return html`<div class="usage-view">${toolbar}
@@ -226,31 +229,49 @@ export function UsageBody({ view, actions }) {
 }
 
 
+function selectionKey(view) {
+    const conversation = view.range === "conversation" ? conversationTurns(state.messages) : null;
+    return JSON.stringify([state.projectNavigation, state.currentProjectId, view.range, view.runId,
+        conversation ? state.session?.id || null : null, conversation?.turnIds || null]);
+}
+
+function currentUsage(view) {
+    return view.selectionKey === selectionKey(view);
+}
+
 async function refresh() {
 
     const view = usage();
-
-    view.projectId = state.currentProjectId || null;
+    const handle = usageHandle;
+    const request = ++usageRequest;
+    const key = selectionKey(view);
+    const projectId = state.currentProjectId || null;
+    const conversation = view.range === "conversation" ? conversationTurns(state.messages) : null;
+    const turnIds = conversation ? (conversation.turnIds.length ? conversation.turnIds : ["none"]) : null;
+    const url = usageUrl(projectId, rangeStart(view.range, Date.now(), conversation?.since), view.runId, turnIds);
+    view.projectId = projectId;
+    view.selectionKey = key;
     view.loading = true;
+    view.data = null;
+    view.error = null;
     touch("usage");
 
-    const conversation = view.range === "conversation" ? conversationTurns(state.messages) : null;
-    /* a conversation with no turn yet asks for a turn no request carries: nothing */
-    const turnIds = conversation ? (conversation.turnIds.length ? conversation.turnIds : ["none"]) : null;
-    const result = await apiRequest(usageUrl(view.projectId, rangeStart(view.range, Date.now(), conversation?.since), view.runId, turnIds));
+    const result = await apiRequest(url);
+    if (handle !== usageHandle || request !== usageRequest) return;
+    if (!currentUsage(view)) {
+        view.loading = false;
+        touch("usage");
+        return;
+    }
 
     view.loading = false;
-
     if (result.ok && result.payload && result.payload.totals && Array.isArray(result.payload.records)) {
         view.data = result.payload;
-        view.error = null;
     } else {
         view.error = result.ok ? "The server sent no usage (is it up to date?)" : result.error;
     }
-
     touch("usage");
 }
-
 
 const actions = {
 
@@ -281,7 +302,7 @@ const actions = {
 
     exportCsv() {
         const view = usage();
-        if (!view.data) return;
+        if (!view.data || view.loading || !currentUsage(view)) return;
         const blob = new Blob([usageCsv(view.data.records)], { type: "text/csv" });
         const link = document.createElement("a");
         link.href = URL.createObjectURL(blob);
@@ -296,22 +317,25 @@ const actions = {
 
 export function openUsage() {
 
+    if (usageHandle?.isOpen()) return usageHandle;
     let dispose = () => {};
     const view = usage();
     const project = state.currentProjectId ? (state.projects || []).find(entry => entry.id === state.currentProjectId) : null;
 
     view.data = null;
     view.error = null;
+    view.runId = null;
 
     const handle = Modal.open({
         title: "Usage",
         subtitle: `Tokens of each model request · ${project ? project.name || project.id : state.currentProjectId || "default workspace"}`,
         size: "large",
         className: "usage-modal",
-        onClose: () => dispose()
+        onClose: () => { usageHandle = null; usageRequest++; dispose(); }
     });
 
-    dispose = mountInModal(handle, () => UsageBody({ view: usage(), actions }), ["usage"]);
+    usageHandle = handle;
+    dispose = mountInModal(handle, () => UsageBody({ view: usage(), actions }), ["usage", "projects", "chat", "run"]);
 
     void refresh();
 

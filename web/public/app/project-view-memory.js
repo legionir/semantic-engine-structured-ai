@@ -115,7 +115,7 @@ export function applyPendingView(state) {
 | its attachments and plan mode belong to that send, so the stash forgets
 | them. Returns false when there is no stash (the project is on screen).
 */
-export function clearStashedComposer(projectId) {
+export function clearStashedComposer(projectId, submitted) {
 
     const saved = memory.get(viewKey(projectId));
 
@@ -123,9 +123,11 @@ export function clearStashedComposer(projectId) {
         return false;
     }
 
-    saved.attachments = [];
-    saved.attachmentError = null;
-    saved.composerPlanMode = false;
+    if (saved.attachments === submitted.attachments) {
+        saved.attachments = saved.attachments.filter(item => !submitted.attachmentIds.has(item.id));
+        if (!saved.attachments.length) saved.attachmentError = null;
+    }
+    if (saved.composerPlanMode === submitted.planMode) saved.composerPlanMode = false;
 
     return true;
 }

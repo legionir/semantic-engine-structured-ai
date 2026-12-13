@@ -87,6 +87,8 @@ module.exports = async function KeyBarTabs({ test, backdrops, console_ }) {
 
     await test("MCP tabs: picking a tab makes it active and scrolls it into view", async () => {
 
+        await closeAll();
+        assert.equal(backdrops().length, 0, "starts with the MCP dialog closed");
         console_.reply("/api/mcp", { enabled: true, servers: [], tools: [], problems: [], tool_count: 0 });
         console_.reply("/api/mcp/config", { text: "{\n  \"mcpServers\": {}\n}\n", path: "/workspace/.agent/mcp.json" });
 
@@ -121,8 +123,17 @@ module.exports = async function KeyBarTabs({ test, backdrops, console_ }) {
             assert.match(rule("dialogs.css", ".mcp-tabs"), /overflow-x:\s*auto/, "the strip scrolls instead of wrapping");
             assert.match(rule("dialogs.css", ".mcp-tabs"), /flex-wrap:\s*nowrap/);
 
+        } finally {
+            if (real) Object.defineProperty(owner, "scrollIntoView", real);
+            else delete owner.scrollIntoView;
+            await closeAll();
+        }
+    });
+
     await test("MCP tabs: the overflow menu lists every tab and jumps to a hidden one", async () => {
 
+        await closeAll();
+        assert.equal(backdrops().length, 0, "starts with the MCP dialog closed");
         console_.reply("/api/mcp", { enabled: true, servers: [], tools: [], problems: [], tool_count: 0 });
         console_.reply("/api/mcp/config", { text: "{\n  mcpServers: {}\n}\n", path: "/workspace/.agent/mcp.json" });
 
@@ -156,12 +167,6 @@ module.exports = async function KeyBarTabs({ test, backdrops, console_ }) {
             assert.equal(scrolled.at(-1).node.textContent.trim(), "Secrets");
             assert.equal(pick("Secrets").getAttribute("aria-checked"), "true");
             assert.equal(document.querySelectorAll(".mcp-tab.active").length, 1, "one active tab");
-        } finally {
-            if (real) Object.defineProperty(owner, "scrollIntoView", real);
-            else delete owner.scrollIntoView;
-            await closeAll();
-        }
-    });
         } finally {
             if (real) Object.defineProperty(owner, "scrollIntoView", real);
             else delete owner.scrollIntoView;

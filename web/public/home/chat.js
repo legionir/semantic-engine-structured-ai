@@ -42,8 +42,7 @@ const state = {
     chats: [],
     chat: null,
     files: [],
-    sending: false,
-    stopping: false,
+    opening: false,
     error: "",
     loaded: false,
     failed: null,
@@ -54,6 +53,32 @@ const state = {
 
 let container = null;
 let disposeViewport = null;
+let chatNavigation = 0;
+let chatListRequest = 0;
+let modelRequest = 0;
+let modelOpening = 0;
+let modelSheet = null;
+const activeSends = new Map();
+const drafts = new Map();
+const temporaryChat = Symbol("new chat");
+const keyOf = () => state.chat?.id || temporaryChat;
+
+function selectedSend() { return activeSends.get(keyOf()) || null; }
+function textBox() { return container?.querySelector(".chat-input"); }
+
+function rememberDraft() {
+    drafts.set(keyOf(), { text: textBox()?.value || "", files: state.files, error: state.error, failed: state.failed });
+}
+
+function restoreDraft() {
+    const draft = drafts.get(keyOf());
+    state.files = draft?.files || [];
+    state.error = draft?.error || "";
+    state.failed = draft?.failed || null;
+    draw();
+    const box = textBox();
+    if (box) box.value = draft?.text || "";
+}
 
 
 function draw() {
@@ -73,7 +98,9 @@ const scrollToEnd = options => follow.toEnd(options);
 
 async function refreshList() {
 
+    const request = ++chatListRequest;
     const { chats } = await api("/api/chats");
+    if (request !== chatListRequest) return;
     /* a chat whose delete waits on its Undo stays out of the lists */
     state.chats = (Array.isArray(chats) ? chats : []).filter(chat => !isDeletePending(chat.id));
 }
@@ -84,59 +111,65 @@ async function refreshList() {
    list. `refresh` asks the server to fetch the lists again now. */
 async function loadModels({ refresh = false } = {}) {
 
+    const request = ++modelRequest;
     const { groups, error } = await fetchModelGroups(api, { refresh });
+    if (request !== modelRequest) return false;
     state.modelsError = error;
     state.modelGroups = groups || state.modelGroups || [];
-    if (error) return;
+    if (error) return true;
 
     /* a choice saved bare by the old "default" group gets its provider prefix back (chat-models.js) */
     const check = state.model ? checkModelChoice(state.model, state.modelGroups) : null;
     if (check && check.status === "migrated") { state.model = check.value; storageSet(MODEL_KEY, check.value); }
+    return true;
 }
 
 
 async function openChat(id) {
 
-    state.error = "";
-
+    if (state.chat?.id === id && !state.opening) return;
+    const navigation = ++chatNavigation;
+    state.opening = true;
+    draw();
     try {
         const { chat } = await api(`/api/chats/${encodeURIComponent(id)}`);
-        state.chat = chat;
+        if (navigation !== chatNavigation || chat?.id !== id) return;
+        if (keyOf() !== id) rememberDraft();
+        state.chat = activeSends.get(id)?.visibleChat || chat;
         storageSet(LAST_CHAT_KEY, chat.id);
+        restoreDraft();
+        scrollToEnd({ force: true });
     } catch (error) {
-        state.chat = null;
-        storageSet(LAST_CHAT_KEY, null);
-        if (error.status !== 404) state.error = error.message;
+        if (navigation === chatNavigation && error.status !== 404) state.error = error.message;
+    } finally {
+        if (navigation === chatNavigation) { state.opening = false; draw(); }
     }
-
-    draw();
-    scrollToEnd({ force: true });
 }
 
 
 async function newChat() {
 
-    state.error = "";
-
-    /* an empty chat is reused instead of piling up empty ones */
-    if (state.chat && state.chat.messages.length === 0) {
-        container?.querySelector(".chat-input")?.focus();
+    if (state.chat && state.chat.messages.length === 0 && !state.opening) {
+        textBox()?.focus();
         return;
     }
-
+    const navigation = ++chatNavigation;
+    state.opening = true;
+    draw();
     try {
         const { chat } = await api("/api/chats", { method: "POST", body: {} });
+        if (navigation !== chatNavigation) return;
+        rememberDraft();
         state.chat = chat;
         storageSet(LAST_CHAT_KEY, chat.id);
-        await refreshList();
+        restoreDraft();
+        void refreshList().then(draw).catch(() => {});
     } catch (error) {
-        state.error = error.message;
+        if (navigation === chatNavigation) state.error = error.message;
+    } finally {
+        if (navigation === chatNavigation) { state.opening = false; draw(); textBox()?.focus(); }
     }
-
-    draw();
-    container?.querySelector(".chat-input")?.focus();
 }
-
 
 const { deleteChat, togglePin, renameChat } = createChatActions({
     state, api, refreshList, openChat, draw: () => draw(),
@@ -146,9 +179,14 @@ const { deleteChat, togglePin, renameChat } = createChatActions({
 
 async function addFiles(fileList) {
 
+    const key = keyOf();
     const { files, error } = await readFiles(fileList);
-
-    state.files.push(...files);
+    if (keyOf() !== key) {
+        const draft = drafts.get(key) || { text: "", files: [], failed: null };
+        drafts.set(key, { ...draft, files: [...draft.files, ...files], error });
+        return;
+    }
+    state.files = [...state.files, ...files];
     state.error = error;
     draw();
 }
@@ -179,130 +217,104 @@ function setModel(value) {
 }
 
 
-async function ensureChat() {
-
-    if (state.chat) return;
-
-    const { chat } = await api("/api/chats", { method: "POST", body: {} });
-    state.chat = chat;
-    storageSet(LAST_CHAT_KEY, chat.id);
-}
-
-
-/*
-| Optimistic send: the message appears at once and the server's reply
-| replaces the view. A failed send gives the text and the files back and
-| keeps them in `state.failed` so the Retry button can try again.
-*/
+/* Each conversation owns its in-flight send, stop request, and failed draft. */
 async function doSend(content, files, textarea = null) {
 
     content = (content || "").trim();
-
-    if (state.sending || (!content && files.length === 0)) return;
-
-    state.sending = true;
+    if (state.opening || selectedSend() || (!content && files.length === 0)) return;
+    let key = keyOf();
+    let chat = state.chat;
+    const model = state.model;
+    const operation = { stopping: false, visibleChat: chat };
+    activeSends.set(key, operation);
     state.error = "";
     state.failed = null;
+    state.files = state.files.filter(file => !files.includes(file));
+    if (textarea && textarea.value.trim() === content) {
+        textarea.value = "";
+        textarea.style.height = "";
+    }
+    draw();
 
     try {
-
-        await ensureChat();
-
-        /* shown at once; the server's copy replaces it with the answer */
-        state.chat = {
-            ...state.chat,
-            messages: [
-                ...state.chat.messages,
-                { id: "local", role: "user", content, attachments: files.map(({ name, type, size }) => ({ name, type, size })), at: new Date().toISOString() }
-            ]
-        };
-        state.files = [];
-        if (textarea) {
-            textarea.value = "";
-            textarea.style.height = "";
-        }
-        draw();
-        /* the reader's own message: always shown */
-        scrollToEnd({ force: true });
-
-        const chatId = state.chat.id;
-        const { chat } = await api(`/api/chats/${encodeURIComponent(chatId)}/messages`, {
-            method: "POST",
-            body: {
-                content,
-                attachments: files.map(({ name, type, data }) => ({ name, type, data })),
-                ...(state.model ? { model: state.model } : {})
+        if (!chat) {
+            ({ chat } = await api("/api/chats", { method: "POST", body: {} }));
+            const visible = keyOf() === key && !state.opening;
+            if (!visible && drafts.has(key)) { drafts.set(chat.id, drafts.get(key)); drafts.delete(key); }
+            activeSends.delete(key);
+            key = chat.id;
+            activeSends.set(key, operation);
+            if (visible) {
+                state.chat = chat;
+                storageSet(LAST_CHAT_KEY, chat.id);
             }
-        });
-
-        /* the user may have switched chat while this was in flight */
-        if (state.chat?.id === chatId) state.chat = chat;
-        await refreshList();
-
-    } catch (error) {
-
-        state.error = error.message;
-        state.failed = { content, files };
-
-        /* the message did not go: give it back to the box */
-        if (state.chat) {
-            state.chat = { ...state.chat, messages: state.chat.messages.filter(message => message.id !== "local") };
         }
-        state.files = files;
-        if (textarea) {
-            textarea.value = content;
+        operation.visibleChat = {
+            ...chat,
+            messages: [...chat.messages, { id: "local", role: "user", content,
+                attachments: files.map(({ name, type, size }) => ({ name, type, size })), at: new Date().toISOString() }]
+        };
+        if (keyOf() === key) {
+            state.chat = operation.visibleChat;
+            draw();
+            scrollToEnd({ force: true });
+        }
+        const { chat: saved } = await api(`/api/chats/${encodeURIComponent(key)}/messages`, {
+            method: "POST",
+            body: { content, attachments: files.map(({ name, type, data }) => ({ name, type, data })), ...(model ? { model } : {}) }
+        });
+        if (saved?.id !== key) throw new Error("The server did not return the selected conversation.");
+        if (keyOf() === key) state.chat = saved;
+    } catch (error) {
+        const failed = { key, content, files };
+        if (keyOf() === key) {
+            state.error = error.message;
+            state.failed = failed;
+            if (state.chat) state.chat = { ...state.chat, messages: state.chat.messages.filter(message => message.id !== "local") };
+            if (!textBox()?.value) {
+                state.files = [...files, ...state.files];
+                if (textBox()) textBox().value = content;
+            }
+        } else {
+            const draft = drafts.get(key) || { text: "", files: [] };
+            drafts.set(key, { text: draft.text || content, files: draft.text ? draft.files : [...files, ...draft.files], failed, error: error.message });
         }
     } finally {
-        state.sending = false;
-        state.stopping = false;
+        activeSends.delete(key);
+        draw();
+        if (keyOf() === key) scrollToEnd();
+        void refreshList().then(draw).catch(() => {});
     }
-
-    draw();
-    scrollToEnd();
 }
 
 
-/* HC-4: Stop asks the server to drop the wait; the send in flight then
-   comes back with the chat and its "Stopped" note */
 async function stopSend() {
 
     const id = state.chat?.id;
-
-    if (!state.sending || state.stopping || !id) return;
-
-    state.stopping = true;
+    const operation = id && activeSends.get(id);
+    if (!operation || operation.stopping) return;
+    operation.stopping = true;
     draw();
-
     try {
         await api(`/api/chats/${encodeURIComponent(id)}/stop`, { method: "POST", body: {} });
     } catch (error) {
-        state.stopping = false;
-        state.error = error.message;
-        draw();
+        if (activeSends.get(id) !== operation) return;
+        operation.stopping = false;
+        if (keyOf() === id) { state.error = error.message; draw(); }
     }
 }
 
 
 async function sendFromComposer(content, textarea) {
-
-    const files = state.files;
-    await doSend(content, files, textarea);
+    await doSend(content, state.files, textarea);
 }
 
 
 function retry() {
-
-    if (!state.failed) return;
-
-    const { content, files } = state.failed;
-    const box = container?.querySelector(".chat-input") || null;
-    state.files = files;
-    state.failed = null;
-    /* the box holds the failed text: a successful retry clears it, but
-       words typed since then are the reader's next message and stay */
-    doSend(content, files, box && box.value.trim() === content ? box : null);
+    const failed = state.failed;
+    if (failed?.key !== keyOf()) return;
+    void doSend(failed.content, failed.files, textBox());
 }
-
 
 function onKeyDown(event) {
 
@@ -341,18 +353,24 @@ function openConversations(event) {
 }
 
 
-function openModels(event) {
+async function openModels(event) {
 
-    openModelSheet({
+    const trigger = event.currentTarget;
+    const host = container;
+    const opening = ++modelOpening;
+    if (modelSheet?.isOpen) return;
+    const latest = await loadModels();
+    if (!latest || opening !== modelOpening || host !== container || !trigger.isConnected) return;
+    draw();
+    modelSheet = openModelSheet({
         model: state.model,
-        groups: state.modelGroups,
+        groups: state.modelsError ? null : state.modelGroups,
         error: state.modelsError,
         onPick: setModel,
         onRefresh: () => setModel(REFRESH_MODELS),
-        trigger: event.currentTarget
+        trigger
     });
 }
-
 
 function openMenu(event) {
 
@@ -369,6 +387,7 @@ function openMenu(event) {
 function Chat() {
 
     const chat = state.chat;
+    const sending = selectedSend();
     const messages = chat ? chat.messages : [];
 
     return html`
@@ -393,11 +412,11 @@ function Chat() {
                 onClick=${openMenu}></button>
         </header>
 
-        <${MessageLog} key=${chat ? chat.id : "none"} messages=${messages} sending=${state.sending} onScroll=${follow.onScroll} empty=${html`
+        <${MessageLog} key=${chat ? chat.id : "none"} messages=${messages} sending=${Boolean(sending)} onScroll=${follow.onScroll} empty=${html`
             <div class="chat-empty">
                 <p><strong>Ask anything.</strong></p>
                 <p>No tools, no project, no server files. Attach images or text files to talk about them.</p>
-                ${!state.sending && html`<div class="chat-suggestions" role="group" aria-label="Starter prompts">
+                ${!sending && html`<div class="chat-suggestions" role="group" aria-label="Starter prompts">
                     ${SUGGESTIONS.map(text => html`<button type="button" key=${text} class="s-chip" onClick=${() => sendFromComposer(text)}>${text}</button>`)}
                 </div>`}
             </div>`} />
@@ -410,8 +429,8 @@ function Chat() {
             </div>`}
 
         <${Composer}
-            sending=${state.sending}
-            stopping=${state.stopping}
+            sending=${Boolean(sending)}
+            stopping=${Boolean(sending?.stopping)}
             error=${state.error}
             files=${state.files}
             onSend=${sendFromComposer}
@@ -441,6 +460,9 @@ export function unmountChat() {
     disposeViewport = null;
     if (container) render(null, container);
     container = null;
+    modelOpening++;
+    modelSheet?.close();
+    modelSheet = null;
 }
 
 
@@ -466,7 +488,7 @@ export async function mountChat(element) {
         await Promise.all([refreshList(), loadModels()]);
         const last = storageGet(LAST_CHAT_KEY);
         const target = state.chats.find(item => item.id === last) || state.chats[0];
-        if (target) await openChat(target.id);
+        if (target && !state.chat && !state.opening) await openChat(target.id);
     } catch (error) {
         state.error = error.status === 403
             ? "The direct chat needs a token that may write to every project."

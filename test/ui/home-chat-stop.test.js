@@ -150,7 +150,7 @@ async function main() {
 
         const css = fs.readFileSync(path.join(PUBLIC, "styles", "home-mobile-chat.css"), "utf8");
         assert.match(css, /\.chat-main > \.chat-error \{[^}]*border: 1px solid var\(--s-bad-line\)/, "a compact banner");
-        assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.bubble\.typing > span \{ animation: none/, "the dots hold still for reduced motion");
+        assert.match(css, /html\[data-effective-motion="reduced"\] \.bubble\.typing > span \{ animation: none/, "the dots hold still for reduced motion");
     });
 
     await test("the Composer shows Stop only when given onStop, and Stop calls it", async () => {

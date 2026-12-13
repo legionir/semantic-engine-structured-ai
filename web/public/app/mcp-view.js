@@ -431,7 +431,7 @@ function JsonEditor({ mcp, actions }) {
     return html`<section class="mcp-tab-panel mcp-json-editor" hidden=${mcp.tab !== "json"}>
         <label class="mcp-field mcp-config-target">
             <span class="label">file</span>
-            <select onChange=${event => actions.configTarget(event.currentTarget.value)}>
+            <select disabled=${mcp.saving} onChange=${event => actions.configTarget(event.currentTarget.value)}>
                 <option value="workspace" selected=${!user}>This project (.agent/mcp.json)</option>
                 <option value="user" selected=${user}>All projects (user config, may use \${secret:NAME})</option>
             </select>
@@ -439,17 +439,19 @@ function JsonEditor({ mcp, actions }) {
         <p class="muted mcp-config-path">${mcp.configPath
             ? `${user ? "User" : "Project"} config: ${mcp.configPath}`
             : "Project MCP config (.agent/mcp.json)"}</p>
-        ${mcp.configLoading && !mcp.configPath
+        ${mcp.configLoading
             ? html`<${SkeletonLines} rows=${6} label="Loading MCP configuration…" />`
             : html`<textarea
                 key=${mcp.configKey}
                 class="mcp-raw-json"
                 spellcheck=${false}
+                disabled=${!mcp.configLoaded || mcp.saving}
                 aria-label="Raw MCP server JSON"
                 defaultValue=${mcp.configText}
             ></textarea>`}
-        <button type="button" disabled=${mcp.saving || mcp.configLoading} onClick=${event =>
-            actions.save(event.currentTarget.parentElement.querySelector(".mcp-raw-json").value)}>Save JSON</button>
+        <button type="button" disabled=${mcp.saving || mcp.configLoading || !mcp.configLoaded} onClick=${event =>
+            actions.save(event.currentTarget.parentElement.querySelector(".mcp-raw-json")?.value)}>Save JSON</button>
+        <button type="button" class="ghost" disabled=${mcp.saving || mcp.configLoading} onClick=${() => actions.configTarget(mcp.configTarget)}>Reload JSON</button>
         <p class=${`mcp-config-message${mcp.configError ? " bad" : ""}`}>${message}</p>
     </section>`;
 }

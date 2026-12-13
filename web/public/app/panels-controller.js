@@ -88,48 +88,40 @@ export function openExecutionModal() {
 }
 
 
-/*
-| RT-10: "Increase by 3 min". A live MAX_RUN_MS change moves the running
-| deadline (run-limits), so the new limit is the budget the warning
-| reported plus three minutes.
-*/
+/* Extend only the active run identified by the warning. */
 export async function increaseRunBudget() {
 
     const warning = state.budgetWarning;
-
-    if (!warning || state.budgetExtending) return;
-
-    state.budgetExtending = true;
+    const runId = warning?.run_id;
+    if (!runId || state.currentRunId !== runId || state.budgetExtending === runId) return;
+    state.budgetExtending = runId;
     touch("tree", "run");
 
     let failure = null;
-
     try {
-        const response = await apiFetch("/api/settings", {
+        const response = await apiFetch("/api/runs/extend-budget", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ key: "MAX_RUN_MS", value: Math.round(warning.max_run_ms + 3 * 60 * 1000) })
+            body: JSON.stringify({ run_id: runId })
         });
-        if (!response.ok) {
-            const payload = await response.json().catch(() => ({}));
-            failure = payload.error || `request failed (${response.status})`;
-        }
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) failure = payload.error || `request failed (${response.status})`;
+        else if (payload.run_id !== runId || !Number.isFinite(payload.deadline_at_ms)) failure = "the server did not confirm the run and deadline";
     } catch (error) {
         failure = error.message || "network error";
     }
 
-    state.budgetExtending = false;
-
-    if (failure) {
-        showToast({ message: `Could not extend the run budget: ${failure}`, actionLabel: "Retry", onAction: increaseRunBudget, duration: 8000 });
-    } else {
-        state.budgetWarning = null;
-        showToast({ message: "Run budget extended by 3 minutes." });
+    if (state.budgetExtending === runId) state.budgetExtending = false;
+    if (state.currentRunId === runId && state.budgetWarning === warning) {
+        if (failure) {
+            showToast({ message: `Could not extend the run budget: ${failure}`, duration: 8000 });
+        } else {
+            state.budgetWarning = null;
+            showToast({ message: "Run budget extended by 3 minutes." });
+        }
     }
-
     touch("tree", "run");
 }
-
 
 export function openEventsModal() {
 

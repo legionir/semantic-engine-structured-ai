@@ -23,6 +23,14 @@ import { openDialog } from "./dialog.js";
 
 let historyRequest = 0;
 
+function captureProject() {
+    return { id: state.currentProjectId || null, navigation: state.projectNavigation };
+}
+
+function sameProject(origin) {
+    return origin.id === (state.currentProjectId || null) && origin.navigation === state.projectNavigation;
+}
+
 function computeSubtitle(sessions) {
 
     const groups = groupSessions(sessions, {
@@ -46,6 +54,8 @@ function sessionQuery(session) {
 async function fetchHistory(handle) {
 
     const request = ++historyRequest;
+    const origin = captureProject();
+    const current = () => request === historyRequest && sameProject(origin) && state.historyModal === handle;
 
     if (state.history) {
         state.history.loading = true;
@@ -57,7 +67,7 @@ async function fetchHistory(handle) {
 
     try {
         /* "current" is the conversation of the project on screen */
-        const scope = state.currentProjectId ? `?projectId=${encodeURIComponent(state.currentProjectId)}` : "";
+        const scope = sessionQuery({ project_id: origin.id });
         const requests = [apiFetch(`/api/sessions${scope}`)];
         const needProjects = !Array.isArray(state.projects) || state.projects.length === 0;
         if (needProjects) requests.push(apiFetch("/api/projects"));
@@ -65,7 +75,7 @@ async function fetchHistory(handle) {
         payload = response.ok ? await response.json() : null;
         if (projResponse && projResponse.ok) {
             const projPayload = await projResponse.json().catch(() => null);
-            if (Array.isArray(projPayload?.projects)) {
+            if (current() && Array.isArray(projPayload?.projects)) {
                 state.projects = projPayload.projects;
                 touch("projects");
             }
@@ -74,7 +84,7 @@ async function fetchHistory(handle) {
         payload = null;
     }
 
-    if (request !== historyRequest || !state.historyModal || state.historyModal !== handle) {
+    if (!current()) {
         return;
     }
 
@@ -133,6 +143,7 @@ export function openHistory() {
         ),
         onClose: () => {
             historyRequest++;
+            sessionRequest++;
             dispose();
             state.historyModal = null;
         }
@@ -215,6 +226,9 @@ async function deleteSession(session) {
 
     if (!session || state.history?.pending) return;
 
+    const origin = captureProject();
+    const handle = state.historyModal;
+    const current = () => sameProject(origin) && state.historyModal === handle;
     const title = session.title || session.id;
     const approved = await confirmDialog(`Delete conversation "${title}"?`, {
         title: "Conversations",
@@ -222,7 +236,7 @@ async function deleteSession(session) {
         confirmClass: "danger"
     });
 
-    if (!approved || !state.history) return;
+    if (!approved || !current() || !state.history) return;
 
     state.history.pending = session.id;
     state.history.error = null;
@@ -234,14 +248,16 @@ async function deleteSession(session) {
             { method: "DELETE" }
         );
         if (!response.ok) {
-            historyFailure(await failureText(response, "The conversation could not be deleted"));
+            const message = await failureText(response, "The conversation could not be deleted");
+            if (current()) historyFailure(message);
             return;
         }
     } catch (error) {
-        historyFailure(`The conversation could not be deleted: ${error.message || "network error"}`);
+        if (current()) historyFailure(`The conversation could not be deleted: ${error.message || "network error"}`);
         return;
     }
 
+    if (!current()) return;
     const remaining = (state.history.sessions || []).filter(item => item.id !== session.id);
     state.sessions = remaining;
     state.history.sessions = remaining;
@@ -262,13 +278,14 @@ let sessionRequest = 0;
 export async function refreshSession(id) {
 
     const request = ++sessionRequest;
+    const origin = captureProject();
 
     try {
-        const scope = state.currentProjectId ? { project_id: state.currentProjectId } : null;
+        const scope = { project_id: origin.id };
         const response = await apiFetch(`/api/sessions/${encodeURIComponent(id)}${sessionQuery(scope)}`);
         if (!response.ok) return;
         const payload = await response.json();
-        if (request === sessionRequest && payload?.session) applySession(payload.session);
+        if (request === sessionRequest && sameProject(origin) && payload?.session?.id === id) applySession(payload.session);
     } catch {
         /* the next session:switched or snapshot redraws it */
     }
@@ -281,7 +298,11 @@ async function loadSession(sessionOrId) {
         ? sessionOrId
         : (state.history?.sessions || []).find(item => item.id === sessionOrId) || { id: sessionOrId };
     const id = session.id;
+    const origin = captureProject();
+    const handle = state.historyModal;
     const request = ++sessionRequest;
+    const current = () => request === sessionRequest && sameProject(origin) && state.historyModal === handle;
+    const fail = message => { if (current()) historyFailure(message); };
 
     if (state.history) {
         state.history.pending = id;
@@ -297,16 +318,18 @@ async function loadSession(sessionOrId) {
             { method: "POST" }
         );
         if (!response.ok) {
-            historyFailure(await failureText(response, "The conversation could not be opened"));
+            fail(await failureText(response, "The conversation could not be opened"));
             return;
         }
         payload = await response.json();
     } catch (error) {
-        historyFailure(`The conversation could not be opened: ${error.message || "network error"}`);
+        fail(`The conversation could not be opened: ${error.message || "network error"}`);
         return;
     }
 
-    if (request !== sessionRequest || !payload?.session) {
+    if (!current()) return;
+    if (payload?.session?.id !== id) {
+        fail("The server did not return the selected conversation.");
         return;
     }
 
@@ -315,10 +338,8 @@ async function loadSession(sessionOrId) {
     const owner = payload.project_id || null;
 
     if (owner !== (state.currentProjectId || null)) {
-        if (state.history) state.history.pending = null;
-        state.historyModal?.close("loaded");
         const { setCurrentProject } = await import("./projects-controller.js");
-        setCurrentProject(owner, { force: true });
+        if (current()) setCurrentProject(owner, { force: true });
         return;
     }
 

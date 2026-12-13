@@ -136,6 +136,9 @@ export function setCurrentProject(projectId, options = {}) {
     /* what the operator was doing here is kept for when they come back */
     leaveProject(state.currentProjectId);
 
+    state.projectNavigation++;
+    state.historyModal?.close("project-changed");
+    state.sessions = [];
     state.currentProjectId = next;
     writeStoredProjectId(next);
     touch("projects");

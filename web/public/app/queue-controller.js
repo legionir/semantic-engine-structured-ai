@@ -9,7 +9,7 @@
 */
 
 import { state, touch } from "./store.js";
-import { failureText, notifyError, pushMessage, setStatus } from "./console-core.js";
+import { failureText, notifyError, pushMessage } from "./console-core.js";
 import { projectById } from "./project-routing.js";
 import { apiFetch } from "./auth-transport.js";
 import { notify } from "../ui/notify.js";
@@ -29,96 +29,50 @@ export function labelChatForProject(projectId) {
 }
 
 
-/*
-| The labelled runs of a multi-project task go one after another: the
-| next starts when the current one settles. The queue tracks its own
-| in-flight item rather than the run status on screen, because a snapshot
-| of the project on screen says nothing about a run of another project.
-|
-| The event stream reports the settle when it can see that project (the
-| global stream sees all of them, a project stream only its own). For a
-| run outside the stream, the project's state is polled until it has no
-| active run left. Before this, the queue waited for a status it could
-| never receive and the remaining projects never ran.
-*/
+/* The sequence follows admitted server jobs, never the visible stream. */
 let queueCurrent = null;
 
-
-let queueToken = 0;
-
-
-function streamSees(projectId) {
-
-    return !state.currentProjectId || state.currentProjectId === projectId;
-}
-
-
-function finishQueueItem(token) {
-
-    if (!queueCurrent || queueCurrent.token !== token) {
-        return;
-    }
-
+function finishQueueItem(item) {
+    if (queueCurrent !== item) return;
+    clearTimeout(item.timer);
     queueCurrent = null;
-    drainProjectTaskQueue();
+    void drainProjectTaskQueue();
 }
-
 
 export function stopProjectQueue() {
-
+    clearTimeout(queueCurrent?.timer);
     state.multiQueue = [];
     state.multiQueueTotal = 0;
     state.multiQueueActive = false;
     queueCurrent = null;
-    queueToken++;
     touch("run");
 }
 
-
-/* a run:status that is not "running" arrived on the stream */
-export function projectRunSettled(projectId) {
-
-    if (!queueCurrent) {
-        drainProjectTaskQueue();
-        return;
-    }
-
-    if (streamSees(queueCurrent.projectId) && (!projectId || projectId === queueCurrent.projectId)) {
-        finishQueueItem(queueCurrent.token);
-    }
-}
-
-
 function watchProjectRun(item) {
-
+    const path = `/api/projects/${encodeURIComponent(item.projectId)}/jobs/${encodeURIComponent(item.jobId)}`;
     const poll = async () => {
-
-        if (!queueCurrent || queueCurrent.token !== item.token) {
+        if (queueCurrent !== item) return;
+        let detail;
+        try {
+            const response = await apiFetch(path);
+            if (response.ok) detail = await response.json();
+        } catch {
+            /* Eventual recovery may make the same job visible again. */
+        }
+        if (queueCurrent !== item) return;
+        const valid = detail?.job_id === item.jobId && detail.project_id === item.projectId;
+        if (valid && ["done", "failed", "cancelled"].includes(detail.status)) {
+            if (detail.status !== "done") notify(`Project ${item.projectId}: the submitted job ${detail.status}.`);
+            finishQueueItem(item);
             return;
         }
-
-        try {
-
-            const response = await apiFetch(`/api/projects/${encodeURIComponent(item.projectId)}/state`);
-            const snapshot = response.ok ? await response.json() : null;
-            const active = Array.isArray(snapshot?.active_runs) ? snapshot.active_runs : null;
-
-            if (active && !active.some(run => ["running", "queued"].includes(run.status))) {
-                /* no stream will report this run's end; the composer is free
-                   again unless the next queued run takes it */
-                if (state.activeProjectId === item.projectId) setStatus("idle");
-                finishQueueItem(item.token);
-                return;
-            }
-
-        } catch {
-            /* a transient failure: the next poll tries again */
+        if ((!valid || !["queued", "running"].includes(detail.status)) && !item.warned) {
+            item.warned = true;
+            notify(`Project ${item.projectId}: the submitted job could not be verified. The remaining sequence is waiting.`);
         }
-
-        setTimeout(poll, state.queuePollMs);
+        item.timer = setTimeout(poll, state.queuePollMs);
     };
-
-    setTimeout(poll, state.queuePollMs);
+    void poll();
 }
 
 
@@ -135,16 +89,15 @@ export async function drainProjectTaskQueue() {
         return;
     }
 
-    const next = { ...state.multiQueue.shift(), token: ++queueToken };
+    const next = state.multiQueue.shift();
 
     queueCurrent = next;
     state.multiQueueActive = true;
-    setStatus("running");
-    state.activeProjectId = next.projectId;
-    labelChatForProject(next.projectId);
+    if (!state.currentProjectId || state.currentProjectId === next.projectId) labelChatForProject(next.projectId);
     touch("run");
 
     let failure = null;
+    let accepted = null;
 
     try {
 
@@ -164,26 +117,31 @@ export async function drainProjectTaskQueue() {
 
         if (!response.ok) {
             failure = await failureText(response, `Could not start ${next.projectId}`);
+        } else {
+            accepted = await response.json().catch(() => null);
         }
 
     } catch (error) {
-        failure = `Could not start ${next.projectId}: ${error.message || "network error"}`;
+        if (queueCurrent === next) notify(`Project ${next.projectId}: admission could not be confirmed. The sequence is paused; check the project before restarting it. ${error.message || "Network error."}`);
+        return;
     }
 
-    if (queueCurrent?.token !== next.token) {
+    if (queueCurrent !== next) {
         return;
     }
 
     if (failure) {
-        setStatus("idle");
         notifyError(failure);
-        finishQueueItem(next.token);
+        finishQueueItem(next);
         return;
     }
 
-    if (!streamSees(next.projectId)) {
-        watchProjectRun(next);
+    if (typeof accepted?.job_id !== "string" || !accepted.job_id || accepted.project_id !== next.projectId) {
+        notify(`Project ${next.projectId}: the server did not confirm a job ID. The remaining sequence is paused.`);
+        return;
     }
+    next.jobId = accepted.job_id;
+    watchProjectRun(next);
 }
 
 
@@ -197,10 +155,9 @@ export async function drainProjectTaskQueue() {
 | back on the stream as queue:changed, so these actions only ask.
 */
 
-async function queueRequest(path, method, body, failureLabel) {
+async function queueRequest(path, method, body, failureLabel, projectId = state.currentProjectId) {
 
     /* the console's own conversation (no project) has the same queue */
-    const projectId = state.currentProjectId;
     const base = projectId ? `/api/projects/${encodeURIComponent(projectId)}` : "/api";
 
     try {
@@ -220,7 +177,7 @@ async function queueRequest(path, method, body, failureLabel) {
 
     } catch (error) {
 
-        notify(`${failureLabel}: ${error.message || "network error"}`, { retry: () => queueRequest(path, method, body, failureLabel) });
+        notify(`${failureLabel}: ${error.message || "network error"}`, method === "DELETE" ? { retry: () => queueRequest(path, method, body, failureLabel, projectId) } : {});
         return null;
     }
 }
@@ -242,7 +199,10 @@ export const messageQueueActions = Object.freeze({
             return;
         }
 
-        if (await queueRequest(`/queue/${encodeURIComponent(itemId)}`, "PATCH", { text: value }, "The queued message was not saved")) {
+        const projectId = state.currentProjectId;
+        const navigation = state.projectNavigation;
+        if (await queueRequest(`/queue/${encodeURIComponent(itemId)}`, "PATCH", { text: value }, "The queued message was not saved", projectId) &&
+            state.currentProjectId === projectId && state.projectNavigation === navigation && state.editingQueueItem === itemId) {
             state.editingQueueItem = null;
             touch("queue");
         }

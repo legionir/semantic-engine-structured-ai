@@ -275,15 +275,22 @@ function takeComposerText() {
 
 
 /* the send was accepted: the box is emptied where it was sent from */
-function clearComposerOf(origin) {
+function clearComposerOf(origin, submitted) {
 
     if ((state.currentProjectId || null) === origin) {
-        clearComposer();
+        if (state.attachments === submitted.attachments) {
+            state.attachments = state.attachments.filter(item => !submitted.attachmentIds.has(item.id));
+            if (!state.attachments.length) state.attachmentError = null;
+            touch("attachments");
+        }
+        if (state.composerPlanMode === submitted.planMode && submitted.planMode) {
+            state.composerPlanMode = false;
+            touch("header");
+        }
     } else {
-        clearStashedComposer(origin);
+        clearStashedComposer(origin, submitted);
     }
 }
-
 
 /* uploads the attachments for each target; false (and a chip error) on failure */
 export async function uploadFor(projectIds, filesByProject, attachments = state.attachments) {
@@ -322,10 +329,11 @@ export async function submitCorrection() {
     setSubmittingState(true);
     const origin = state.currentProjectId || null;
     const restore = takeComposerText();
+    const submitted = { attachments: state.attachments, attachmentIds: new Set(state.attachments.map(item => item.id)), planMode: state.composerPlanMode };
 
     try {
         if (await sendCorrection(text)) {
-            clearComposerOf(origin);
+            clearComposerOf(origin, submitted);
             return true;
         }
         restore();
@@ -338,7 +346,7 @@ export async function submitCorrection() {
 
 export async function submitTask(task, reasoningEffort, runFlags = selectedRunFlags(), originProjectId = undefined, { remember = true } = {}) {
 
-    if (state.submitting || state.uploading) {
+    if (state.submitting || state.uploading || (originProjectId === undefined && state.multiQueueActive && selectedTaskProjectIds().length > 1)) {
         return false;
     }
 
@@ -348,12 +356,14 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
        a Retry pins the project the failed run was started from (UI-2.4) */
     const replay = originProjectId !== undefined;
     const origin = replay ? originProjectId : (state.currentProjectId || null);
-    const attachments = replay ? [] : state.attachments;
+    const originalAttachments = state.attachments;
+    const attachments = replay ? [] : [...originalAttachments];
     const here = () => (state.currentProjectId || null) === origin;
     /* a Retry/Resume sends a stored payload: what the operator is typing
        in the box meanwhile is theirs and stays (review #10) */
     const restore = replay ? () => {} : takeComposerText();
-    const sent = () => { if (!replay) clearComposerOf(origin); };
+    const submitted = { attachments: originalAttachments, attachmentIds: new Set(attachments.map(item => item.id)), planMode: state.composerPlanMode };
+    const sent = () => { if (!replay) clearComposerOf(origin, submitted); };
 
     try {
         const goal = runFlags?.plan_mode && !runFlags.goal

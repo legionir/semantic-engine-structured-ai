@@ -458,10 +458,14 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
 
         console_.reply("POST /api/mcp/catalog/github/deactivate", { ok: true, server: "github", removed: true, secrets_removed: ["GITHUB_PAT"] });
         console_.reply("/api/mcp/catalog", { categories: { code: "Code" }, servers: [github, playwright] });
-        [...cards()[0].querySelectorAll("button")].find(button => button.textContent.trim() === "Deactivate").dispatch("click");
+        [...cards()[0].querySelectorAll("button")].find(button => button.textContent.trim() === "Deactivate everywhere…").dispatch("click");
+        await settle();
+        const confirm = document.querySelector(".confirm-modal .modal-foot .danger");
+        assert.ok(confirm, "global removal asks explicitly");
+        confirm.dispatch("click");
         await settle();
         const deactivated = console_.posted.filter(item => item.url === "/api/mcp/catalog/github/deactivate").at(-1);
-        assert.equal(deactivated.body.forget_secrets, true);
+        assert.deepEqual(deactivated.body, { forget_secrets: true, all_projects: true });
         assert.equal(dialog.querySelector(".mcp-activated"), null, "the old result is gone with the server");
 
         console_.reply("/api/secrets", { secrets: [{ name: "BRAVE_API_KEY", used_by: ["brave-search"], updated_at: "2026-11-25T10:00:00.000Z", created_at: "2026-11-25T10:00:00.000Z", length: 12 }] });

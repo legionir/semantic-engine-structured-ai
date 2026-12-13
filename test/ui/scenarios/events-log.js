@@ -343,12 +343,12 @@ module.exports = async function EventsLog({ test, Modal, backdrops, card, consol
     });
 
 
-    await test("a budget warning shows in Execution and +3 min raises MAX_RUN_MS (RT-10)", async () => {
+    await test("a budget warning extends only the stated run (RT-10 / A15)", async () => {
 
         console_.send({ type: "run:start", run_id: "r-budget", task: "long" });
         console_.send({ type: "run:status", status: "running" });
         console_.send({ type: "run:budget_warning", run_id: "r-budget", max_run_ms: 600000, remaining_ms: 110000 });
-        console_.reply("POST /api/settings", { ok: true });
+        console_.reply("POST /api/runs/extend-budget", { run_id: "r-budget", deadline_at_ms: Date.now() + 180000 });
 
         document.getElementById("executionButton").dispatch("click");
 
@@ -358,8 +358,10 @@ module.exports = async function EventsLog({ test, Modal, backdrops, card, consol
         button.dispatch("click");
         await new Promise(resolve => setTimeout(resolve, 10));
 
-        const sent = console_.posted.slice(before).find(item => item.url === "/api/settings");
-        assert.deepEqual(sent && sent.body, { key: "MAX_RUN_MS", value: 780000 });
+        const requests = console_.posted.slice(before);
+        const sent = requests.find(item => item.url === "/api/runs/extend-budget");
+        assert.deepEqual(sent && sent.body, { run_id: "r-budget" });
+        assert.equal(requests.some(item => item.url === "/api/settings" && item.method === "POST"), false);
         assert.equal(document.querySelectorAll(".execution-budget-warning").length, 0, "the warning clears once extended");
 
         Modal.closeTop("test");

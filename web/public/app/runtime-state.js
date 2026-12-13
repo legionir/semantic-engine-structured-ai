@@ -116,9 +116,6 @@ export function reduce(state, event) {
         !state.currentProjectId && event.background === true &&
         event.project_id && event.project_id !== state.activeProjectId
     ) {
-        if (event.type === "run:status" && event.status !== "running") {
-            effects.push({ type: "runSettled", projectId: event.project_id });
-        }
         appendLogRow(state, event);
         return { regions, effects };
     }
@@ -177,7 +174,9 @@ export function reduce(state, event) {
 
         /* RT-10: 80% of the run budget is spent; the Execution panel offers +3 min */
         case "run:budget_warning":
+            if (typeof event.run_id !== "string" || !event.run_id || event.run_id !== state.currentRunId) break;
             state.budgetWarning = {
+                run_id: event.run_id,
                 max_run_ms: Number(event.max_run_ms) || 0,
                 remaining_ms: Number(event.remaining_ms) || 0,
                 at: Date.now()
@@ -217,8 +216,6 @@ export function reduce(state, event) {
             state.waiting = null;
             syncQueuePeak(state);
             regions.add("run").add("chat");
-            /* a multi-project composer run is a sequence of labelled tasks */
-            if (event.status !== "running") effects.push({ type: "runSettled", projectId: event.project_id || null });
             break;
 
         case "request:rate_wait":

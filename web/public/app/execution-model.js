@@ -237,9 +237,9 @@ export function runProgress(state) {
 
     const running = state?.status === "running";
     const budgetFields = {
-        budget_warning: Boolean(state?.budgetWarning && running),
+        budget_warning: Boolean(state?.budgetWarning?.run_id && state.budgetWarning.run_id === state.currentRunId && running),
         remaining_ms: Number(state?.budgetWarning?.remaining_ms) || 0,
-        extending: Boolean(state?.budgetExtending)
+        extending: Boolean(state?.budgetExtending && state.budgetExtending === state.budgetWarning?.run_id)
     };
     const rateLimited = Boolean(state?.waiting?.rate_limited);
     const plan = state?.plan;

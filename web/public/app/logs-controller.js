@@ -42,7 +42,7 @@ function maxId(entries) {
 function addEntries(incoming) {
 
     const target = logs();
-    const known = maxId(target.entries);
+    const known = Math.max(maxId(target.entries), target.appliedThrough || 0);
     const fresh = incoming.filter(entry => entry.id > known);
 
     if (fresh.length === 0) return;
@@ -63,13 +63,33 @@ function addEntries(incoming) {
 }
 
 
+/* Preserve streamed entries newer than a response's snapshot. */
+function applyClear(target, through, summary) {
+    if (!Number.isSafeInteger(through) || through <= 0) return false;
+    target.appliedThrough = Math.max(target.appliedThrough || 0, through);
+    target.entries = target.entries.filter(entry => entry.id > target.appliedThrough);
+    target.expanded = new Set([...target.expanded].filter(id => id > target.appliedThrough));
+    if (summary) {
+        const future = target.entries.filter(entry => entry.id > (summary.last_id || 0));
+        target.summary = { ...summary, counts: { ...summary.counts }, sources: [...(summary.sources || [])] };
+        for (const entry of future) {
+            target.summary.counts[entry.level] = (target.summary.counts[entry.level] || 0) + 1;
+            target.summary.total++;
+            target.summary.last_id = Math.max(target.summary.last_id || 0, entry.id);
+            if (!target.summary.sources.includes(entry.source)) target.summary.sources.push(entry.source);
+        }
+    }
+    return true;
+}
+
 export async function refreshLogs(incremental = false) {
 
     const target = logs();
     target.loading = !incremental;
     touch("logs");
 
-    const after = incremental ? maxId(target.entries) : 0;
+    const beforeClear = target.appliedThrough || 0;
+    const after = incremental ? Math.max(maxId(target.entries), beforeClear) : 0;
     const result = await apiRequest(`/api/logs${query({ after: after || undefined })}`);
 
     target.loading = false;
@@ -81,9 +101,12 @@ export async function refreshLogs(incremental = false) {
     }
 
     target.error = null;
+    if ((target.appliedThrough || 0) !== beforeClear) { touch("logs"); return false; }
+    const future = target.entries.filter(entry => entry.id > (result.payload.summary?.last_id || 0));
     if (!incremental) target.entries = [];
     addEntries(result.payload.entries || []);
     target.summary = result.payload.summary || target.summary;
+    if (!incremental) addEntries(future);
     markSeen();
     state.logsModal?.setSubtitle(logsSubtitle(target));
     touch("logs");
@@ -132,9 +155,7 @@ function openStream() {
             addEntries([data.entry]);
             markSeen();
         } else if (data.type === "cleared") {
-            target.entries = [];
-            target.expanded.clear();
-            target.summary = data.summary || target.summary;
+            if (!applyClear(target, data.through, data.summary)) void refreshLogs(false);
         }
 
         state.logsModal?.setSubtitle(logsSubtitle(target));
@@ -192,34 +213,41 @@ const actions = {
     clear() {
         const target = logs();
         if (pendingClear) return;
-        const through = maxId(target.entries);
-        target.clearedThrough = through || Number.MAX_SAFE_INTEGER;
-        target.expanded.clear();
+        const { last_id: through, generation } = target.summary || {};
+        if (!Number.isSafeInteger(through) || through <= 0 || generation === null || generation === undefined || generation === "") {
+            target.error = "The clear boundary is unavailable. Refresh the log before clearing.";
+            touch("logs");
+            return;
+        }
+        const params = new URLSearchParams({ through: String(through), generation });
+        target.clearedThrough = through;
         touch("logs");
 
+        const operation = { timer: null };
+        pendingClear = operation;
         const undo = () => {
-            clearTimeout(pendingClear);
+            if (pendingClear !== operation || operation.timer === null) return;
+            clearTimeout(operation.timer);
             pendingClear = null;
             target.clearedThrough = 0;
             touch("logs");
         };
 
-        pendingClear = setTimeout(async () => {
+        operation.timer = setTimeout(async () => {
+            operation.timer = null;
+            const result = await apiRequest(`/api/logs?${params}`, { method: "DELETE" });
             pendingClear = null;
-            const result = await apiRequest("/api/logs", { method: "DELETE" });
-            if (!result.ok) {
-                target.clearedThrough = 0;
-                target.error = result.error;
-            } else {
-                target.entries = target.entries.filter(entry => entry.id > through);
-                target.summary = result.payload.summary || target.summary;
-                target.clearedThrough = 0;
+            target.clearedThrough = 0;
+            if (!result.ok) target.error = result.error;
+            else {
+                applyClear(target, through, result.payload.summary);
                 target.error = null;
             }
+            state.logsModal?.setSubtitle(logsSubtitle(target));
             touch("logs");
         }, target.undoMs);
 
-        showToast({ message: "Log cleared", actionLabel: "Undo", duration: target.undoMs, onAction: undo });
+        showToast({ message: "Log cleared from view", actionLabel: "Undo", duration: target.undoMs, onAction: undo });
     },
 
     copy(entry) {

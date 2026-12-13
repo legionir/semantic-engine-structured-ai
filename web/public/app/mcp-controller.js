@@ -32,7 +32,7 @@ async function mcpRequest(url, options = {}) {
 
     return response.ok
         ? { ok: true, payload }
-        : { ok: false, error: payload.error || `request failed (${response.status})` };
+        : { ok: false, status: response.status, error: payload.error || `request failed (${response.status})` };
 }
 
 
@@ -74,25 +74,35 @@ async function refreshMcp(force = false) {
 async function loadMcpConfig() {
 
     const mcp = state.mcp;
+    const target = mcp.configTarget;
+    const owner = state.currentProjectId || null;
+    const navigation = state.projectNavigation;
+    const request = Symbol("config request");
+    mcp.configRequest = request;
+    mcp.configLoaded = null;
+    mcp.configPath = "";
+    mcp.configText = "";
     if (mcp) {
         mcp.configLoading = true;
         touch("mcp");
     }
 
-    const result = await mcpRequest(mcp.configTarget === "user" ? "/api/mcp/config?target=user" : "/api/mcp/config");
+    const result = await mcpRequest(target === "user" ? "/api/mcp/config?target=user" : "/api/mcp/config");
 
-    if (state.mcp !== mcp) return;
+    if (state.mcp !== mcp || mcp.configRequest !== request || mcp.configTarget !== target) return;
 
     mcp.configLoading = false;
     mcp.configNotice = "";
 
-    if (result.ok) {
-        mcp.configText = result.payload.text || '{\n  "mcpServers": {}\n}\n';
+    if (result.ok && result.payload.target === target && result.payload.revision != null && typeof result.payload.text === "string" &&
+        (target === "user" || (owner === (state.currentProjectId || null) && navigation === state.projectNavigation))) {
+        mcp.configLoaded = { target, owner, navigation, revision: result.payload.revision };
+        mcp.configText = result.payload.text;
         mcp.configPath = result.payload.path || "";
         mcp.configError = null;
         mcp.configKey++;
     } else {
-        mcp.configError = result.error;
+        mcp.configError = result.error || "The server did not confirm this configuration and revision. Reload before editing.";
     }
 
     touch("mcp");
@@ -267,6 +277,14 @@ const mcpActions = {
     async save(text) {
 
         const mcp = state.mcp;
+        const loaded = mcp.configLoaded;
+        if (!loaded || mcp.saving || mcp.configLoading || loaded.target !== mcp.configTarget) return;
+        if (loaded.target === "workspace" && (loaded.owner !== (state.currentProjectId || null) || loaded.navigation !== state.projectNavigation)) {
+            mcp.configError = "The project changed. Reload the configuration before saving.";
+            mcp.configLoaded = null;
+            touch("mcp");
+            return;
+        }
         let parsed;
 
         try {
@@ -288,22 +306,25 @@ const mcpActions = {
         mcp.configNotice = "Saving…";
         touch("mcp");
 
-        const result = await mcpRequest(mcp.configTarget === "user" ? "/api/mcp/config?target=user" : "/api/mcp/config", {
+        const result = await mcpRequest(loaded.target === "user" ? "/api/mcp/config?target=user" : "/api/mcp/config", {
             method: "PUT",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ text })
+            body: JSON.stringify({ target: loaded.target, text, revision: loaded.revision })
         });
 
         mcp.saving = false;
+        if (state.mcp !== mcp || mcp.configLoaded !== loaded || mcp.configTarget !== loaded.target) { touch("mcp"); return; }
 
-        if (!result.ok) {
-            mcp.configError = result.error;
+        if (!result.ok || result.payload.target !== loaded.target || result.payload.revision == null) {
+            if (result.status === 409 || result.ok) mcp.configLoaded = null;
+            mcp.configError = result.status === 409 || result.ok ? "Configuration changed or could not be confirmed. Reload before saving." : result.error;
             mcp.configNotice = "";
             touch("mcp");
             return;
         }
 
         /* the buffer already holds this text; it is not remounted */
+        mcp.configLoaded = { ...loaded, revision: result.payload.revision };
         mcp.configText = text;
         mcp.configPath = result.payload.path || mcp.configPath;
         mcp.configNotice = "Saved. MCP servers are reloading.";

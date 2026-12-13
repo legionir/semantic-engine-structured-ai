@@ -14,47 +14,35 @@
 */
 
 import { state } from "./store.js";
-import { failureText } from "./console-core.js";
-import { apiFetch } from "./auth-transport.js";
-import { confirmDialog } from "./operator-api.js";
+import { apiRequest, confirmDialog } from "./operator-api.js";
 import { selectedReasoningEffort, selectedRunFlags } from "./composer-controller.js";
 import { isRewindable, turnChanges } from "./conversation-model.js";
 import { notify } from "../ui/notify.js";
 import { openDialog } from "./dialog.js";
 
 
-function rewindUrl() {
-
-    const projectId = state.currentProjectId;
-
-    return projectId ? `/api/projects/${encodeURIComponent(projectId)}/rewind` : "/api/rewind";
+function rewindOrigin() {
+    return { project: state.currentProjectId || null, navigation: state.projectNavigation, session: state.session?.id || null };
 }
 
+function sameOrigin(origin, message) {
+    return origin.project === (state.currentProjectId || null) && origin.navigation === state.projectNavigation &&
+        origin.session === (state.session?.id || null) && (state.messages || []).some(item => item.turn_id === message.turn_id);
+}
 
-async function rewind(body, failureLabel) {
-
-    try {
-
-        const response = await apiFetch(rewindUrl(), {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(body)
-        });
-
-        if (!response.ok) {
-            notify(await failureText(response, failureLabel));
-            return false;
-        }
-
-        return true;
-
-    } catch (error) {
-
-        notify(`${failureLabel}: ${error.message || "network error"}`, { retry: () => rewind(body, failureLabel) });
-        return false;
+async function rewind(origin, body, failureLabel) {
+    const url = origin.project ? `/api/projects/${encodeURIComponent(origin.project)}/rewind` : "/api/rewind";
+    const result = await apiRequest(url, { json: body });
+    if (result.ok) return true;
+    const { restored_runs: restored, restore_incomplete: incomplete } = result.payload || {};
+    if (incomplete || (Array.isArray(restored) && restored.length)) {
+        const runs = restored?.length ? ` Fully restored runs: ${restored.join(", ")}.` : " No run was confirmed fully restored.";
+        notify(`File restore stopped and may have changed files. The conversation was not rewound.${runs} Review the files before trying again.`, { duration: 12000 });
+    } else {
+        notify(`${failureLabel}: ${result.error}`);
     }
+    return false;
 }
-
 
 /* a message the operator sent: isRewindable lives with the conversation
    model so the first paint of the chat (chat-mount.js) needs no more */
@@ -96,7 +84,11 @@ function restoreOption(message) {
 
     label.append(box, ` Also restore the files these turns changed (${files})`);
 
-    return { element: label, checked: () => box.checked };
+    const wrapper = document.createElement("div");
+    const note = document.createElement("p");
+    note.textContent = "File restore is not atomic. If a restore fails, some files can already have changed.";
+    wrapper.append(label, note);
+    return { element: wrapper, checked: () => box.checked };
 }
 
 
@@ -170,14 +162,15 @@ export async function editMessage(message) {
 
     if (!canRewind(message)) return false;
 
+    const origin = rewindOrigin();
     const restore = restoreOption(message);
     const text = await editDialog(String(message.content || ""), restore);
 
-    if (text === null || !canRewind(message)) return false;
+    if (text === null || !canRewind(message) || !sameOrigin(origin, message)) return false;
 
     const effort = selectedReasoningEffort();
 
-    return rewind({
+    return rewind(origin, {
         turn_id: message.turn_id,
         text,
         ...(restore?.checked() ? { restore_files: true } : {}),
@@ -191,6 +184,7 @@ export async function deleteMessage(message) {
 
     if (!canRewind(message)) return false;
 
+    const origin = rewindOrigin();
     const restore = restoreOption(message);
     const confirmed = await confirmDialog(
         restore
@@ -199,7 +193,7 @@ export async function deleteMessage(message) {
         { title: "Delete message", confirmLabel: "Delete", confirmClass: "danger", extra: restore?.element || null }
     );
 
-    if (!confirmed || !canRewind(message)) return false;
+    if (!confirmed || !canRewind(message) || !sameOrigin(origin, message)) return false;
 
-    return rewind({ turn_id: message.turn_id, ...(restore?.checked() ? { restore_files: true } : {}) }, "The message was not deleted");
+    return rewind(origin, { turn_id: message.turn_id, ...(restore?.checked() ? { restore_files: true } : {}) }, "The message was not deleted");
 }

@@ -64,8 +64,7 @@ function confirmed(message, confirmLabel = "Confirm", confirmClass = "") {
 }
 
 
-function scoped(extra = {}) {
-    const projectId = files().projectId;
+function scoped(extra = {}, projectId = files().projectId) {
     return projectId ? { ...extra, projectId } : extra;
 }
 
@@ -80,14 +79,22 @@ function validName(name) {
 }
 
 
+let listingRequest = 0;
+let fileRequest = 0;
+let fileIntent = 0;
+const writes = new Set();
+
 export async function listDirectory(dirPath = files().path) {
 
     const target = files();
+    const project = target.projectId;
+    const request = ++listingRequest;
     target.loading = true;
     target.notice = "";
     changed();
 
-    const result = await apiRequest(`/api/files${query(scoped({ path: dirPath }))}`);
+    const result = await apiRequest(`/api/files${query(scoped({ path: dirPath }, project))}`);
+    if (request !== listingRequest || files() !== target || target.projectId !== project) return false;
 
     target.loading = false;
 
@@ -109,10 +116,14 @@ export async function listDirectory(dirPath = files().path) {
 async function loadFile(filePath) {
 
     const target = files();
+    const project = target.projectId;
+    const request = ++fileRequest;
+    const intent = fileIntent;
     target.fileLoading = true;
     changed();
 
-    const result = await apiRequest(`/api/files/content${query(scoped({ path: filePath }))}`);
+    const result = await apiRequest(`/api/files/content${query(scoped({ path: filePath }, project))}`);
+    if (request !== fileRequest || intent !== fileIntent || files() !== target || target.projectId !== project) return false;
 
     target.fileLoading = false;
 
@@ -190,24 +201,29 @@ const actions = {
 
     async openFile(filePath) {
         const target = files();
+        const project = target.projectId;
+        const intent = ++fileIntent;
         if (target.open?.path === filePath) {
+            target.fileLoading = false;
             if (!isDirty(target)) target.mode = "view";
             openFileEditorModal(filePath);
             changed();
             return true;
         }
         if (isDirty(target) && !(await confirmed(`Discard the unsaved changes to ${target.open.path}?`, "Discard"))) return false;
+        if (intent !== fileIntent || target !== files() || project !== target.projectId) return false;
         const editor = openFileEditorModal(filePath);
         const ok = await loadFile(filePath);
-        if (!ok && state.fileEditorModal === editor && !target.open) {
-            editor.close("error");
-        }
+        if (!ok && intent === fileIntent && state.fileEditorModal === editor && !target.open) editor.close("error");
         return ok;
     },
 
     async closeFile() {
         const target = files();
-        if (isDirty(target) && !(await confirmed(`Discard the unsaved changes to ${target.open.path}?`, "Discard"))) return false;
+        const intent = ++fileIntent;
+        const file = target.open;
+        if (isDirty(target) && !(await confirmed(`Discard the unsaved changes to ${file.path}?`, "Discard"))) return false;
+        if (intent !== fileIntent || target !== files() || file !== target.open) return false;
         target.open = null;
         state.fileEditorModal?.close("close");
         changed();
@@ -223,46 +239,48 @@ const actions = {
         if (wasDirty !== (file.draft !== file.content)) changed();
     },
 
-    async save(force = false) {
+    async save() {
         const target = files();
         const file = target.open;
         if (!file || file.content === null || file.saving) return false;
+        const { path, draft, mtime_ms } = file;
+        const project = target.projectId;
+        const key = JSON.stringify([project || "", path]);
+        if (writes.has(key)) return false;
+        const current = () => files() === target && target.projectId === project && target.open === file && file.path === path;
+        const write = force => apiRequest("/api/files/content", {
+            method: "PUT",
+            json: scoped({ path, content: draft, expected_mtime_ms: force ? undefined : mtime_ms }, project)
+        });
+        writes.add(key);
         file.saving = true;
         file.error = null;
         changed();
-
-        const result = await apiRequest("/api/files/content", {
-            method: "PUT",
-            json: scoped({
-                path: file.path,
-                content: file.draft,
-                expected_mtime_ms: force ? undefined : file.mtime_ms
-            })
-        });
-
-        file.saving = false;
-
-        if (result.status === 409 && !force) {
-            changed();
-            if (await confirmed(`${file.path} changed on disk since it was opened. Overwrite it with your version?`, "Overwrite", "danger")) {
-                return actions.save(true);
+        try {
+            let result = await write(false);
+            if (!current()) return result.ok;
+            if (result.status === 409) {
+                const overwrite = await confirmed(`${path} changed on disk. Save the originally submitted text over it?`, "Overwrite", "danger");
+                if (!current()) return false;
+                if (!overwrite || file.draft !== draft) {
+                    file.error = "Not saved: the file changed on disk, or your draft changed during confirmation. Use Save again or Reload from disk.";
+                    return false;
+                }
+                result = await write(true);
+                if (!current()) return result.ok;
             }
-            file.error = "Not saved: the file changed on disk. Use Reload to see the current version (your edits will be replaced).";
-            changed();
-            return false;
+            if (!result.ok) {
+                file.error = result.error;
+                return false;
+            }
+            Object.assign(file, result.payload.entry, { content: draft, message: file.draft === draft ? "Saved." : "Previous version saved. New edits are unsaved." });
+            await listDirectory(target.path);
+            return true;
+        } finally {
+            writes.delete(key);
+            file.saving = false;
+            if (current()) changed();
         }
-
-        if (!result.ok) {
-            file.error = result.error;
-            changed();
-            return false;
-        }
-
-        Object.assign(file, result.payload.entry, { content: file.draft, message: "Saved." });
-        changed();
-        await listDirectory(target.path);
-
-        return true;
     },
 
     revert() {
@@ -276,9 +294,12 @@ const actions = {
 
     async reload() {
         const target = files();
-        if (!target.open) return false;
+        const file = target.open;
+        const intent = ++fileIntent;
+        if (!file || file.saving) return false;
         if (isDirty(target) && !(await confirmed("Reload from disk and discard your unsaved changes?", "Reload"))) return false;
-        return loadFile(target.open.path);
+        if (intent !== fileIntent || files() !== target || target.open !== file) return false;
+        return loadFile(file.path);
     },
 
     async create(type) {
@@ -381,7 +402,10 @@ export async function openFileIn(projectId, filePath) {
     const target = files();
 
     if ((target.projectId || "") !== (projectId || "")) {
+        const intent = ++fileIntent;
         if (isDirty(target) && !(await confirmed("Discard the unsaved changes?", "Discard"))) return false;
+        if (intent !== fileIntent || target !== files()) return false;
+        target.fileLoading = false;
         target.projectId = projectId || "";
         target.open = null;
         target.path = ".";
@@ -412,7 +436,7 @@ function openFileEditorModal(filePath) {
         /* plan U2: ✕, Escape or a tab switch asks before unsaved text goes */
         beforeClose: () => !isDirty(files()) || confirmed(`Discard the unsaved changes to ${files().open.path}?`, "Discard")
             .then(ok => { if (ok) { files().open = null; changed(); } return ok; }),
-        onClose: () => { state.fileEditorModal = null; }
+        onClose: () => { fileRequest++; fileIntent++; files().fileLoading = false; state.fileEditorModal = null; }
     });
 
     state.fileEditorModal = handle;

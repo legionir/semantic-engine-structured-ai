@@ -8,6 +8,7 @@
 */
 
 const assert = require("assert");
+const { waitFor } = require("../../helpers/wait-for");
 
 
 module.exports = async function Projects({ test, Modal, backdrops, card, console_ }) {
@@ -242,31 +243,14 @@ module.exports = async function Projects({ test, Modal, backdrops, card, console
             sessions: []
         });
 
-        global.location.pathname = "/projects/prj-a";
-        global.location.search = "?tab=events";
+        global.history.pushState({}, "", "/projects/prj-a?tab=events");
+        window.dispatchEvent(new window.PopStateEvent("popstate"));
+        await waitFor(() => document.getElementById("dashboardBody").textContent.includes("only-a"), { label: "the routed Events tab" });
 
-        document.getElementById("projectsButton").dispatch("click");
-        await tick();
-
-        if (Modal.openCount > 0) {
-            Modal.closeTop("test");
-        }
-
-        /* click Open is harder from the manager; drive the back button's sibling path */
-        document.getElementById("dashboardBack").dispatch("click");
-        await tick();
-
-        global.history.pushState({}, "", "/projects/prj-a?tab=overview");
-
-        /* open dashboard via the Projects modal Open button recreation */
-        const dash = document.getElementById("projectDashboard");
-        dash.hidden = false;
-        document.getElementById("consoleMain").hidden = true;
-        document.getElementById("dashboardTitle").textContent = "Alpha";
-
-        assert.equal(dash.hidden, false);
+        assert.equal(document.getElementById("projectDashboard").hidden, false);
         assert.equal(document.getElementById("consoleMain").hidden, true);
         assert.match(document.getElementById("dashboardTitle").textContent, /Alpha/);
+        assert.equal(document.querySelector("#dashboardTabs button.active")?.dataset.tab, "events");
     });
 
     await test("events from another project do not enter the current view", () => {
@@ -307,32 +291,37 @@ module.exports = async function Projects({ test, Modal, backdrops, card, console
         confirm.dispatch("click");
         await tick();
 
-        const before =
-            console_.posted.filter(item =>
-                /\/api\/projects\/[^/]+\/tasks$/.test(item.url)
-            ).length;
-
-        document.getElementById("task").value = "audit both";
-        document.getElementById("taskForm").dispatch("submit");
-        await tick();
-
-        const first =
-            console_.posted.filter(item =>
-                /\/api\/projects\/[^/]+\/tasks$/.test(item.url)
-            );
-
-        assert.equal(first.length, before + 1, "the first labelled run starts immediately");
-        assert.match(first[first.length - 1].body.task, /\[(Alpha|Beta)\] audit both/);
-
-        console_.send({ type: "run:status", status: "done" });
-        await tick();
-
-        const all =
-            console_.posted.filter(item =>
-                /\/api\/projects\/[^/]+\/tasks$/.test(item.url)
-            );
-
-        assert.equal(all.length, before + 2, "the second project runs after the first finishes");
+        const tasks = () => console_.posted.filter(item => /\/api\/projects\/[^/]+\/tasks$/.test(item.url));
+        const before = tasks().length;
+        const { state } = await import("../../../web/public/app/store.js");
+        const { stopProjectQueue } = await import("../../../web/public/app/queue-controller.js");
+        const gap = state.queuePollMs;
+        state.queuePollMs = 15;
+        for (const project of ["prj-a", "prj-b"]) {
+            console_.reply(`POST /api/projects/${project}/tasks`, { job_id: `job-${project}`, project_id: project, queued: true });
+            console_.reply(`/api/projects/${project}/jobs/job-${project}`, { job_id: `job-${project}`, project_id: project, status: "queued" });
+        }
+        try {
+            document.getElementById("task").value = "audit both";
+            document.getElementById("taskForm").dispatch("submit");
+            await waitFor(() => tasks().length === before + 1, { label: "first admitted job" });
+            const first = tasks().at(-1);
+            assert.match(first.body.task, /\[(Alpha|Beta)\] audit both/);
+            const project = first.url.split("/")[3];
+            const job = `/api/projects/${project}/jobs/job-${project}`;
+            await waitFor(() => console_.posted.some(item => item.url === job), { label: "poll exact queued job" });
+            console_.send({ type: "run:status", status: "done" });
+            console_.reply(job, { __status: 404, body: { error: "unavailable" } });
+            const checked = console_.posted.filter(item => item.url === job).length;
+            await waitFor(() => console_.posted.filter(item => item.url === job).length > checked, { label: "poll missing job" });
+            assert.equal(tasks().length, before + 1, "stream and 404 cannot advance the sequence");
+            console_.reply(job, { job_id: `job-${project}`, project_id: project, status: "done" });
+            await waitFor(() => tasks().length === before + 2, { label: "advance only on the admitted job's done state" });
+        } finally {
+            stopProjectQueue();
+            state.queuePollMs = gap;
+        }
+        const all = tasks();
 
         const labelled =
             all.slice(-2).map(item => item.body.task).sort();

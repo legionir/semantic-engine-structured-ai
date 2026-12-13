@@ -26,7 +26,8 @@ import { notify, isNetworkError } from "../ui/notify.js";
 import { openDialog } from "./dialog.js";
 
 
-const cache = { key: null, at: 0, data: null, pending: null };
+let cache = { key: null, at: 0, data: null, pending: null };
+let modalRequest = 0;
 const ui = { modal: null, query: "", filter: "all" };
 
 
@@ -48,20 +49,19 @@ export async function loadSkills({ force = false } = {}) {
 
     const params = key ? `?projectId=${encodeURIComponent(key)}` : "";
 
-    cache.key = key;
-    cache.pending = apiFetch(`/api/skills${params}`)
+    const entry = { key, at: 0, data: null, pending: null };
+    cache = entry;
+    entry.pending = apiFetch(`/api/skills${params}`)
         .then(async response => {
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.error || `Skills could not be loaded (${response.status}).`);
-            cache.data = payload;
-            cache.at = Date.now();
+            entry.data = payload;
+            entry.at = Date.now();
             return payload;
         })
-        .finally(() => {
-            cache.pending = null;
-        });
+        .finally(() => { entry.pending = null; });
 
-    return cache.pending;
+    return entry.pending;
 }
 
 
@@ -91,7 +91,10 @@ export function rankSkills(skills, query, limit = 30) {
 /* items for the composer's completion list after "/skill " */
 export async function matchSkillItems(query) {
 
+    const key = projectKey();
+    const navigation = state.projectNavigation;
     const data = await loadSkills();
+    if (projectKey() !== key || state.projectNavigation !== navigation) return [];
 
     return rankSkills(data.skills, query).map(skill => ({
         type: "skill",
@@ -370,15 +373,20 @@ export async function openSkillsModal() {
 
     if (ui.modal && ui.modal.isOpen()) return ui.modal;
 
+    const key = projectKey();
+    const navigation = state.projectNavigation;
+    const request = ++modalRequest;
+    const current = () => request === modalRequest && projectKey() === key && state.projectNavigation === navigation;
     let data;
 
     try {
         data = await loadSkills({ force: true });
     } catch (error) {
-        notify(error.message, { retry: isNetworkError(error) ? openSkillsModal : null });
+        if (current()) notify(error.message, { retry: isNetworkError(error) ? openSkillsModal : null });
         return null;
     }
 
+    if (!current()) return null;
     const body = node("div", "skills-body");
 
     const handle = openDialog({
@@ -399,4 +407,4 @@ export async function openSkillsModal() {
 }
 
 
-export const skillsActions = { rankSkills, useSkill, summaryText, visible, ui, cache };
+export const skillsActions = { rankSkills, useSkill, summaryText, visible, ui, get cache() { return cache; } };
