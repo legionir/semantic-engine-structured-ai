@@ -275,8 +275,6 @@ class OpenAIResponsesProvider extends LLMProvider {
 
     async readStream(response, request, onDelta) {
 
-        let text = "";
-        const calls = [];
         const items = new Map();
 
         for await (const event of readSse(response.body)) {
@@ -291,8 +289,6 @@ class OpenAIResponsesProvider extends LLMProvider {
 
             if (type === "response.output_text.delta") {
 
-                text += data.delta || "";
-
                 onDelta({ type: "text", text: data.delta || "" });
 
             } else if (type === "response.output_item.added") {
@@ -300,14 +296,12 @@ class OpenAIResponsesProvider extends LLMProvider {
                 const item = data.item;
 
                 if (item && item.type === "function_call") {
-                    const idx = Number.isInteger(data.output_index) ? data.output_index : calls.length;
+                    const idx = Number.isInteger(data.output_index) ? data.output_index : items.size;
                     const entry = {
                         id: item.call_id || item.id || `native_call_${idx + 1}`,
                         itemId: item.id || null,
-                        name: item.name || "",
-                        arguments: typeof item.arguments === "string" ? item.arguments : ""
+                        name: item.name || ""
                     };
-                    calls[idx] = entry;
                     if (entry.itemId) items.set(entry.itemId, entry);
                     items.set(`idx:${idx}`, entry);
                 }
@@ -315,12 +309,8 @@ class OpenAIResponsesProvider extends LLMProvider {
             } else if (type === "response.function_call_arguments.delta") {
 
                 const idx = Number.isInteger(data.output_index) ? data.output_index : 0;
-                const tracked = (data.item_id && items.get(data.item_id)) || items.get(`idx:${idx}`) || calls[idx];
+                const tracked = (data.item_id && items.get(data.item_id)) || items.get(`idx:${idx}`);
                 const delta = data.delta || "";
-
-                if (tracked) {
-                    tracked.arguments += delta;
-                }
 
                 onDelta({
                     type: "tool_call",
@@ -330,18 +320,27 @@ class OpenAIResponsesProvider extends LLMProvider {
                     arguments: delta
                 });
 
-            } else if (type === "response.function_call_arguments.done") {
-
-                const idx = Number.isInteger(data.output_index) ? data.output_index : 0;
-                const tracked = (data.item_id && items.get(data.item_id)) || items.get(`idx:${idx}`) || calls[idx];
-
-                if (tracked && typeof data.arguments === "string") {
-                    tracked.arguments = data.arguments;
-                }
-
             } else if (type === "response.completed" || type === "response.incomplete") {
 
-                return this.parseResponse(data.response || {}, request);
+                const state = type === "response.completed" ? "completed" : "incomplete";
+                if (data.response?.status !== state) {
+                    throw new ProviderError(`${this.name} sent an invalid terminal response`, {
+                        provider: this.name, code: "invalid_response", retryable: false
+                    });
+                }
+                if (state === "incomplete") {
+                    if (data.response.incomplete_details?.reason !== "max_output_tokens" || !Array.isArray(data.response.output)) {
+                        throw new ProviderError(`${this.name} did not complete the response`, {
+                            provider: this.name, code: "incomplete_response", retryable: false
+                        });
+                    }
+                    /* Partial function arguments must never become runnable calls. */
+                    return this.parseResponse({
+                        ...data.response,
+                        output: data.response.output.filter(item => item?.type === "message")
+                    }, request);
+                }
+                return this.parseResponse(data.response, request);
 
             } else if (type === "response.failed") {
 
@@ -353,15 +352,8 @@ class OpenAIResponsesProvider extends LLMProvider {
             }
         }
 
-        const collectedCalls = calls.filter(item => item && item.name);
-
-        /* the stream ended without response.completed: keep what arrived */
-        return chatResponse({
-            model: request.model,
-            provider: this.name,
-            text,
-            toolCalls: collectedCalls,
-            finishReason: collectedCalls.length > 0 ? "tool_calls" : "length"
+        throw new ProviderError(`${this.name} stream ended without a terminal response`, {
+            provider: this.name, code: "incomplete_stream", retryable: true
         });
     }
 }

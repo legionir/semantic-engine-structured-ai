@@ -15,11 +15,20 @@
 
 const core = require("../../../agent");
 const path = require("path");
+const { createHash } = require("node:crypto");
 const fs = require("fs");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const { maskDeep } = core.EventRedactor;
 const workspaceTools = core.McpWorkspaceTools;
+
+
+function readConfig(file) {
+
+    const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+    const revision = createHash("sha256").update(JSON.stringify([file, text])).digest("hex");
+    return { text: text ?? `${JSON.stringify({ mcpServers: {} }, null, 2)}\n`, revision };
+}
 
 
 module.exports = async function McpRoutes(shared, request) {
@@ -52,11 +61,7 @@ module.exports = async function McpRoutes(shared, request) {
         /* P4-02: ?target=user is the operator's own file in the data home */
         const target = url.searchParams.get("target") === "user" ? "user" : "workspace";
         const file = target === "user" ? loader.userFile() : loader.workspaceFile(manager.workspaceRoot);
-        const text = fs.existsSync(file)
-            ? fs.readFileSync(file, "utf8")
-            : `${JSON.stringify({ mcpServers: {} }, null, 2)}\n`;
-
-        sendJson(res, 200, { text, path: file, target });
+        sendJson(res, 200, { ...readConfig(file), path: file, target });
         return true;
     }
 
@@ -84,8 +89,22 @@ module.exports = async function McpRoutes(shared, request) {
             const manager = toolRuntime.mcp._manager;
             manager.load();
             const root = manager.workspaceRoot;
-            const target = url.searchParams.get("target") === "user" || body.target === "user" ? "user" : "workspace";
+            const queryTarget = url.searchParams.get("target");
+            const target = body.target;
+            if (!["user", "workspace"].includes(target) || (queryTarget !== null && queryTarget !== target)) {
+                throw Object.assign(new Error("MCP config target must match the original editor destination"), { status: 400 });
+            }
+            if (typeof body.revision !== "string" || !body.revision) {
+                throw Object.assign(new Error("reload the MCP config before saving"), { status: 428 });
+            }
             const file = target === "user" ? loader.userFile() : loader.workspaceFile(root);
+            const snapshot = readConfig(file);
+            const checkRevision = revision => {
+                if (revision !== body.revision) {
+                    throw Object.assign(new Error("MCP config changed; reload it before saving"), { status: 409 });
+                }
+            };
+            checkRevision(snapshot.revision);
 
             /* P4-01: a repository file may never reference the secret store */
             if (
@@ -113,7 +132,7 @@ module.exports = async function McpRoutes(shared, request) {
                 normalized.set(name, checked);
             }
 
-            const previousDocument = loader.readJsonFile(file) || { mcpServers: {} };
+            const previousDocument = JSON.parse(snapshot.text);
             const previousEntries = new Map(loader.entriesOf(previousDocument));
             for (const [name, definition] of entries) {
                 const previous = previousEntries.get(name);
@@ -127,8 +146,11 @@ module.exports = async function McpRoutes(shared, request) {
                 }
             }
 
+            /* No await between the last revision check and the atomic replacement. */
+            checkRevision(readConfig(file).revision);
             fs.mkdirSync(path.dirname(file), { recursive: true });
             loader.writePrivateFile(file, `${JSON.stringify(document, null, 2)}\n`);
+            const { revision } = readConfig(file);
             if (target === "user") {
                 loader.changes.emit("change", { file });
             }
@@ -136,7 +158,7 @@ module.exports = async function McpRoutes(shared, request) {
             manager.load();
             await toolRuntime.discoverMcpTools({ force: true }).catch(core.LogStore.logs.failed("mcp", "MCP discovery failed"));
 
-            sendJson(res, 200, { ok: true, path: file, target });
+            sendJson(res, 200, { ok: true, path: file, target, revision });
         } catch (error) {
             sendJson(res, error.status || 400, { error: error.message || "invalid MCP config" });
         }

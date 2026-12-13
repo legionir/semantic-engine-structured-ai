@@ -10,7 +10,7 @@
 |   DELETE /api/secrets/:name
 |   GET    /api/mcp/catalog                       entries + prerequisites + installs
 |   POST   /api/mcp/catalog/:id/activate          {inputs, scope, project_id, name}
-|   POST   /api/mcp/catalog/:name/deactivate      {project_id, forget_secrets}
+|   POST   /api/mcp/catalog/:name/deactivate      {project_id | all_projects: true, forget_secrets}
 |   GET    /api/mcp/prerequisites?ids=npx,uvx     the checks, with install hints
 |   POST   /api/mcp/prerequisites/:id/install     {with_deps} start a one-click install
 |   GET    /api/mcp/prerequisites/:id/install     its progress
@@ -207,10 +207,13 @@ module.exports = async function McpPlatformRoutes(shared, request) {
 
             const body = await readBody(req);
 
-            await runtime.policyEngine.enforce("mcp_remove", { name: deactivateName }, "web_console");
+            await runtime.policyEngine.enforce("mcp_remove", {
+                name: deactivateName, project_id: body.project_id, all_projects: body.all_projects === true
+            }, "web_console");
 
             const result = await catalog.deactivate(toolRuntime.mcp._manager, deactivateName, {
                 projectId: body.project_id,
+                allProjects: body.all_projects === true,
                 forgetSecrets: body.forget_secrets === true
             });
 

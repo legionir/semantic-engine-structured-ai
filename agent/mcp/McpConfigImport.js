@@ -32,52 +32,53 @@ const loader = require("./McpConfigLoader");
 /* JSONC → JSON: comments and trailing commas outside strings */
 function stripJsonc(text) {
 
-    let out = "";
+    const out = text.split("");
     let inString = false;
+    let previous = -1;
+    let beforePrevious = -1;
 
     for (let index = 0; index < text.length; index++) {
-
         const char = text[index];
         const next = text[index + 1];
 
         if (inString) {
-            out += char;
-            if (char === "\\") {
-                out += next || "";
-                index++;
-            } else if (char === "\"") {
+            if (char === "\\") index++;
+            else if (char === '"') {
                 inString = false;
+                previous = index;
             }
             continue;
         }
 
-        if (char === "\"") {
-            inString = true;
-            out += char;
-            continue;
-        }
-
-        if (char === "/" && next === "/") {
-            while (index < text.length && text[index] !== "\n") index++;
-            out += "\n";
-            continue;
-        }
-
-        if (char === "/" && next === "*") {
-            index += 2;
-            while (index < text.length && !(text[index] === "*" && text[index + 1] === "/")) {
-                out += text[index] === "\n" ? "\n" : " ";
-                index++;
+        if (char === "/" && (next === "/" || next === "*")) {
+            const start = index;
+            if (next === "*") {
+                const end = text.indexOf("*/", index + 2);
+                if (end === -1) {
+                    const { line, column } = position(text, start);
+                    throw Object.assign(new Error(`unterminated comment at line ${line}, column ${column}`), { status: 400 });
+                }
+                index = end + 1;
+            } else {
+                while (index + 1 < text.length && !/[\r\n]/.test(text[index + 1])) index++;
             }
-            index++;
+            for (let at = start; at <= index; at++) {
+                if (!/[\r\n]/.test(text[at])) out[at] = " ";
+            }
             continue;
         }
 
-        out += char;
+        if (/[ \t\r\n]/.test(char)) continue;
+        if ((char === "}" || char === "]") && text[previous] === "," &&
+            beforePrevious >= 0 && !/[\[{},:]/.test(text[beforePrevious])) {
+            out[previous] = " ";
+        }
+        if (char === '"') inString = true;
+        beforePrevious = previous;
+        previous = index;
     }
 
-    /* a comma before } or ] — outside strings, since strings are intact */
-    return out.replace(/,(\s*[}\]])/g, "$1");
+    return out.join("");
 }
 
 

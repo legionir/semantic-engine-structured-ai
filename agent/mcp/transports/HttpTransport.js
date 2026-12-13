@@ -19,6 +19,8 @@ const protocol = require("../protocol");
 |--------------------------------------------------------------------------
 */
 
+const MAX_POST_RESPONSE_BYTES = 16 * 1024 * 1024;
+
 const DEFAULT_PATHS = [
     "/mcp",
     "/"
@@ -261,7 +263,8 @@ class HttpTransport {
         const body =
             JSON.stringify(message);
 
-        return new Promise((resolve, reject) => {
+        let deadline;
+        const result = new Promise((resolve, reject) => {
 
             const request =
                 agentFor(this.endpoint).request(
@@ -271,15 +274,14 @@ class HttpTransport {
 
                         headers: this.headers({
                             "content-length": Buffer.byteLength(body)
-                        }),
-
-                        timeout: timeoutMs
+                        })
                     },
                     response => {
 
+                        response.once("error", reject);
                         if (response.statusCode === 401) {
 
-                            response.resume();
+                            response.destroy();
 
                             const error =
                                 new Error(
@@ -296,6 +298,12 @@ class HttpTransport {
 
                             reject(error);
 
+                            return;
+                        }
+
+                        if (response.statusCode < 200 || response.statusCode >= 300) {
+                            response.destroy();
+                            reject(new Error(`MCP server "${this.name}" answered HTTP ${response.statusCode}.`));
                             return;
                         }
 
@@ -330,16 +338,11 @@ class HttpTransport {
                     }
                 );
 
-            request.on("timeout", () => {
-
+            deadline = setTimeout(() => {
+                reject(new Error(`MCP request to "${this.name}" timed out after ${timeoutMs}ms.`));
                 request.destroy();
-
-                reject(
-                    new Error(
-                        `MCP request "${message.method}" to "${this.name}" timed out after ${timeoutMs}ms.`
-                    )
-                );
-            });
+            }, timeoutMs);
+            deadline.unref?.();
 
             request.on("error", error => {
 
@@ -354,6 +357,7 @@ class HttpTransport {
 
             request.end();
         });
+        return result.finally(() => clearTimeout(deadline));
     }
 
 
@@ -361,7 +365,7 @@ class HttpTransport {
 
         const chunks = [];
 
-        response.on("data", chunk => chunks.push(chunk));
+        this.readPostBody(response, chunk => chunks.push(chunk), reject);
 
         response.on("end", () => {
 
@@ -373,21 +377,8 @@ class HttpTransport {
             | and there is nothing to parse.
             */
 
-            if (response.statusCode === 202 || text.trim() === "") {
-
-                resolve(undefined);
-
-                return;
-            }
-
-            if (response.statusCode >= 400) {
-
-                reject(
-                    new Error(
-                        `MCP server "${this.name}" answered ${response.statusCode}: ${text.slice(0, 300)}`
-                    )
-                );
-
+            if (text.trim() === "") {
+                this.settle(null, message, resolve, reject);
                 return;
             }
 
@@ -477,7 +468,7 @@ class HttpTransport {
                 text => this.diagnose(text)
             );
 
-        response.on("data", chunk => decoder.push(chunk));
+        this.readPostBody(response, chunk => decoder.push(chunk), reject);
 
         response.on("end", () => {
 
@@ -490,7 +481,7 @@ class HttpTransport {
             | a notification, which has no id to wait for.
             */
 
-            if (message.id === undefined) {
+            if (!protocol.isRequest(message)) {
 
                 resolve(undefined);
 
@@ -506,21 +497,34 @@ class HttpTransport {
     }
 
 
+    readPostBody(response, consume, reject) {
+
+        let bytes = 0;
+        response.on("data", chunk => {
+            bytes += chunk.length;
+            if (bytes > MAX_POST_RESPONSE_BYTES) {
+                reject(new Error(`MCP response from "${this.name}" exceeded the byte limit.`));
+                response.destroy();
+                return;
+            }
+            consume(chunk);
+        });
+    }
+
+
     settle(payload, message, resolve, reject) {
 
-        const envelope =
-            Array.isArray(payload)
-                ? payload.find(
-                    item =>
-                        protocol.isResponse(item) &&
-                        item.id === message.id
-                )
-                : payload;
+        if (!protocol.isRequest(message)) {
+            resolve(undefined);
+            return;
+        }
+
+        const envelope = (Array.isArray(payload) ? payload : [payload]).find(
+            item => protocol.isResponse(item) && item.id === message.id
+        );
 
         if (!envelope) {
-
-            resolve(undefined);
-
+            reject(new Error(`MCP server "${this.name}" did not return the expected response.`));
             return;
         }
 

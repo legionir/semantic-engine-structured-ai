@@ -20,6 +20,35 @@ const https = require("https");
 const settings = require("../config");
 
 
+const DEFAULT_RESPONSE_BYTES = 32 * 1024 * 1024;
+
+async function* boundedBody(source, maxBytes, cleanup) {
+
+    let bytes = 0;
+    try {
+        if (!source) return;
+        for await (const chunk of source) {
+            bytes += chunk.byteLength;
+            if (bytes > maxBytes) {
+                throw Object.assign(new Error("provider response exceeded its byte limit"), { retryable: false });
+            }
+            yield chunk;
+        }
+    } finally {
+        cleanup();
+    }
+}
+
+
+async function bodyText(chunks) {
+
+    const decoder = new TextDecoder();
+    const text = [];
+    for await (const chunk of chunks) text.push(decoder.decode(chunk, { stream: true }));
+    return text.join("") + decoder.decode();
+}
+
+
 function timeoutError(timeoutMs) {
 
     const error = new Error(`the request timed out after ${timeoutMs} ms`);
@@ -57,7 +86,7 @@ function sanitizeProxyError(error) {
 }
 
 
-function requestThroughProxy({ method, url, headers, body, signal, timeoutMs }, proxyUrl) {
+function requestThroughProxy({ method, url, headers, body, signal, timeoutMs, maxResponseBytes }, proxyUrl) {
 
     const targetUrl = new URL(url);
     const protocol = targetUrl.protocol === "https:" ? https : http;
@@ -127,22 +156,8 @@ function requestThroughProxy({ method, url, headers, body, signal, timeoutMs }, 
                     const value = response.headers[String(name).toLowerCase()];
                     return Array.isArray(value) ? value.join(", ") : value || null;
                 },
-                async text() {
-                    const chunks = [];
-                    try {
-                        for await (const chunk of response) chunks.push(Buffer.from(chunk));
-                        return Buffer.concat(chunks).toString("utf8");
-                    } finally {
-                        cleanup();
-                    }
-                },
-                body: (async function* () {
-                    try {
-                        for await (const chunk of response) yield chunk;
-                    } finally {
-                        cleanup();
-                    }
-                })()
+                text: () => bodyText(boundedBody(response, maxResponseBytes, cleanup)),
+                body: boundedBody(response, maxResponseBytes, cleanup)
             });
         });
 
@@ -176,13 +191,13 @@ function requestThroughProxy({ method, url, headers, body, signal, timeoutMs }, 
 
 const httpTransport = {
 
-    async request({ method = "POST", url, headers = {}, body, signal, timeoutMs = 0 }) {
+    async request({ method = "POST", url, headers = {}, body, signal, timeoutMs = 0, maxResponseBytes = DEFAULT_RESPONSE_BYTES }) {
 
         const proxyUrl = settings.get("AGENT_PROXY_URL");
 
         if (proxyUrl) {
             return requestThroughProxy(
-                { method, url, headers, body, signal, timeoutMs },
+                { method, url, headers, body, signal, timeoutMs, maxResponseBytes },
                 proxyUrl
             );
         }
@@ -260,30 +275,8 @@ const httpTransport = {
 
             header: name => response.headers.get(name),
 
-            async text() {
-
-                try {
-                    return await response.text();
-                } finally {
-                    cleanup();
-                }
-            },
-
-            body: (async function* () {
-
-                try {
-
-                    if (response.body) {
-
-                        for await (const chunk of response.body) {
-                            yield chunk;
-                        }
-                    }
-
-                } finally {
-                    cleanup();
-                }
-            })()
+            text: () => bodyText(boundedBody(response.body, maxResponseBytes, cleanup)),
+            body: boundedBody(response.body, maxResponseBytes, cleanup)
         };
     }
 };

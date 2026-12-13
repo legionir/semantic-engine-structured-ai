@@ -186,16 +186,17 @@ async function getJson(url) {
             url: safeUrl,
             method: "GET",
             headers: { accept: "application/json", "mcp-protocol-version": "2025-06-18" },
+            maxResponseBytes: maxResponseBytes(),
             timeoutMs: oauthTimeoutMs()
         });
     } catch {
         return null;
     }
 
-    if (response.status < 200 || response.status >= 300) return null;
-
     try {
-        return parseBoundedJson(await response.text(), "OAuth metadata");
+        const text = await response.text();
+        if (response.status < 200 || response.status >= 300) return null;
+        return parseBoundedJson(text, "OAuth metadata");
     } catch {
         return null;
     }
@@ -224,6 +225,7 @@ async function postForm(url, fields, { clientId, clientSecret, authMethod } = {}
         method: "POST",
         headers,
         body: body.toString(),
+        maxResponseBytes: maxResponseBytes(),
         timeoutMs: oauthTimeoutMs()
     });
     const text = await response.text();
@@ -360,6 +362,7 @@ async function register(endpoints, redirectUri, scopes) {
                 token_endpoint_auth_method: "none",
                 ...(scopes && scopes.length ? { scope: scopes.join(" ") } : {})
             }),
+            maxResponseBytes: maxResponseBytes(),
             timeoutMs: oauthTimeoutMs()
         });
     } catch (error) {
