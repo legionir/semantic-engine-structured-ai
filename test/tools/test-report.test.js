@@ -96,6 +96,55 @@ test("node --test summary, jest, mocha and the N/M passed line are read", () => 
 });
 
 
+test("TAP directives fill the plan without counting as executed tests", () => {
+    const empty = report("TAP version 13\n1..2\nok 1 - a # SKIP disabled\nnot ok 2 - b # TODO later\n");
+    assert.equal(empty.verdict, "fail");
+    assert.equal(empty.planned, 2);
+    assert.equal(empty.executed, 0);
+    assert.equal(empty.skipped, 1);
+    assert.equal(empty.todo, 1);
+    assert.equal(empty.failed, 0);
+    assert.deepEqual(empty.reasons, ["no tests ran"]);
+
+    const mixed = report("TAP version 13\nok 1 - a # skip disabled\nok 2 - b\n1..2\n");
+    assert.equal(mixed.verdict, "pass");
+    assert.equal(mixed.executed, 1);
+    assert.equal(mixed.tests, 2);
+    assert.equal(report("TAP version 13\n1..0 # SKIP nothing to run\n").verdict, "fail");
+    assert.equal(report("TAP version 13\nok 1 - a\n1..1\nBail out!\n").verdict, "fail");
+});
+
+
+test("skip-only or incomplete summaries are not passing", () => {
+    for (const text of [
+        "ℹ tests 2\nℹ pass 0\nℹ skipped 1\nℹ todo 1\n",
+        "Tests: 2 skipped, 2 total\n",
+        "  2 pending\n",
+        "0/0 passed\n"
+    ]) {
+        const result = report(text);
+        assert.equal(result.verdict, "fail", text);
+        assert.equal(result.executed, 0, text);
+        assert.match(result.reasons.join(" "), /no tests ran/);
+    }
+    assert.equal(report("# tests 2\n# pass 1\n").verdict, "fail");
+});
+
+
+test("an oversized split line is discarded without splicing streams or reading its suffix", () => {
+    const tally = TestReport.createTally();
+    tally.push("TAP version 13\n");
+    tally.push("ok 1 - " + "x".repeat(64 * 1024));
+    for (let chunk = 0; chunk < 30; chunk++) tally.push("x".repeat(8192));
+    tally.push("# harmless ending\n1..1\nok 1 - short\n");
+    tally.push("diagnostic\n", "stderr");
+    const out = tally.finish({ exitCode: 0, command: "node --test" });
+    assert.equal(out.verdict, "fail");
+    assert.equal(out.executed, 1);
+    assert.match(out.reasons.join(" "), /parser limit/);
+});
+
+
 test("terminal_exec: a real green node --test run is pass; other commands carry no report", async () => {
     write("green.test.js", "const test = require('node:test'); test('a', () => {}); test('b', () => {});\n");
     const result = await Foreground.terminal_exec({ command: "node --test --test-reporter=tap green.test.js" }, undefined);
