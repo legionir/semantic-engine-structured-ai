@@ -24,6 +24,7 @@
 const fs = require("fs");
 const { spawn } = require("child_process");
 const Swap = require("./UpdateSwap");
+const { confirmationStatus } = require("./UpdateConfirmation");
 
 const TIMING = Object.freeze({ exitMs: 60000, confirmMs: 180000, pollMs: 250 });
 
@@ -58,7 +59,12 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 function start() {
 
     const out = fs.openSync(job.server_log, "a");
-    const child = spawn(job.node, job.args, { cwd: job.cwd, env: process.env, detached: true, stdio: ["ignore", out, out], windowsHide: true });
+    let child;
+    try {
+        child = spawn(job.node, job.args, { cwd: job.cwd, env: process.env, detached: true, stdio: ["ignore", out, out], windowsHide: true });
+    } finally {
+        fs.closeSync(out);
+    }
     const watched = { child, exited: null };
 
     child.on("exit", code => {
@@ -87,6 +93,8 @@ function signal(target) {
 
 function stop(child) {
 
+    if (!Number.isSafeInteger(child.pid) || child.pid <= 0) return;
+
     /* its process group first; no group (Windows): the process */
     for (const target of [-child.pid, child.pid]) {
         if (signal(target)) return;
@@ -107,23 +115,68 @@ function serverError() {
 }
 
 
-/* started, and confirmed by the new server itself; or why not */
+/* Started, and confirmed by the new server itself; or why not. */
 async function confirmed(watched) {
 
     const deadline = Date.now() + TIMING.confirmMs;
 
     while (Date.now() < deadline) {
-        const state = Swap.readState(job.install);
-        if (!state || state.id !== job.id || state.status !== "restarting") return null;
-        if (watched.exited) return `the new server exited (${watched.exited}) before it was up${serverError()}`;
+        if (watched.exited) return { status: "failed", reason: `the new server exited (${watched.exited}) before it was up${serverError()}` };
+        const outcome = confirmationStatus(Swap.readState(job.install), job.id);
+        if (outcome.status === "done") {
+            if (!alive(watched.child.pid)) return { status: "failed", reason: "the new server is not running" };
+            if (job.plan) {
+                try {
+                    if (Swap.git(job.install, ["rev-parse", "HEAD"]) !== job.plan.to.commit) {
+                        return { status: "failed", reason: "the running installation does not match the expected commit" };
+                    }
+                } catch (error) {
+                    return { status: "failed", reason: `the running commit could not be verified: ${error.message}` };
+                }
+            }
+            return outcome;
+        }
+        if (outcome.status !== "waiting") return outcome;
         await sleep(TIMING.pollMs);
     }
 
-    return "the new server did not come up within 3 minutes";
+    return { status: "failed", reason: "the new server did not come up within 3 minutes" };
+}
+
+
+function writeOutcome(original, patch) {
+    const current = Swap.readState(job.install);
+    if (current?.id && current.id !== job.id) return false;
+    Swap.writeState(job.install, { ...original, ...current, ...patch, finished_at: Date.now() });
+    return true;
+}
+
+
+/* Wait until the old process has verified that the supervisor is ready and
+   committed the handoff. Direct non-IPC launches are used by local fixtures. */
+async function handoff() {
+    if (!job.id || !Number.isSafeInteger(job.pid) || job.pid <= 0 || !job.node || !Array.isArray(job.args)) throw new Error("invalid restart job");
+    fs.accessSync(job.node, fs.constants.X_OK);
+    if (!fs.statSync(job.cwd).isDirectory()) throw new Error("invalid restart working directory");
+    fs.closeSync(fs.openSync(job.log, "a"));
+    fs.closeSync(fs.openSync(job.server_log, "a"));
+    if (!process.send) return true;
+    return new Promise(resolve => {
+        process.once("disconnect", () => resolve(false));
+        process.once("message", message => {
+            resolve(message?.id === job.id && message?.start === true);
+            if (process.connected) process.disconnect();
+        });
+        process.send({ ready: true, id: job.id });
+    });
 }
 
 
 async function main() {
+
+    if (!await handoff()) return;
+    const original = Swap.readState(job.install);
+    if (confirmationStatus(original, job.id).status !== "waiting") throw new Error("the active restart job was not recorded");
 
     log(`waiting for pid ${job.pid} to exit`);
 
@@ -131,8 +184,12 @@ async function main() {
 
     if (alive(job.pid)) {
         log("the old server did not exit; nothing was changed");
-        Swap.patchState(job.install, { status: "failed", error: "the old server did not exit", finished_at: Date.now() });
+        writeOutcome(original, { status: "failed", error: "the old server did not exit" });
         return;
+    }
+
+    if (confirmationStatus(Swap.readState(job.install), job.id).status !== "waiting") {
+        throw new Error("the restart state changed before the switch");
     }
 
     if (job.plan) {
@@ -141,39 +198,58 @@ async function main() {
             log(`switched to ${job.plan.to.commit}`);
         } catch (error) {
             log(`the switch failed: ${error.message}`);
-            Swap.patchState(job.install, { status: "failed", error: `the new version could not be put in place: ${error.message}`, finished_at: Date.now() });
+            writeOutcome(original, { status: "failed", error: `the new version could not be put in place: ${error.message}` });
             start();
             return;
         }
     }
 
     let watched = start();
-    let failure = await confirmed(watched);
+    let outcome = await confirmed(watched);
 
-    if (failure && !job.plan) {
+    if (outcome.status === "failed" && !job.plan && confirmationStatus(Swap.readState(job.install), job.id).status === "waiting") {
         /* a plain restart has nothing to go back to: one more try */
-        log(`${failure}; trying once more`);
+        log(`${outcome.reason}; trying once more`);
         if (!watched.exited) stop(watched.child);
         await sleep(2000);
         watched = start();
-        failure = await confirmed(watched);
-        if (failure) Swap.patchState(job.install, { status: "failed", error: failure, finished_at: Date.now() });
-    } else if (failure) {
-        log(failure);
-        if (!watched.exited) stop(watched.child);
-        await sleep(500);
-        try {
-            Swap.rollback(job.install, job.plan);
-            Swap.patchState(job.install, { status: "rolled_back", error: failure, finished_at: Date.now() });
-            log(`rolled back to ${job.plan.from.commit}`);
-        } catch (error) {
-            Swap.patchState(job.install, { status: "failed", error: `${failure}; the rollback failed too: ${error.message}`, finished_at: Date.now() });
-            log(`the rollback failed: ${error.message}`);
-        }
-        start();
+        outcome = await confirmed(watched);
     }
 
-    log(failure ? "finished after a failure" : "the server is up");
+    if (outcome.status === "done") {
+        if (job.plan && !writeOutcome(original, { applied_commit: job.plan.to.commit })) {
+            log("the restart state changed after confirmation; leaving the newer job alone");
+            return;
+        }
+        log("the server is up");
+        return;
+    }
+    if (outcome.status === "superseded") {
+        log(`${outcome.reason}; leaving the newer job alone`);
+        return;
+    }
+    log(outcome.reason);
+    if (!job.plan) {
+        writeOutcome(original, { status: "failed", error: outcome.reason });
+        return;
+    }
+
+    if (!watched.exited) stop(watched.child);
+    await sleep(500);
+    if (confirmationStatus(Swap.readState(job.install), job.id).status === "superseded") {
+        log("the restart state changed before rollback; leaving the newer job alone");
+        return;
+    }
+    try {
+        Swap.rollback(job.install, job.plan);
+        writeOutcome(original, { status: "rolled_back", applied_commit: job.plan.from.commit, error: outcome.reason });
+        log(`rolled back to ${job.plan.from.commit}`);
+    } catch (error) {
+        writeOutcome(original, { status: "failed", error: `${outcome.reason}; the rollback failed too: ${error.message}` });
+        log(`the rollback failed: ${error.message}`);
+    }
+    start();
+    log("finished after a failure");
 }
 
 

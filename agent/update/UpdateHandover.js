@@ -19,7 +19,7 @@ const { spawn } = require("child_process");
 const BestEffort = require("../runtime/BestEffort");
 const Swap = require("./UpdateSwap");
 
-const TIMING = Object.freeze({ pollMs: 1000, stopGraceMs: 60000, closeMs: 10000 });
+const TIMING = Object.freeze({ pollMs: 1000, stopGraceMs: 60000, closeMs: 10000, supervisorMs: 5000 });
 
 
 /* until nothing runs; with stopRunning, the running tasks are stopped first */
@@ -66,24 +66,30 @@ async function restart(manager, job, plan, previous) {
     const mode = manager.restartMode();
     const handle = manager.attached;
 
-    manager.phase("restarting", mode === "exit" ? "the service manager starts it again" : "a new process starts it");
-    manager.hooks.pause?.();
+    const child = mode === "spawn" ? await prepareSupervisor(manager, job, plan, handle) : null;
+    try {
+        if (job.cancelled) throw Object.assign(new Error("cancelled"), { cancelled: true });
+        manager.phase("restarting", mode === "exit" ? "the service manager starts it again" : "a new process starts it");
+        manager.hooks.pause?.();
 
-    /* everything that can fail is done before the server closes */
-    const supervisor = mode === "spawn" ? supervisorJob(manager, job, plan, handle) : null;
+        const kept = plan ? null : previous;
+        Swap.writeState(manager.install, { id: job.id, kind: job.kind, status: "restarting", mode, boots: 0, plan, selected_commit: job.selected_commit, applied_commit: null, ...(kept ? { previous: kept } : {}), at: Date.now() });
+        if (child) await new Promise((resolve, reject) => child.send({ id: job.id, start: true }, error => error ? reject(error) : resolve()));
 
-    /* a plain restart keeps what a rollback would undo */
-    const kept = plan ? null : previous;
+        await Promise.race([BestEffort.settle(Promise.resolve().then(() => handle.close())), new Promise(resolve => setTimeout(resolve, TIMING.closeMs))]);
 
-    Swap.writeState(manager.install, { id: job.id, kind: job.kind, status: "restarting", mode, boots: 0, plan, ...(kept ? { previous: kept } : {}), at: Date.now() });
-
-    await Promise.race([BestEffort.settle(Promise.resolve(handle.close())), new Promise(resolve => setTimeout(resolve, TIMING.closeMs))]);
-
-    if (supervisor) {
-        const child = spawn(process.execPath, supervisor.args, { cwd: manager.install, env: supervisor.env, detached: true, stdio: "ignore", windowsHide: true });
-        child.unref();
-        handle.exit(0);
-        return;
+        if (child) {
+            child.unref();
+            handle.exit(0);
+            return;
+        }
+    } catch (error) {
+        if (child?.connected) child.disconnect();
+        const state = Swap.readState(manager.install);
+        if (state?.id === job.id && state.status === "restarting") {
+            Swap.writeState(manager.install, { ...state, status: "failed", error: error.message, finished_at: Date.now() });
+        }
+        throw error;
     }
 
     if (plan) {
@@ -98,6 +104,42 @@ async function restart(manager, job, plan, previous) {
 }
 
 
+/* Confirm the detached supervisor can start before closing the serving process. */
+async function prepareSupervisor(manager, job, plan, handle) {
+    const supervisor = supervisorJob(manager, job, plan, handle);
+    const child = spawn(process.execPath, supervisor.args, {
+        cwd: manager.install, env: supervisor.env, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true
+    });
+    try {
+        await new Promise((resolve, reject) => {
+            const clean = () => {
+                clearTimeout(timer);
+                child.off("exit", exit);
+                child.off("message", message);
+                child.off("error", fail);
+            };
+            const fail = error => { clean(); reject(error); };
+            const exit = code => fail(new Error(`restart supervisor exited before handoff (${code})`));
+            const message = value => {
+                if (value?.id !== job.id || value?.ready !== true) return;
+                clean();
+                resolve();
+            };
+            const timer = setTimeout(() => fail(new Error("restart supervisor did not report ready")), TIMING.supervisorMs);
+            child.on("error", error => manager.log("error", `restart supervisor: ${error.message}`));
+            child.once("error", fail);
+            child.on("exit", exit);
+            child.on("message", message);
+        });
+        return child;
+    } catch (error) {
+        if (child.connected) child.disconnect();
+        if (child.pid && child.exitCode === null) child.kill();
+        throw error;
+    }
+}
+
+
 /* the supervisor's files, the old code copied: { args, env } to start it with */
 function supervisorJob(manager, job, plan, handle) {
 
@@ -106,7 +148,7 @@ function supervisorJob(manager, job, plan, handle) {
 
     fs.mkdirSync(bin, { recursive: true });
 
-    for (const file of ["UpdateSwap.js", "restart-supervisor.js"]) {
+    for (const file of ["UpdateSwap.js", "UpdateConfirmation.js", "restart-supervisor.js"]) {
         fs.copyFileSync(path.join(__dirname, file), path.join(bin, file));
     }
 

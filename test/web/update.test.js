@@ -296,6 +296,35 @@ async function main() {
         assert.strictEqual(view.latest.total, 1);
     });
 
+    await test("only an explicitly approved, verified revision may stage an update", async () => {
+        const repo = fixture();
+        const from = repo.head();
+        const { updater, handle } = manager(repo.install);
+        const approved = repo.push("approved candidate", { "notes.txt": "approved" });
+        await updater.check();
+        assert.throws(() => updater.begin("update"), /full approved commit/);
+        assert.throws(() => updater.begin("update", { expectedCommit: approved.slice(0, 7) }), /full approved commit/);
+        repo.push("new candidate", { "notes.txt": "new" });
+        updater.begin("update", { expectedCommit: approved });
+        await finished(updater, handle);
+        const result = updater.view().last;
+        assert.match(result.error, /confirm the new commit/);
+        assert.equal(result.selected_commit, approved);
+        assert.equal(result.applied_commit, null);
+        assert.equal(repo.head(), from);
+        assert.equal(handle.closed, 0);
+        assert.equal(fs.existsSync(path.join(repo.install, ".update", "stage")), false);
+    });
+
+    await test("supervisor confirmation belongs to the same job and requires explicit done", () => {
+        const { confirmationStatus } = require(path.join(REPO, "agent", "update", "UpdateConfirmation"));
+        assert.equal(confirmationStatus(null, "one").status, "failed");
+        assert.equal(confirmationStatus({ id: "two", status: "done" }, "one").status, "superseded");
+        assert.equal(confirmationStatus({ id: "one", status: "failed" }, "one").status, "failed");
+        assert.equal(confirmationStatus({ id: "one", status: "restarting" }, "one").status, "waiting");
+        assert.equal(confirmationStatus({ id: "one", status: "done" }, "one").status, "done");
+    });
+
     await test("apply (exit mode): tried first, waits for the running task, switches, exits 75; the new boot confirms and can go back", async () => {
 
         const repo = fixture();
@@ -308,8 +337,8 @@ async function main() {
         const to = repo.push("new version", { "notes.txt": "new" });
 
         await updater.check();
-        updater.begin("update");
-        assert.throws(() => updater.begin("update"), /already in progress/);
+        updater.begin("update", { expectedCommit: updater.view().latest.commit });
+        assert.throws(() => updater.begin("update", { expectedCommit: to }), /already in progress/);
 
         await until(() => updater.job?.phase === "waiting", 30000, "the waiting phase");
         assert.strictEqual(fs.existsSync(path.join(repo.install, ".update", "stage", "bin", "agent.js")), true, "the stage holds the new version");
@@ -333,7 +362,10 @@ async function main() {
 
         /* the new server */
         assert.ok(Swap.bootGuard(repo.install, { exit: () => assert.fail("no exit") }));
-        assert.strictEqual(Swap.confirm(repo.install).status, "done");
+        assert.strictEqual(Swap.confirm(repo.install, "wrong-job"), null);
+        assert.strictEqual(Swap.confirm(repo.install, state.id).status, "done");
+        assert.strictEqual(Swap.readState(repo.install).selected_commit, to);
+        assert.strictEqual(Swap.readState(repo.install).applied_commit, to);
         assert.strictEqual(fs.existsSync(path.join(repo.install, ".update", "stage")), false, "the stage is removed");
 
         const next = manager(repo.install);
@@ -357,7 +389,7 @@ async function main() {
 
         repo.push("broken", { MODE: "crash\n" });
         await updater.check();
-        updater.begin("update");
+        updater.begin("update", { expectedCommit: updater.view().latest.commit });
         await finished(updater, handle);
 
         assert.strictEqual(handle.exitCode, null);
@@ -378,7 +410,7 @@ async function main() {
 
         repo.push("new", { "notes.txt": "n" });
         await updater.check();
-        updater.begin("update");
+        updater.begin("update", { expectedCommit: updater.view().latest.commit });
         await until(() => updater.job?.phase === "waiting", 30000, "the waiting phase");
         assert.deepStrictEqual(updater.cancel(), { cancelled: true });
         await finished(updater, handle);
@@ -387,7 +419,7 @@ async function main() {
         assert.strictEqual(repo.head(), from);
 
         values.UPDATE_DRAIN_TIMEOUT_S = 1;
-        updater.begin("update");
+        updater.begin("update", { expectedCommit: updater.view().latest.commit });
         await finished(updater, handle);
         assert.match(updater.view().last.error, /still running/);
         assert.strictEqual(handle.exitCode, null);
