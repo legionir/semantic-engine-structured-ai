@@ -114,6 +114,13 @@ function requestThroughProxy({ method, url, headers, body, signal, timeoutMs }, 
 
             response.on("error", cleanup);
 
+            if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
+                response.destroy();
+                cleanup();
+                reject(Object.assign(new Error("provider HTTP redirect refused; use the final endpoint URL"), { retryable: false }));
+                return;
+            }
+
             resolve({
                 status: response.statusCode || 0,
                 header: name => {
@@ -231,6 +238,7 @@ const httpTransport = {
                     body === undefined || body === null || typeof body === "string"
                         ? body
                         : JSON.stringify(body),
+                redirect: "error",
                 signal: controller.signal
             });
 

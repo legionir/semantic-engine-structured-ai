@@ -2,7 +2,6 @@ const http = require("http");
 const https = require("https");
 
 const protocol = require("../protocol");
-const { normalizeEndpoint } = require("./HttpTransport");
 const BestEffort = require("../../runtime/BestEffort");
 
 
@@ -45,6 +44,22 @@ function maskedHeaders(headers) {
     if (keys.length === 0) return undefined;
 
     return Object.fromEntries(keys.map(key => [key, "****"]));
+}
+
+
+
+/* The stream may choose a route, but not a new destination for POSTs. */
+function checkPostUrl(streamUrl, postUrl) {
+
+    if (!postUrl || postUrl.username || postUrl.password || postUrl.hash) {
+        return "the SSE endpoint must be a URL without user info or a fragment";
+    }
+
+    if (postUrl.origin !== streamUrl.origin || !["http:", "https:"].includes(postUrl.protocol)) {
+        return "the SSE endpoint must use the configured stream origin";
+    }
+
+    return null;
 }
 
 
@@ -225,24 +240,40 @@ class SseTransport {
                     new protocol.EventStreamDecoder(
                         event => {
 
+                            if (!this.stream) return;
+
                             if (event.event === "endpoint") {
+
+                                if (this.postUrl) return;
 
                                 try {
 
-                                    this.postUrl =
+                                    const postUrl =
                                         new URL(event.data, this.streamUrl);
+
+                                    const refusal =
+                                        checkPostUrl(this.streamUrl, postUrl);
+
+                                    if (refusal) {
+
+                                        throw new Error(refusal);
+                                    }
+
+                                    this.postUrl =
+                                        postUrl;
 
                                     clearTimeout(timer);
 
                                     resolve(this);
 
-                                } catch (error) {
+                                } catch {
 
                                     clearTimeout(timer);
+                                    this.destroyStream();
 
                                     reject(
                                         new Error(
-                                            `MCP server "${this.name}" sent an unusable endpoint "${event.data}": ${error.message}`
+                                            `MCP server "${this.name}" sent an unusable SSE endpoint.`
                                         )
                                     );
                                 }
@@ -425,6 +456,21 @@ class SseTransport {
 
         return new Promise((resolve, reject) => {
 
+            /* A04: never post to a destination the endpoint check refused */
+            const refusal =
+                checkPostUrl(this.streamUrl, this.postUrl);
+
+            if (refusal) {
+
+                reject(
+                    new Error(
+                        `MCP server "${this.name}": ${refusal}`
+                    )
+                );
+
+                return;
+            }
+
             const request =
                 agentFor(this.postUrl).request(
                     this.postUrl,
@@ -599,5 +645,6 @@ class SseTransport {
 
 
 module.exports = {
-    SseTransport
+    SseTransport,
+    checkPostUrl
 };

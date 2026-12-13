@@ -243,6 +243,19 @@ function unpackToolResult(result) {
 }
 
 
+/* The empty string is a valid text result; null means no text was found. */
+function toolResultText(result) {
+
+    if (typeof result === "string") return result;
+    if (typeof result?.text === "string") return result.text;
+    if (typeof result?.structuredContent?.text === "string") return result.structuredContent.text;
+    if (!Array.isArray(result?.content)) return null;
+
+    const parts = result.content.filter(part => part?.type === "text" && typeof part.text === "string");
+    return parts.length ? parts.map(part => part.text).join("\n") : null;
+}
+
+
 module.exports = {
     PROTOCOL_VERSION,
     CLIENT_INFO,
@@ -254,5 +267,6 @@ module.exports = {
     isRequest,
     response,
     errorResponse,
-    unpackToolResult
+    unpackToolResult,
+    toolResultText
 };
