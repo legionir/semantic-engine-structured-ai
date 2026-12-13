@@ -1,7 +1,7 @@
 .git
 **/node_modules
 **/coverage
-**/projects
+projects
 **/*.log
 **/.env
 **/.env.*
