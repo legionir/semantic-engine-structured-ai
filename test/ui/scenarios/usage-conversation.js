@@ -30,6 +30,18 @@ module.exports = async function UsageConversation({ test, backdrops, card, conso
         }
     };
 
+    await test("Usage CSV separates spreadsheet text, CSV escaping, and numeric cells", async () => {
+        const { usageCsv } = await import("../../../web/public/app/usage-csv.mjs");
+        const csv = usageCsv([{
+            at: 0, project_id: "project,one", run_id: "run-1", turn_id: "turn-1",
+            agent: 'Agent "A"', role: "\rrole", model: "  -preview", prompt_tokens: 50,
+            completion_tokens: "unknown", cached_tokens: 0, estimated: false,
+            duration_ms: 10, sections: { "@heading": 2 }
+        }]);
+        assert.equal(csv.split("\n")[1],
+            `1970-01-01T00:00:00.000Z,"project,one",run-1,turn-1,"Agent ""A""","'\rrole",'  -preview,50,,0,no,10,'@heading:2`);
+    });
+
     await test("Usage: This conversation asks for the turns on screen and counts cancelled apart from failed", async () => {
 
         const started = Date.now() - 5 * 60 * 1000;

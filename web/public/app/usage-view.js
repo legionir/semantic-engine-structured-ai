@@ -16,6 +16,7 @@ import { html, mountInModal } from "./dom.js";
 import { apiRequest } from "./operator-api.js";
 import { formatTokens, plural, sectionLine, tokensText } from "./formatters.js";
 import { SkeletonCards, SkeletonRows } from "./skeleton-view.js";
+import { usageCsv } from "./usage-csv.mjs";
 
 
 export const RANGES = Object.freeze([
@@ -222,26 +223,6 @@ export function UsageBody({ view, actions }) {
         ${views[view.view] ? views[view.view]() : views.model()}
         <p class="muted usage-note">${`~ marks tokens estimated where the endpoint sent no usage. Discussions, reviews and direct chats count too. Kept ${data.retention_days > 0 ? plural(data.retention_days, "day") : "forever"} (USAGE_RETENTION_DAYS).${view.error ? ` · ${view.error}` : ""}`}</p>
     </div>`;
-}
-
-
-/* the requests of the range as CSV, one row per request */
-export function usageCsv(records) {
-
-    const cell = value => {
-        const text = value === null || value === undefined ? "" : String(value);
-        return /[",\n]/.test(text) ? `"${text.replace(/"/g, "\"\"")}"` : text;
-    };
-    const head = ["time", "project", "run_id", "turn_id", "agent", "role", "model", "input_tokens", "output_tokens", "cached_tokens", "estimated", "duration_ms", "input_by_section"];
-
-    const sections = record => record.sections && typeof record.sections === "object"
-        ? Object.entries(record.sections).map(([name, tokens]) => `${name}:${Math.round(tokens)}`).join(";")
-        : "";
-
-    return [head.join(","), ...records.map(record => [
-        new Date(record.at).toISOString(), record.project_id, record.run_id, record.turn_id, record.agent, record.role, record.model,
-        record.prompt_tokens, record.completion_tokens, record.cached_tokens, record.estimated ? "yes" : "no", record.duration_ms, sections(record)
-    ].map(cell).join(","))].join("\n") + "\n";
 }
 
 
