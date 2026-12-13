@@ -176,13 +176,17 @@ async function readChatCompletion(response, { watchdog, onDelta = () => {}, delt
     const calls = [];
     let reasoning = "";
     let finishReason = null;
+    let complete = false;
     let usage = null;
     let model = null;
     let id = null;
 
     for await (const event of readSse(watched(response.body, watchdog))) {
 
-        if (event.data === "[DONE]") break;
+        if (event.data.trim() === "[DONE]") {
+            complete = true;
+            break;
+        }
 
         let chunk;
         try {
@@ -228,6 +232,9 @@ async function readChatCompletion(response, { watchdog, onDelta = () => {}, delt
         if (choice.finish_reason) finishReason = choice.finish_reason;
     }
 
+    if (!complete && !finishReason) {
+        throw Object.assign(new Error("The model stream ended without a terminal response"), { retryable: true });
+    }
     if (deltas) deltas.flush();
     if (calls.length > 0) message.tool_calls = calls.filter(Boolean);
     if (reasoning !== "") message.reasoning_content = reasoning;

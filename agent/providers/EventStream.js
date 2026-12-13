@@ -129,8 +129,12 @@ function parseFrame(frame) {
 async function* decodeEventStream(chunks) {
 
     let buffer = Buffer.alloc(0);
+    let bytes = 0;
 
     for await (const chunk of chunks) {
+
+        bytes += chunk.byteLength;
+        if (bytes > 32 * 1024 * 1024) throw new Error("event stream exceeded the byte limit");
 
         buffer = Buffer.concat([buffer, Buffer.from(chunk)]);
 
@@ -138,6 +142,7 @@ async function* decodeEventStream(chunks) {
 
             const total = buffer.readUInt32BE(0);
 
+            if (total > 2 * 1024 * 1024) throw new Error("event stream frame exceeded the limit");
             if (total < 16) {
                 throw new Error("malformed event-stream frame");
             }

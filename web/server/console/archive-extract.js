@@ -26,6 +26,8 @@ const zlib = require("zlib");
 const { pipeline } = require("stream/promises");
 const { Readable, Transform } = require("stream");
 const BestEffort = core.BestEffort;
+const MAX_ARCHIVE_METADATA_BYTES = 16 * 1024 * 1024;
+const MAX_TAR_RECORD_BYTES = 1024 * 1024;
 
 
 function failure(status, message) {
@@ -123,7 +125,7 @@ class Extraction {
         }
         if (!full) {
             /* drain what the caller would have written */
-            await pipeline(...streams, new Transform({ transform: (chunk, encoding, done) => done() }));
+            await pipeline(...streams, this.counter(), new Transform({ transform: (chunk, encoding, done) => done() }));
             return;
         }
         await fs.promises.mkdir(path.dirname(full), { recursive: true });
@@ -162,7 +164,10 @@ async function extractZip(archive, extraction) {
         if (count === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
             throw failure(400, "ZIP64 archives are not supported; extract it in the terminal (unzip).");
         }
-        if (directoryOffset + directorySize > size) throw failure(400, "The zip archive is damaged.");
+        if (count > extraction.maxEntries || directorySize > MAX_ARCHIVE_METADATA_BYTES) {
+            throw failure(413, "The zip archive exceeds the entry or metadata limit.");
+        }
+        if (directoryOffset + directorySize > size - tailLength + end) throw failure(400, "The zip archive is damaged.");
 
         const directory = await readAt(handle, directoryOffset, directorySize);
         let at = 0;
@@ -201,6 +206,7 @@ async function extractZip(archive, extraction) {
             const local = await readAt(handle, localOffset, 30);
             if (local.length < 30 || local.readUInt32LE(0) !== 0x04034b50) throw failure(400, "The zip archive is damaged.");
             const start = localOffset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
+            if (start + compressed > directoryOffset) throw failure(400, "The zip archive is damaged.");
 
             const streams = [compressed > 0
                 ? fs.createReadStream(archive, { start, end: start + compressed - 1 })
@@ -295,12 +301,16 @@ async function extractTar(stream, extraction) {
 
 async function readEntries(reader, extraction, getLongName, setLongName) {
 
+    let records = 0;
+    let skippedBytes = 0;
     for (;;) {
 
         const header = await reader.read(512);
         if (header.length < 512 || header.every(byte => byte === 0)) break;
 
+        if (++records > extraction.maxEntries) throw failure(413, "The tar archive exceeds the record limit.");
         const size = octal(header, 124, 12);
+        if (!Number.isSafeInteger(size) || size < 0) throw failure(400, "The tar archive has an invalid entry size.");
         const type = String.fromCharCode(header[156] || 48);
         const prefix = field(header, 257, 6).startsWith("ustar") ? field(header, 345, 155) : "";
         const longName = getLongName();
@@ -309,6 +319,15 @@ async function readEntries(reader, extraction, getLongName, setLongName) {
         const padding = (512 - (size % 512)) % 512;
         setLongName(null);
 
+        if (type !== "0" && type !== "7") {
+            skippedBytes += size;
+            if (size > MAX_TAR_RECORD_BYTES || skippedBytes > MAX_ARCHIVE_METADATA_BYTES) {
+                throw failure(413, "The tar archive exceeds the metadata limit.");
+            }
+        }
+        if (size > extraction.maxBytes - extraction.bytes) {
+            throw failure(413, `The archive expands to more than ${extraction.maxBytes} bytes.`);
+        }
         if (type === "L" || type === "x") {
             /* a long name (GNU) or extended header (pax) for the next entry */
             const data = Buffer.concat(await collect(reader.chunks(size)));

@@ -448,6 +448,8 @@ class GeminiProvider extends LLMProvider {
             }
         }
 
+        if (!state.finish) throw new ProviderError(`${this.name} stream ended without a terminal response`, { code: "incomplete_stream", retryable: true });
+
         return this.result(state);
     }
 

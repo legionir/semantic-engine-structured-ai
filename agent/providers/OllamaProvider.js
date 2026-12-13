@@ -335,6 +335,8 @@ class OllamaProvider extends LLMProvider {
             }
         }
 
+        if (!reason) throw new ProviderError(`${this.name} stream ended without a terminal response`, { code: "incomplete_stream", retryable: true });
+
         return chatResponse({
             model,
             provider: this.name,

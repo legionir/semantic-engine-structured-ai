@@ -112,6 +112,7 @@ const GROUPS = [
             "test/providers/tool-protocol.test.js",
             "test/providers/runtime-envelope.test.js",
             "test/providers/streaming.test.js",
+            "test/providers/bounded-streams.test.js",
             "test/providers/model-catalog.test.js",
             "test/providers/provider-catalog.test.js",
             "test/providers/provider-tuning.test.js",

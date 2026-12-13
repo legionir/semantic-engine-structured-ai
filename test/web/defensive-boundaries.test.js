@@ -57,6 +57,18 @@ test("A10: uploads and extraction preserve the first complete publication", asyn
     assert.ok(!fs.readdirSync(root).some(name => name.startsWith(".file-stage-")));
 });
 
+test("A17: archive metadata and skipped records have independent limits", async () => {
+    const archive = path.join(temp, "record-limit.tar");
+    const record = Buffer.alloc(512);
+    record.write("example", 0);
+    record.write("00000000000", 124);
+    record[156] = "2".charCodeAt(0);
+    fs.writeFileSync(archive, Buffer.concat([record, record, Buffer.alloc(512)]));
+    const destination = fs.mkdtempSync(path.join(temp, "bounded-archive-"));
+    await assert.rejects(() => extractArchive(archive, destination, { kind: "tar", maxBytes: 1000, maxEntries: 1 }), { status: 413 });
+    assert.deepEqual(fs.readdirSync(destination), []);
+});
+
 test("A10: retention only ages uploads and bounded reads use the owned file", () => {
     const retention = require("../../agent/persistence/Retention");
     const uploadDir = path.join(root, "upload_tmp");
