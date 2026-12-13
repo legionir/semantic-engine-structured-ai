@@ -368,4 +368,28 @@ module.exports = async function EventsLog({ test, Modal, backdrops, card, consol
         console_.send({ type: "run:status", status: "idle" });
     });
 
+    await test("an accepted extension cannot clear a newer warning for the same run", async () => {
+        const { state } = await import("../../../web/public/app/store.js");
+        const { increaseRunBudget } = await import("../../../web/public/app/panels-controller.js");
+        const realFetch = global.fetch;
+        let finish;
+        global.fetch = (url, options) => String(url) === "/api/runs/extend-budget"
+            ? new Promise(resolve => { finish = resolve; }) : realFetch(url, options);
+        console_.send({ type: "run:start", run_id: "run-budget-fresh", task: "fixture" });
+        console_.send({ type: "run:budget_warning", run_id: "run-budget-fresh", remaining_ms: 100000 });
+        try {
+            const pending = increaseRunBudget();
+            assert.ok(finish);
+            console_.send({ type: "run:budget_warning", run_id: "run-budget-fresh", remaining_ms: 50000 });
+            const latest = state.budgetWarning;
+            finish({ ok: true, status: 200, json: async () => ({ run_id: "run-budget-fresh", deadline_at_ms: 200000 }) });
+            await pending;
+            assert.strictEqual(state.budgetWarning, latest);
+            assert.equal(state.budgetWarning.remaining_ms, 50000);
+        } finally {
+            global.fetch = realFetch;
+            console_.send({ type: "run:status", status: "idle" });
+        }
+    });
+
 };

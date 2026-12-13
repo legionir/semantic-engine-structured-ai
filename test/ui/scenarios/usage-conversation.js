@@ -72,7 +72,7 @@ module.exports = async function UsageConversation({ test, backdrops, card, conso
             assert.ok(since <= started && since > started - 5 * 60 * 1000, "from just before its first message");
 
             console_.reply(url, {
-                retention_days: 90, truncated: false,
+                retention_days: 90, truncated: false, scan_truncated: true,
                 records: [
                     { at: started + 3000, agent: "main_agent", model: "m-1", run_id: "run-conv", turn_id: "turn-c2", cancelled: true, outcome: "aborted", prompt_tokens: 0, completion_tokens: 0 },
                     { at: started + 2500, agent: "main_agent", model: "m-1", run_id: "run-conv", turn_id: "turn-c2", failed: true, outcome: "http 429", prompt_tokens: 0, completion_tokens: 0 },
@@ -85,6 +85,7 @@ module.exports = async function UsageConversation({ test, backdrops, card, conso
             button(modal(), "Refresh").dispatch("click");
 
             await waitFor(() => /Requests\s*3/.test(meters()), { label: "the conversation's totals" });
+            assert.match(modal().textContent, /Totals, tables, and CSV cover only the scanned subset/);
             assert.match(meters(), /1 failed \(429\/timeout\)/);
             assert.match(meters(), /1 cancelled/);
             assert.equal(button(modal(), "This conversation").getAttribute("aria-checked"), "true");

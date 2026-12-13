@@ -153,6 +153,38 @@ async function main() {
         assert.match(css, /html\[data-effective-motion="reduced"\] \.bubble\.typing > span \{ animation: none/, "the dots hold still for reduced motion");
     });
 
+    await test("a late send failure belongs to its chat and never replaces the next draft", async () => {
+        const failure = deferred();
+        replies.set("GET /api/chats", { chats: [CHAT, { id: "c-2", title: "Neighbor" }] });
+        replies.set("GET /api/chats/c-2", { chat: { id: "c-2", title: "Neighbor", messages: [] } });
+        const original = global.fetch;
+        global.fetch = (url, options) => url === "/api/chats/c-1/messages" && options?.method === "POST"
+            ? failure.promise : original(url, options);
+        try {
+            await chat.mountChat(host);
+            const choose = title => [...host.querySelectorAll(".chat-list-item")].find(item => item.textContent.includes(title)).dispatch("click");
+            box().value = "submitted in Thread";
+            host.querySelector(".chat-composer").dispatch("submit");
+            await waitFor(() => host.querySelector(".chat-tool.stop"), { label: "Thread's in-flight request" });
+            box().value = "next draft in Thread";
+            choose("Neighbor");
+            await waitFor(() => host.querySelector(".chat-picker-title").textContent === "Neighbor", { label: "Neighbor selected" });
+            assert.equal(host.querySelector(".chat-tool.stop"), null);
+            box().value = "draft in Neighbor";
+            const previousLists = posted.filter(item => item.url === "/api/chats" && item.method === "GET").length;
+            failure.resolve({ ok: false, status: 500, json: async () => ({ error: "Thread write unavailable" }) });
+            await waitFor(() => posted.filter(item => item.url === "/api/chats" && item.method === "GET").length > previousLists, { label: "refresh after the failed send" });
+            assert.equal(box().value, "draft in Neighbor");
+            assert.doesNotMatch(host.textContent, /Thread write unavailable/);
+            choose("Thread");
+            await waitFor(() => host.querySelector(".chat-error")?.textContent.includes("Thread write unavailable"), { label: "failed send shown back in Thread" });
+            assert.equal(box().value, "next draft in Thread");
+            assert.ok(host.querySelector(".chat-retry"));
+        } finally {
+            global.fetch = original;
+        }
+    });
+
     await test("the Composer shows Stop only when given onStop, and Stop calls it", async () => {
 
         const before = posted.length;

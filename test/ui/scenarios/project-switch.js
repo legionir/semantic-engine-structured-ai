@@ -206,6 +206,28 @@ module.exports = async function ProjectSwitch({ test, console_ }) {
         byId("task").dispatch("input");
     });
 
+    await test("late session response cannot overwrite a returning project generation", async () => {
+        const { refreshSession } = await app("history-controller.js");
+        setCurrentProject("prj-a", { force: true });
+        const realFetch = global.fetch;
+        let finish;
+        global.fetch = (url, options) => url === "/api/sessions/old?projectId=prj-a"
+            ? new Promise(resolve => { finish = resolve; }) : realFetch(url, options);
+        try {
+            const pending = refreshSession("old");
+            assert.ok(finish);
+            setCurrentProject("prj-b");
+            setCurrentProject("prj-a");
+            console_.snapshot({ project_id: "prj-a", status: "idle", messages: [], session: { id: "new" }, conversations: [] });
+            finish({ ok: true, status: 200, json: async () => ({ session: { id: "old", messages: [{ role: "user", content: "late dialog" }] } }) });
+            await pending;
+            assert.equal(state.session?.id, "new");
+            assert.ok(!state.messages.some(message => message.content === "late dialog"));
+        } finally {
+            global.fetch = realFetch;
+        }
+    });
+
     await test("a send from A that fails after the move goes back to A's draft, not B's box", async () => {
 
         setCurrentProject("prj-a", { force: true });
