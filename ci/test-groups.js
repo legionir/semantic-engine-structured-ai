@@ -217,6 +217,7 @@ const GROUPS = [
         files: [
             "test/persistence/journal.test.js",
             "test/persistence/eventstore.test.js",
+            "test/persistence/audit-replay.test.js",
             "test/persistence/project-stores.test.js",
             "test/persistence/repositories.test.js",
             "test/persistence/atomic-saves.test.js",
@@ -313,6 +314,8 @@ const GROUPS = [
             "test/web/routes.test.js",
             "test/web/agents-api.test.js",
             "test/web/static-cache.test.js",
+            "test/web/audit-io.test.js",
+            "test/web/audit-turns.test.js",
             "test/web/console-load.test.js",
             "test/web/reconnect.test.js",
             "test/web/project-concurrency.test.js",

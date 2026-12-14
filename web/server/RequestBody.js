@@ -1,97 +1,65 @@
 "use strict";
 
-/*
-| Request body parsing — EXECUTION_PLAN Phase 23
-|
-| The limit and error messages are part of the Web API contract. Keep the
-| parser independent from routing so every controller receives the same
-| bounded JSON input.
-*/
-
 const defaultMaxBytes = 1_000_000;
 
-/*
-| SA-F-005: a multi-byte UTF-8 character can be split across incoming
-| chunks. `chunk.toString("utf8")` per chunk replaces each orphaned
-| continuation byte with U+FFFD, corrupting the body (a non-ASCII task
-| string becomes mojibake, or the JSON parse fails outright).
-| StringDecoder keeps the incomplete tail of one chunk and prepends it
-| to the next, so decoding is correct across boundaries.
-*/
-
-const { StringDecoder } = require("string_decoder");
-
-
-function readBody(req, { maxBytes = defaultMaxBytes } = {}) {
-
+/* The shared reader counts bytes and never transforms signed bodies. */
+function readBytes(req, { maxBytes = defaultMaxBytes, tooLargeStatus } = {}) {
     return new Promise((resolve, reject) => {
-
-        const decoder = new StringDecoder("utf8");
-        let body = "";
+        const chunks = [];
         let size = 0;
-        let rejected = false;
+        let settled = false;
 
-        const rejectTooLarge = () => {
-
-            if (rejected) {
+        const cleanup = () => {
+            req.removeListener("data", data);
+            req.removeListener("end", end);
+            req.removeListener("error", fail);
+            req.removeListener("aborted", abort);
+            req.removeListener("close", abort);
+        };
+        const fail = error => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            chunks.length = 0;
+            reject(error);
+        };
+        const abort = () => fail(Object.assign(new Error("request body was aborted"), { status: 400 }));
+        const end = () => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            resolve(Buffer.concat(chunks, size));
+        };
+        const data = value => {
+            const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value);
+            size += chunk.length;
+            if (size > maxBytes) {
+                const error = new Error("request body is too large");
+                if (tooLargeStatus !== undefined) error.status = tooLargeStatus;
+                fail(error);
+                req.destroy?.();
                 return;
             }
-
-            rejected = true;
-
-            if (typeof req.destroy === "function") {
-                req.destroy();
-            }
-
-            reject(new Error("request body is too large"));
+            chunks.push(chunk);
         };
 
-        req.on("data", chunk => {
-
-            if (rejected) {
-                return;
-            }
-
-            size += chunk.length;
-
-            if (size > maxBytes) {
-                rejectTooLarge();
-                return;
-            }
-
-            body += decoder.write(chunk);
-        });
-
-        req.on("end", () => {
-
-            if (rejected) {
-                return;
-            }
-
-            body += decoder.end();
-
-            if (body.trim() === "") {
-                resolve({});
-                return;
-            }
-
-            try {
-                resolve(JSON.parse(body));
-            } catch {
-                reject(new Error("request body is not valid JSON"));
-            }
-        });
-
-        req.on("error", error => {
-
-            if (!rejected) {
-                reject(error);
-            }
-        });
+        req.on("end", end);
+        req.on("error", fail);
+        req.on("aborted", abort);
+        req.on("close", abort);
+        if (req.destroyed || req.aborted) abort();
+        else req.on("data", data);
     });
 }
 
+async function readBody(req, options) {
+    const body = (await readBytes(req, options)).toString("utf8");
+    if (body.trim() === "") return {};
+    try {
+        return JSON.parse(body);
+    } catch {
+        throw new Error("request body is not valid JSON");
+    }
+}
 
-module.exports = {
-    readBody
-};
+module.exports = { readBody, readBytes };

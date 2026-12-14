@@ -19,6 +19,7 @@ export const BADGE_TEXT = Object.freeze({
     running: "running",
     awaiting: "awaiting approval",
     done: "done",
+    planned: "planned",
     failed: "failed",
     cancelled: "stopped",
     waiting: "waiting for a slot"

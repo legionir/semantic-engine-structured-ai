@@ -360,6 +360,8 @@ function applySession(session) {
     batch(() => {
 
         resetRun(state, true);
+        state.lastRunError = null;
+        state.planReady = null;
 
         state.messages = normalizeConversationMessages(session.messages);
         state.session = { id: session.id, title: session.title, turns: session.turns };
@@ -370,6 +372,15 @@ function applySession(session) {
             if (event.type !== "session:message") {
                 reduce(state, event);
             }
+        }
+
+        /* The final save precedes publication, so the checkpoint's metadata
+           can be newer than its last ring-buffered event. */
+        const final = session.final_turn;
+        if (final && final.status === session.status && !session.events?.some(event =>
+            event.type === "run:status" && event.turn_id === final.turn_id)) {
+            const frame = { ...final, type: "run:status", project_id: session.project_id || null };
+            reduce(state, frame);
         }
 
         for (const call of session.calls || []) {

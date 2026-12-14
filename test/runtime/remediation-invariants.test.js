@@ -110,32 +110,32 @@ test("a patch failure does not roll back a later edit made by another writer", a
     }
 });
 
-test("job status stays scoped and terminal across successive run IDs", () => {
+test("job status stays scoped and terminal across successive run IDs", async () => {
     const jobs = jobsFor({ runtime: { settings: { get: () => path.join(scratch, "jobs-lifecycle") } } });
-    const id = jobs.create("a", "queued");
+    const id = await jobs.create("a", "queued");
     assert.deepEqual(jobs.get("a", id), { job_id: id, project_id: "a", status: "queued", run_id: null });
     assert.equal(jobs.get("b", id), null);
-    jobs.update(id, "running", "first");
-    jobs.update(id, "queued");
-    jobs.update(id, "running", "second");
-    jobs.update(id, "done");
-    jobs.update(id, "queued");
+    await jobs.update(id, "running", "first");
+    await jobs.update(id, "queued");
+    await jobs.update(id, "running", "second");
+    await jobs.update(id, "done");
+    await jobs.update(id, "queued");
     assert.deepEqual(jobs.get("a", id), { job_id: id, project_id: "a", status: "done", run_id: "second" });
 });
 
 
-test("console job recovery keeps terminal status and restored queue IDs without replaying active runs", () => {
+test("console job recovery keeps terminal status and restored queue IDs without replaying active runs", async () => {
     const runtime = { settings: { get: () => path.join(scratch, "jobs-recovery") } };
     const state = {};
     const jobs = jobsFor({ state, runtime });
     assert.equal(jobsFor({ state, runtime }), jobs, "route and runtime share the same registry");
-    const finished = jobs.create("a", "queued");
-    jobs.update(finished, "running", "finished-run");
-    jobs.update(finished, "done");
-    const restored = jobs.create("a", "queued");
-    const orphan = jobs.create("a", "queued");
-    const active = jobs.create("a", "queued");
-    jobs.update(active, "running", "interrupted-run");
+    const finished = await jobs.create("a", "queued");
+    await jobs.update(finished, "running", "finished-run");
+    await jobs.update(finished, "done");
+    const restored = await jobs.create("a", "queued");
+    const orphan = await jobs.create("a", "queued");
+    const active = await jobs.create("a", "queued");
+    await jobs.update(active, "running", "interrupted-run");
 
     const restarted = jobsFor({ state: {}, runtime });
     restarted.finishRecovery(new Set([restored]));
@@ -145,6 +145,44 @@ test("console job recovery keeps terminal status and restored queue IDs without 
     assert.equal(restarted.get("a", orphan).status, "failed");
     assert.equal(restarted.get("a", active).status, "failed");
     assert.equal(restarted.get("a", active).run_id, "interrupted-run");
+});
+
+
+test("concurrent job admissions are committed in order before they are visible", async t => {
+    const root = path.join(scratch, "jobs-ordered");
+    const runtime = { settings: { get: () => root } };
+    const jobs = jobsFor({ runtime });
+    const AtomicFile = require("../../agent/persistence/AtomicFile");
+    const write = AtomicFile.writeFileAsync;
+    let entered;
+    const started = new Promise(resolve => { entered = resolve; });
+    let allow;
+    const gate = new Promise(resolve => { allow = resolve; });
+    const snapshots = [];
+    t.mock.method(AtomicFile, "writeFileAsync", async (file, json, options) => {
+        const records = JSON.parse(json).records;
+        snapshots.push(records);
+        assert.equal(options.syncDir, true);
+        assert.notEqual(options.fsync, false);
+        if (snapshots.length === 1) {
+            entered(records[0].job_id);
+            await gate;
+            throw new Error("fixture admission write failed");
+        }
+        return write(file, json, options);
+    });
+    const failed = jobs.create("a", "queued");
+    const second = jobs.create("a", "queued");
+    const rejectedId = await started;
+    assert.equal(jobs.get("a", rejectedId), null);
+    assert.equal(snapshots.length, 1);
+    allow();
+    await assert.rejects(failed, /fixture admission write failed/);
+    const admitted = await second;
+    await Promise.all([jobs.update(admitted, "running", "run-1"), jobs.update(admitted, "done")]);
+    assert.deepEqual(snapshots.map(rows => rows[0].status), ["queued", "queued", "running", "done"]);
+    assert.equal(jobsFor({ runtime }).get("a", admitted).run_id, "run-1");
+    assert.equal(jobsFor({ runtime }).get("a", rejectedId), null);
 });
 
 

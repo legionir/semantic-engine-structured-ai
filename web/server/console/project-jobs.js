@@ -6,7 +6,8 @@ const path = require("node:path");
 const core = require("../../../agent");
 
 const MAX_TRACKED = 4096;
-const terminal = new Set(["done", "failed", "cancelled"]);
+const MAX_PENDING_ADMISSIONS = 64;
+const terminal = new Set(["done", "failed", "cancelled", "planned"]);
 const stores = new WeakMap();
 
 function jobFile(shared) {
@@ -35,46 +36,77 @@ function jobsFor(shared) {
     if (jobs) return jobs;
     const file = jobFile(shared);
     let records = readRecords(file);
-    const save = next => {
-        core.AtomicFile.writeFile(file, `${JSON.stringify({ version: 1, records: [...next.values()] })}\n`, { mode: 0o600, syncDir: true });
+    let tail = Promise.resolve();
+    let admissions = 0;
+    /* The queue serializes both the transition and write. Computing a
+       snapshot before its turn would lose concurrent admissions. */
+    const serialize = next => `${JSON.stringify({ version: 1, records: [...next.values()] })}\n`;
+    const options = { mode: 0o600, syncDir: true };
+    const enqueue = change => {
+        const pending = tail.then(change);
+        tail = core.BestEffort.settle(pending);
+        return pending;
+    };
+    const save = async next => {
+        await core.AtomicFile.writeFileAsync(file, serialize(next), options);
         records = next;
     };
-    const update = next => {
+    const update = async next => {
         try {
-            save(next);
+            await save(next);
         } catch (error) {
             records = next;
             core.LogStore.logs.error("task", "Could not persist console job status.", { message: error.message });
         }
     };
     jobs = {
-        create(projectId, status) {
-            const next = new Map(records);
-            if (next.size >= MAX_TRACKED) {
-                for (const record of records.values()) {
-                    if (terminal.has(record.status) && record.finished_at < Date.now() - 3600000) next.delete(record.job_id);
-                }
+        async create(projectId, status) {
+            if (admissions >= MAX_PENDING_ADMISSIONS) {
+                throw Object.assign(new Error("The job tracker is busy. Try again shortly."), { status: 503 });
             }
-            if (next.size >= MAX_TRACKED) throw Object.assign(new Error("The job tracker is full."), { status: 429 });
-            const id = randomUUID();
-            next.set(id, { job_id: id, project_id: projectId, status, run_id: null });
-            save(next);
-            return id;
+            admissions++;
+            try {
+                return await enqueue(async () => {
+                    const next = new Map(records);
+                    if (next.size >= MAX_TRACKED) {
+                        for (const record of records.values()) {
+                            if (terminal.has(record.status) && record.finished_at < Date.now() - 3600000) next.delete(record.job_id);
+                        }
+                    }
+                    if (next.size >= MAX_TRACKED) throw Object.assign(new Error("The job tracker is full."), { status: 429 });
+                    const id = randomUUID();
+                    next.set(id, { job_id: id, project_id: projectId, status, run_id: null });
+                    await save(next);
+                    return id;
+                });
+            } finally {
+                admissions--;
+            }
         },
-        update(id, status, runId) {
-            const job = records.get(id);
-            if (!job || terminal.has(job.status)) return;
-            if (job.status === status && (!runId || job.run_id === runId)) return;
-            const next = new Map(records);
-            next.set(id, { ...job, status: status || job.status, run_id: runId || job.run_id,
-                ...(terminal.has(status) ? { finished_at: Date.now() } : {}) });
-            update(next);
+        update(id, status, runId, errorCode) {
+            if (!id) return;
+            return enqueue(() => {
+                const job = records.get(id);
+                if (!job || terminal.has(job.status)) return;
+                if (job.status === status && (!runId || job.run_id === runId) && !errorCode) return;
+                const next = new Map(records);
+                next.set(id, { ...job, status: status || job.status, run_id: runId || job.run_id,
+                    ...(terminal.has(status) ? { finished_at: Date.now() } : {}),
+                    ...(errorCode ? { error_code: errorCode } : {}) });
+                return update(next);
+            });
         },
         discard(id) {
-            if (!records.has(id)) return;
-            const next = new Map(records);
-            next.delete(id);
-            update(next);
+            if (!id) return;
+            return enqueue(() => {
+                if (!records.has(id)) return;
+                const next = new Map(records);
+                next.delete(id);
+                return update(next);
+            });
+        },
+        flush() {
+            return tail;
         },
         get(projectId, id) {
             const job = records.get(id);
@@ -91,7 +123,11 @@ function jobsFor(shared) {
                 next.set(job.job_id, { ...job, status: "failed", finished_at: Date.now() });
                 changed = true;
             }
-            if (changed) save(next);
+            /* Recovery runs once, before the server can accept requests. */
+            if (changed) {
+                core.AtomicFile.writeFile(file, serialize(next), options);
+                records = next;
+            }
         }
     };
     stores.set(key, jobs);

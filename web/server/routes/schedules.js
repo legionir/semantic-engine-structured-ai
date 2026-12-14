@@ -26,6 +26,7 @@ const core = require("../../../agent");
 const consoleAuth = core.ConsoleAuth;
 const Store = core.ScheduleStore;
 const { sendJson } = require("../Response");
+const { readBytes } = require("../RequestBody");
 
 const JOB_PATH = /^\/api\/schedules\/([^/]+)(?:\/(run|webhook))?$/;
 const HOOK_PATH = /^\/hooks\/schedules\/([^/]+)$/;
@@ -35,21 +36,7 @@ const LIMITS = Object.freeze({ body: 64 * 1024, hook: 1024 * 1024 });
 /* the raw body (the webhook signs its exact bytes) */
 function rawBody(req, maxBytes) {
 
-    return new Promise((resolve, reject) => {
-        const chunks = [];
-        let size = 0;
-        req.on("data", chunk => {
-            size += chunk.length;
-            if (size > maxBytes) {
-                req.destroy();
-                reject(Object.assign(new Error("request body is too large"), { status: 413 }));
-                return;
-            }
-            chunks.push(chunk);
-        });
-        req.on("end", () => resolve(Buffer.concat(chunks)));
-        req.on("error", reject);
-    });
+    return readBytes(req, { maxBytes, tooLargeStatus: 413 });
 }
 
 

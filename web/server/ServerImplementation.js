@@ -2,6 +2,7 @@
 
 const core = require("../../agent");
 const http = require("http");
+const { createHmac, randomBytes } = require("node:crypto");
 const path = require("path");
 
 /*
@@ -267,7 +268,7 @@ function createServer(runtime, options = {}) {
 
     const ctx = {
         DISCUSSION_MODULE,
-        activateSession,
+        activateSession, readSessionReplay: shared.readSessionReplay,
         addMessage: shared.addMessage,
         announcePlan: shared.announcePlan,
         approvalStore,
@@ -314,6 +315,12 @@ function createServer(runtime, options = {}) {
         workspaceRoot: shared.workspaceRoot
     };
 
+
+    const streamKey = randomBytes(32);
+    function streamPrincipal(req, sessionId, queryToken) {
+        const token = requestHeaderToken(req) || queryToken || browserSessions.get(sessionId)?.authority.token;
+        return token ? createHmac("sha256", streamKey).update(token).digest("hex") : sessionId;
+    }
 
     function claimsFor(req, url) {
         const header = requestHeaderToken(req);
@@ -404,9 +411,8 @@ function createServer(runtime, options = {}) {
 
             const { claims, passwordSessionAuthenticated = false, sessionId, queryToken } = claimsFor(req, url);
             const authenticated = Boolean(claims);
-            if (authenticated && sessionId) {
-                req.trackConsoleStream = close => browserSessions.track(sessionId, close);
-            }
+            if (authenticated) req.consoleStreamPrincipal = () => streamPrincipal(req, sessionId, queryToken);
+            if (authenticated && sessionId) req.trackConsoleStream = close => browserSessions.track(sessionId, close);
 
             /* Only a page navigation exchanges its URL credential for a
                cookie. API and preview requests do not mint sessions. */

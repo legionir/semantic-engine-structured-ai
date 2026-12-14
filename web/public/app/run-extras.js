@@ -37,7 +37,7 @@ export function reduceRunExtras(state, event, regions) {
         case "run:status":
             if (event.status !== "running") {
                 state.planReady =
-                    event.plan_mode === true && event.status === "done"
+                    event.plan_mode === true && (event.status === "planned" || event.status === "done")
                         ? { turn_id: event.turn_id || null, project_id: event.project_id || null }
                         : null;
                 regions.add("quality");

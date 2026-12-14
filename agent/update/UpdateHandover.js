@@ -70,7 +70,7 @@ async function restart(manager, job, plan, previous) {
     try {
         if (job.cancelled) throw Object.assign(new Error("cancelled"), { cancelled: true });
         manager.phase("restarting", mode === "exit" ? "the service manager starts it again" : "a new process starts it");
-        manager.hooks.pause?.();
+        await manager.hooks.pause?.();
 
         const kept = plan ? null : previous;
         Swap.writeState(manager.install, { id: job.id, kind: job.kind, status: "restarting", mode, boots: 0, plan, selected_commit: job.selected_commit, applied_commit: null, ...(kept ? { previous: kept } : {}), at: Date.now() });

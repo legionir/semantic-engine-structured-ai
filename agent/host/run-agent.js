@@ -112,7 +112,7 @@ module.exports = function createRunAgent(host) {
                 : null;
 
         runManager.enqueue(context);
-        options.onRunTracked?.(context.runId, "queued");
+        options.onRunTracked?.(context.runId, "queued", { planMode: context.planMode });
 
         try {
 

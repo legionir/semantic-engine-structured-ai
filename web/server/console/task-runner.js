@@ -23,6 +23,7 @@ const createTurnSupport = require("./turn-support");
 const createBackgroundTurns = require("./background-turns");
 const startCheckpoint = require("./turn-checkpoint");
 const { runFlagOptions } = require("./run-flags");
+const { turnOutcome, persistenceError } = require("./turn-outcome");
 
 
 module.exports = function createTaskRunner(shared) {
@@ -188,6 +189,7 @@ module.exports = function createTaskRunner(shared) {
             `turn-${Date.now()}-${(state.turnCounter = (state.turnCounter || 0) + 1)}`;
 
         state.currentTurnId = turn_id;
+        const outcome = turnOutcome(turn_id, runOptions.runFlags);
 
         if (conv) {
             conv.currentTurnId = turn_id;
@@ -235,6 +237,7 @@ module.exports = function createTaskRunner(shared) {
                     task,
 
                     turn_id,
+                    onRunTracked: outcome.track,
 
                     history:
                         state.history,
@@ -258,12 +261,7 @@ module.exports = function createTaskRunner(shared) {
             state.error =
                 action.error || null;
 
-            verdict =
-                action.error
-                    ? "failed"
-                    : runOptions.runFlags && runOptions.runFlags.planMode
-                        ? "planned"
-                        : "done";
+            verdict = outcome.classify({ action, stopRequested: state.stopRequested || conv?.stopRequested });
 
             if (state.answer) {
 
@@ -288,13 +286,8 @@ module.exports = function createTaskRunner(shared) {
 
         } catch (error) {
 
-            /* outside the run's async scope currentRun() is the idle legacy
-               run, so the run's own verdict travels on the error */
-            const cancelled =
-                runtime.isRunCancelled() ||
-                Boolean(error && error.cancelledReason) ||
-                state.stopRequested === true ||
-                Boolean(conv && conv.stopRequested);
+            verdict = outcome.classify({ error, stopRequested: state.stopRequested || conv?.stopRequested });
+            const cancelled = verdict === "cancelled";
 
             state.error = {
                 code:
@@ -308,11 +301,6 @@ module.exports = function createTaskRunner(shared) {
                 retryable: false
             };
 
-            verdict =
-                cancelled
-                    ? "cancelled"
-                    : "failed";
-
             /* the runtime already ended a started run with run:error; only a
                failure before the run started still needs its terminal event */
             if (!error.runTerminalEmitted) {
@@ -320,6 +308,7 @@ module.exports = function createTaskRunner(shared) {
                 runtime.events.emit("run:error", {
                     message: error.message,
                     cancelled,
+                    ...outcome.fields(),
                     ...attribution(projectId)
                 });
             }
@@ -337,21 +326,11 @@ module.exports = function createTaskRunner(shared) {
 
             state.finishedAt = Date.now();
 
-            /* how this turn ended, kept apart from the shared state a turn
-               started while this one unwinds would overwrite */
-            const settled = {
-                status: verdict,
-                answer: state.answer,
-                error: state.error
-            };
-
             if (conv) {
-
                 Object.assign(conv, {
                     answer: state.answer,
                     error: state.error,
                     finishedAt: state.finishedAt,
-                    /* a later background turn of this project continues here */
                     history: state.history.slice()
                 });
             }
@@ -373,72 +352,41 @@ module.exports = function createTaskRunner(shared) {
                 core.LogStore.logs.warn("console", `the git report of a turn could not be made: ${error && error.message}`); /* plan D9 */
             }
 
-            /* only now is the turn over for anyone looking */
+            if (state.stopRequested || conv?.stopRequested) verdict = "cancelled";
             state.status = verdict;
-
-            /* the project is free only now that its turn has unwound: a
-               message sent meanwhile waited in the queue instead of
-               starting a turn this one's ending would then trample */
-            if (conv) {
-                conv.status = settled.status;
-            }
-
-            /* a message queued for this project is the operator's next
-               turn; it goes before the next plan cycle */
-            let next =
-                conv ? projectQueue.takeNext(conv) : null;
-
-            /* the console's own conversation (no project) queues too */
-            let nextProjectId = projectId;
-
-            if (!next && !projectId) {
-                next = projectQueue.takeNext(projectQueue.holderOf(null));
-            }
-
-            if (conv && state.stopRequested) {
-                conv.stopRequested = true;
-            }
-
-            /*
-            | The continuation is the SAME run for the same project: it
-            | inherits the options (projectId, ...) of the run that just
-            | ended. Without them the next cycle silently fell back to the
-            | default project (audit F-002 / AUTO_CONTINUE drops project scope).
-            */
-            if (
-                !next &&
-                !(runOptions.runFlags && runOptions.runFlags.planMode) &&
-                shouldAutoContinue(state, runOptions)
-            ) {
-
-                scheduleNext(continuationTask(), { ...runOptions, kind: "message", fromQueue: false });
-
-            } else if (!next && projectId) {
-
-                /* a message queued in the console view while this project
-                   held the foreground runs once the foreground is free */
-                next = projectQueue.takeNext(projectQueue.holderOf(null), { turnEnded: false });
-                nextProjectId = null;
-            }
-
+            if (conv) conv.status = verdict;
             sweepApprovals(turn_id);
+            state.session.turns = state.session.messages.filter(message => message.role === "user").length;
 
+            let durability;
+            try {
+                durability = saveSession({ strict: true, outcome: outcome.status(state, verdict, "saved") });
+            } catch (error) {
+                durability = "failed";
+                state.status = "failed";
+                state.error = persistenceError;
+                state.session.status = "failed";
+                state.session.final_turn = outcome.status(state, verdict, durability);
+                if (conv) Object.assign(conv, { status: "failed", error: persistenceError });
+                projectQueue.setPaused(projectId, true);
+                core.LogStore.logs.warn("sessions", `could not finalize the console conversation: ${error.message}`);
+            }
+
+            let next = null;
+            let nextProjectId = projectId;
+            if (durability !== "failed") {
+                next = projectQueue.takeNext(conv || projectQueue.holderOf(null));
+                if (!next && shouldAutoContinue(state, runOptions)) {
+                    scheduleNext(continuationTask(), { ...runOptions, kind: "message", fromQueue: false });
+                } else if (!next && projectId) {
+                    next = projectQueue.takeNext(projectQueue.holderOf(null), { turnEnded: false });
+                    nextProjectId = null;
+                }
+            }
             runtime.events.emit("run:status", {
-                status: state.status,
-                answer: state.answer,
-                error: state.error,
-                turn_id,
-                /* P3-03: the panel offers approve / revise for this plan */
-                ...(runOptions.runFlags && runOptions.runFlags.planMode ? { plan_mode: true } : {}),
+                ...outcome.status(state, verdict, durability),
                 ...attribution(projectId)
             });
-
-            state.session.turns =
-                state.session.messages.filter(
-                    message => message.role === "user"
-                ).length;
-
-            saveSession();
 
             if (next) {
 

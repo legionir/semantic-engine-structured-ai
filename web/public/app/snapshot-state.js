@@ -57,6 +57,7 @@ export function applySnapshot(state, snapshot) {
         state.conversations = snapshot.conversations;
     }
     state.waiting = null;
+    state.lastRunError = null;
 
     for (const event of [...kept, ...(snapshot.events || [])]) {
         /* messages are authoritative in snapshot.messages; replaying their
@@ -64,6 +65,10 @@ export function applySnapshot(state, snapshot) {
         if (event.type !== "session:message") {
             reduce(state, event);
         }
+    }
+
+    if (snapshot.error?.code === "CONVERSATION_SAVE_FAILED") {
+        state.lastRunError = { ...snapshot.error, at: toMs(snapshot.finished_at), cancelled: false };
     }
 
     for (const approval of snapshot.pending_approvals || []) {

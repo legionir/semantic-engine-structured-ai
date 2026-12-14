@@ -213,6 +213,9 @@ export function reduce(state, event) {
 
         case "run:status":
             setRunStatus(state, event.status);
+            if (event.durability === "failed" && event.error) {
+                state.lastRunError = { ...event.error, at: event.at, cancelled: false };
+            }
             state.waiting = null;
             syncQueuePeak(state);
             regions.add("run").add("chat");

@@ -33,6 +33,7 @@ module.exports = function createInterruptedRuns(shared) {
 
     const {
         activateSession,
+        readSessionReplay,
         conversations,
         runtime,
         state
@@ -253,6 +254,7 @@ module.exports = function createInterruptedRuns(shared) {
         /* the default workspace's conversation goes back to the foreground;
            a project's to that project's own conversation, wherever it was saved */
         const toForeground = !projectId;
+        const replay = toForeground && readSessionReplay ? await readSessionReplay(session, entry.root) : session.events;
 
         let admitted = false;
         let release = () => {};
@@ -274,7 +276,7 @@ module.exports = function createInterruptedRuns(shared) {
                 if (!current || !core.SessionResume.wasCutOff(current.status) || current.updated_at !== session.updated_at) {
                     throw failure(`the conversation ${id} changed; refresh the list before continuing`, 409);
                 }
-                if (toForeground ? !activateSession(entry.id, entry.root) : !conversations.openSession(projectId, current)) {
+                if (toForeground ? !activateSession(current, entry.root, replay) : !conversations.openSession(projectId, current)) {
                     throw failure(`the conversation ${id} could not be opened`, toForeground ? 404 : 409);
                 }
             } catch (error) {

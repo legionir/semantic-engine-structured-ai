@@ -74,6 +74,18 @@ function syncDirectory(dir) {
 }
 
 
+async function syncDirectoryAsync(dir) {
+    await BestEffort.settle((async () => {
+        const handle = await fs.promises.open(dir, "r");
+        try {
+            await handle.sync();
+        } finally {
+            await handle.close();
+        }
+    })());
+}
+
+
 /*
 | On Windows a rename onto a file fails with EPERM/EACCES/EBUSY while any
 | other handle has the target open (a reader, the indexer, an antivirus
@@ -195,7 +207,7 @@ async function replace(filePath, content, options) {
 
         await renameRetrying(tempPath, filePath);
 
-        if (syncDir) syncDirectory(path.dirname(filePath));
+        if (syncDir) await syncDirectoryAsync(path.dirname(filePath));
 
     } catch (error) {
 

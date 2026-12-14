@@ -52,6 +52,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
     if (jobMatch && req.method === "GET") {
         requireAccess(projectId, "project:read");
         requireRecord(projectId);
+        await jobs.flush();
         const job = jobs.get(projectId, jobMatch[1]);
         sendJson(res, job ? 200 : 404, job || { error: "Unknown job." });
         return true;
@@ -160,25 +161,32 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         | (P1-04); `queue: false` (or PROJECT_QUEUE_MAX=0) keeps the
         | historical 409.
         */
+        const record = requireRecord(projectId);
+        const canQueue = body.queue !== false && projectQueue.enabled();
+        const busyResponse = () => sendJson(res, 409, {
+            error: `project ${projectId} already has a run in progress`, project_id: projectId
+        });
+        if (!canQueue && projectSlotBusy(projectId)) {
+            busyResponse();
+            return true;
+        }
+
+        const jobId = await jobs.create(projectId, "queued");
+        if (shared.updater?.refuses?.({})) {
+            await jobs.discard(jobId);
+            sendJson(res, 503, { error: "the server is restarting for an update: try again in a minute", code: "UPDATING" });
+            return true;
+        }
+        /* Re-evaluate after durability: another request may have started
+           or the prior turn may have ended while this write was pending. */
         if (projectSlotBusy(projectId)) {
-
-            requireRecord(projectId);
-
-            if (body.queue === false || !projectQueue.enabled()) {
-
-                sendJson(res, 409, {
-                    error: `project ${projectId} already has a run in progress`,
-                    project_id: projectId
-                });
+            if (!canQueue) {
+                await jobs.discard(jobId);
+                busyResponse();
                 return true;
             }
-
-            let jobId;
             try {
-                jobId = jobs.create(projectId, "queued");
-                const item =
-                    projectQueue.add(projectId, task, { reasoningEffort, runFlags, projectAccess, jobId });
-
+                const item = projectQueue.add(projectId, task, { reasoningEffort, runFlags, projectAccess, jobId });
                 sendJson(res, 202, {
                     accepted: true,
                     project_id: projectId,
@@ -187,22 +195,16 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
                     queued_message: item,
                     queue_length: projectQueue.view(projectId).items.length
                 });
-
             } catch (error) {
-
-                jobs.discard(jobId);
+                await jobs.discard(jobId);
                 sendJson(res, error.status || 400, {
                     error: error.message,
                     project_id: projectId,
                     ...(error.status === 429 ? { code: "PROJECT_QUEUE_FULL" } : {})
                 });
             }
-
             return true;
         }
-
-        const record = requireRecord(projectId);
-        const jobId = jobs.create(projectId, "queued");
 
         const admission =
             runtime.runScheduler &&
@@ -211,7 +213,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
                 : { decision: "start", ticket: null };
 
         if (admission.decision === "reject") {
-            jobs.discard(jobId);
+            await jobs.discard(jobId);
 
             sendJson(res, 429, {
                 error: "run queue is full",
@@ -230,8 +232,8 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
             jobId,
             schedulerTicket: admission.ticket,
             projectAccess
-        }).catch(error => {
-            jobs.update(jobId, "failed");
+        }).catch(async error => {
+            await jobs.update(jobId, "failed");
             runtime.runScheduler?.releaseAdmission?.(record.id, admission.ticket);
             shared.logs?.error("task", error?.message || "project task failed", {
                 project_id: record.id,

@@ -65,8 +65,9 @@ module.exports = function createUpdater(shared, { install = INSTALL } = {}) {
 
     const queuesFile = path.join(core.UpdateSwap.dirOf(install), "queues.json");
 
-    function saveQueues() {
+    async function saveQueues() {
 
+        await jobsFor(shared).flush();
         const saved = [];
         const take = (projectId, holder) => {
             if (holder && Array.isArray(holder.queue) && holder.queue.length > 0) {

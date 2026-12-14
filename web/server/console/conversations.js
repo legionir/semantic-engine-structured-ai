@@ -314,10 +314,10 @@ module.exports = function createConversations(shared) {
     | A background conversation is saved under its project's data root, so
     | it appears in that project's history like a foreground one.
     */
-    function saveConversation(conv, options = {}) {
+    function saveConversation(conv, { strict = false, outcome, ...options } = {}) {
 
         if (!conv.session || runtime.settings.get("SESSIONS_ENABLED") !== true) {
-            return;
+            return "disabled";
         }
 
         try {
@@ -329,6 +329,7 @@ module.exports = function createConversations(shared) {
             conv.session.events = conv.events.slice();
             conv.session.history = withoutImages(conv.history);
             conv.session.status = conv.status;
+            if (outcome) conv.session.final_turn = outcome;
             conv.session.project_id = conv.projectId;
             if (context && context.workspaceRoot) conv.session.workspace = context.workspaceRoot;
             if (context && context.project && context.project.name) conv.session.project_name = context.project.name;
@@ -337,9 +338,11 @@ module.exports = function createConversations(shared) {
                 conv.messages.filter(message => message.role === "user").length;
 
             runtime.sessions.saveSession(conv.session, context.dataRoot, options);
+            return "saved";
 
         } catch (error) {
-            /* a project whose data root cannot be written is not fatal */
+            if (strict) throw error;
+            /* a failed periodic checkpoint must not interrupt the model */
             core.LogStore.logs.warn("sessions", `could not save a project conversation: ${error && error.message}`); /* plan D9 */
         }
     }

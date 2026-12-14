@@ -61,7 +61,7 @@ module.exports = async function AgentQuality({ test, backdrops, console_ }) {
     await test("the plan banner approves without plan mode and revises with it", async () => {
 
         console_.send({ type: "run:start", run_id: "r-plan" });
-        console_.send({ type: "run:status", status: "done", plan_mode: true, turn_id: "t-1" });
+        console_.send({ type: "run:status", status: "planned", plan_mode: true, turn_id: "t-1" });
         await settle();
 
         const banner = byId("planApproval");

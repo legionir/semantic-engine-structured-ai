@@ -8,6 +8,7 @@ const dataRoot = require("../persistence/DataRoot");
 const SchemaVersion = require("./SchemaVersion");
 const EventRedactor = require("../events/EventRedactor");
 const AppendQueue = require("./AppendQueue");
+const replayRuns = require("./EventReplayIndex");
 const { StringDecoder } = require("string_decoder");
 
 
@@ -313,6 +314,11 @@ function listDays(root) {
 }
 
 
+function queryReplay({ run_ids, root = null }) {
+    return replayRuns(storeRoot(root), run_ids);
+}
+
+
 function attach(bus) {
 
     if (bus === undefined || bus === null) {
@@ -348,6 +354,7 @@ module.exports = {
     readDay,
     eachEvent,
     query,
+    queryReplay,
     listDays,
     attach,
     detach

@@ -83,4 +83,15 @@ module.exports = async function RunOutcomeLong({ test, console_ }) {
         assert.match(css, /\.run-outcome-dismiss \{[^}]*min-width: var\(--tap-min\);[^}]*min-height: var\(--tap-min\)/, "× is a 44px target");
         assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/i, "no hex colours");
     });
+    await test("final-save failure is not shown as a retryable model failure", async () => {
+        console_.send({ type: "run:start", task: "fixture task", run_id: "run-unsaved", turn_id: "unsaved-turn" });
+        console_.send({ type: "run:status", run_id: "run-unsaved", turn_id: "unsaved-turn",
+            status: "failed", model_status: "done", durability: "failed",
+            error: { code: "CONVERSATION_SAVE_FAILED", message: "The conversation could not be saved.", retryable: false } });
+        await waitFor(() => /Conversation not saved/.test(card()?.textContent || ""), { label: "the save-failure card", timeoutMs: 2000 });
+        assert.match(card().textContent, /actions it took may already have taken effect/);
+        assert.equal(card().querySelector(".run-outcome-action"), null);
+        console_.send({ type: "run:status", status: "idle" });
+    });
+
 };
