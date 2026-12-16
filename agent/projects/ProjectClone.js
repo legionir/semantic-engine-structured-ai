@@ -299,8 +299,10 @@ function cloneEnvironment(target, token) {
         if (/^(?:GIT_|SSH_ASKPASS|NETRC|CURL_HOME)/i.test(name)) delete env[name];
     }
     Object.assign(env, {
-        GIT_CONFIG_GLOBAL: devNull,
-        GIT_CONFIG_SYSTEM: devNull,
+        // Git for Windows maps /dev/null itself. Node's Windows device path
+        // (os.devNull) is not a usable Git config path.
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_SYSTEM: "/dev/null",
         GIT_TERMINAL_PROMPT: "0",
         GIT_SSH_COMMAND: "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes"
     });
