@@ -162,15 +162,16 @@ async function main() {
         assert.match(unknown.body.error, /unknown MCP server: nope/);
     });
 
-    await test("an approval policy that refuses is a 400 on every route, and nothing changes", async () => {
+    await test("an approval policy refuses every mutation without changing config", async () => {
 
+        const editor = (await call("GET", "/api/mcp/config")).body;
         settings.set("AGENT_APPROVAL", "deny");
         try {
             const attempts = [
                 ["POST", "/api/mcp", { name: "denied", ...definition }],
                 ["DELETE", "/api/mcp/fixture"],
                 ["POST", "/api/mcp/fixture/enabled", { enabled: false }],
-                ["PUT", "/api/mcp/config", { text: JSON.stringify({ mcpServers: { denied: definition } }) }]
+                ["PUT", "/api/mcp/config", { target: editor.target, revision: editor.revision, text: JSON.stringify({ mcpServers: { denied: definition } }) }]
             ];
             for (const [method, url, body] of attempts) {
                 const refused = await call(method, url, body);

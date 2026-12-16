@@ -132,7 +132,7 @@ module.exports = async function liveConfigurationCases(ctx) {
             ["agent/tools/process/TestReport.js", ["MAX_LINE_LENGTH"]],
             ["agent/tools/search/SearchTools.js", ["MAX_ACTIVE_SEARCHES"]],
             ["web/server/console/archive-extract.js", ["MAX_ARCHIVE_METADATA_BYTES", "MAX_TAR_RECORD_BYTES"]],
-            ["web/server/console/project-jobs.js", ["MAX_TRACKED"]]
+            ["web/server/console/project-jobs.js", ["MAX_TRACKED", "MAX_PENDING_ADMISSIONS"]]
         ]);
         const problems = [];
 

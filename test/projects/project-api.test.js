@@ -195,13 +195,13 @@ async function main() {
             ),
             true
         );
-        /* legacy (no project id) keeps every server visible */
+        /* without a project id, a project-scoped server must stay hidden */
         assert.equal(
             mcpConfig.serverVisibleTo(
                 { scope: "project", projects: ["prj-a"] },
                 null
             ),
-            true
+            false
         );
     });
 

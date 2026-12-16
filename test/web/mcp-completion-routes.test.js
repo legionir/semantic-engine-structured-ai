@@ -415,34 +415,57 @@ async function main() {
         const readerNames = await names(READER);
         assert.ok(readerNames.includes("fs_read") && !readerNames.includes("fs_write"), readerNames.join(","));
 
-        /* write, then read back, in a named project */
-        const written = await tool("fs_write", { project: "Alpha", path: "notes/from-agent.txt", content: "hello from outside\n", create_parents: true });
-        assert.ok(!written.error, JSON.stringify(written.value));
-        assert.strictEqual(fs.readFileSync(path.join(ROOT_A, "notes", "from-agent.txt"), "utf8"), "hello from outside\n");
-        const read = await tool("fs_read", { project: "prj-a", path: "notes/from-agent.txt" });
-        assert.match(JSON.stringify(read.value), /hello from outside/);
+        const pathToWrite = "notes/from-agent.txt";
+        const blockedWrite = await tool("fs_write", { project: "Alpha", path: pathToWrite, content: "held until explicitly allowed" });
+        assert.strictEqual(blockedWrite.value.status, 403);
+        assert.match(blockedWrite.value.error, /approval required/);
+        assert.ok(!fs.existsSync(path.join(ROOT_A, pathToWrite)), "default refusal leaves the file absent");
 
-        /* a project token: its only project by default, never another one, no shell */
-        const own = await tool("fs_read", { path: "notes/from-agent.txt" }, SCOPED);
-        assert.ok(!own.error, JSON.stringify(own.value));
-        const other = await tool("fs_list", { project: "prj-b", path: "." }, SCOPED);
-        assert.ok(other.error, JSON.stringify(other.value));
-        const shell = await tool("terminal_exec", { project: "prj-a", command: "node -v" }, SCOPED);
-        assert.ok(shell.error && /admin/.test(shell.value.error), JSON.stringify(shell.value));
-        const readOnly = await tool("fs_write", { path: "x.txt", content: "x" }, READER);
-        assert.ok(readOnly.error && /project:write/.test(readOnly.value.error), JSON.stringify(readOnly.value));
-        assert.ok(!fs.existsSync(path.join(ROOT_A, "x.txt")));
+        // Change only this isolated test instance's policy, limited to the
+        // two benign fixture inputs. This is not an approval-mode override.
+        const benignCommand = 'node -e "process.stdout.write(process.cwd())"';
+        const basePolicy = runtime.policyEngine.policy;
+        const exact = text => `^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`;
+        runtime.policyEngine.reload({ policy: { ...basePolicy, rules: [
+            ...basePolicy.rules,
+            { id: "fixture_note", tools: ["fs_write"], action: "allow",
+                when: { agents: ["external_mcp"], argument_matches: { path: [exact(pathToWrite)] } } },
+            { id: "fixture_cwd", tools: ["terminal_exec"], action: "allow",
+                when: { agents: ["external_mcp"], argument_matches: { command: [exact(benignCommand)] } } }
+        ] } });
+        try {
+            /* write, then read back, in a named project */
+            const written = await tool("fs_write", { project: "Alpha", path: "notes/from-agent.txt", content: "hello from outside\n", create_parents: true });
+            assert.ok(!written.error, JSON.stringify(written.value));
+            assert.strictEqual(fs.readFileSync(path.join(ROOT_A, "notes", "from-agent.txt"), "utf8"), "hello from outside\n");
+            const read = await tool("fs_read", { project: "prj-a", path: "notes/from-agent.txt" });
+            assert.match(JSON.stringify(read.value), /hello from outside/);
 
-        /* the project boundary and the policy's deny rules hold */
-        const escape = await tool("fs_read", { project: "prj-a", path: "../outside.txt" });
-        assert.ok(escape.error, JSON.stringify(escape.value));
-        const gitWrite = await tool("fs_write", { project: "prj-a", path: ".git/config", content: "x" });
-        assert.ok(gitWrite.error && /policy/.test(gitWrite.value.error), JSON.stringify(gitWrite.value));
+            /* a project token: its only project by default, never another one, no shell */
+            const own = await tool("fs_read", { path: "notes/from-agent.txt" }, SCOPED);
+            assert.ok(!own.error, JSON.stringify(own.value));
+            const other = await tool("fs_list", { project: "prj-b", path: "." }, SCOPED);
+            assert.ok(other.error, JSON.stringify(other.value));
+            const shell = await tool("terminal_exec", { project: "prj-a", command: "node -v" }, SCOPED);
+            assert.ok(shell.error && /admin/.test(shell.value.error), JSON.stringify(shell.value));
+            const readOnly = await tool("fs_write", { path: "x.txt", content: "x" }, READER);
+            assert.ok(readOnly.error && /project:write/.test(readOnly.value.error), JSON.stringify(readOnly.value));
+            assert.ok(!fs.existsSync(path.join(ROOT_A, "x.txt")));
 
-        /* a command runs in the project directory on the server */
-        const ran = await tool("terminal_exec", { project: "Beta", command: "node -e \"process.stdout.write(process.cwd())\"" });
-        assert.ok(!ran.error, JSON.stringify(ran.value));
-        assert.strictEqual(path.basename(ran.value.stdout.trim()).toLowerCase(), path.basename(ROOT_B).toLowerCase());
+            /* the project boundary and the policy's deny rules hold */
+            const escape = await tool("fs_read", { project: "prj-a", path: "../outside.txt" });
+            assert.ok(escape.error, JSON.stringify(escape.value));
+            const gitWrite = await tool("fs_write", { project: "prj-a", path: ".git/config", content: "x" });
+            assert.ok(gitWrite.error && /policy/.test(gitWrite.value.error), JSON.stringify(gitWrite.value));
+
+            /* a command runs in the project directory on the server */
+            const ran = await tool("terminal_exec", { project: "Beta", command: benignCommand });
+            assert.ok(!ran.error, JSON.stringify(ran.value));
+            assert.strictEqual(path.basename(ran.value.stdout.trim()).toLowerCase(), path.basename(ROOT_B).toLowerCase());
+
+        } finally {
+            runtime.policyEngine.reload({ policy: basePolicy });
+        }
 
         /* the plan: replace it, add a step, change a status, read it back */
         const planned = await tool("plan_set", { project: "prj-a", objective: "Ship it", phases: [{ id: "p1", title: "Build", steps: [{ id: "s1", title: "Write code" }, { id: "s2", title: "Drop me" }] }] });

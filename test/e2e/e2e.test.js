@@ -192,6 +192,14 @@ function runAgent(port, env = {}, setupWorkspace = null) {
     const dataHome = env.STRUCTURED_AI_DATA_HOME ||
         fs.mkdtempSync(path.join(os.tmpdir(), "agent-e2e-home-"));
     const real = fs.realpathSync.native(workspace);
+    const trustFile = path.join(dataHome, "trusted-workspaces.json");
+    if (env.HOOKS_ENABLED === "true") {
+        // The fixture is operator-authored here, not supplied by the repository.
+        const key = process.platform === "win32" ? real.toLowerCase() : real;
+        fs.writeFileSync(trustFile, JSON.stringify({ version: 1, workspaces: {
+            [key]: { path: real, trusted_at: new Date().toISOString(), by: "e2e fixture" }
+        } }), { mode: 0o600 });
+    }
     const state = path.join(
         dataHome,
         "workspaces",
@@ -215,6 +223,7 @@ function runAgent(port, env = {}, setupWorkspace = null) {
                         WORKSPACE_ROOT: workspace,
 
                         STRUCTURED_AI_DATA_HOME: dataHome,
+                        STRUCTURED_AI_TRUST_FILE: trustFile,
 
                         AGENT_BASE_URL:
                             `http://127.0.0.1:${port}/v1`,

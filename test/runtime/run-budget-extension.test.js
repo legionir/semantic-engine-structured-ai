@@ -118,7 +118,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
         assert.equal(await secondDone, null);
         assert.equal(live.extendRunBudget(second.runId).status, 409);
 
-        console.log("Run deadline and isolated extension checks passed");
+        console.log("Run deadline and isolated extension checks passed\n1/1 passed");
     } finally {
         for (const [key, value] of Object.entries({
             MAX_RUN_MS: original.max,

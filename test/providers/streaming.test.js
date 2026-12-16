@@ -47,12 +47,14 @@ async function test(name, fn) {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /* an OpenAI-compatible SSE answer: `pieces` sent `gapMs` apart, after `firstMs` */
-function sse(res, { pieces, gapMs, firstMs = 0, stallAfter = Infinity }) {
+function sse(res, { pieces, gapMs, firstMs = 0, stallAfter = Infinity, onChunk = () => {} }) {
     return (async () => {
         await sleep(firstMs);
         res.writeHead(200, { "content-type": "text/event-stream" });
         for (let index = 0; index < pieces.length; index++) {
+            if (res.destroyed) return;
             if (index === stallAfter) return; /* keeps the connection open, silent */
+            onChunk();
             res.write(`data: ${JSON.stringify({ id: "s1", model: "stub-model", choices: [{ index: 0, delta: { content: pieces[index] } }] })}\n\n`);
             await sleep(gapMs);
         }
@@ -212,12 +214,12 @@ async function main() {
         const pieces = [`{"version":"1.0","action":"tool_call","tool_calls":[{"id":"c1","name":"terminal_exec","arguments":{"command":"cd packages\\\\database`, ...Array(3000).fill(unit)];
         for (const routed of [false, true]) {
             if (routed) { s.set("AGENT_PROVIDER", "openai"); s.set("AGENT_API_KEY", "sk-test"); }
-            handler = (req, res) => sse(res, { pieces, gapMs: 2 });
-            const started = Date.now();
+            let chunks = 0;
+            handler = (req, res) => sse(res, { pieces, gapMs: 2, onChunk: () => chunks++ });
             const failure = await runtime.runAgent({ task: "loop" }).then(() => null, error => error);
             assert.match(String(failure?.message), /stuck repeating the same text .*times\) \(MODEL_REPETITION_GUARD\), after \d+ characters; the partial answer was discarded/);
             assert.equal(failure.repetition, true, "the error says it was a loop, so the retry can say so");
-            assert.ok(Date.now() - started < 5000, `stopped after ${Date.now() - started} ms, not at the end of the stream`);
+            assert.ok(chunks > 0 && chunks < 512, `stopped after ${chunks} chunks, well before the stream ends`);
             if (routed) s.reset("AGENT_PROVIDER");
         }
         /* a loop with small variations between copies (the tab-separated lines) */
@@ -245,9 +247,10 @@ async function main() {
 
     await test("a loop in the reasoning or in a native tool call's arguments is stopped early too", async () => {
         /* chunks shaped as the provider sends them: reasoning_content, or tool_calls[].function.arguments */
-        const stream = (res, delta) => (async () => {
+        const stream = (res, delta, onChunk) => (async () => {
             res.writeHead(200, { "content-type": "text/event-stream" });
             for (let index = 0; index < 3000 && !res.destroyed; index++) {
+                onChunk();
                 res.write(`data: ${JSON.stringify({ id: "s1", model: "stub-model", choices: [{ index: 0, delta: delta(index) }] })}\n\n`);
                 await sleep(2);
             }
@@ -258,12 +261,12 @@ async function main() {
             ["in a tool call", index => ({ tool_calls: [{ index: 0, ...(index === 0 ? { id: "c1", type: "function", function: { name: "fs_read", arguments: "{\"path\":\"" } } : { function: { arguments: "a/b/c\\\\d/" } }) }] })]
         ];
         for (const [where, delta] of cases) {
-            handler = (req, res) => stream(res, delta);
-            const started = Date.now();
+            let chunks = 0;
+            handler = (req, res) => stream(res, delta, () => chunks++);
             const failure = await runtime.runAgent({ task: `loop ${where}` }).then(() => null, error => error);
             assert.match(String(failure?.message), new RegExp(`stuck repeating the same text .*times\\) ${where} \\(MODEL_REPETITION_GUARD\\)`), where);
             assert.equal(failure.repetition, true);
-            assert.ok(Date.now() - started < 5000, `${where}: stopped after ${Date.now() - started} ms`);
+            assert.ok(chunks > 0 && chunks < 512, `${where}: stopped after ${chunks} chunks, well before the stream ends`);
         }
     });
 

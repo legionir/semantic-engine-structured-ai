@@ -18,6 +18,7 @@
 
 const MODULES = {
     config: "./config",
+    ProcessEnvironment: "./config/ProcessEnvironment",
     RunProjectAccess: "./runtime/RunProjectAccess",
     ConsoleAuth: "./config/ConsoleAuth",
     WorkspaceBoundary: "./context/WorkspaceBoundary",

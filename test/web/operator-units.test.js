@@ -259,7 +259,7 @@ async function fileManagerTests() {
         assert.deepEqual(fs.readdirSync(path.join(ROOT, "uploads")).filter(name => name.endsWith(".upload")), [], "no temp file is left");
 
         await rejects(files.upload("../outside/x.bin", Readable.from([Buffer.from("x")])), 400);
-        await rejects(files.upload("src", Readable.from([Buffer.from("x")]), { overwrite: true }), 400, /Is a directory/);
+        await rejects(files.upload("src", Readable.from([Buffer.from("x")]), { overwrite: true }), 400, /Not a regular file/);
         await rejects(files.upload(".", Readable.from([Buffer.from("x")])), 400);
         if (linked) {
             await rejects(files.upload("inside.js", Readable.from([Buffer.from("x")]), { overwrite: true }), 400, /symlink/);

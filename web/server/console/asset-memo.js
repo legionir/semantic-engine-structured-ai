@@ -2,11 +2,12 @@
 
 /* Production deploys replace the process with each release, so its lifetime
    is the asset generation. Development always checks the source files. */
+const { ProcessEnvironment } = require("../../../agent");
 const maxEntries = 64;
 
 function assetMemo(build) {
     const entries = new Map();
-    return function prepare(root, key, { immutable = process.env.NODE_ENV === "production" } = {}) {
+    return function prepare(root, key, { immutable = ProcessEnvironment.read("NODE_ENV") === "production" } = {}) {
         if (!immutable) return build(root, key);
         const id = JSON.stringify([root, key]);
         const hit = entries.get(id);
