@@ -6,6 +6,7 @@ import { notesPane } from "./notes.js";
 import { widgetsPane } from "./widgets.js";
 import { notificationsPane } from "./notifications.js";
 import { systemPane } from "./system.js";
+import { terminalPane } from "./terminal.js";
 
 const byId = id => document.getElementById(id);
 const status = byId("os-status");
@@ -15,7 +16,8 @@ const builtIns = [
     { id: "built-in:console", title: "Console", description: "Chat, files, terminal, and settings remain in the existing console. This preview does not change permissions or start any process.", link: "/console", action: "Open console" },
     { id: "built-in:widgets", title: "Widgets" },
     { id: "built-in:notifications", title: "Notifications" },
-    { id: "built-in:system", title: "System" }
+    { id: "built-in:system", title: "System" },
+    { id: "built-in:terminal", title: "Terminal" }
 ];
 let projects = [];
 let notesEnabled = false;
@@ -31,6 +33,7 @@ if (theme) {
 } else quickTheme.hidden = true;
 
 function contents(app, pane) {
+    if (app.id === "built-in:terminal") return terminalPane(pane, projects);
     if (app.id === "built-in:system") return systemPane(pane);
     if (app.id === "built-in:notifications") return notificationsPane(pane, projects);
     if (app.id === "built-in:widgets") return widgetsPane(pane);

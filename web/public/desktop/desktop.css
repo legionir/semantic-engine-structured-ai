@@ -60,7 +60,8 @@
 .os-image-well.is-zoomed img { max-width: none; }
 .os-image-info { margin: var(--sp-2) 0; }
 .os-project-files pre { color: var(--s-text); background: var(--s-bg); padding: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.os-notice-center select, .os-notice-center button { min-height: 44px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); margin: var(--sp-1); padding-inline: var(--sp-2); }
+.os-terminal-link select, .os-notice-center select, .os-notice-center button { min-height: 44px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); margin: var(--sp-1); padding-inline: var(--sp-2); }
+.os-terminal-link a { margin-inline: var(--sp-2); }
 .os-notice-center :disabled { opacity: .62; }
 .os-notice-center li { margin-block: var(--sp-2); }
 .os-widget-list article { border: 1px solid var(--s-line); border-radius: var(--r-sm); margin: var(--sp-2) 0; padding: var(--sp-2); }

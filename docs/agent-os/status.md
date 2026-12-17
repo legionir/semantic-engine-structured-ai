@@ -42,7 +42,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | WIDGET-501 | Partial | Read-only adapter for existing widget definitions, text, and explicit value loading under the original source policy; no live polling, edits or migration. |
 | WIDGET-502 | Open | Widget manifest type exists, not conversion of live widgets/data sources. |
 | SYS-501 | Partial | Read-only per-project folder browse/filter/plain-text preview under existing Console file authorization. Full File Manager package, upload/download/trash remain open. |
-| SYS-502 | Open | Existing project terminal preserved and reachable through Console; no standard Terminal package. |
+| SYS-502 | Partial | Desktop Terminal app offers an admin-gated explicit project handoff to the unmodified Console terminal. Same permission, enable flag and sandbox; no embedded Terminal session. |
 | SYS-503 | Partial | Optional single operator Notes editor, bounded UTF-8, draft indicator, stale-write and close protection. Not an arbitrary/project file editor. |
 | SYS-504 | Partial | Read-only PNG/JPEG viewer and zoom under existing file authorization, with stream and dimension limits. No Audio/Video/PDF player or dedicated external app runtime. |
 | SYS-505 | Partial | Quick theme and a first-party read-only console health summary using existing scoped status. No project settings editor or per-Worker resource monitor. |

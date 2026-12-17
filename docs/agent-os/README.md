@@ -28,6 +28,8 @@ The **Notifications** window reads recent events for one selected accessible pro
 
 The **System** window shows a read-only console health summary for the current session's visible projects. It does not show internal paths, tokens, or configuration values, or change system settings.
 
+The **Terminal** app is a handoff to the existing Console terminal. It checks the original admin control and enable flag, then lets an authorized operator choose the project. Merely opening the Desktop app does not start or attach a shell. Following **Open terminal in Console** runs the same first-party Console behavior as its existing Terminal button, which can start a shell under its original controls.
+
 ### A bounded, reusable text service
 
 The static service contract supports exactly `os.service.text.read`. A system-scoped, data-only `text-service` provider declares its bounded text. A system-scoped `service-card` requesting that one capability and naming that one provider starts with no grant. Install both example manifests, then explicitly grant the consumer:

@@ -1,6 +1,6 @@
 const key = "structured-ai:desktop-preview:v1";
 const known = new Set(["built-in:welcome", "built-in:console"]);
-const allowedPins = new Set([...known, "built-in:widgets", "built-in:notifications", "built-in:system"]);
+const allowedPins = new Set([...known, "built-in:widgets", "built-in:notifications", "built-in:system", "built-in:terminal"]);
 const spaceId = /^space-([1-9][0-9]{0,3})$/;
 
 function parse(raw) {

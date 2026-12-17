@@ -54,7 +54,7 @@ async function desktop(browser, base, width, height, image) {
     await page.waitForSelector("#os-projects button");
     assert.deepEqual(await page.$$eval("#os-projects button", nodes => nodes.map(node => node.textContent)), ["Logbook"]);
     assert.equal(new URL(page.url()).searchParams.has("token"), false);
-    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets", "Notifications", "System"]);
+    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets", "Notifications", "System", "Terminal"]);
     await page.click("#os-apps button:nth-child(4)");
     await page.waitForSelector(".os-notice-center select");
     assert.deepEqual(await page.$$eval(".os-notice-center option", nodes => nodes.map(node => node.textContent)), ["Choose project", "Logbook"]);
@@ -78,9 +78,13 @@ async function desktop(browser, base, width, height, image) {
     await page.setRequestInterception(false);
     page.off("request", populateNoticeFixture);
     await page.click('[aria-label="Close Notifications"]');
-    await page.click("#os-apps button:last-child");
+    await page.click("#os-apps button:nth-child(5)");
     await page.waitForFunction(() => document.querySelector(".os-window.is-active [role='status']")?.textContent.startsWith("Health:"));
     await page.click('[aria-label="Close System"]');
+    await page.click("#os-apps button:last-child");
+    await page.waitForFunction(() => document.querySelector(".os-terminal-link [role='status']")?.textContent.includes("unavailable for this session"));
+    assert.equal(await page.$('.os-terminal-link a[href]'), null);
+    await page.click('[aria-label="Close Terminal"]');
     const initialTheme = await page.$eval("#os-theme", node => node.getAttribute("aria-label"));
     await page.click("#os-theme");
     assert.notEqual(await page.$eval("#os-theme", node => node.getAttribute("aria-label")), initialTheme);
@@ -173,6 +177,16 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.click("#os-cards button:nth-child(2)");
         assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), provider.view.body);
         await page.click('[aria-label="Close Service Card"]');
+        const terminalPosts = [];
+        page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname.startsWith("/api/terminal")) terminalPosts.push(request.url()); });
+        await page.waitForSelector("#os-projects button");
+        await page.click("#os-apps button:nth-child(6)");
+        await page.waitForSelector(".os-terminal-link select:not([hidden])");
+        await page.select(".os-terminal-link select", ids[1]);
+        assert.equal(await page.$eval('.os-terminal-link a', node => node.getAttribute("href")), "/console?project=prj-calendar&open=terminal");
+        assert.deepEqual(terminalPosts, []);
+        if (image) await page.screenshot({ path: path.join(path.dirname(image), "agent-os-terminal.png"), fullPage: true });
+        await page.click('[aria-label="Close Terminal"]');
         await page.click("#os-cards button:last-child");
         assert.equal(await page.$eval(".os-window .os-pane p", node => node.textContent), card.view.body);
         assert.equal(await page.$(".os-window .os-pane a"), null);
@@ -268,6 +282,7 @@ async function main([out]) {
     process.env.STRUCTURED_AI_ROOT = path.join(store, "system");
     process.env.PROJECTS_ROOT = path.join(store, "projects");
     process.env.CONSOLE_FILE_MANAGER_ENABLED = "true";
+    process.env.CONSOLE_TERMINAL_ENABLED = "true";
     process.env.DASHBOARD_PRIVATE_SOURCES = "true"; // Only for the isolated loopback fixture.
     const widgetRequests = { count: 0 };
     const source = http.createServer((_req, res) => {

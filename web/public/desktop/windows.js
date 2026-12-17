@@ -263,7 +263,7 @@ export function openWindow(app, trigger, restored) {
     title.tabIndex = 0;
     title.title = "Move with the arrow keys or drag";
     const offset = 22 + (rows.size % 8) * 32;
-    const tall = app.projectId || ["built-in:notifications", "built-in:notes", "built-in:widgets"].includes(app.id);
+    const tall = app.projectId || ["built-in:notifications", "built-in:notes", "built-in:widgets", "built-in:terminal"].includes(app.id);
     const row = { id: app.id, node, trigger, space: restored?.space || selected, minimized: restored?.minimized || false,
         bounds: restored?.bounds || { x: offset, y: offset, w: 470, h: tall ? 410 : 260 }, task: null, pin: null };
     const closeButton = control(`Close ${app.title}`, "×", () => close(row));
