@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "sample.reading-list",
+  "name": "Reading List",
+  "version": "1.0.0",
+  "type": "application",
+  "scope": { "kind": "user", "id": "example-user" },
+  "sdkVersion": 1,
+  "runtime": { "kind": "declarative", "entry": "reading-list" },
+  "capabilities": [],
+  "dependencies": []
+}

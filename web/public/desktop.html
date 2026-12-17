@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A preview of the Agent OS desktop and project launcher.">
+<title>Agent OS Desktop</title>
+<script>document.documentElement.classList.add("auth-pending");</script>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/fonts.css">
+<link rel="stylesheet" href="/styles/base.css">
+<link rel="stylesheet" href="/console-login.css">
+<link rel="stylesheet" href="/desktop/desktop.css">
+</head>
+<body class="os-desktop">
+<header class="os-top">
+  <a href="/" aria-label="Back to structured-ai Home"><img src="/assets/brand/dark-logo.webp" alt="" width="34" height="34"><span>Agent OS</span></a>
+  <span class="os-preview">Desktop preview</span>
+  <button id="os-theme" type="button" title="Change the browser theme">Theme</button>
+  <a class="os-console-link" href="/console">Open console</a>
+</header>
+<main id="homeMain" class="os-main">
+  <aside class="os-launcher" aria-labelledby="os-launcher-title">
+    <h1 id="os-launcher-title">Launcher</h1>
+    <label for="os-search">Find an app or project</label>
+    <input id="os-search" type="search" maxlength="100" autocomplete="off" placeholder="Search launcher">
+    <div id="os-apps" class="os-apps" aria-label="Built-in apps"></div>
+    <div id="os-catalog" hidden>
+      <h2>Installed cards</h2>
+      <div id="os-cards" class="os-apps" aria-label="Installed cards"></div>
+      <button id="os-more-cards" class="os-more-cards" type="button" hidden>Load more cards</button>
+      <p id="os-card-status" role="status"></p>
+    </div>
+    <h2>Projects</h2>
+    <div id="os-projects" class="os-apps" aria-label="Projects"></div>
+    <p id="os-status" role="status">Loading projects…</p>
+  </aside>
+  <section class="os-workspace" aria-label="Workspace">
+    <div class="os-windows" id="os-windows">
+      <div class="os-blank" id="os-blank">
+        <span class="os-kicker">WORKSPACE 01</span>
+        <h2>Your desktop</h2>
+        <p>Open an app or project from the launcher. Your existing console stays available.</p>
+      </div>
+    </div>
+    <nav class="os-taskbar" id="os-taskbar" aria-label="Open windows"></nav>
+  </section>
+</main>
+<section id="consoleLogin" class="console-login" hidden>
+  <form id="consoleLoginForm" class="console-login-card">
+    <h1>Sign in to Agent OS</h1>
+    <label for="consolePassword">Password</label>
+    <input id="consolePassword" name="password" type="password" autocomplete="current-password" required>
+    <p id="consoleLoginError" class="console-login-error" role="alert" hidden></p>
+    <button id="consoleLoginButton" type="submit">Continue</button>
+  </form>
+</section>
+<script src="/auth-gate.js" data-entry="/desktop/main.js"></script>
+</body>
+</html>

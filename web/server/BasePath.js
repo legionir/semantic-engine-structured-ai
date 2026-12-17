@@ -35,7 +35,7 @@
 const core = require("../../agent");
 
 /* first segments the console itself uses: a base path cannot be one */
-const RESERVED = new Set(["api", "auth", "app", "home", "console", "projects", "preview", "styles", "vendor", "mcp"]);
+const RESERVED = new Set(["api", "auth", "app", "home", "desktop", "desktop.html", "console", "projects", "preview", "styles", "vendor", "mcp"]);
 
 
 /* "/ai" from "ai", "/ai/", " /ai " ...; "" when unset or not a plain path */

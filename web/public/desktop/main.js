@@ -1,0 +1,90 @@
+import { apiFetch } from "../app/auth-transport.js";
+import { openWindow } from "./windows.js";
+import { OS } from "./sdk.js";
+
+const byId = id => document.getElementById(id);
+const status = byId("os-status");
+const query = byId("os-search");
+const builtIns = [
+    { id: "built-in:welcome", title: "Getting started", description: "The desktop previews a new way to open more than one workspace. Start with a project or open the existing console.", link: "/", action: "Back to Home" },
+    { id: "built-in:console", title: "Console", description: "Chat, files, terminal, and settings remain in the existing console. This preview does not change permissions or start any process.", link: "/console", action: "Open console" }
+];
+let projects = [];
+let cards = [];
+let nextOffset = 0;
+const moreCards = byId("os-more-cards");
+const theme = globalThis.StructuredAiTheme;
+const quickTheme = byId("os-theme");
+if (theme) {
+    const updateThemeLabel = () => { quickTheme.setAttribute("aria-label", `Theme: ${theme.get()}. Change theme`); };
+    quickTheme.addEventListener("click", () => { theme.cycle(); updateThemeLabel(); });
+    updateThemeLabel();
+} else quickTheme.hidden = true;
+
+function contents(app, pane) {
+    const description = document.createElement("p");
+    description.textContent = app.description;
+    pane.append(description);
+    if (!app.link) return;
+    const link = document.createElement("a");
+    link.href = app.link;
+    link.textContent = app.action;
+    pane.append(link);
+}
+
+function render() {
+    const filter = query.value.trim().toLowerCase();
+    for (const [target, apps] of [[byId("os-apps"), builtIns], [byId("os-cards"), cards], [byId("os-projects"), projects]]) {
+        const buttons = apps.filter(app => app.title.toLowerCase().includes(filter)).map(app => {
+            const entry = document.createElement("button");
+            entry.type = "button";
+            entry.textContent = app.title;
+            entry.addEventListener("click", () => openWindow({ ...app, render: pane => contents(app, pane) }, entry));
+            return entry;
+        });
+        target.replaceChildren(...buttons);
+    }
+}
+
+async function loadCards() {
+    if (nextOffset === null || moreCards.disabled) return;
+    moreCards.disabled = true;
+    const cardStatus = byId("os-card-status");
+    try {
+        const page = await OS.app.cards(nextOffset);
+        const entries = new Map(cards.map(item => [item.id, item]));
+        for (const { id, name, body } of page.cards) entries.set(`card:${id}`, { id: `card:${id}`, title: name, description: body });
+        cards = [...entries.values()];
+        nextOffset = page.nextOffset;
+        byId("os-catalog").hidden = !cards.length && nextOffset === null;
+        moreCards.hidden = nextOffset === null;
+        moreCards.textContent = "Load more cards";
+        cardStatus.textContent = "";
+        render();
+    } catch {
+        byId("os-catalog").hidden = false;
+        cardStatus.textContent = "Installed cards couldn’t load.";
+        moreCards.textContent = "Retry loading cards";
+        moreCards.hidden = false;
+    } finally {
+        moreCards.disabled = false;
+    }
+}
+moreCards.addEventListener("click", loadCards);
+loadCards();
+query.addEventListener("input", render);
+render();
+try {
+    const response = await apiFetch("/api/projects", { cache: "no-store", credentials: "same-origin" });
+    if (!response.ok) throw new Error("Project list unavailable");
+    const payload = await response.json();
+    projects = payload.projects.map(project => ({
+        id: `project:${project.id}`, title: project.name || project.id,
+        description: "Open this project in the console to view its files, tasks, and settings.",
+        link: `/console?project=${encodeURIComponent(project.id)}`, action: "Open project console"
+    }));
+    status.textContent = projects.length ? "" : "No projects are available for this session.";
+    render();
+} catch {
+    status.textContent = "Projects couldn’t load. Reload to try again, or open the console.";
+}

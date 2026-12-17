@@ -1,0 +1,121 @@
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const AtomicFile = require("../persistence/AtomicFile");
+const RunLock = require("../persistence/RunLock");
+const { ContractError, validate } = require("./Contracts");
+
+const MAX_BYTES = 4 * 1024 * 1024;
+const FILE = "catalog.json";
+
+function corrupt() {
+    return new ContractError("OS_CORRUPT_CATALOG", "The OS catalog is invalid; it was not modified.");
+}
+
+function manifestKey({ id, scope }) {
+    return JSON.stringify([scope.kind, scope.id ?? null, id]);
+}
+
+function checked(state) {
+    if (!state || !Array.isArray(state.packages) || !Array.isArray(state.events)) throw corrupt();
+    const keys = new Set();
+    for (const row of state.packages) {
+        if (!row || !Object.hasOwn(row, "active") || !Object.hasOwn(row, "previous")) throw corrupt();
+        validate("manifest", row.active);
+        const key = manifestKey(row.active);
+        if (keys.has(key)) throw corrupt();
+        keys.add(key);
+        if (row.previous !== null) {
+            validate("manifest", row.previous);
+            if (manifestKey(row.previous) !== key || row.previous.type !== row.active.type || row.previous.version === row.active.version) throw corrupt();
+        }
+    }
+    for (const event of state.events) validate("event", event);
+    return state;
+}
+
+function migrate(state) {
+    if (state?.schemaVersion === 0 && Array.isArray(state.manifests)) {
+        // Version 0 was the import format; no data in other repositories is touched.
+        return checked({ schemaVersion: 1, packages: state.manifests.map(active => ({ active, previous: null })), events: [] });
+    }
+    if (state?.schemaVersion !== 1) throw new ContractError("OS_UNSUPPORTED_CATALOG", "Unsupported OS catalog version; it was not modified.");
+    return checked(state);
+}
+
+function read(root) {
+    let fd;
+    try {
+        fd = fs.openSync(path.join(root, FILE), "r");
+    } catch (error) {
+        if (error.code === "ENOENT") return { schemaVersion: 1, packages: [], events: [] };
+        throw error;
+    }
+    let bytes;
+    try {
+        const details = fs.fstatSync(fd);
+        if (!details.isFile() || details.size > MAX_BYTES) throw corrupt();
+        // One extra byte detects an externally lengthened file without an unbounded read.
+        const buffer = Buffer.alloc(details.size + 1);
+        const length = fs.readSync(fd, buffer, 0, buffer.length, 0);
+        if (length !== details.size) throw corrupt();
+        bytes = buffer.subarray(0, length);
+    } finally {
+        fs.closeSync(fd);
+    }
+    return parse(bytes);
+}
+
+function parse(bytes) {
+    let state;
+    try {
+        state = JSON.parse(bytes.toString("utf8"));
+    } catch (error) {
+        if (error instanceof SyntaxError) throw corrupt();
+        throw error;
+    }
+    return migrate(state);
+}
+
+async function readForDisplay(root) {
+    let file;
+    try {
+        file = await fs.promises.open(path.join(root, FILE), "r");
+    } catch (error) {
+        if (error.code === "ENOENT") return { schemaVersion: 1, packages: [], events: [] };
+        throw error;
+    }
+    try {
+        const details = await file.stat();
+        if (!details.isFile() || details.size > MAX_BYTES) throw corrupt();
+        const data = Buffer.alloc(details.size + 1);
+        let length = 0;
+        while (length < data.length) {
+            const { bytesRead } = await file.read(data, length, data.length - length, length);
+            if (!bytesRead) break;
+            length += bytesRead;
+        }
+        if (length !== details.size) throw corrupt();
+        return parse(data.subarray(0, length));
+    } finally {
+        await file.close();
+    }
+}
+
+function transaction(root, change) {
+    fs.mkdirSync(root, { mode: 0o700, recursive: true });
+    const release = RunLock.acquire(root, { owner: "agent-os-catalog" });
+    try {
+        const state = read(root);
+        const result = change(state);
+        const encoded = JSON.stringify(checked(state)) + "\n";
+        if (Buffer.byteLength(encoded) > MAX_BYTES) throw new ContractError("OS_CATALOG_FULL", "The OS catalog is full; it was not modified.");
+        AtomicFile.writeFile(path.join(root, FILE), encoded, { mode: 0o600, fsync: true, syncDir: true });
+        return result;
+    } finally {
+        release();
+    }
+}
+
+module.exports = { manifestKey, migrate, read, readForDisplay, transaction };

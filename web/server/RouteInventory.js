@@ -12,6 +12,7 @@ const ROUTES = Object.freeze([
     ["POST", "/auth/logout"],
     ["GET", "/api/events"],
     ["GET", "/api/state"],
+    ["GET", "/api/agent-os/v1/cards"],
     ["GET", "/api/mcp"],
     ["POST", "/api/mcp"],
     ["DELETE", "/api/mcp/:name"],

@@ -54,6 +54,7 @@ const createOperatorTools = require("./console/operator-tools");
 const createInterruptedRuns = require("./console/interrupted-runs");
 const createConversationRewind = require("./console/conversation-rewind");
 const { wellEncodedPath, serveStatic } = require("./console/static-files");
+const AgentOsRoutes = require("./routes/agent-os");
 const createDashboardWatch = require("./console/dashboard-watch");
 const createScheduler = require("./console/scheduler");
 const createUpdater = require("./console/updater");
@@ -62,6 +63,7 @@ const { createPreview } = require("./preview/gateway");
 
 const ROUTE_GROUPS = [
     require("./routes/auth-and-state"),
+    AgentOsRoutes,
     UpdateRoutes.gate,
     require("./routes/mcp-serve"),
     require("./routes/mcp-completion"),
@@ -419,7 +421,7 @@ function createServer(runtime, options = {}) {
             if (authenticated && queryToken && req.method === "GET" && !isApiRequest &&
                 !pathname.startsWith("/auth/") && !pathname.startsWith("/hooks/") &&
                 !preview.PATH_PREFIX.test(pathname) && (pathname === "/" || pathname === "/projects" ||
-                    pathname.startsWith("/projects/") || pathname === "/console" || pathname === "/console/" || pathname === "/home.html")) {
+                    pathname.startsWith("/projects/") || pathname === "/console" || pathname === "/console/" || pathname === "/home.html" || pathname === "/desktop.html")) {
                 const sessionToken = issueTokenSession(queryToken);
                 setConsoleCookie(res, CONSOLE_COOKIE, sessionToken, req, { trustForwarded: trustedProxy });
                 res.setHeader("cache-control", "no-store");

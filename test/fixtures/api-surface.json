@@ -55,6 +55,7 @@
     "POST /auth/logout",
     "GET /api/events",
     "GET /api/state",
+    "GET /api/agent-os/v1/cards",
     "GET /api/mcp",
     "POST /api/mcp",
     "DELETE /api/mcp/:name",
@@ -212,6 +213,7 @@
     "GET /projects/:projectId"
   ],
   "response_contracts": {
+    "agent_os_cards": { "status": 200, "required": ["schemaVersion", "cards", "nextOffset"] },
     "model_catalog": {
       "status": 200,
       "required": [

@@ -21,6 +21,7 @@ const MODULES = {
     ProcessEnvironment: "./config/ProcessEnvironment",
     RunProjectAccess: "./runtime/RunProjectAccess",
     ConsoleAuth: "./config/ConsoleAuth",
+    AgentOsCatalog: "./os/CatalogView",
     WorkspaceBoundary: "./context/WorkspaceBoundary",
     DirectChat: "./dashboard/DirectChat",
     WidgetSource: "./dashboard/WidgetSource",

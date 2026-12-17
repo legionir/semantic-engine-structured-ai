@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "sample.welcome-card",
+  "name": "Welcome Card",
+  "version": "1.0.0",
+  "type": "application",
+  "scope": { "kind": "system" },
+  "sdkVersion": 1,
+  "runtime": { "kind": "declarative", "entry": "text-card" },
+  "view": { "kind": "text-card", "body": "This declarative app displays text. It cannot run code, open files, or contact another service." },
+  "capabilities": [],
+  "dependencies": []
+}

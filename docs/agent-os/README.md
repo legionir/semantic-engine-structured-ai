@@ -1,0 +1,59 @@
+# Agent OS preview
+
+This branch is an incremental preview, not a production Agent OS release. The existing `structured-ai` home, CLI, project console, tool permissions and deployment entry points remain in place. See the [baseline](baseline.md) and [acceptance status](status.md).
+
+## Desktop and a sample package
+
+Open **Home > Menu > Desktop preview** after signing in, or navigate to `/desktop.html` on the existing console. Search the launcher, open projects in separate desktop overview windows, and use the taskbar to restore them. The project-window link opens that project's full Console. On wide screens use drag or arrow keys on the focused title to move, and drag or arrow keys on the resize control to resize. Shift uses larger steps. On phones windows stack and resize/maximize controls are hidden. Window state is page-local. Theme uses the existing browser preference.
+
+For a local development preview, install with `npm ci --ignore-scripts`, then set aside a new private directory outside any project or shared workspace. The directory is an operator-owned data root, not an app-controlled path, and the server user needs read access. For example, in a POSIX shell:
+
+```sh
+store="$(mktemp -d)"
+node bin/agent-os-catalog.js "$store" validate docs/agent-os/example-card.json
+node bin/agent-os-catalog.js "$store" register docs/agent-os/example-card.json
+node bin/agent-os-catalog.js "$store" list
+AGENT_OS_DECLARATIVE_CATALOG="$store" npm run serve
+```
+
+Sign in as a Console admin. Open **Welcome Card** in the launcher's Installed cards section. Unset `AGENT_OS_DECLARATIVE_CATALOG` and restart to disable the optional web catalog without deleting data. Configure the equivalent environment variable in the service launcher on other systems; the new branch has not been validated on Windows.
+
+The card's body is plain text. Neither `runtime.entry` nor text is a URL, command, module, HTML or host path. Only system-scoped `application` packages of the supported `text-card` view with no capability requests or dependency requirements appear in this launcher. Other manifests remain offline metadata. The cards route is GET-only and uses the existing Console admin authority; it does not add any new grant or register an app from the browser.
+
+### API and events
+
+`GET /api/agent-os/v1/cards?offset=0&limit=20` is available when the server process is configured above. The default limit is 20, maximum 50. A success returns `{schemaVersion: 1, cards: [{id, name, version, body}], nextOffset}`, where `nextOffset` is null at the end. The browser SDK module `web/public/desktop/sdk.js` exposes `OS.app.cards(offset)` through the existing authenticated transport. This contract is read-only, uses `Cache-Control: no-store`, and does not provide runtime storage or general internal API access.
+
+The existing console returns 401 when there is no authenticated session. This route adds structured `{schemaVersion, code, error}` responses for `403 OS_CATALOG_FORBIDDEN`, `404 OS_CATALOG_DISABLED`, `400 OS_INVALID_PAGE`, and `503 OS_CATALOG_UNAVAILABLE`. The error text does not include paths or underlying data. Offset pagination is a view of the current catalog, not a snapshot across changes.
+
+The opt-in offline catalog uses `os.package.registered.v1`, `os.package.updated.v1`, `os.package.rolled-back.v1`, and `os.package.removed.v1`. Each has version, unique event ID, actor label, timestamp, correlation ID, scope, and package ID/version payload. Events and state commit in the same file. They are not automatically published to the existing EventBus or routed to external services. Audit records for catalog data should be treated as private. Authorization for reads stays with the Console; registering or editing the offline root requires the operator's normal OS permissions.
+
+### Catalog and one-shot Worker
+
+For operator-only preview operations run `node bin/agent-os-catalog.js DIRECTORY COMMAND [ARG]`. `register` records validated metadata and accepts new versions for an existing package of the same type/scope. Registering the identical current manifest is idempotent. `rollback` and `remove` take a manifest identifying the expected current version; rollback retains one prior version; removal preserves the audit and does not remove other user data. The catalog caps the complete store at 4 MiB including audit. The version 0 import shape is `{"schemaVersion":0,"manifests":[...]}` for a preview catalog only. An ordinary successful mutation writes v1; legacy product stores are not imported, renamed, or deleted. Invalid or future data halts updates without overwriting the file.
+
+The trusted Worker preview only validates a package manifest. It **does not** dispatch arbitrary agent/provider/tool work, run a package, run a script, or manage the production scheduler. `work-once` claims at most one due item, validates over versioned IPC with a child that receives no root, catalog credentials, shell command or normal parent environment, and checks the reply plus clean exit before recording completion. A child process is not a sandbox. There is no installed daemon, generic wake subscription, or new external service.
+
+```sh
+node bin/agent-os-catalog.js "$store" queue-validation docs/agent-os/example-card.json
+node bin/agent-os-catalog.js "$store" work-once
+node bin/agent-os-catalog.js "$store" tasks
+```
+
+Use `pause TASK_ID`, `resume TASK_ID` or `cancel TASK_ID` for that offline queue. A lease expires after 10 seconds and stale results cannot change a reassigned or cancelled task. A later driver invocation detects an expired lease and schedules a bounded backoff. The child deadline is 2.5 seconds; tasks retry at most four attempts (500 ms initial exponential backoff) before stopping. The store is capped at 200 entries and 1 MiB; there is no automatic pruning. Catalog mutations and queue claims coordinate via the existing process lock. If a command reports a live `RUN_LOCKED`, wait and retry the operator command. For an abandoned lock, stop all processes using the private store and confirm that none still own it before following [the existing lock recovery procedure](../contracts/run-lifecycle.md#leftover-project-run-lock). A lost controller is not evidence of an expired lease until the clock and persisted state confirm it. Use a local filesystem that supports hard links and atomic rename; don't share the store between hosts.
+
+### Preview backup and restore
+
+`backup FILE.agent-os-backup.json` captures only the preview catalog and manifest queue, with a version and SHA-256 checksum. It refuses active leases and will not overwrite an existing backup. It does not capture system data, projects, secrets, settings or app contents elsewhere. Checksum is for corruption detection, not proof that someone else authored a safe backup. Keep backup files private; the export is not encrypted.
+
+`node bin/agent-os-catalog.js PARENT restore FILE.agent-os-backup.json` checks checksum and both stores before writing. It returns a fresh directory under an existing operator-owned `PARENT`. Use only the returned restored directory, after a successful command, and keep the original until you verify the new store. Never point a running service at a half-created directory left by an interrupted restore. This does not switch a running service or restore data over an existing store.
+
+### Validation
+
+```sh
+bash ci/test-network.sh node ci/run-tests.js --only agent-os/
+# Same existing Chrome and puppeteer-core job setup as P0.
+AGENT_ENV_FILE=none node ci/visual/agent-os-spot.js
+```
+
+The candidate uses temporary fixtures, with no project/account data or report credentials. The production service, full CI, signed Webhook timestamp/delivery changes, and Windows resource isolation remain separate work.
