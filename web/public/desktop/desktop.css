@@ -23,7 +23,11 @@
 .os-pin-name { display: block; overflow-wrap: anywhere; }
 .os-pin-actions { display: flex; gap: 4px; }
 .os-pin-actions button { min-width: 44px; }
-#os-pin-status:empty { display: none; }
+#os-pin-status:empty, #os-owner-layout-status:empty { display: none; }
+#os-owner-desktop p { overflow-wrap: anywhere; }
+#os-owner-desktop label { display: flex; align-items: flex-start; gap: var(--sp-2); }
+#os-owner-desktop input[type="checkbox"] { width: auto; min-height: auto; margin: 4px 0 0; flex: none; }
+#os-owner-desktop button { width: 100%; margin-top: var(--sp-1); }
 .os-apps { display: grid; gap: var(--sp-2); }
 .os-apps button, .os-more-cards, .os-taskbar button, .os-pins button, .os-window button { min-height: 44px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); cursor: pointer; }
 .os-apps button { text-align: start; padding: var(--sp-2); overflow-wrap: anywhere; }

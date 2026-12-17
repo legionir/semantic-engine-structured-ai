@@ -13,6 +13,12 @@ async function cards(root, offset, limit, query = "") {
     return { schemaVersion: 1, cards: items, nextOffset: offset + items.length < eligible.length ? offset + items.length : null };
 }
 
+async function cardsForDesktop(root, ids) {
+    const { packages } = await readForDisplay(root);
+    const producers = new Map(packages.filter(row => isProducer(row.active)).map(row => [row.active.id, row]));
+    return packages.filter(row => ids.has(row.active.id)).map(row => displayCard(row, producers)).filter(row => row?.status === "installed");
+}
+
 async function packageHistory(root) {
     const { packages, events } = await readForDisplay(root);
     const producers = new Map(packages.filter(row => isProducer(row.active)).map(row => [row.active.id, row]));
@@ -31,4 +37,4 @@ async function packageHistory(root) {
     return { schemaVersion: 1, events: rows.slice(0, 20), truncated: rows.length > 20 };
 }
 
-module.exports = { cards, packageHistory };
+module.exports = { cards, packageHistory, cardsForDesktop };

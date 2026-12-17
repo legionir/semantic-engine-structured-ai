@@ -4,7 +4,7 @@ These routes are additive. The existing Console routes and cookie or scoped sess
 
 ## Operator routes
 
-The paths below start with `/api/agent-os/v1/` and require the existing Console administrator check. Successful responses include `schemaVersion: 1`. Only `system` works without `AGENT_OS_DECLARATIVE_CATALOG` set to an absolute private store directory. The request cannot choose a store. `notes` additionally requires `AGENT_OS_ENABLE_NOTES=1`.
+The paths below start with `/api/agent-os/v1/` and require the existing Console administrator check. Successful responses include `schemaVersion: 1`. `system` and `owner-desktop` do not require the optional catalog directory. The request cannot choose a store. `notes` additionally requires `AGENT_OS_ENABLE_NOTES=1`.
 
 | Method and path | Response and bounds |
 | --- | --- |
@@ -16,6 +16,12 @@ The paths below start with `/api/agent-os/v1/` and require the existing Console 
 | `PUT notes` | Request is JSON `{revision, text}`, no file path or other scope. Text is capped at 16 KiB of UTF-8 and normalized to LF. A compare-and-save returns the new note. Repeating the unchanged text against its current revision is a no-op; a stale revision gets 409 and preserves both the stored note and unsaved client draft. |
 
 The preview route errors use `{schemaVersion: 1, code, error}`. Cards reject invalid paging or search with `OS_INVALID_PAGE` or `OS_INVALID_SEARCH` (HTTP 400). Disabled Store/Notes return 404. Invalid, busy or stale Notes writes use the documented 400/409/413/415 errors (`OS_NOTES_INVALID`, `OS_NOTES_BUSY`, `OS_NOTES_CONFLICT`, `OS_NOTES_TOO_LARGE`, `OS_NOTES_UNSUPPORTED_MEDIA`). Unreadable or partially restored preview data fails closed; the read route returns a generic 503 without the host path or original contents. Project routes retain the Console's error envelopes for existing permission/absence checks.
+
+## Single-owner Desktop
+
+`GET /api/agent-os/v1/owner-desktop` requires a live password-issued Console session in password-required mode and `AGENT_OS_ENABLE_OWNER_DESKTOP=1`. Master bearer tokens and scoped tokens cannot call it. It accepts no query, returns private no-store `{schemaVersion: 1, revision, updatedAt, layout, restoreOnSignIn, targets}`, and never accepts a storage path, intended person ID, or alternate user input. Revision 0 means no saved layout and automatic restore disabled. `targets` projects and cards are current, authorized matches for saved references, not saved content or delegated permissions. Removed or disabled targets cannot be reopened from saved data alone.
+
+`PUT` compares `{revision, layout, restoreOnSignIn}`; `layout` contains `spaces`, `selected`, `windows` and `pins` with strict identifier/bounds, count and size checks. No layout titles, contents, Notes or credentials are persisted. The current revision is returned after a safe save. A stale save gets 409 `OS_OWNER_DESKTOP_CONFLICT`; clients retain their current layout and must explicitly decide whether to restore the newer snapshot or save again. Disabled, corrupt, or unavailable storage is distinct from an empty layout.
 
 ## Exact-project views
 

@@ -100,8 +100,7 @@ async function checkVideo({ page, files, clickFile, fileImage }) {
         await page.click('[aria-label="Restore Logbook"]');
         await page.$eval(".os-window.is-active .os-project-activity", panel => { panel.open = true; });
     }
-    await clickFile("preview.jpg");
-    assert.equal(await page.evaluate(url => window.revokedPreviewUrls.includes(url), before.src), true);
+    return before.src;
 }
 
 module.exports = { wavFixture, checkAudio, checkVideo };

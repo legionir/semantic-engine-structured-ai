@@ -48,6 +48,43 @@ async function notesResponse(root, req, res, reply) {
     }
 }
 
+async function ownerDesktop(runtime, request, reply) {
+    const { req, res, claims, passwordSessionAuthenticated, url } = request;
+    if (passwordSessionAuthenticated !== true || !core.ConsoleAuth.authorizeAdmin(claims).ok) {
+        return reply(403, "OS_OWNER_DESKTOP_FORBIDDEN", "The private Desktop requires the configured owner's Console password session.");
+    }
+    if (process.env.AGENT_OS_ENABLE_OWNER_DESKTOP !== "1") return reply(404, "OS_OWNER_DESKTOP_DISABLED", "Owner Desktop storage is disabled.");
+    if (url.search) return reply(400, "OS_OWNER_DESKTOP_INVALID", "This route does not take a query string.");
+    const store = core.AgentOsOwnerDesktop;
+    try {
+        if (req.method === "GET") {
+            const data = store.read();
+            const targets = new Set([...(data.layout?.pins || []), ...(data.layout?.windows.map(row => row.id) || [])]);
+            const projectIds = new Set([...targets].filter(id => id.startsWith("project:")).map(id => id.slice(8)));
+            const projects = projectIds.size ? runtime.projects.registry().list().filter(record => projectIds.has(record.id)).map(({ id, name }) => ({ id, name })) : [];
+            const packages = new Set([...targets].filter(id => id.startsWith("card:")).map(id => id.slice(5)));
+            const catalogRoot = process.env.AGENT_OS_DECLARATIVE_CATALOG;
+            const cards = packages.size && catalogRoot && path.isAbsolute(catalogRoot) ? await core.AgentOsCatalog.cardsForDesktop(catalogRoot, packages) : [];
+            return sendJson(res, 200, { ...data, targets: { projects, cards } });
+        }
+        if (Number(req.headers["content-length"]) > store.MAX_BYTES) return reply(413, "OS_OWNER_DESKTOP_TOO_LARGE", "The layout request is too large.");
+        if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) return reply(415, "OS_OWNER_DESKTOP_UNSUPPORTED_MEDIA", "Use application/json.");
+        const bytes = await readBytes(req, { maxBytes: store.MAX_BYTES, tooLargeStatus: 413 });
+        const input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        return sendJson(res, 200, store.save(input));
+    } catch (error) {
+        if (error.status === 413) return reply(413, "OS_OWNER_DESKTOP_TOO_LARGE", "The layout request is too large.");
+        if (error.code === "OS_OWNER_DESKTOP_INVALID" || error instanceof SyntaxError || error.status === 400 || error.code === "ERR_ENCODING_INVALID_ENCODED_DATA") {
+            return reply(400, "OS_OWNER_DESKTOP_INVALID", "The layout request is invalid.");
+        }
+        if (error.code === "OS_OWNER_DESKTOP_CONFLICT" || error.code === "RUN_LOCKED") {
+            return reply(409, error.code === "RUN_LOCKED" ? "OS_OWNER_DESKTOP_BUSY" : error.code, "The saved Desktop changed or is busy. Your current layout is still here.");
+        }
+        core.LogStore.logs.warn("agent-os", `Owner Desktop unavailable (${error.code || error.name}).`);
+        return reply(503, "OS_OWNER_DESKTOP_UNAVAILABLE", "The private Desktop store could not be opened.");
+    }
+}
+
 function systemSnapshot(settings) {
     const settingsRows = systemSettingKeys.flatMap(key => {
         const definition = settings.definitionOf(key);
@@ -62,13 +99,15 @@ function systemSnapshot(settings) {
 
 module.exports = async function agentOsRoutes(ctx, request) {
     const { pathname, req, res, claims, url } = request;
+    const isOwner = pathname === "/api/agent-os/v1/owner-desktop" && ["GET", "PUT"].includes(req.method);
     const isNotes = pathname === "/api/agent-os/v1/notes" && ["GET", "PUT"].includes(req.method);
     const isCards = pathname === "/api/agent-os/v1/cards" && req.method === "GET";
     const isHistory = pathname === "/api/agent-os/v1/package-history" && req.method === "GET";
     const isSystem = pathname === "/api/agent-os/v1/system" && req.method === "GET";
     const isValidation = pathname === "/api/agent-os/v1/validation-status" && req.method === "GET";
-    if (!isCards && !isNotes && !isSystem && !isHistory && !isValidation) return false;
+    if (!isCards && !isNotes && !isSystem && !isHistory && !isValidation && !isOwner) return false;
     const reply = (status, code, error) => sendJson(res, status, { schemaVersion: 1, code, error });
+    if (isOwner) { await ownerDesktop(ctx.runtime, request, reply); return true; }
     if (!core.ConsoleAuth.authorizeAdmin(claims).ok) {
         const code = isValidation ? "OS_VALIDATION_FORBIDDEN" : isSystem ? "OS_SYSTEM_FORBIDDEN" : isNotes ? "OS_NOTES_FORBIDDEN" : "OS_CATALOG_FORBIDDEN";
         reply(403, code, "An admin console session is required.");

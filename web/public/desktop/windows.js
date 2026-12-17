@@ -51,12 +51,21 @@ function layout(row) {
     return shown;
 }
 
-function persist() {
-    if (restoring) return;
-    saveSession({ spaces: [...spaces], selected, pins: [...pins.keys()], windows: [...rows.values()].map(row => ({
-        id: row.id, space: row.space, bounds: row.bounds, maximized: row.node.classList.contains("is-max"), minimized: row.minimized
-    })) });
+function snapshot(exclude = new Set()) {
+    return { spaces: [...spaces], selected, pins: [...pins.keys()].filter(id => !exclude.has(id)),
+        windows: [...rows.values()].filter(row => !exclude.has(row.id)).map(row => ({
+            id: row.id, space: row.space, bounds: { x: Math.round(row.bounds.x), y: Math.round(row.bounds.y),
+                w: Math.max(1, Math.round(row.bounds.w)), h: Math.max(1, Math.round(row.bounds.h)) },
+            maximized: row.node.classList.contains("is-max"), minimized: row.minimized
+        })) };
 }
+
+function persist() {
+    if (!restoring) saveSession(snapshot());
+}
+
+const privateLayoutExcludes = new Set(["built-in:notes"]);
+export function ownerSnapshot() { return snapshot(privateLayoutExcludes); }
 
 function options() {
     return [...spaces].map(id => new Option(`Desktop ${id.slice(6)}`, id));
@@ -342,6 +351,39 @@ export function openWindow(app, trigger, restored) {
         layout(row);
         refresh();
     } else activate(row, true);
+}
+
+export function applyOwnerSnapshot(saved, known, missingPin) {
+    if ([...rows.values()].some(row => row.controller?.requestClose)) return { applied: false, reason: "Close Notes before restoring a saved Desktop. Its draft will stay open until you close it." };
+    const omitted = saved.windows.filter(row => !known.has(row.id)).length;
+    restoring = true;
+    try {
+        pinIntent++;
+        for (const row of rows.values()) {
+            row.controller?.dispose?.();
+            row.node.remove();
+            row.task.remove();
+        }
+        for (const button of pins.values()) button.remove();
+        rows.clear();
+        pins.clear();
+        active = null;
+        shortcutStatus.textContent = "";
+        pinStatus.textContent = "";
+        spaces.clear();
+        for (const id of saved.spaces) spaces.add(id);
+        selected = saved.selected;
+        for (const id of saved.pins) {
+            const item = known.get(id) || missingPin(id);
+            if (item) togglePin(item, null, { addOnly: true });
+        }
+        for (const row of saved.windows) if (known.has(row.id)) openWindow(known.get(row.id), null, row);
+        return { applied: true, omitted };
+    } finally {
+        restoring = false;
+        paintPins();
+        refresh();
+    }
 }
 
 export function restoreWindows(builtIns) {

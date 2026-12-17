@@ -1,5 +1,6 @@
 import { apiFetch } from "../app/auth-transport.js";
-import { openWindow, restoreWindows } from "./windows.js";
+import { openWindow, restoreWindows, ownerSnapshot, applyOwnerSnapshot } from "./windows.js";
+import { installOwnerDesktop } from "./owner-desktop.js";
 import { OS } from "./sdk.js";
 import { projectPane } from "./project.js";
 import { notesPane } from "./notes.js";
@@ -177,3 +178,14 @@ loadCards();
 query.addEventListener("input", filterLauncher);
 render();
 restoreWindows(builtIns.map(windowEntry));
+installOwnerDesktop({
+    readLayout: ownerSnapshot,
+    restoreLayout(layout, targets) {
+        const valid = [...builtIns, ...targets.projects.map(projectEntry), ...targets.cards.map(cardEntry)];
+        return applyOwnerSnapshot(layout, new Map(valid.map(entry => [entry.id, windowEntry(entry)])), id => {
+            if (id.startsWith("project:")) return windowEntry({ id, projectId: id.slice(8), title: `Unavailable project (${id.slice(8)})` });
+            if (id.startsWith("card:")) return windowEntry({ id, title: `Unavailable card (${id.slice(5)})` });
+            return null;
+        });
+    }
+});

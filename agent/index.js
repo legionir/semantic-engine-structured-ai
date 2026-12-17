@@ -23,6 +23,7 @@ const MODULES = {
     ConsoleAuth: "./config/ConsoleAuth",
     AgentOsCatalog: "./os/CatalogView",
     AgentOsNotes: "./os/Notes",
+    AgentOsOwnerDesktop: "./os/OwnerDesktop",
     AgentOsValidation: "./os/ValidationView",
     AgentOsMemory: "./os/MemorySummary",
     WorkspaceBoundary: "./context/WorkspaceBoundary",

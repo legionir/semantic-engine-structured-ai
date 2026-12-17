@@ -306,12 +306,13 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             await clickFile("unavailable.png");
             assert.equal(await page.evaluate(url => window.revokedPreviewUrls.includes(url), audioUrl), true);
             await page.waitForFunction(selector => document.querySelector(`${selector} .os-file-content`)?.textContent.startsWith("Image unavailable"), {}, files);
-            if (id === ids[0]) await checkVideo({ page, files, clickFile, fileImage });
+            const videoUrl = id === ids[0] ? await checkVideo({ page, files, clickFile, fileImage }) : null;
             for (const file of ["preview.jpg", "preview.png"]) {
                 await clickFile(file);
-                await page.waitForFunction(selector => document.querySelector(`${selector} img`)?.naturalWidth === 132, {}, files);
+                await page.waitForFunction((selector, name) => { const image = document.querySelector(`${selector} img`); return image?.alt === name && image.naturalWidth === 132; }, {}, files, file);
                 assert.equal(await page.$eval(`${files} img`, img => img.naturalHeight), 88);
             }
+            if (videoUrl) assert.equal(await page.evaluate(url => window.revokedPreviewUrls.includes(url), videoUrl), true);
             const zoom = await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} button`)].find(button => button.textContent === "Zoom image"), {}, files);
             await zoom.asElement().click();
             assert.equal(await page.$eval(`${files} img`, image => image.style.width), "264px");
