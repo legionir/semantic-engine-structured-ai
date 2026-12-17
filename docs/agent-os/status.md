@@ -38,7 +38,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | DESK-404 | Partial | Open windows can focus/minimize/restore/close; pins are independent and built-in pins survive same-tab reload. |
 | DESK-405 | Partial | Authorized project/built-in/card launcher search; broader registry, categories and disabled/version states missing. Card results are loaded a page at a time. |
 | DESK-406 | Partial | Quick theme and a scoped, read-only recent project Notification view with deduplication, timestamps and project links. No cross-project live alerts or durable history. |
-| DESK-407 | Partial | Up to six virtual desktops, moving windows and returning windows from deleted desktops. Same-tab reload preserves built-in layouts only; no user-backed remote store. |
+| DESK-407 | Partial | Up to six virtual desktops, moving windows and returning windows from deleted desktops. Same-tab reload preserves built-in layouts only. Existing Console auth returns master/scoped permission claims, not a stable person identifier, so private server-side user persistence is blocked; no shared substitute. |
 | WIDGET-501 | Partial | Read-only adapter for existing widget definitions, text, and explicit value loading under the original source policy; no live polling, edits or migration. |
 | WIDGET-502 | Open | Widget manifest type exists, not conversion of live widgets/data sources. |
 | SYS-501 | Partial | Read-only per-project folder browse/filter/plain-text preview under existing Console file authorization. Full File Manager package, upload/download/trash remain open. |
@@ -46,7 +46,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | SYS-503 | Partial | Optional single operator Notes editor, bounded UTF-8, draft indicator, stale-write and close protection. Not an arbitrary/project file editor. |
 | SYS-504 | Open | No media/document viewers with mediated storage. |
 | SYS-505 | Partial | Quick theme and a first-party read-only console health summary using existing scoped status. No project settings editor or per-Worker resource monitor. |
-| PRJ-601 | Partial | Projects from the authorized list open desktop windows, with in-memory pins only; no persisted project shortcuts or deleted shortcut handling. |
+| PRJ-601 | Partial | Projects from the authorized list open desktop windows, with in-memory pins only; no persisted private project shortcuts or deleted shortcut handling. Existing auth has no stable user identity for private server-side storage. |
 | PRJ-602 | Partial | Independent per-project windows link to the preserved Console and load their own Recent activity and Files preview; full Workspace tabs do not exist. |
 | PRJ-603 | Open | No layered system/global/project/session settings resolver or new secret policy. |
 | PRJ-604 | Partial | Read-only per-project counts and activity labels from the current authorized project state. No separate memory/task record view. |
