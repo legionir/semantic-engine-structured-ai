@@ -3,10 +3,12 @@
 const fs = require("fs");
 const path = require("path");
 const { EventEmitter } = require("events");
+const { AsyncLocalStorage } = require("node:async_hooks");
 const AtomicFile = require("../persistence/AtomicFile");
 
 const { DEFINITIONS, coerce, definitionOf } = require("./SettingsSchema");
 const { resolve } = require("./SettingsResolver");
+const { diagnosticKeys, parse: scopedValue, toDiagnosticProject, toSession } = require("./ScopedSettings");
 const { maskSecret, maskUrlPassword, restoreUrlPassword } = require("./SecretMasker");
 
 
@@ -37,6 +39,9 @@ const bus = new EventEmitter();
 bus.setMaxListeners(64);
 
 let overrides = new Map();
+let openedProject = new Map();
+let invocation = new Map();
+const activeProject = new AsyncLocalStorage();
 
 
 /*
@@ -102,21 +107,58 @@ function replaceOverrides(next) {
 }
 
 
-function get(key) {
-
+function globalSetting(key) {
     loadOverrides();
-
-    return resolve(key, overrides, process.env).value;
-
+    return resolve(key, overrides, process.env);
 }
 
-
-function sourceOf(key) {
-
+function activeSetting(key) {
     loadOverrides();
+    return resolve(key, overrides, process.env, { project: activeProject.getStore() ?? openedProject, session: invocation });
+}
 
-    return resolve(key, overrides, process.env).source;
+function get(key) { return activeSetting(key).value; }
+function sourceOf(key) { return activeSetting(key).source; }
 
+// WorkspaceProfile is the only caller. Its map is screened by WorkspaceTrust
+// and validated before becoming active. Opening it is deliberately not a write.
+function useOpenedProject(values) {
+    const previous = openedProject;
+    openedProject = new Map(values);
+    for (const key of new Set([...previous.keys(), ...openedProject.keys()])) {
+        if (previous.get(key) !== openedProject.get(key)) bus.emit("change", { key, scope: "project" });
+    }
+}
+
+function withProjectSettings(values, fn) {
+    // Null means the exact, currently opened legacy workspace. An empty
+    // object means a different scope with no lower-layer values.
+    return activeProject.run(values === null ? openedProject : toDiagnosticProject(values), fn);
+}
+
+function useInvocation(values) {
+    invocation = toSession(values);
+    return [...invocation.keys()];
+}
+
+const resolutionLayer = { default: "system", environment: "global", override: "global", project: "project", session: "session" };
+
+function explainConfiguration(project, session) {
+    loadOverrides();
+    const layers = { project: toDiagnosticProject(project), session: toSession(session) };
+    return diagnosticKeys.map(key => {
+        try {
+            const { value, source } = resolve(key, overrides, process.env, layers);
+            // Persisted legacy Global overrides are not necessarily typed.
+            const definition = definitionOf(key);
+            if (typeof value !== definition.type || scopedValue(key, value) === undefined) {
+                return { key, source, invalid: true };
+            }
+            return { key, value, source, layer: resolutionLayer[source] };
+        } catch {
+            return { key, invalid: true }; // No raw invalid environment value.
+        }
+    });
 }
 
 
@@ -132,7 +174,7 @@ function set(key, value) {
 
     }
 
-    const previous = get(key);
+    const previous = globalSetting(key).value;
 
     /*
     | A secret saved as empty stays empty (Clear in the console), even when
@@ -149,6 +191,7 @@ function set(key, value) {
     const next = new Map(overrides);
     next.set(key, coerced);
     replaceOverrides(next);
+    openedProject.delete(key);
 
     bus.emit("change", {
         key,
@@ -173,18 +216,20 @@ function reset(key) {
 
     }
 
-    const previous = get(key);
+    const previous = globalSetting(key).value;
 
     const next = new Map(overrides);
     next.delete(key);
     replaceOverrides(next);
+    openedProject.delete(key);
 
-    const value = get(key);
+    const value = globalSetting(key).value;
 
     bus.emit("change", {
         key,
         previous,
-        value
+        value,
+        reset: true
     });
 
     return value;
@@ -194,7 +239,7 @@ function reset(key) {
 
 function describe(definition) {
 
-    const value = get(definition.key);
+    const { value, source } = globalSetting(definition.key);
 
     return {
         key:
@@ -236,7 +281,7 @@ function describe(definition) {
             shown(definition, value),
 
         source:
-            sourceOf(definition.key)
+            source
     };
 
 }
@@ -274,6 +319,10 @@ module.exports = {
     describe,
     snapshot,
     sourceOf,
+    useOpenedProject,
+    withProjectSettings,
+    useInvocation,
+    explainConfiguration,
     definitionOf,
     definitions: DEFINITIONS,
     maskSecret

@@ -33,6 +33,7 @@ const { createCliOptions } = require("./CliOptions");
 const { createCliWorkspaceCommands } = require("./CliWorkspaceCommands");
 const Headless = require("./HeadlessOutput");
 const TerminalOutput = require("./TerminalOutput");
+const settings = require("../config");
 
 
 const EXIT = {
@@ -406,7 +407,7 @@ async function main() {
         (options.interactive || options.serve) &&
         !options.approve &&
         !options.dryRun &&
-        require(path.join(REPO_ROOT, "agent", "config")).sourceOf("AGENT_APPROVAL") === "default"
+        settings.sourceOf("AGENT_APPROVAL") === "default"
     ) {
 
         /*
@@ -419,6 +420,7 @@ async function main() {
 
     const flags =
         applyEnvironment(options);
+    const sessionKeys = new Set(settings.useInvocation(flags));
 
     if (
         options.trust ||
@@ -473,13 +475,12 @@ async function main() {
         require(path.join(REPO_ROOT, "agent", "agent.js"));
 
     /*
-    | The workspace remembers how it was tuned, and applies it as an
-    | override. A flag typed on this command line is more specific than
-    | anything a file remembers, so it is re-applied on top.
+    | The workspace remembers how it was tuned. Load its settings into
+    | the project layer, below this invocation's explicit tuning flags.
     */
 
     const opened =
-        runtime.openProject();
+        runtime.openProject(options.project || null);
 
     /*
     | A flag is applied on top of the project file, and marked as
@@ -490,6 +491,8 @@ async function main() {
     runtime.project.sessionOnly(Object.keys(flags));
 
     for (const [key, value] of Object.entries(flags)) {
+
+        if (sessionKeys.has(key)) continue;
 
         try {
 

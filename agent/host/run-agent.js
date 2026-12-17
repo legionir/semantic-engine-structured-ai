@@ -27,6 +27,7 @@ const { detectPlanOnly } = require("../runtime/PlanOnlyIntent");
 const ProcessEnv = require("../config/ProcessEnvironment");
 const WindDown = require("../runtime/WindDown");
 const TerminalOutput = require("../cli/TerminalOutput");
+const { withProjectConfiguration } = require("../projects/WorkspaceProfile");
 
 
 module.exports = function createRunAgent(host) {
@@ -117,7 +118,7 @@ module.exports = function createRunAgent(host) {
         try {
 
         return await runScheduler.schedule(projectId, () =>
-            runManager.execute(context, async () => {
+            runManager.execute(context, () => withProjectConfiguration(projectContext, async () => {
 
             options.onRunTracked?.(context.runId, "running");
 
@@ -308,7 +309,7 @@ module.exports = function createRunAgent(host) {
 
             /* Leaving the async scopes restores the correlation context:
                run-local state is restored by RunManager's async scope. */
-        }), {
+        })), {
             runId: context.runId,
             ticket: options.scheduler_ticket,
 

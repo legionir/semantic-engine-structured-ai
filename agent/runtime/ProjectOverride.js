@@ -1,6 +1,7 @@
 "use strict";
 
 const { AsyncLocalStorage } = require("async_hooks");
+const { withProjectConfiguration } = require("../projects/WorkspaceProfile");
 
 /*
 |--------------------------------------------------------------------------
@@ -36,7 +37,7 @@ function currentOverride() {
 
 function runWithProject(project, fn) {
 
-    return storage.run({ project: project || null }, fn);
+    return storage.run({ project: project || null }, () => withProjectConfiguration(project, fn));
 
 }
 

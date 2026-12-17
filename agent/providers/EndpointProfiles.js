@@ -81,7 +81,7 @@ function createEndpointProfiles({ settings, schemaAllowed, getRunEffort = () => 
     }
 
     function activeTemperature(agentDefinition) {
-        if (settings.sourceOf("AGENT_TEMPERATURE") === "override") {
+        if (["override", "project", "session"].includes(settings.sourceOf("AGENT_TEMPERATURE"))) {
             return settings.get("AGENT_TEMPERATURE");
         }
         const overridden = agentDefinition && overrideTemperature(agentDefinition.name);

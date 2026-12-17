@@ -58,6 +58,7 @@ const {
 } = require("./context");
 
 const memoryStore = require("./context/Memory");
+const workspaceProfile = require("./projects/WorkspaceProfile");
 
 const hookRegistry = require("./hooks");
 
@@ -386,7 +387,7 @@ module.exports = {
     foldIntoMemory,
     refreshMemoryMessage,
     memoryStore,
-    project: require("./projects/WorkspaceProfile"),
+    project: workspaceProfile,
 
     /*
     | Multi-project surface (Phase 2). Named `projects` to stay distinct
@@ -397,8 +398,8 @@ module.exports = {
     sessions: require("./persistence/SessionRepository"),
     eventstore: require("./persistence/EventStoreRepository"),
     usage: usageLog,
-    openProject: () => require("./projects/WorkspaceProfile").openProject(),
-    persistProject: () => require("./projects/WorkspaceProfile").persist(),
+    openProject: workspaceProfile.openProject,
+    persistProject: () => workspaceProfile.persist(),
     summariseTranscript,
     activeTemperature,
     runDeadlineAt,

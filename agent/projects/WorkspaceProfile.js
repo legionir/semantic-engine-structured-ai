@@ -3,12 +3,14 @@ const AtomicFile = require("../persistence/AtomicFile");
 const path = require("path");
 
 const settings = require("../config");
+const { BY_KEY } = require("../config/SettingsSchema");
+const { parse: scopedValue } = require("../config/ScopedSettings");
 
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 
 const WorkspaceTrust = require("./WorkspaceTrust");
 const Layout = require("./Layout");
-const Scope = require("../runtime/RunScope");
+const { logs } = require("../runtime/LogStore");
 
 
 /*
@@ -27,9 +29,8 @@ const Scope = require("../runtime/RunScope");
 | stays a diff against the defaults rather than a copy of them: a new
 | default in a later version still reaches an old project.
 |
-| Secrets are left out unless PROJECT_SAVE_SECRETS says otherwise,
-| because a workspace is usually a repository and an API key does not
-| belong in one.
+| Project files cannot supply or receive operator-only settings,
+| including secrets, even when the repository is trusted.
 |--------------------------------------------------------------------------
 */
 
@@ -63,6 +64,7 @@ const PROJECT_VERSION = "1";
 
 /* The project the boot opened, if any: writes flow to its layer. */
 let openedProjectId = null;
+let openedWorkspaceRoot = null;
 
 
 function centralProjectPath(projectId) {
@@ -145,22 +147,39 @@ function projectWorkspaceRoot(projectId) {
 }
 
 
-function readProjectFile(file) {
+const maxProjectBytes = 1024 * 1024;
+const readFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
 
-    if (!file || !fs.existsSync(file)) {
-        return null;
-    }
-
+function readBoundedProjectFile(file) {
+    if (!file) return null;
+    let fd;
     try {
-
-        return JSON.parse(fs.readFileSync(file, "utf8"));
-
+        if (!fs.lstatSync(file).isFile()) return null;
+        fd = fs.openSync(file, readFlags);
+        const info = fs.fstatSync(fd);
+        if (!info.isFile() || info.size > maxProjectBytes) return null;
+        const bytes = Buffer.alloc(info.size + 1);
+        let length = 0;
+        while (length < bytes.length) {
+            const count = fs.readSync(fd, bytes, length, bytes.length - length, length);
+            if (!count) break;
+            length += count;
+        }
+        if (length !== info.size) return null;
+        return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, length)));
     } catch {
-
-        /* a corrupt project file must never stop a run */
+        /* Missing, malformed or too large profiles never stop a run. */
         return null;
-
+    } finally {
+        if (fd !== undefined) fs.closeSync(fd);
     }
+}
+
+
+function readProjectFile(file) {
+    if (!file || !fs.existsSync(file)) return null;
+    try { return JSON.parse(fs.readFileSync(file, "utf8")); }
+    catch { return null; } // Keep the existing legacy profile read behavior.
 }
 
 
@@ -248,10 +267,7 @@ function isWorkspaceTrusted(projectId, workspaceRoot) {
 
 function screenSettings(values, trusted) {
 
-    return WorkspaceTrust.filterProjectSettings(values, {
-        trusted,
-        settings
-    });
+    return WorkspaceTrust.filterProjectSettings(values, { trusted });
 }
 
 
@@ -261,8 +277,8 @@ function withoutLocked(values) {
 
     for (const [key, value] of Object.entries(values || {})) {
 
-        if (!WorkspaceTrust.isLocked(key, settings)) {
-            kept[key] = value;
+        if (!WorkspaceTrust.isLocked(key)) {
+            Object.defineProperty(kept, key, { value, enumerable: true, configurable: true, writable: true });
         }
     }
 
@@ -306,15 +322,15 @@ function screened(project, rawSettings, trusted) {
 /* The overlay read: legacy floor with the central cap merged on top.
    Without a central layer this is exactly loadProject(), minus the
    settings a project file may not change (P0-1). */
-function loadOverlay(projectId, workspaceRoot) {
+function loadOverlay(projectId, workspaceRoot, { bounded = false } = {}) {
 
     const { workspaceFile, centralFile } = overlayFor(projectId, workspaceRoot);
 
     const trusted = isWorkspaceTrusted(projectId, workspaceRoot);
 
-    const floor = normaliseProject(readProjectFile(workspaceFile));
-
-    const capRaw = readProjectFile(centralFile);
+    const read = bounded ? readBoundedProjectFile : readProjectFile;
+    const floor = normaliseProject(read(workspaceFile));
+    const capRaw = read(centralFile);
 
     /* No central file: the floor is the answer. (Spreading a normalised
        EMPTY cap over the floor used to overwrite the floor's own fields,
@@ -403,122 +419,75 @@ function currentOverrides() {
             continue;
         }
 
-        /* a proxy URL with a password is a credential too: its shown value hides it */
-        const credential =
-            setting.secret ||
-            (setting.format === "proxy-url" && setting.value !== settings.get(setting.key));
-
-        if (
-            credential &&
-            settings.get("PROJECT_SAVE_SECRETS") !== true
-        ) {
-            continue;
-        }
-
-        saved[setting.key] =
-            settings.get(setting.key);
+        /* An allowed legacy proxy representation can be copied only when
+           it does not contain a masked credential. The publish step still
+           refuses this operator-only key. */
+        if (setting.secret || (setting.format === "proxy-url" && setting.value !== settings.get(setting.key))) continue;
+        saved[setting.key] = setting.value;
     }
 
     return saved;
 }
 
 
-function persist() {
+function persist(projectId = openedProjectId, patch, sourceTarget) {
+    if (settings.get("PROJECT_FILE_ENABLED") !== true) return null;
 
-    if (settings.get("PROJECT_FILE_ENABLED") !== true) {
-        return null;
-    }
-
-    /* plan D7: a run's change goes to its own project, not the boot's */
-    const projectId = Scope.currentProjectId() || openedProjectId;
     const { workspaceFile, centralFile } = overlayFor(projectId);
+    const target = centralFile || workspaceFile;
+    if (sourceTarget && sourceTarget !== target) return null;
     const project = loadOverlay(projectId);
-    project.version = PROJECT_VERSION;
-
-    /* A security setting is never written to a project file: it would
-       never be read back (P0-1), and a base URL does not belong in a
-       repository. A switch refused only because the workspace is not
-       trusted yet is kept, so trusting the folder later restores it. */
-    const kept = {};
-
-    for (const item of project.blocked || []) {
-
-        if (
-            !WorkspaceTrust.isLocked(item.key, settings) &&
-            Object.prototype.hasOwnProperty.call(project.rawSettings || {}, item.key)
-        ) {
-            kept[item.key] = project.rawSettings[item.key];
+    const kept = withoutLocked(project.rawSettings);
+    if (patch) {
+        for (const [key, value] of patch) {
+            if (value === undefined) delete kept[key];
+            else kept[key] = value;
         }
+    } else {
+        // Explicit legacy save: preserve the current profile and mirror
+        // eligible Global values. Do not read the ambient value as Global.
+        Object.assign(kept, withoutLocked(currentOverrides()));
     }
-
-    project.settings = {
-        ...kept,
-        ...withoutLocked(currentOverrides())
-    };
-
+    project.settings = kept;
     project.updated_at = new Date().toISOString();
+    return saveProject(project, target);
+}
 
-    /* گام ۲ write target: the central cap when the opened project is a
-       registered modular one, the legacy workspace file otherwise. */
-    return saveProject(project, centralFile || workspaceFile);
+/* The old Console writes Global first and mirrors the changed tuning into
+   the one opened workspace. Capture the target and the change together so
+   a later project switch cannot move a pending write to another file. */
+let watching = false;
+const pending = new Map();
+
+function watch() {
+    if (watching) return false;
+    watching = true;
+    settings.bus.on("change", change => {
+        try { mirrorChange(change); }
+        catch { logs.warn("settings", "Could not prepare the legacy project settings mirror. The Global change remains saved."); }
+    });
+    return true;
 }
 
 
-/*
-| Opening a project applies what it remembers, then records the visit.
-| A key the running version no longer knows is reported rather than
-| dropped silently, because a renamed setting is a real change.
-*/
-
-/*
-| Once a project is open, a change made from the console belongs to the
-| project, not to the process. Writes are debounced because a settings
-| panel can produce a burst of them.
-*/
-
-let watching = false;
-
-let pending = null;
-
-
-function watch() {
-
-    if (watching) {
-        return false;
-    }
-
-    watching = true;
-
-    settings.bus.on("change", () => {
-
-        if (pending) {
-            clearTimeout(pending);
-        }
-
-        pending =
-            setTimeout(
-                () => {
-
-                    pending = null;
-
-                    try {
-
-                        persist();
-
-                    } catch {
-
-                        /* a project that cannot be written is not fatal */
-                    }
-                },
-                200
-            );
-
-        if (typeof pending.unref === "function") {
-            pending.unref();
-        }
-    });
-
-    return true;
+function mirrorChange({ key, value, reset, scope }) {
+    if (scope === "project" || !BY_KEY.has(key) || SESSION_ONLY.has(key) || WorkspaceTrust.isLocked(key)) return;
+    const typed = reset ? undefined : scopedValue(key, value);
+    if (!reset && typed === undefined) return;
+    const projectId = openedProjectId;
+    const { workspaceFile, centralFile } = overlayFor(projectId);
+    const file = centralFile || workspaceFile;
+    const earlier = pending.get(file);
+    if (earlier) clearTimeout(earlier.timer);
+    const patch = earlier?.patch ?? new Map();
+    patch.set(key, typed);
+    const timer = setTimeout(() => {
+        pending.delete(file);
+        try { persist(projectId, patch, file); }
+        catch { logs.warn("settings", "Could not write the legacy project settings mirror. The Global change remains saved."); }
+    }, 200);
+    timer.unref();
+    pending.set(file, { timer, patch });
 }
 
 
@@ -532,6 +501,7 @@ function openProject(projectId) {
     }
 
     openedProjectId = projectId || null;
+    openedWorkspaceRoot = overlayRoot(openedProjectId);
 
     const { workspaceFile, centralFile } =
         overlayFor(openedProjectId);
@@ -540,27 +510,20 @@ function openProject(projectId) {
 
     const applied = [];
     const skipped = [];
-    const blocked = [...(project.blocked || [])];
-
+    const blocked = (project.blocked || []).map(({ key, reason }) => ({ key: BY_KEY.has(key) ? key : "(unknown key)", reason }));
+    const values = new Map();
     if (settings.get("PROJECT_FILE_ENABLED") === true) {
-
-        for (
-            const [key, value]
-            of Object.entries(project.settings || {})
-        ) {
-
-            try {
-
-                settings.set(key, value);
-
-                applied.push(key);
-
-            } catch (error) {
-
-                skipped.push({ key, reason: error.message });
+        for (const [key, raw] of Object.entries(project.settings || {})) {
+            const value = scopedValue(key, raw);
+            if (value === undefined) {
+                skipped.push({ key: BY_KEY.has(key) ? key : "(unknown key)", reason: "unsupported or invalid setting" });
+                continue;
             }
+            values.set(key, value);
+            applied.push(key);
         }
     }
+    settings.useOpenedProject(values);
 
     const stamp = new Date().toISOString();
 
@@ -603,6 +566,17 @@ function openProject(projectId) {
 }
 
 
+function withProjectConfiguration(project, fn) {
+    if (!project?.projectId || !project.workspaceRoot || settings.get("PROJECT_FILE_ENABLED") !== true) {
+        return settings.withProjectSettings({}, fn);
+    }
+    const isOpened = openedWorkspaceRoot === project.workspaceRoot && (!openedProjectId || openedProjectId === project.projectId);
+    if (isOpened) return settings.withProjectSettings(null, fn);
+    const profile = loadOverlay(project.projectId, project.workspaceRoot, { bounded: true });
+    return settings.withProjectSettings(profile.settings, fn);
+}
+
+
 module.exports = {
     PROJECT_VERSION,
     projectPath,
@@ -618,6 +592,7 @@ module.exports = {
     /* Phase 8 گام ۲ overlay surface */
     overlayFor,
     loadOverlay,
+    withProjectConfiguration,
     isWorkspaceTrusted,
     /* P0-1 workspace trust */
     WorkspaceTrust

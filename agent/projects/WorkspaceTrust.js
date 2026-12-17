@@ -42,6 +42,8 @@ const os = require("os");
 const path = require("path");
 
 const settings = require("../config");
+const { BY_KEY } = require("../config/SettingsSchema");
+const { canProjectUse } = require("../config/ScopedSettings");
 const AtomicFile = require("../persistence/AtomicFile");
 const BestEffort = require("../runtime/BestEffort");
 
@@ -85,7 +87,15 @@ const LOCKED_KEYS = new Set([
     /* where code runs from and where state (and the secrets in it) is
        written: a repository must not choose either */
     "STRUCTURED_AI_DATA_HOME",
-    "WORKSPACE_ROOT"
+    "WORKSPACE_ROOT",
+    "GIT_ALLOW_FORCE_PUSH",
+    "GIT_WORKTREE_ROOTS",
+    "GIT_RUN_REPO_HOOKS",
+    "GIT_TRUSTED_FILTERS",
+    "PROCESS_ORPHAN_SWEEP",
+    "SKILLS_MARKDOWN_ENABLED",
+    "GIT_CLONE_CREDENTIAL_ORIGINS",
+    "PROJECT_RULES_ENABLED"
 ]);
 
 
@@ -103,37 +113,21 @@ const TRUST_GATED_KEYS = new Set([
 ]);
 
 
-function isSecretSetting(key, settings) {
-
-    if (!settings || typeof settings.definitionOf !== "function") {
-        return false;
-    }
-
-    try {
-
-        const definition = settings.definitionOf(key);
-
-        return Boolean(definition && definition.secret);
-
-    } catch {
-
-        /* an unknown key is not a secret; settings.set reports it */
-        return false;
-    }
-}
-
+const operatorGroups = new Set(["policy", "folders", "console", "mcp", "logging", "journal"]);
+const profileTuning = new Set(["AGENT_TEMPERATURE", "AGENT_REASONING_EFFORT", "RESPONSE_FORMAT_MODE"]);
 
 /*
 | "locked" | "trust" | "allowed" for a key found in a project file.
 */
-function classify(key, settings) {
+function classify(key) {
 
     const name = String(key);
+    const definition = BY_KEY.get(name);
 
     if (
         LOCKED_KEYS.has(name) ||
         LOCKED_PATTERNS.some(pattern => pattern.test(name)) ||
-        isSecretSetting(name, settings)
+        (definition && !canProjectUse(definition))
     ) {
         return "locked";
     }
@@ -142,13 +136,16 @@ function classify(key, settings) {
         return "trust";
     }
 
+    if (definition && (operatorGroups.has(definition.group) ||
+        (definition.group === "endpoint" && !profileTuning.has(name)))) return "locked";
+
     return "allowed";
 }
 
 
-function isLocked(key, settings) {
+function isLocked(key) {
 
-    return classify(key, settings) === "locked";
+    return classify(key) === "locked";
 }
 
 
@@ -165,7 +162,7 @@ function filterProjectSettings(values, options = {}) {
 
     for (const [key, value] of Object.entries(values || {})) {
 
-        const verdict = classify(key, options.settings);
+        const verdict = classify(key);
 
         if (verdict === "locked") {
 
@@ -183,7 +180,7 @@ function filterProjectSettings(values, options = {}) {
 
         } else {
 
-            allowed[key] = value;
+            Object.defineProperty(allowed, key, { value, enumerable: true, configurable: true });
         }
     }
 

@@ -1,5 +1,7 @@
 "use strict";
 
+const { toSession } = require("../config/ScopedSettings");
+
 /* Parse CLI-derived settings and validate them before the runtime loads. */
 
 function createCliOptions({ fail, repoRoot, fs, path }) {
@@ -244,7 +246,8 @@ function applyEnvironment(options) {
 
     separateFromSystem(environment, options);
 
-    Object.assign(process.env, environment);
+    const session = toSession(environment);
+    Object.assign(process.env, Object.fromEntries(Object.entries(environment).filter(([key]) => !session.has(key))));
 
     return environment;
 }
