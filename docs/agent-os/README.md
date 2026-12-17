@@ -119,3 +119,9 @@ AGENT_ENV_FILE=none node ci/visual/agent-os-spot.js
 The candidate uses temporary fixtures, with no project/account data or report credentials. The local headless smoke starts the real CLI on loopback twice and verifies the existing health route and persisted card data. The production service manager, full CI, signed Webhook timestamp/delivery changes, and Windows resource isolation remain separate work.
 
 For response shapes and permissions, see the [preview API contract](api.md). For staging, checks and rollback, see the [preview release checklist](release-checklist.md).
+
+## Optional Core admission observation
+
+`AGENT_OS_OBSERVE_PROJECT_ADMISSION=1` enables an internal, process-local count of successful and select refused admissions on the existing Console project task/chat route. It is off by default. It counts accepted starts, accepted scheduler/project queues, busy and updater refusals, and scheduler/project queue capacity refusals, only after authorized, valid requests reach those existing response branches. It does not count denied requests, malformed input, other routes, arbitrary failures, or execution completion. A `202` is admission, not completion.
+
+The internal snapshot is read-only and has a fixed set of saturating counters, no project/job IDs, input, grants, credentials, or timestamps. No HTTP endpoint, log, remote telemetry, persistence, scheduler, Worker, or execution integration is added. Removing the flag and restarting disables it; any in-process counts are lost on restart. A failed observation increments only a separate process-level dropped count, without exception text, and cannot change the authoritative response or queue. This is an observation seam, not Supervisor migration or production effect recovery.
