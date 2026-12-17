@@ -5,7 +5,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const backup = require("../../../agent/os/Backup");
-const { stores } = require("./recovery-scenarios");
+const { stores, serviceUpgrade } = require("./recovery-scenarios");
 const [, , mode, root, boundary, backupPath] = process.argv;
 
 function checkpoint() {
@@ -28,14 +28,16 @@ if (mode === "restore-commit") {
     backup.exportBackup(root, backupPath);
 } else {
     const original = fs.renameSync.bind(fs);
+    const serviceMode = mode === "service-update" || mode === "service-rollback";
     const matches = to => mode === "restore" ? path.basename(to) === "tasks.json" &&
         path.dirname(path.dirname(to)) === root && path.basename(path.dirname(to)).startsWith("agent-os-restored-") :
-        to === path.join(root, stores[mode].file);
+        to === path.join(root, serviceMode ? stores.catalog.file : stores[mode].file);
     fs.renameSync = (from, to) => {
         if (!matches(to)) return original(from, to);
         if (boundary === "after") original(from, to);
         return checkpoint();
     };
     if (mode === "restore") backup.restoreBackup(root, backupPath);
+    else if (serviceMode) serviceUpgrade.act(root, mode === "service-rollback");
     else stores[mode].update(root, boundary);
 }

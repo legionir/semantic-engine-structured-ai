@@ -47,13 +47,12 @@ function migrate(state) {
     return checked(state);
 }
 
-function read(root) {
-    requireReady(root);
+function readBytes(root) {
     let fd;
     try {
         fd = fs.openSync(path.join(root, FILE), "r");
     } catch (error) {
-        if (error.code === "ENOENT") return { schemaVersion: 1, packages: [], events: [] };
+        if (error.code === "ENOENT") return null;
         throw error;
     }
     let bytes;
@@ -68,10 +67,16 @@ function read(root) {
     } finally {
         fs.closeSync(fd);
     }
-    return parse(bytes);
+    return bytes;
+}
+
+function read(root) {
+    requireReady(root);
+    return parse(readBytes(root));
 }
 
 function parse(bytes) {
+    if (bytes === null) return { schemaVersion: 1, packages: [], events: [] };
     let state;
     try {
         state = JSON.parse(bytes.toString("utf8"));
@@ -113,11 +118,15 @@ function transaction(root, change) {
     fs.mkdirSync(root, { mode: 0o700, recursive: true });
     const release = RunLock.acquire(root, { owner: "agent-os-catalog" });
     try {
-        const state = read(root);
+        requireReady(root);
+        const current = readBytes(root);
+        const state = parse(current);
         const result = change(state);
-        const encoded = JSON.stringify(checked(state)) + "\n";
-        if (Buffer.byteLength(encoded) > MAX_BYTES) throw new ContractError("OS_CATALOG_FULL", "The OS catalog is full; it was not modified.");
-        AtomicFile.writeFile(path.join(root, FILE), encoded, { mode: 0o600, fsync: true, syncDir: true });
+        const encoded = Buffer.from(JSON.stringify(checked(state)) + "\n", "utf8");
+        if (encoded.length > MAX_BYTES) throw new ContractError("OS_CATALOG_FULL", "The OS catalog is full; it was not modified.");
+        // A replay of the already published transaction must not replace the
+        // same snapshot again. A legacy v0 snapshot still converts to v1.
+        if (!current?.equals(encoded)) AtomicFile.writeFile(path.join(root, FILE), encoded, { mode: 0o600, fsync: true, syncDir: true });
         return result;
     } finally {
         release();

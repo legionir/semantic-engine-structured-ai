@@ -7,10 +7,12 @@ const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const { once } = require("node:events");
-const { stores, manifest } = require("./fixtures/recovery-scenarios");
+const { stores, manifest, serviceUpgrade } = require("./fixtures/recovery-scenarios");
 const backup = require("../../agent/os/Backup");
 const queue = require("../../agent/os/TaskStore");
 const { restoreMarker } = require("../../agent/os/StoreGuard");
+const catalog = require("../../agent/os/Catalog");
+const { cards } = require("../../agent/os/CatalogView");
 const RunLock = require("../../agent/persistence/RunLock");
 
 const childScript = path.join(__dirname, "fixtures", "crash-preview-recovery.js");
@@ -43,7 +45,7 @@ async function interrupt(mode, root, phase, extra, verify) {
             closed.then(() => { throw new Error(`Fault fixture exited before the checkpoint: ${errors}`); })
         ]);
         assert.match(received, /preview transaction checkpoint/);
-        result = verify(child.pid);
+        result = await verify(child.pid);
     } finally {
         child.kill("SIGKILL");
         await closed;
@@ -51,6 +53,71 @@ async function interrupt(mode, root, phase, extra, verify) {
     assert.ok(child.signalCode === "SIGKILL" || (process.platform === "win32" && Number.isInteger(child.exitCode) && child.exitCode !== 0),
         `fault fixture was not forcibly stopped: ${child.exitCode}/${child.signalCode}`);
     return { pid: child.pid, result };
+}
+
+async function verifyServiceSnapshot(root, { rollback, published, priorEvents }) {
+    const { provider, replacement, consumers, otherProvider, otherConsumer } = serviceUpgrade;
+    const upgraded = published !== rollback;
+    const active = upgraded ? replacement : provider;
+    const previous = upgraded ? provider : null;
+    const { packages, events } = stores.catalog.read(root);
+    const producer = packages.find(row => row.active.id === provider.id);
+    assert.deepEqual(producer.active, active);
+    assert.deepEqual(producer.previous, previous);
+    assert.deepEqual(events.slice(0, priorEvents.length), priorEvents);
+    assert.deepEqual(events.slice(priorEvents.length).map(event => [event.name, event.payload]), published ?
+        [[rollback ? "os.package.rolled-back.v1" : "os.package.updated.v1", { packageId: provider.id, version: active.version }]] : []);
+
+    const view = await cards(root, 0, 20);
+    for (const item of consumers) {
+        const row = packages.find(candidate => candidate.active.id === item.id);
+        assert.deepEqual(row.active, item);
+        assert.equal(row.serviceGrant?.serviceId ?? null, published ? null : provider.id);
+        const card = view.cards.find(candidate => candidate.id === item.id);
+        assert.equal(card.status, published ? "access-required" : "installed");
+        assert.equal(card.body, published ? null : active.view.body);
+    }
+    const independent = view.cards.find(row => row.id === otherConsumer.id);
+    assert.equal(independent.status, "installed");
+    assert.equal(independent.body, otherProvider.view.body);
+}
+
+async function interruptedServiceUpgrade(root, mode, phase) {
+    const rollback = mode === "service-rollback";
+    const published = phase === "after";
+    serviceUpgrade.seed(root, rollback);
+    const file = path.join(root, stores.catalog.file);
+    const old = fs.readFileSync(file);
+    const { events: priorEvents } = stores.catalog.read(root);
+    const verify = current => verifyServiceSnapshot(root, { rollback, published: current, priorEvents });
+    const act = () => serviceUpgrade.act(root, rollback);
+    const { pid, result: committed } = await interrupt(mode, root, phase, undefined, async writer => {
+        assert.equal(RunLock.read(root)?.pid, writer);
+        await verify(published);
+        assert.throws(act, { code: "RUN_LOCKED" });
+        return fs.readFileSync(file);
+    });
+    if (!published) assert.deepEqual(committed, old);
+    assert.deepEqual(fs.readFileSync(file), committed);
+    await verify(published);
+    assert.throws(act, { code: "RUN_LOCKED" });
+    // The test owns this disposable store and the only writer was reaped.
+    assert.equal(RunLock.read(root)?.pid, pid);
+    fs.unlinkSync(path.join(root, "run.lock"));
+    const inode = fs.statSync(file).ino;
+    if (published && rollback) assert.throws(act, { code: "OS_PACKAGE_CONFLICT" });
+    else if (rollback) assert.deepEqual(act(), serviceUpgrade.provider);
+    else assert.equal(act(), published ? "unchanged" : "updated");
+    await verify(true);
+    if (published) {
+        assert.deepEqual(fs.readFileSync(file), committed);
+        if (process.platform !== "win32") assert.equal(fs.statSync(file).ino, inode, "reconciliation does not republish the file");
+    }
+    const [first, second] = serviceUpgrade.consumers;
+    catalog.serviceAccess(root, first, true, { actor: "local-fixture", correlationId: "explicit-reconciliation" });
+    const view = await cards(root, 0, 20);
+    assert.equal(view.cards.find(row => row.id === first.id).body, (rollback ? serviceUpgrade.provider : serviceUpgrade.replacement).view.body);
+    assert.equal(view.cards.find(row => row.id === second.id).body, null);
 }
 
 async function main() {
@@ -85,6 +152,13 @@ async function main() {
                 if (phase === "after") assert.deepEqual(fs.readFileSync(file), observed, "a recovered retry did not create a second revision or event");
                 if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o077, 0);
             });
+        }
+    }
+
+    for (const mode of ["service-update", "service-rollback"]) {
+        for (const phase of ["before", "after"]) {
+            await test(`${mode}: cut ${phase} publish reconciles the version, audit and bound consumers together`,
+                root => interruptedServiceUpgrade(root, mode, phase));
         }
     }
 

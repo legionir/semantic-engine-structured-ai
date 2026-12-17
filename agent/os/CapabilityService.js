@@ -26,6 +26,16 @@ function isTextWidget(item) {
     return isSystem(item) && item.type === "widget" && item.runtime.entry === "text-widget" && item.view?.kind === "text-widget" && noRequests(item);
 }
 
+// Keep version updates of an existing static package in the same renderer
+// contract. A metadata-only record can still be registered or updated.
+function staticRole(item) {
+    if (isProducer(item)) return "text-service";
+    if (isConsumer(item)) return "service-card";
+    if (isStaticCard(item)) return "text-card";
+    if (isTextWidget(item)) return "text-widget";
+    return null;
+}
+
 function validGrant(manifest, grant) {
     if (grant === undefined || grant === null) return true;
     return isConsumer(manifest) && typeof grant === "object" && Object.keys(grant).length === 3 &&
@@ -73,4 +83,4 @@ function displayCard(row, producers) {
     return { ...base, status: decision === "approval" ? "access-required" : "service-unavailable" };
 }
 
-module.exports = { isProducer, isConsumer, validGrant, makeGrant, displayCard, checkCapability, result };
+module.exports = { isProducer, isConsumer, validGrant, makeGrant, displayCard, checkCapability, result, staticRole };

@@ -3,7 +3,7 @@
 const { isDeepStrictEqual } = require("util");
 const { ContractError, validate, packageEvent } = require("./Contracts");
 const { manifestKey, read, transaction } = require("./PlatformStore");
-const { isProducer, isConsumer, makeGrant, checkCapability, result } = require("./CapabilityService");
+const { isProducer, isConsumer, makeGrant, checkCapability, result, staticRole } = require("./CapabilityService");
 const { SERVICE_READ } = require("./CapabilityCatalog");
 
 function compare(a, b) {
@@ -22,6 +22,10 @@ function register(root, input, meta) {
             throw new ContractError("OS_PACKAGE_CONFLICT", "A change needs a newer version of the same package type.");
         }
         if (row) {
+            const role = staticRole(row.active);
+            if (role && staticRole(manifest) !== role) {
+                throw new ContractError("OS_PACKAGE_INCOMPATIBLE", "A static package update must keep its current renderer contract.");
+            }
             clearServiceGrants(state, row);
             row.previous = row.active;
             row.active = manifest;
@@ -37,8 +41,8 @@ function rollback(root, input, meta) {
     const manifest = validate("manifest", input);
     return transaction(root, state => {
         const row = state.packages.find(item => manifestKey(item.active) === manifestKey(manifest));
-        if (!row || row.active.version !== manifest.version || row.previous === null) {
-            throw new ContractError("OS_PACKAGE_CONFLICT", "The expected version or its rollback target is unavailable.");
+        if (!row || !isDeepStrictEqual(row.active, manifest) || row.previous === null) {
+            throw new ContractError("OS_PACKAGE_CONFLICT", "The exact current manifest or its rollback target is unavailable.");
         }
         clearServiceGrants(state, row);
         row.active = row.previous;

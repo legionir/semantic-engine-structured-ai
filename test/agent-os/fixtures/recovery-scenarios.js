@@ -5,6 +5,8 @@ const catalogStore = require("../../../agent/os/PlatformStore");
 const notes = require("../../../agent/os/Notes");
 const desktop = require("../../../agent/os/OwnerDesktop");
 const manifest = require("../../../docs/agent-os/example-card.json");
+const provider = require("../../../docs/agent-os/example-service.json");
+const consumer = require("../../../docs/agent-os/example-service-card.json");
 
 const old = { ...manifest, version: "1.0.0" };
 const next = { ...manifest, version: "1.1.0" };
@@ -51,4 +53,21 @@ const stores = {
     }
 };
 
-module.exports = { stores, manifest };
+const replacement = { ...provider, version: "2.0.0", view: { ...provider.view, body: "Replacement fixture text." } };
+const secondConsumer = { ...consumer, id: "sample.second-service-card", name: "Second service card" };
+const otherProvider = { ...provider, id: "sample.independent-service", view: { ...provider.view, body: "Independent fixture text." } };
+const otherConsumer = { ...consumer, id: "sample.independent-card", view: { ...consumer.view, serviceId: otherProvider.id }, dependencies: [otherProvider.id] };
+const serviceUpgrade = {
+    provider, replacement, consumers: [consumer, secondConsumer], otherProvider, otherConsumer,
+    seed(root, rollback) {
+        for (const item of [provider, consumer, secondConsumer, otherProvider, otherConsumer]) catalog.register(root, item, meta);
+        if (rollback) catalog.register(root, replacement, meta);
+        for (const item of [consumer, secondConsumer, otherConsumer]) catalog.serviceAccess(root, item, true, meta);
+    },
+    act(root, rollback) {
+        if (rollback) return catalog.rollback(root, replacement, meta);
+        return catalog.register(root, replacement, meta);
+    }
+};
+
+module.exports = { stores, manifest, serviceUpgrade };

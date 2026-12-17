@@ -115,6 +115,36 @@ test("disable, update, rollback, and enable preserve package data and audit", ()
     assert.deepEqual(store.read(root).events.map(event => event.name), ["registered", "disabled", "updated", "rolled-back", "enabled"].map(name => `os.package.${name}.v1`));
 }));
 
+test("incompatible static updates and a rollback against different manifest data retain the installed snapshot", () => scratch(root => {
+    catalog.register(root, provider, meta);
+    catalog.register(root, consumer, meta);
+    catalog.serviceAccess(root, consumer, true, meta);
+    const file = path.join(root, "catalog.json");
+    const before = fs.readFileSync(file);
+    const next = { ...provider, version: "2.0.0", view: { ...provider.view, body: "The next fixture revision." } };
+    for (const proposal of [
+        { ...next, sdkVersion: 2 },
+        { ...next, runtime: { ...next.runtime, entry: "unknown-static-entry" } },
+        { ...next, capabilities: ["unavailable-capability"] },
+        { ...consumer, version: "2.0.0", runtime: { ...consumer.runtime, entry: "unknown-card-entry" } }
+    ]) {
+        const code = proposal.sdkVersion === 2 ? "OS_INVALID_CONTRACT" : "OS_PACKAGE_INCOMPATIBLE";
+        assert.throws(() => catalog.register(root, proposal, meta), { code });
+        assert.deepEqual(fs.readFileSync(file), before);
+    }
+    // The field remains valid for legacy metadata; only replacement of a
+    // working static renderer with an incompatible contract is refused.
+    const metadata = { ...sample, runtime: { ...sample.runtime, entry: "unknown-static-entry" } };
+    catalog.register(root, metadata, meta);
+    assert.equal(catalog.register(root, { ...metadata, version: "2.0.0" }, meta), "updated");
+    assert.equal(catalog.register(root, next, meta), "updated");
+    const after = fs.readFileSync(file);
+    assert.throws(() => catalog.rollback(root, { ...next, view: provider.view }, meta), { code: "OS_PACKAGE_CONFLICT" });
+    assert.deepEqual(fs.readFileSync(file), after);
+    assert.deepEqual(catalog.rollback(root, next, meta), provider);
+    assert.equal(catalog.status(root).find(row => row.id === consumer.id).serviceGrant, null);
+}));
+
 test("only explicit installed consumer/service grants become durable and audited", () => scratch(root => {
     catalog.register(root, provider, meta);
     catalog.register(root, consumer, meta);
