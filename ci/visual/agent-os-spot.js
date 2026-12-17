@@ -16,7 +16,7 @@ const { checkScopedNotifications, checkWorkerNotices } = require("./agent-os-not
 const { checkShortcuts, checkScopedActivityShortcut } = require("./agent-os-shortcuts");
 const { checkEditor } = require("./agent-os-editor");
 const { seedValidation, checkValidation } = require("./agent-os-worker");
-const { terminalFixture, checkTerminalHandoff } = require("./agent-os-terminal");
+const { terminalFixture, checkTerminalWindow } = require("./agent-os-terminal");
 const { checkDesktopResilience } = require("./agent-os-desktop-resilience");
 const { checkWindowManager } = require("./agent-os-window-manager");
 const { checkTaskbar } = require("./agent-os-taskbar");
@@ -103,8 +103,8 @@ async function desktop(browser, base, width, height, image) {
     assert.equal(await page.$(".os-system-details li"), null);
     await page.click('[aria-label="Close System"]');
     await page.click("#os-apps button:last-child");
-    await page.waitForFunction(() => document.querySelector(".os-terminal-link [role='status']")?.textContent.includes("unavailable for this session"));
-    assert.equal(await page.$('.os-terminal-link a[href]'), null);
+    await page.waitForSelector(".os-terminal .terminal-error", { visible: true });
+    assert.equal(await page.$eval(".os-terminal .terminal-new", button => button.disabled), true);
     await page.click('[aria-label="Close Terminal"]');
     const initialTheme = await page.$eval("#os-theme", node => node.getAttribute("aria-label"));
     await page.click("#os-theme");
@@ -427,6 +427,7 @@ async function main([out]) {
     process.env.PROJECTS_ROOT = path.join(store, "projects");
     process.env.CONSOLE_FILE_MANAGER_ENABLED = "true";
     process.env.CONSOLE_TERMINAL_ENABLED = "true";
+    process.env.CONSOLE_TERMINAL_MAX_SESSIONS = "2";
     process.env.DASHBOARD_PRIVATE_SOURCES = "true"; // Only for the isolated loopback fixture.
     const widgetRequests = { count: 0 };
     const terminal = terminalFixture();
@@ -469,13 +470,13 @@ async function main([out]) {
                     await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
                     await checkShortcuts(browser, app.base, store, primary, out, { limited, ids });
                     await catalogueSearch(browser, app.base, store, out);
-                    await checkTerminalHandoff(browser, app.base, { token: primary, projects: ids,
+                    await checkTerminalWindow(browser, app.base, { token: primary, limited, projects: ids,
                         roots: ids.map((_, index) => path.resolve(process.env.PROJECTS_ROOT, `sample-${index}`, "files")), fixture: terminal, out });
                 }
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text, image, audio and video previews, windows, all-desktop taskbar, pins, virtual desktop creation/move/removal, reload, keyboard, exact-project Console Terminal handoff (fake PTY) and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text, image, audio and video previews, windows, all-desktop taskbar, pins, virtual desktop creation/move/removal, reload, keyboard, exact-project Desktop and Console Terminal lifecycle (fake PTY) and phone layout passed.");
     } finally {
         if (app) await app.close();
         await new Promise(resolve => source.close(resolve));

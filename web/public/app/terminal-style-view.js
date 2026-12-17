@@ -14,7 +14,7 @@ import { html } from "./dom.js";
 import { CURSOR_STYLES, LINE_HEIGHTS, TERMINAL_FONTS, TERMINAL_LIMITS, terminalOptions } from "./terminal-prefs.js";
 
 
-export function TerminalTools({ terminal, actions }) {
+export function TerminalTools({ terminal, actions, fullscreen = true }) {
 
     const style = terminal.style;
 
@@ -35,14 +35,14 @@ export function TerminalTools({ terminal, actions }) {
             title=${style.wrap ? "Long lines wrap (click: one row, scroll sideways)" : "Long lines stay on one row (click: wrap)"}
             onClick=${() => actions.toggleWrap()}
         ></button>
-        <button
+        ${fullscreen ? html`<button
             type="button"
             class=${`terminal-tool terminal-tool-full${terminal.fullscreen ? " active" : ""}`}
             aria-pressed=${Boolean(terminal.fullscreen)}
             aria-label=${terminal.fullscreen ? "Leave full screen" : "Full screen"}
             title=${terminal.fullscreen ? "Leave full screen" : "Full screen"}
             onClick=${() => actions.toggleFullscreen()}
-        ></button>
+        ></button>` : null}
     </div>`;
 }
 

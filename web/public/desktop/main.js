@@ -22,7 +22,7 @@ const builtIns = [
     { id: "built-in:widgets", title: "Widgets", preferredHeight: 410 },
     { id: "built-in:notifications", title: "Notifications", preferredHeight: 410 },
     { id: "built-in:system", title: "System", preferredHeight: 550 },
-    { id: "built-in:terminal", title: "Terminal", preferredHeight: 410 }
+    { id: "built-in:terminal", title: "Terminal", preferredHeight: 500 }
 ];
 let projects = [];
 let notesEnabled = false;
@@ -230,6 +230,7 @@ function render() {
             entry.type = "button";
             entry.textContent = app.reason ? `${app.title} (${app.reason})` : app.title;
             entry.disabled = app.disabled === true;
+            if (target === byId("os-apps")) entry.dataset.builtIn = app.id;
             if (target === byId("os-cards")) {
                 entry.dataset.cardId = app.id;
                 if (pendingCards.has(app.id)) entry.setAttribute("aria-disabled", "true");

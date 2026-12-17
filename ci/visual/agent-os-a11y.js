@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const harness = require("./harness");
+const { terminalFixture } = require("./agent-os-terminal");
 const { scaleText, layoutFindings } = require("./zoom-check");
 const catalog = require("../../agent/os/Catalog");
 const manifest = require("../../docs/agent-os/example-card.json");
@@ -32,17 +33,20 @@ async function main([out]) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-a11y-"));
     const results = [];
     let app, browser;
+    const fakeTerminal = terminalFixture();
     try {
         process.env.AGENT_OS_DECLARATIVE_CATALOG = root;
         catalog.register(root, manifest, { actor: "fixture", correlationId: "a11y-smoke" });
-        app = await harness.bootApp(token, { seedDataHome(home) { process.env.PROJECTS_ROOT = path.join(home, "fixture-projects"); } });
+        process.env.CONSOLE_TERMINAL_ENABLED = "1";
+        app = await harness.bootApp(token, { terminal: fakeTerminal.options,
+            seedDataHome(home) { process.env.PROJECTS_ROOT = path.join(home, "fixture-projects"); } });
         const fixture = await fetch(`${app.base}/api/projects`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
             body: JSON.stringify({ id: "prj-fixture-a11y", name: "Sample project", folder: "sample", createIfMissing: true, autoStart: false }) });
         assert.equal(fixture.status, 201, await fixture.text());
         browser = await harness.launch(puppeteer, executable);
         for (const theme of ["light", "dark"]) {
             for (const width of [360, 1280]) {
-                for (const surface of ["System", "Notifications", "Project tuning"]) {
+                for (const surface of ["System", "Notifications", "Project tuning", "Terminal"]) {
                     const context = await browser.createBrowserContext();
                     try {
                         const page = await context.newPage();
@@ -60,6 +64,15 @@ async function main([out]) {
                             await page.click(".os-project-settings summary");
                             await page.waitForSelector(".os-project-setting-values li");
                         }
+                        if (surface === "Terminal") {
+                            await page.click('[aria-label="Close System"]');
+                            await page.click("#os-apps [data-built-in='built-in:terminal']");
+                            await page.waitForSelector(".os-terminal select", { visible: true });
+                            await page.select(".os-terminal select", "prj-fixture-a11y");
+                            await page.waitForSelector(".os-terminal .terminal-new:not(:disabled)");
+                            await page.click(".os-terminal .terminal-new");
+                            await page.waitForSelector(".os-terminal .terminal-connection.connected");
+                        }
                         await page.evaluate(source);
                         const axe = await page.evaluate(async () => {
                             const report = await window.axe.run(document, { resultTypes: ["violations"] });
@@ -76,6 +89,10 @@ async function main([out]) {
                             zoom = await page.evaluate(layoutFindings);
                         }
                         results.push({ surface, theme, width, axe, ...(zoom ? { zoom } : {}) });
+                        if (surface === "Terminal") {
+                            await page.click(".os-terminal button[aria-label='Stop terminal 1']");
+                            await page.waitForSelector(".os-terminal .terminal-tab", { hidden: true });
+                        }
                     } finally { await context.close(); }
                 }
             }
@@ -86,8 +103,8 @@ async function main([out]) {
         fs.rmSync(root, { recursive: true, force: true });
     }
     for (const caseResult of results) console.log(JSON.stringify(caseResult));
-    if (out) fs.writeFileSync(out, JSON.stringify({ scope: "Desktop launcher, virtual desktop controls, System, Notifications and Project tuning", results }, null, 2) + "\n");
-    assert.equal(results.length, 12);
+    if (out) fs.writeFileSync(out, JSON.stringify({ scope: "Desktop launcher, virtual desktop controls, System, Notifications, Project tuning and Terminal", results }, null, 2) + "\n");
+    assert.equal(results.length, 16);
     for (const { axe, zoom } of results) {
         assert.equal(axe.filter(item => ["serious", "critical"].includes(item.impact)).length, 0);
         if (zoom) assert.equal((zoom.hOverflow ? 1 : 0) + zoom.offRight.length + zoom.clipped.length, 0);

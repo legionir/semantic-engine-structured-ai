@@ -16,7 +16,7 @@ import { html } from "./dom.js";
 
 /* label, title and what reaches the shell; `cursor` keys follow the mode vim and less switch on */
 export const TERMINAL_KEYS = Object.freeze([
-    { id: "esc", label: "Esc", title: "Escape", data: "\x1b" },
+    { id: "esc", label: "Esc", title: "Esc (Escape)", data: "\x1b" },
     { id: "tab", label: "Tab", title: "Tab (completion)", data: "\t" },
     { id: "ctrl", label: "Ctrl", title: "Ctrl: the next key is sent with Ctrl", modifier: "ctrl" },
     { id: "alt", label: "Alt", title: "Alt: the next key is sent with Alt", modifier: "alt" },
@@ -30,8 +30,8 @@ export const TERMINAL_KEYS = Object.freeze([
     { id: "right", label: "→", title: "Right", cursor: "C" },
     { id: "home", label: "Home", title: "Home", cursor: "H" },
     { id: "end", label: "End", title: "End", cursor: "F" },
-    { id: "pgup", label: "PgUp", title: "Page up", data: "\x1b[5~" },
-    { id: "pgdn", label: "PgDn", title: "Page down", data: "\x1b[6~" }
+    { id: "pgup", label: "PgUp", title: "PgUp (Page up)", data: "\x1b[5~" },
+    { id: "pgdn", label: "PgDn", title: "PgDn (Page down)", data: "\x1b[6~" }
 ]);
 
 

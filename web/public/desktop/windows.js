@@ -91,7 +91,11 @@ function refresh() {
     for (const row of rows.values()) {
         row.node.hidden = row.minimized || row.space !== selected;
         if (row.node.hidden) row.controller?.hide?.();
-        if (!row.node.hidden) visible.push(row);
+        if (!row.node.hidden) {
+            visible.push(row);
+            if (!row.visible) row.controller?.show?.();
+        }
+        row.visible = !row.node.hidden;
     }
     // Restore replays windows from back to front. Do not keep the first restored
     // window active once a later, frontmost window has been added.

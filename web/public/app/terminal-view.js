@@ -52,17 +52,17 @@ function modeLabel(mode) {
 }
 
 
-export function TerminalStatus({ terminal }) {
+export function TerminalStatus({ terminal, projectOnly = false }) {
 
     const info = terminal.info;
     const active = terminal.sessions.find(session => session.id === terminal.activeId) || null;
 
-    if (!info) return null;
+    if (!info || (projectOnly && !active)) return null;
 
     return html`<div class="terminal-status muted">
         <span class="terminal-mode">${modeLabel(info.mode)}</span>
-        ${active ? html`<span class="terminal-pid">${`pid ${active.pid ?? "?"}`}</span>` : null}
-        <span class="terminal-cwd" title=${active?.cwd || info.cwd}>${`\u200e${active?.cwd || info.cwd}\u200e`}</span>
+        ${active?.pid != null ? html`<span class="terminal-pid">${`pid ${active.pid}`}</span>` : null}
+        ${!projectOnly ? html`<span class="terminal-cwd" title=${active?.cwd || info.cwd}>${`\u200e${active?.cwd || info.cwd}\u200e`}</span>` : null}
         <span class=${`terminal-connection ${terminal.connection}`}>${terminal.connection}</span>
     </div>`;
 }
@@ -76,44 +76,45 @@ function tabLabel(session, index) {
 }
 
 
-export function TerminalToolbar({ terminal, actions }) {
+export function TerminalToolbar({ terminal, actions, projectOnly = false }) {
 
     const info = terminal.info;
-    const atLimit = info && terminal.sessions.filter(session => !session.exited).length >= info.max_sessions;
+    const { atLimit, canStart } = terminal;
 
     return html`<div class="terminal-toolbar">
-        <div class="terminal-tabs" role="tablist" aria-label="Open terminals">
+        <div class="terminal-tabs" role="group" aria-label="Open terminals">
             ${terminal.sessions.map((session, index) => html`<div
                 key=${session.id}
                 class=${`terminal-tab${session.id === terminal.activeId ? " active" : ""}${session.exited ? " exited" : ""}`}
             >
                 <button
                     type="button"
-                    role="tab"
                     class="terminal-tab-select"
-                    aria-selected=${session.id === terminal.activeId}
+                    disabled=${terminal.loading}
+                    aria-pressed=${session.id === terminal.activeId}
                     onClick=${() => actions.activate(session.id)}
                 >${tabLabel(session, index)}</button>
                 <button
                     type="button"
                     class="terminal-tab-close"
-                    aria-label=${`Close terminal ${index + 1}`}
-                    title="Close (ends the shell)"
+                    aria-label=${`Stop terminal ${index + 1}`}
+                    title="Stop terminal (ends the shell)"
+                    disabled=${terminal.busy || terminal.loading}
                     onClick=${() => actions.kill(session.id)}
-                >✕</button>
+                >${projectOnly ? "Stop" : "✕"}</button>
             </div>`)}
             <button
                 type="button"
                 class="terminal-new"
-                disabled=${terminal.busy || atLimit || !info}
+                disabled=${terminal.loading || terminal.busy || atLimit || !info || !canStart}
                 title=${atLimit ? "The maximum number of terminals is open" : "Open a new terminal"}
                 onClick=${() => actions.create()}
             >+ New terminal</button>
         </div>
         ${terminal.error ? html`<p class="terminal-error" role="alert">${terminal.error}</p>` : null}
         ${terminal.loading && !info ? html`<${SkeletonTerminal} label="Connecting terminal…" />` : null}
-        ${info && terminal.sessions.length === 0 && !terminal.busy
-            ? html`<p class="empty">No terminal is open. Use “New terminal” to start a shell.</p>`
+        ${info && canStart && terminal.sessions.length === 0 && !terminal.busy && !terminal.loading
+            ? html`<p class="empty">No session in this view.</p>`
             : null}
     </div>`;
 }

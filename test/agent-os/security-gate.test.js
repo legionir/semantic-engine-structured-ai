@@ -117,9 +117,26 @@ test("denied Terminal requests do not reach the no-op process adapter", async ({
     await expect(call("/api/terminal", { method: "POST", input }), 403);
     assert.deepEqual(terminal.starts, []);
     process.env.CONSOLE_TERMINAL_ENABLED = "1";
-    const permitted = await expect(call("/api/terminal", { method: "POST", input }), 201);
+    await expect(call("/api/terminal", { method: "POST", input: { projectId: "prj-missing-terminal-fixture" } }), 404);
+    assert.deepEqual(terminal.starts, [], "an unknown exact project cannot fall back to a default shell");
+    const { session } = await expect(call("/api/terminal", { method: "POST", input }), 201);
     assert.deepEqual(terminal.starts.map(cwd => path.resolve(cwd)), [path.resolve(roots[0])]);
-    await expect(call(`/api/terminal/${permitted.session.id}`, { method: "DELETE" }), 200);
+
+    const endpoint = `/api/terminal/${session.id}`;
+    const guarded = [
+        ["GET", "/api/terminal"], ["GET", `${endpoint}/stream`], ["DELETE", endpoint],
+        ["POST", `${endpoint}/input`, { data: "fixture input" }], ["POST", `${endpoint}/resize`, { cols: 80, rows: 24 }]
+    ];
+    try {
+        for (const [token, status] of [[null, 401], [limited, 403], [admin, 403]]) {
+            if (token === admin) process.env.CONSOLE_TERMINAL_ENABLED = "0";
+            for (const [method, route, body] of guarded) await expect(call(route, { method, input: body, token }), status);
+        }
+    } finally { process.env.CONSOLE_TERMINAL_ENABLED = "1"; }
+    const { sessions } = await expect(call("/api/terminal"), 200);
+    assert.equal(sessions.find(item => item.id === session.id).attached, 0, "denied streams never attach");
+    for (const calls of [terminal.writes, terminal.resizes, terminal.stops]) assert.deepEqual(calls, []);
+    await expect(call(endpoint, { method: "DELETE" }), 200);
 });
 
 async function main() {

@@ -76,8 +76,21 @@
 .os-file-content video { display: block; width: min(100%, 480px); max-height: 270px; background: var(--s-bg); margin-block: var(--sp-2); }
 .os-image-info { margin: var(--sp-2) 0; }
 .os-project-files pre { color: var(--s-text); background: var(--s-bg); padding: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.os-terminal-link select, .os-notice-center select, .os-notice-center button { min-height: 44px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); margin: var(--sp-1); padding-inline: var(--sp-2); }
-.os-terminal-link a { margin-inline: var(--sp-2); }
+.os-terminal select, .os-notice-center select, .os-notice-center button { min-height: 44px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); margin: var(--sp-1); padding-inline: var(--sp-2); }
+.os-pane:has(.os-terminal) { display: flex; flex-direction: column; }
+.os-pane:has(.os-terminal) > .os-pin-control { flex: 0 0 auto; align-self: flex-start; }
+.os-terminal { display: flex; flex: 1 0 auto; min-width: 0; flex-direction: column; gap: 6px; }
+.os-terminal-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.os-terminal select { max-width: min(225px, 55vw); }
+.os-terminal-hint { font-size: var(--fs-xs); margin: 0; }
+.os-terminal .terminal-host { min-height: 180px; }
+.os-terminal .terminal-tabs { max-width: 100%; }
+.os-window .os-terminal button:disabled { opacity: .55; cursor: default; }
+.os-terminal .terminal-error { color: var(--s-bad); }
+.os-window .os-terminal button.terminal-new { flex-shrink: 0; padding-inline: 8px; }
+.os-window .os-terminal button.terminal-tab-select { min-width: 58px; padding-inline: 6px; }
+.os-window .os-terminal button.terminal-tab-close { padding-inline: 6px; }
+.os-terminal .terminal-style-panel { max-height: 300px; overflow: auto; }
 .os-notice-center :disabled { opacity: .62; }
 .os-notice-center li { margin-block: var(--sp-2); overflow-wrap: anywhere; }
 .os-notice-center > details { margin-block: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--s-line); border-radius: var(--r-sm); }
