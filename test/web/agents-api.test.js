@@ -193,6 +193,12 @@ async function main() {
         assert.deepStrictEqual(body.project.map(agent => agent.name), ["reviewer"], "only prj-a");
         assert.ok(body.known.tools.includes("fs_read"), "the known lists stay for the form");
 
+        const names = await api("GET", "/api/projects/prj-a/agents", undefined, SCOPED);
+        assert.equal(names.status, 200);
+        assert.deepEqual(names.body, { schemaVersion: 1, project_id: "prj-a", agents: [{ name: "reviewer" }] });
+        const otherNames = await api("GET", "/api/projects/prj-b/agents", undefined, SCOPED);
+        assert.equal(otherNames.status, 403);
+
         const own = await api("GET", "/api/agents/reviewer", undefined, SCOPED);
         assert.strictEqual(own.status, 200);
         assert.strictEqual(own.body.agent.project_id, "prj-a");
@@ -467,10 +473,10 @@ async function main() {
         const cleaned = await api("DELETE", "/api/projects/prj-a/agents/order-probe");
         assert.strictEqual(cleaned.status, 200);
 
-        /* no GET is registered for the per-project path: it falls through
-           the agents gate to the projects 404 */
         const get = await api("GET", "/api/projects/prj-a/agents");
-        assert.strictEqual(get.status, 404);
+        assert.strictEqual(get.status, 200);
+        assert.strictEqual(get.body.project_id, "prj-a");
+        assert.ok(!get.body.agents.some(agent => agent.name === "order-probe"));
 
         assert.ok(
             fs.readFileSync(agentsJson).equals(bytesBefore),

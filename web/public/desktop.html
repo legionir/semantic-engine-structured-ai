@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A preview of the Agent OS desktop and project launcher.">
+<title>Agent OS Desktop</title>
+<script>document.documentElement.classList.add("auth-pending");</script>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/fonts.css">
+<link rel="stylesheet" href="/styles/base.css">
+<link rel="stylesheet" href="/console-login.css">
+<link rel="stylesheet" href="/desktop/desktop.css">
+</head>
+<body class="os-desktop">
+<header class="os-top">
+  <a href="/" aria-label="Agent OS: back to Home"><img src="/assets/brand/dark-logo.webp" alt="" width="34" height="34"><span>Agent OS</span></a>
+  <span class="os-preview">Desktop preview</span>
+  <button id="os-theme" type="button" title="Change the browser theme">Theme</button>
+  <a class="os-console-link" href="/console">Open console</a>
+</header>
+<main id="homeMain" class="os-main">
+  <aside class="os-launcher" aria-labelledby="os-launcher-title">
+    <h1 id="os-launcher-title">Launcher</h1>
+    <label for="os-search">Find an app or project</label>
+    <input id="os-search" type="search" maxlength="100" autocomplete="off" placeholder="Search launcher">
+    <div id="os-apps" class="os-apps" role="group" aria-label="Built-in apps"></div>
+    <div id="os-catalog" hidden>
+      <h2>Installed cards and widgets</h2>
+      <div id="os-cards" class="os-apps" role="group" aria-label="Installed cards and widgets"></div>
+      <button id="os-more-cards" class="os-more-cards" type="button" hidden>Load more cards</button>
+      <p id="os-card-status" role="status"></p>
+    </div>
+    <h2>Projects</h2>
+    <div id="os-projects" class="os-apps" role="group" aria-label="Projects"></div>
+    <p id="os-status" role="status">Loading projects…</p>
+    <details class="os-spaces" id="os-space-tools">
+      <summary>Virtual desktops</summary>
+      <label for="os-space">Desktop</label>
+      <select id="os-space"></select>
+      <div class="os-space-actions">
+        <button id="os-add-space" type="button">Add</button>
+        <button id="os-remove-space" type="button">Remove</button>
+      </div>
+      <label for="os-move">Move active window</label>
+      <select id="os-move"><option value="">Choose a desktop</option></select>
+    </details>
+    <details class="os-spaces" id="os-owner-desktop" hidden>
+      <summary>Saved owner Desktop</summary>
+      <p>Save or restore the private layout for this installation. Window contents and Notes drafts are not saved.</p>
+      <label><input id="os-restore-owner-at-sign-in" type="checkbox" disabled> Restore this layout after sign-in or reload</label>
+      <button id="os-save-owner-layout" type="button" disabled>Save current layout</button>
+      <button id="os-restore-owner-layout" type="button" disabled>Restore saved layout</button>
+      <p id="os-owner-layout-status" role="status"></p>
+    </details>
+    <details class="os-spaces os-pin-manager" id="os-pin-manager" hidden>
+      <summary>Manage pinned shortcuts</summary>
+      <ol id="os-pin-list"></ol>
+      <p id="os-pin-status" role="status"></p>
+    </details>
+  </aside>
+  <section class="os-workspace" aria-label="Workspace">
+    <div class="os-windows" id="os-windows">
+      <div class="os-blank" id="os-blank">
+        <span class="os-kicker">WORKSPACE 01</span>
+        <h2>Your desktop</h2>
+        <p>Open an app or project from the launcher. Your existing console stays available.</p>
+      </div>
+    </div>
+    <div class="os-dock">
+      <nav class="os-pins" id="os-pins" aria-label="Pinned apps" hidden></nav>
+      <p id="os-shortcut-status" class="os-shortcut-status" role="status"></p>
+      <nav class="os-taskbar" id="os-taskbar" aria-label="Open windows"></nav>
+    </div>
+  </section>
+</main>
+<section id="consoleLogin" class="console-login" hidden>
+  <form id="consoleLoginForm" class="console-login-card">
+    <h1>Sign in to Agent OS</h1>
+    <label for="consolePassword">Password</label>
+    <input id="consolePassword" name="password" type="password" autocomplete="current-password" required>
+    <p id="consoleLoginError" class="console-login-error" role="alert" hidden></p>
+    <button id="consoleLoginButton" type="submit">Continue</button>
+  </form>
+</section>
+<script src="/auth-gate.js" data-entry="/desktop/main.js"></script>
+</body>
+</html>

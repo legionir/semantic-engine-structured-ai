@@ -1,0 +1,165 @@
+"use strict";
+
+const assert = require("assert/strict");
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const { spawnSync } = require("child_process");
+const { validate } = require("../../agent/os/Contracts");
+const store = require("../../agent/os/PlatformStore");
+const catalog = require("../../agent/os/Catalog");
+const sample = require("../../docs/agent-os/example-manifest.json");
+const provider = require("../../docs/agent-os/example-service.json");
+const consumer = require("../../docs/agent-os/example-service-card.json");
+const meta = { actor: "test", correlationId: "fixture-1", at: 10 };
+let passed = 0;
+const cases = [];
+const test = (name, run) => cases.push([name, run]);
+
+function scratch(fn) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent os café-"));
+    try { fn(root); } finally { fs.rmSync(root, { recursive: true, force: true }); }
+}
+
+test("strict version and field contracts for all manifest kinds", () => {
+    for (const type of ["application", "widget", "extension", "service"]) validate("manifest", { ...sample, type });
+    assert.throws(() => validate("manifest", { ...sample, sdkVersion: 2 }), { code: "OS_INVALID_CONTRACT" });
+    assert.throws(() => validate("manifest", { ...sample, scope: { kind: "project" } }), { code: "OS_INVALID_CONTRACT" });
+    assert.throws(() => validate("manifest", { ...sample, displayName: "bad field" }), { code: "OS_INVALID_CONTRACT" });
+    assert.throws(() => validate("manifest", { ...sample, capabilities: ["storage.read", "storage.read"] }), { code: "OS_INVALID_CONTRACT" });
+});
+
+test("separate versioned contracts for window, application, shortcut, workspace, grant, and lifecycle", () => {
+    const v1 = { schemaVersion: 1, id: "sample" };
+    const scope = { kind: "system" };
+    validate("application", { ...v1, packageId: "sample", scope, name: "Sample" });
+    validate("shortcut", { ...v1, targetKind: "project", targetId: "prj_1", label: "Project 1" });
+    validate("workspace", { ...v1, scope, name: "Workspace" });
+    validate("grant", { ...v1, packageId: "sample", scope, capability: "storage.read", decision: "deny" });
+    validate("lifecycle", { ...v1, status: "installed" });
+    const window = { ...v1, applicationId: "sample", workspaceId: "main", mode: "normal", z: 1 };
+    validate("window", { ...window, bounds: { x: 0, y: 0, width: 20, height: 20 } });
+    assert.throws(() => validate("window", { ...window, bounds: { x: 0, y: 0, width: 0, height: 20 } }), { code: "OS_INVALID_CONTRACT" });
+    assert.throws(() => validate("event", { schemaVersion: 1 }), { code: "OS_INVALID_CONTRACT" });
+});
+
+test("persistent scope, idempotence, update, rollback, removal and audited state", () => scratch(root => {
+    const sibling = { ...sample, scope: { kind: "project", id: "prj-1" } };
+    assert.deepEqual(catalog.list(root), []);
+    assert.equal(catalog.register(root, sample, meta), "registered");
+    assert.equal(catalog.register(root, { ...sample }, meta), "unchanged");
+    assert.equal(catalog.register(root, sibling, meta), "registered");
+    const next = { ...sample, version: "1.10.0" };
+    assert.equal(catalog.register(root, next, meta), "updated");
+    assert.throws(() => catalog.remove(root, sample, meta), { code: "OS_PACKAGE_CONFLICT" });
+    assert.deepEqual(catalog.list(root), [next, sibling]);
+    assert.deepEqual(catalog.rollback(root, next, meta), sample);
+    assert.equal(catalog.remove(root, sibling, meta), true);
+    assert.equal(catalog.remove(root, sibling, meta), false);
+    assert.deepEqual(catalog.list(root), [sample]);
+    assert.deepEqual(store.read(root).events.map(event => event.name), ["registered", "registered", "updated", "rolled-back", "removed"].map(name => `os.package.${name}.v1`));
+}));
+
+test("disable, update, rollback, and enable preserve package data and audit", () => scratch(root => {
+    catalog.register(root, sample, meta);
+    assert.equal(catalog.setEnabled(root, sample, false, meta), "disabled");
+    assert.equal(catalog.setEnabled(root, sample, false, meta), "unchanged");
+    const next = { ...sample, version: "2.0.0" };
+    assert.equal(catalog.register(root, next, meta), "updated");
+    const [view] = catalog.status(root);
+    assert.equal(view.status, "disabled");
+    assert.equal(view.previousVersion, sample.version);
+    assert.throws(() => catalog.setEnabled(root, sample, true, meta), { code: "OS_PACKAGE_CONFLICT" });
+    catalog.rollback(root, next, meta);
+    assert.equal(catalog.status(root)[0].status, "disabled");
+    assert.equal(catalog.setEnabled(root, sample, true, meta), "enabled");
+    assert.deepEqual(catalog.list(root), [sample]);
+    assert.deepEqual(store.read(root).events.map(event => event.name), ["registered", "disabled", "updated", "rolled-back", "enabled"].map(name => `os.package.${name}.v1`));
+}));
+
+test("only explicit installed consumer/service grants become durable and audited", () => scratch(root => {
+    catalog.register(root, provider, meta);
+    catalog.register(root, consumer, meta);
+    assert.throws(() => catalog.serviceAccess(root, { ...consumer, version: "2.0.0" }, true, meta), { code: "OS_SERVICE_CONSUMER" });
+    assert.equal(catalog.serviceAccess(root, consumer, true, meta), "granted");
+    assert.equal(catalog.status(root).find(row => row.id === consumer.id).serviceGrant, provider.id);
+    const last = store.read(root).events.at(-1);
+    assert.equal(last.name, "os.package.service-granted.v1");
+    assert.deepEqual(last.payload, { packageId: consumer.id, version: consumer.version, serviceId: provider.id });
+    catalog.remove(root, provider, meta);
+    catalog.register(root, provider, meta);
+    assert.equal(catalog.status(root).find(row => row.id === consumer.id).serviceGrant, null);
+}));
+
+test("versioned import preserves old manifests, failed writes preserve original bytes", () => scratch(root => {
+    const file = path.join(root, "catalog.json");
+    const old = JSON.stringify({ schemaVersion: 0, manifests: [sample] });
+    fs.writeFileSync(file, old);
+    assert.deepEqual(catalog.list(root), [sample]);
+    assert.throws(() => catalog.register(root, { ...sample, version: "2.0.0" }, {}), { code: "OS_INVALID_CONTRACT" });
+    assert.equal(fs.readFileSync(file, "utf8"), old);
+    catalog.register(root, sample, meta);
+    const saved = fs.readFileSync(file, "utf8");
+    assert.equal(JSON.parse(saved).schemaVersion, 1);
+    assert.deepEqual(catalog.list(root), [sample]);
+    catalog.register(root, sample, meta);
+    assert.equal(fs.readFileSync(file, "utf8"), saved);
+    fs.writeFileSync(file, '{"schemaVersion":9}');
+    assert.throws(() => catalog.register(root, sample, meta), { code: "OS_UNSUPPORTED_CATALOG" });
+    assert.equal(fs.readFileSync(file, "utf8"), '{"schemaVersion":9}');
+    assert.equal(fs.existsSync(path.join(root, "run.lock")), false);
+}));
+
+test("the offline CLI reads the registered catalog across processes", () => scratch(root => {
+    const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
+    const manifest = path.resolve(__dirname, "../../docs/agent-os/example-manifest.json");
+    const run = args => {
+        const result = spawnSync(process.execPath, [cli, root, ...args], { encoding: "utf8", timeout: 8000 });
+        assert.equal(result.status, 0, result.stderr || String(result.error));
+        return JSON.parse(result.stdout);
+    };
+    assert.equal(run(["validate", manifest]).valid, true);
+    assert.equal(run(["register", manifest]).result, "registered");
+    assert.deepEqual(run(["list"]), [sample]);
+    assert.equal(run(["disable", manifest]).result, "disabled");
+    assert.equal(run(["status"])[0].status, "disabled");
+    assert.equal(run(["enable", manifest]).result, "enabled");
+}));
+
+test("text-widget import keeps its original source and uses a stable scoped package key", () => scratch(root => {
+    const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
+    const file = path.join(root, "3-demo--widget.json");
+    const body = { id: "3-demo--widget", title: "Demo", section: "Notes", order: 4, text: "A text fixture" };
+    const bytes = JSON.stringify(body);
+    fs.writeFileSync(file, bytes);
+    const command = (...rest) => spawnSync(process.execPath, [cli, root, "import-widget", file, ...rest], { encoding: "utf8", timeout: 8000 });
+    const first = command();
+    assert.equal(first.status, 0, first.stderr);
+    const { packageId } = JSON.parse(first.stdout);
+    assert.equal(JSON.parse(command().stdout).result, "unchanged");
+    assert.equal(fs.readFileSync(file, "utf8"), bytes);
+    const [view] = catalog.list(root);
+    assert.equal(view.id, packageId);
+    assert.equal(view.type, "widget");
+    assert.deepEqual(view.view, { kind: "text-widget", body: body.text, sourceId: body.id, section: "Notes", order: 4 });
+    fs.writeFileSync(file, JSON.stringify({ ...body, source: { url: "https://example.invalid/widget" } }));
+    const refused = command("--version", "2.0.0");
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /OS_WIDGET_IMPORT_UNSUPPORTED/);
+    assert.deepEqual(catalog.list(root), [view]);
+    fs.writeFileSync(file, JSON.stringify({ ...body, text: "An updated fixture" }));
+    assert.equal(JSON.parse(command("--version", "2.0.0").stdout).result, "updated");
+    assert.equal(catalog.status(root)[0].previousVersion, "1.0.0");
+}));
+
+for (const [name, run] of cases) {
+    try {
+        run();
+        passed++;
+        console.log(`OK ${name}`);
+    } catch (error) {
+        console.error(`FAIL ${name}: ${error.stack}`);
+        process.exitCode = 1;
+    }
+}
+console.log(`${passed}/${cases.length} passed`);

@@ -1,0 +1,111 @@
+"use strict";
+
+const assert = require("assert/strict");
+const fs = require("fs");
+const net = require("net");
+const os = require("os");
+const path = require("path");
+const { spawn, execFileSync } = require("child_process");
+const { once } = require("events");
+const { waitFor } = require("../helpers/wait-for");
+const distribution = path.resolve(process.argv[2] || path.join(__dirname, "../.."));
+const cli = path.join(distribution, "bin/agent.js");
+const catalogCli = path.join(distribution, "bin/agent-os-catalog.js");
+const cardFile = path.join(distribution, "docs/agent-os/example-card.json");
+const card = JSON.parse(fs.readFileSync(cardFile, "utf8"));
+const project = { id: "prj-headless-restart", name: "Headless restart fixture", folder: "fixture-project", createIfMissing: true, autoStart: false };
+const token = "agent-os-local-headless-test-fixture";
+
+async function freePort() {
+    const server = net.createServer();
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address();
+    await new Promise(resolve => server.close(resolve));
+    return port;
+}
+
+async function main() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent os headless café-"));
+    const store = path.join(root, "catalog");
+    const workspace = path.join(root, "workspace");
+    fs.mkdirSync(workspace);
+    try {
+        const env = {
+            AGENT_ENV_FILE: "none", WORKSPACE_ROOT: workspace, HOME: root,
+            PROJECTS_ROOT: path.join(root, "projects"), AGENT_BASE_URL: "http://127.0.0.1:9/v1", AGENT_CONSOLE_TOKEN: token,
+            STRUCTURED_AI_ROOT: path.join(root, "app"), STRUCTURED_AI_DATA_HOME: path.join(root, "data"),
+            AGENT_OS_DECLARATIVE_CATALOG: store, AGENT_VERBOSE: "0"
+        };
+        for (const key of ["PATH", "SystemRoot", "WINDIR", "COMSPEC", "TMP", "TEMP"]) if (process.env[key]) env[key] = process.env[key];
+        function catalog(...args) {
+            return JSON.parse(execFileSync(process.execPath, [catalogCli, store, ...args], { cwd: workspace, env, timeout: 10_000, encoding: "utf8" }));
+        }
+        catalog("register", cardFile);
+        const { taskId } = catalog("queue-validation", cardFile);
+        assert.deepEqual(catalog("work-once"), { taskId, accepted: true });
+        for (const attempt of [1, 2]) {
+            const port = await freePort();
+            const base = `http://127.0.0.1:${port}`;
+            const proc = spawn(process.execPath, [cli, "--serve", String(port), "--host", "127.0.0.1"], {
+                cwd: workspace, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true
+            });
+            let output = "";
+            proc.stdout.on("data", part => { output = (output + part).slice(-1500); });
+            proc.stderr.on("data", part => { output = (output + part).slice(-1500); });
+            const closed = once(proc, "close");
+            try {
+                await waitFor(async () => {
+                    assert.equal(proc.exitCode, null, output);
+                    return output.includes(base);
+                }, { label: `headless console start #${attempt}`, timeoutMs: 10_000 });
+                const headers = { authorization: `Bearer ${token}` };
+                const health = await fetch(`${base}/api/health`, { headers, signal: AbortSignal.timeout(5000) });
+                assert.equal(health.status, 200);
+                assert.equal(typeof (await health.json()).status, "string");
+                const cards = await fetch(`${base}/api/agent-os/v1/cards`, { headers, signal: AbortSignal.timeout(5000) });
+                assert.equal(cards.status, 200);
+                assert.equal((await cards.json()).cards[0].id, card.id);
+                const desktop = await fetch(`${base}/desktop.html`, { signal: AbortSignal.timeout(5000) });
+                assert.equal(desktop.status, 200);
+                assert.match(await desktop.text(), /Agent OS Desktop/);
+                const module = await fetch(`${base}/desktop/main.js`, { signal: AbortSignal.timeout(5000) });
+                assert.equal(module.status, 200);
+                assert.match(module.headers.get("content-type"), /javascript/);
+                await module.arrayBuffer();
+                const console = await fetch(`${base}/console`, { signal: AbortSignal.timeout(5000) });
+                assert.equal(console.status, 200);
+                await console.arrayBuffer();
+                if (attempt === 1) {
+                    const created = await fetch(`${base}/api/projects`, { method: "POST", headers: { ...headers, "content-type": "application/json" },
+                        body: JSON.stringify(project), signal: AbortSignal.timeout(5000) });
+                    assert.equal(created.status, 201, await created.text());
+                } else {
+                    const unauthorized = await fetch(`${base}/api/projects/${project.id}`, { signal: AbortSignal.timeout(5000) });
+                    assert.equal(unauthorized.status, 401);
+                    await unauthorized.arrayBuffer();
+                    const restored = await fetch(`${base}/api/projects/${project.id}`, { headers, signal: AbortSignal.timeout(5000) });
+                    assert.equal(restored.status, 200);
+                    assert.equal((await restored.json()).project.name, project.name);
+                }
+            } finally {
+                proc.kill();
+                const guard = setTimeout(() => proc.kill("SIGKILL"), 5000);
+                try {
+                    const [code, signal] = await closed;
+                    if (process.platform !== "win32") assert.ok(code === 0 || signal === "SIGTERM", `headless process clean termination: ${code}/${signal}`);
+                } finally { clearTimeout(guard); }
+            }
+        }
+        const rows = catalog("tasks");
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].id, taskId);
+        assert.equal(rows[0].status, "completed");
+        assert.equal(rows[0].result, "manifest-valid");
+        assert.equal(rows[0].attempts.length, 1);
+        console.log("1/1 headless restart, project and manifest validation passed");
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

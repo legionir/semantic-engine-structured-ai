@@ -127,10 +127,21 @@ module.exports = async function liveConfigurationCases(ctx) {
             ["agent/mcp/transports/HttpTransport.js", ["MAX_POST_RESPONSE_BYTES"]],
             ["agent/providers/HttpTransport.js", ["DEFAULT_RESPONSE_BYTES"]],
             ["agent/providers/StreamReaders.js", ["MAX_STREAM_BYTES", "MAX_LINE_CHARS"]],
+            // Preview minimum backoffs and maximum bounds prevent tight polling,
+            // oversized private snapshots and unbounded retry/lease histories.
+            ["agent/os/MemorySummary.js", ["SIZE_LIMIT"]],
+            ["agent/os/Notes.js", ["MAX_TEXT_BYTES"]],
+            ["agent/os/OwnerDesktop.js", ["MAX_BYTES"]],
+            ["agent/os/PlatformStore.js", ["MAX_BYTES"]],
+            ["agent/os/TaskHistory.js", ["MAX_ATTEMPTS"]],
+            ["agent/os/TaskStore.js", ["MAX_BYTES", "MAX_TASKS", "MAX_PREVIEW_LEASE_MS", "MIN_RETRY_BACKOFF_MS"]],
+            ["agent/os/WorkerDaemon.js", ["MIN_TICK_MS", "MAX_TICK_MS", "MIN_LOCK_RETRY_MS"]],
+            ["bin/agent-os-catalog.js", ["LIMIT"]],
             ["agent/schedule/ScheduleStore.js", ["DELIVERY_TTL_MS", "MAX_RECENT_DELIVERIES"]],
             ["agent/tools/filesystem/BoundedRead.js", ["MAX_READ_BYTES"]],
             ["agent/tools/process/TestReport.js", ["MAX_LINE_LENGTH"]],
             ["agent/tools/search/SearchTools.js", ["MAX_ACTIVE_SEARCHES"]],
+            ["web/public/desktop/image.js", ["MAX_PIXELS"]],
             ["web/server/console/archive-extract.js", ["MAX_ARCHIVE_METADATA_BYTES", "MAX_TAR_RECORD_BYTES"]],
             ["web/server/console/project-jobs.js", ["MAX_TRACKED", "MAX_PENDING_ADMISSIONS"]]
         ]);

@@ -65,11 +65,12 @@ function loadModule(names) {
     return null;
 }
 
-async function bootApp(token) {
+async function bootApp(token, { seedDataHome, terminal } = {}) {
 
     const WS = fs.mkdtempSync(path.join(os.tmpdir(), "ui-gate-ws-"));
     const DH = fs.mkdtempSync(path.join(os.tmpdir(), "ui-gate-data-"));
     Object.assign(process.env, { TZ: "UTC", WORKSPACE_ROOT: WS, STRUCTURED_AI_DATA_HOME: DH, AGENT_VERBOSE: "0", AGENT_PRINT_FINAL: "0", AGENT_APPROVAL: "auto", RUN_SNAPSHOTS: "false" });
+    seedDataHome?.(DH);
     useTestModels();
 
     const model = http.createServer((req, res) => {
@@ -84,7 +85,7 @@ async function bootApp(token) {
 
     const runtime = require(path.join(REPO, "agent", "agent.js"));
     const { createServer } = require(path.join(REPO, "web", "server.js"));
-    const web = createServer(runtime, { token, apiRateLimit: 100000 });
+    const web = createServer(runtime, { token, apiRateLimit: 100000, ...(terminal ? { terminal } : {}) });
     const addr = await web.listen(0, "127.0.0.1");
 
     return {

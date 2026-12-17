@@ -17,6 +17,7 @@ const { RunProjectAccess } = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const jobsFor = require("../console/project-jobs");
+const { observe } = require("../console/admission-observation");
 
 
 module.exports = async function ProjectRunsRoutes(shared, request, project) {
@@ -49,6 +50,14 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
     const projectAccess = RunProjectAccess.fromClaims(request.claims, projectId);
     const jobs = jobsFor(shared);
     const jobMatch = /^\/jobs\/([a-f0-9-]{36})$/.exec(suffix);
+    if (suffix === "/jobs" && req.method === "GET") {
+        requireAccess(projectId, "project:read");
+        requireRecord(projectId);
+        await jobs.flush();
+        sendJson(res, 200, jobs.view(projectId));
+        return true;
+    }
+
     if (jobMatch && req.method === "GET") {
         requireAccess(projectId, "project:read");
         requireRecord(projectId);
@@ -163,9 +172,12 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         */
         const record = requireRecord(projectId);
         const canQueue = body.queue !== false && projectQueue.enabled();
-        const busyResponse = () => sendJson(res, 409, {
-            error: `project ${projectId} already has a run in progress`, project_id: projectId
-        });
+        const busyResponse = () => {
+            sendJson(res, 409, {
+                error: `project ${projectId} already has a run in progress`, project_id: projectId
+            });
+            observe(shared, "busy");
+        };
         if (!canQueue && projectSlotBusy(projectId)) {
             busyResponse();
             return true;
@@ -175,6 +187,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         if (shared.updater?.refuses?.({})) {
             await jobs.discard(jobId);
             sendJson(res, 503, { error: "the server is restarting for an update: try again in a minute", code: "UPDATING" });
+            observe(shared, "updating");
             return true;
         }
         /* Re-evaluate after durability: another request may have started
@@ -195,6 +208,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
                     queued_message: item,
                     queue_length: projectQueue.view(projectId).items.length
                 });
+                observe(shared, "projectQueue");
             } catch (error) {
                 await jobs.discard(jobId);
                 sendJson(res, error.status || 400, {
@@ -202,6 +216,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
                     project_id: projectId,
                     ...(error.status === 429 ? { code: "PROJECT_QUEUE_FULL" } : {})
                 });
+                if (error.status === 429) observe(shared, "projectQueueFull");
             }
             return true;
         }
@@ -220,6 +235,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
                 code: "RUN_QUEUE_FULL",
                 project_id: record.id
             });
+            observe(shared, "schedulerFull");
             return true;
         }
 
@@ -247,6 +263,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
             job_id: jobId,
             queued: admission.decision === "queue"
         });
+        observe(shared, admission.decision === "queue" ? "schedulerQueue" : "start");
         return true;
     }
 

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "sample.service-card",
+  "name": "Service Card",
+  "version": "1.0.0",
+  "type": "application",
+  "scope": { "kind": "system" },
+  "sdkVersion": 1,
+  "runtime": { "kind": "declarative", "entry": "service-card" },
+  "view": { "kind": "service-card", "serviceId": "sample.text-service" },
+  "capabilities": ["os.service.text.read"],
+  "dependencies": ["sample.text-service"]
+}

@@ -349,6 +349,11 @@ function openMenu(trigger) {
 
     menu.append(consoleRow);
 
+    const desktopRow = consoleRow.cloneNode(true);
+    desktopRow.href = "/desktop.html";
+    desktopRow.querySelector(".s-row-title").textContent = "Desktop preview";
+    menu.append(desktopRow);
+
     createSheet({ title: "Menu", content: menu, trigger, label: "Menu" }).open();
 }
 

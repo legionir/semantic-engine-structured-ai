@@ -57,18 +57,24 @@ module.exports = async function AgentRoutes(shared, request) {
 
     if (projectMatch) {
 
-        if (req.method !== "POST" && req.method !== "PUT" && req.method !== "DELETE") {
+        const [, projectId, name] = projectMatch;
+        const listing = req.method === "GET" && !name;
+        if (!listing && req.method !== "POST" && req.method !== "PUT" && req.method !== "DELETE") {
             return false;
         }
 
-        const [, projectId, name] = projectMatch;
-        const decision = consoleAuth.authorize(claims, { projectId, permission: "project:write" });
+        const decision = consoleAuth.authorize(claims, { projectId, permission: listing ? "project:read" : "project:write" });
         if (refuse(decision)) return true;
 
         const found = projectAgentsOf(runtime, projectId);
         if (refuse(found.missing ? { ok: false, status: 404, error: "project not found" } : { ok: true })) return true;
 
         try {
+
+            if (listing) {
+                sendJson(res, 200, { schemaVersion: 1, project_id: found.project.id, agents: found.entries.map(({ name }) => ({ name })) });
+                return true;
+            }
 
             if (req.method === "POST" && !name) {
 

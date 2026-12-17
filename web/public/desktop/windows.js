@@ -1,0 +1,403 @@
+import { loadSession, saveSession } from "./session.js";
+
+const area = document.getElementById("os-windows");
+const taskbar = document.getElementById("os-taskbar");
+const blank = document.getElementById("os-blank");
+const pinsBar = document.getElementById("os-pins");
+const pinManager = document.getElementById("os-pin-manager");
+const pinList = document.getElementById("os-pin-list");
+const pinStatus = document.getElementById("os-pin-status");
+const shortcutStatus = document.getElementById("os-shortcut-status");
+const selector = document.getElementById("os-space");
+const mover = document.getElementById("os-move");
+const addSpace = document.getElementById("os-add-space");
+const removeSpace = document.getElementById("os-remove-space");
+const rows = new Map();
+const pins = new Map();
+const saved = loadSession();
+const spaces = new Set(saved?.spaces || ["space-1"]);
+let selected = saved?.selected || "space-1";
+let restoring = false;
+const narrow = matchMedia("(max-width: 700px)");
+let serial = 0;
+let active = null;
+let pinIntent = 0;
+
+function element(tag, name, text) {
+    const node = document.createElement(tag);
+    if (name) node.className = name;
+    if (text) node.textContent = text;
+    return node;
+}
+
+function control(label, icon, click, name) {
+    const node = element("button", name, icon);
+    node.type = "button";
+    node.title = label;
+    node.setAttribute("aria-label", label);
+    if (click) node.addEventListener("click", click);
+    return node;
+}
+
+function clamp(value, low, high) { return Math.min(Math.max(value, low), high); }
+
+function layout(row) {
+    const w = area.clientWidth;
+    const h = area.clientHeight;
+    const width = clamp(row.bounds.w, Math.min(w, 290), w);
+    const height = clamp(row.bounds.h, Math.min(h, 160), h);
+    const shown = { x: clamp(row.bounds.x, 0, w - width), y: clamp(row.bounds.y, 0, h - height), w: width, h: height };
+    for (const [key, value] of Object.entries(shown)) row.node.style.setProperty(`--os-${key}`, `${value}px`);
+    return shown;
+}
+
+function snapshot(exclude = new Set()) {
+    return { spaces: [...spaces], selected, pins: [...pins.keys()].filter(id => !exclude.has(id)),
+        windows: [...rows.values()].filter(row => !exclude.has(row.id)).map(row => ({
+            id: row.id, space: row.space, bounds: { x: Math.round(row.bounds.x), y: Math.round(row.bounds.y),
+                w: Math.max(1, Math.round(row.bounds.w)), h: Math.max(1, Math.round(row.bounds.h)) },
+            maximized: row.node.classList.contains("is-max"), minimized: row.minimized
+        })) };
+}
+
+function persist() {
+    if (!restoring) saveSession(snapshot());
+}
+
+const privateLayoutExcludes = new Set(["built-in:notes"]);
+export function ownerSnapshot() { return snapshot(privateLayoutExcludes); }
+
+function options() {
+    return [...spaces].map(id => new Option(`Desktop ${id.slice(6)}`, id));
+}
+
+function refreshSpaces() {
+    selector.replaceChildren(...options());
+    selector.value = selected;
+    mover.replaceChildren(new Option("Choose a desktop", ""), ...options().filter(option => option.value !== selected));
+    mover.disabled = !active || spaces.size <= 1;
+    addSpace.disabled = spaces.size >= 6;
+    removeSpace.disabled = selected === "space-1";
+    blank.querySelector(".os-kicker").textContent = `DESKTOP ${selected.slice(6).padStart(2, "0")}`;
+}
+
+function refresh() {
+    const visible = [];
+    for (const row of rows.values()) {
+        row.node.hidden = row.minimized || row.space !== selected;
+        if (row.node.hidden) row.controller?.hide?.();
+        row.task.hidden = row.space !== selected;
+        if (!row.node.hidden) visible.push(row);
+    }
+    if (!visible.includes(active)) active = visible.at(-1) || null;
+    blank.hidden = visible.length > 0;
+    taskbar.querySelector("p")?.remove();
+    if (![...rows.values()].some(row => row.space === selected)) taskbar.append(element("p", "", "No open windows"));
+    for (const row of rows.values()) {
+        row.node.classList.toggle("is-active", row === active);
+        row.task.setAttribute("aria-pressed", String(row === active && !row.node.hidden));
+        row.pin.setAttribute("aria-pressed", String(pins.has(row.id)));
+        row.pin.textContent = pins.has(row.id) ? "Unpin from taskbar" : "Pin to taskbar";
+    }
+    refreshSpaces();
+    pinsBar.hidden = pins.size === 0;
+    pinManager.hidden = pins.size === 0;
+    persist();
+}
+
+function activate(row, focus = false) {
+    row.minimized = false;
+    selected = row.space;
+    active = row;
+    // Map order tracks recency for choosing the next active window, not taskbar order.
+    rows.delete(row.id);
+    rows.set(row.id, row);
+    [...rows.values()].forEach((item, index) => item.node.style.setProperty("--os-z", index + 1));
+    layout(row);
+    refresh();
+    if (focus) row.node.focus();
+}
+
+function minimize(row) {
+    row.minimized = true;
+    refresh();
+    row.task.focus();
+}
+
+function close(row) {
+    if (row.controller?.requestClose) return row.controller.requestClose(() => remove(row));
+    remove(row);
+}
+
+function remove(row) {
+    row.controller?.dispose?.();
+    rows.delete(row.id);
+    row.node.remove();
+    row.task.remove();
+    refresh();
+    if (row.trigger?.isConnected) row.trigger.focus();
+    else document.getElementById("os-search").focus();
+}
+
+function reorderPin(id, shift) {
+    const ordered = [...pins.entries()];
+    const index = ordered.findIndex(item => item[0] === id);
+    const target = index + shift;
+    if (index < 0 || target < 0 || target >= ordered.length) return;
+    [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+    pins.clear();
+    for (const [key, button] of ordered) {
+        pins.set(key, button);
+        pinsBar.append(button);
+    }
+    paintPins(id);
+    pinStatus.textContent = `${pins.get(id).textContent} is now shortcut ${target + 1}.`;
+    persist();
+}
+
+function removePin(id) {
+    const cut = pins.get(id);
+    if (!cut) return;
+    pinStatus.textContent = `Removed shortcut for ${cut.textContent}.`;
+    shortcutStatus.textContent = "";
+    cut.remove();
+    pins.delete(id);
+    paintPins();
+    refresh();
+    const next = pinManager.hidden ? document.getElementById("os-search") : pinManager.querySelector("summary");
+    next.focus();
+}
+
+function paintPins(restoreFocus) {
+    pinList.replaceChildren();
+    let target;
+    [...pins].forEach(([id, current], index) => {
+        const name = current.textContent;
+        const row = element("li");
+        const label = element("span", "os-pin-name", name);
+        const earlier = control(`Move ${name} earlier`, "↑", () => reorderPin(id, -1));
+        const later = control(`Move ${name} later`, "↓", () => reorderPin(id, 1));
+        const remove = control(`Remove shortcut for ${name}`, "×", () => removePin(id));
+        earlier.disabled = index === 0;
+        later.disabled = index === pins.size - 1;
+        const actions = element("span", "os-pin-actions");
+        actions.append(earlier, later, remove);
+        row.append(label, actions);
+        pinList.append(row);
+        if (id === restoreFocus) target = earlier.disabled ? later : earlier;
+    });
+    target?.focus();
+}
+
+async function reopenPin(app, trigger, button) {
+    const intent = ++pinIntent;
+    if (!app.lookup) { shortcutStatus.textContent = ""; openWindow(app, trigger); return; }
+    button.disabled = true;
+    shortcutStatus.textContent = "Checking shortcut…";
+    try {
+        const fresh = await app.lookup();
+        if (intent !== pinIntent || pins.get(app.id) !== button) return;
+        if (!fresh) {
+            app.unavailable?.();
+            const row = rows.get(app.id);
+            if (row) remove(row);
+            shortcutStatus.textContent = `${button.textContent} is no longer available in this session. You can remove the shortcut without deleting anything.`;
+            return;
+        }
+        button.textContent = fresh.title;
+        button.title = `Open pinned ${fresh.title}`;
+        button.setAttribute("aria-label", button.title);
+        paintPins();
+        shortcutStatus.textContent = "";
+        openWindow(fresh, trigger);
+    } catch {
+        if (intent === pinIntent && pins.get(app.id) === button) shortcutStatus.textContent = "Couldn’t verify this shortcut. Try again.";
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function togglePin(app, trigger, { addOnly = false } = {}) {
+    if (pins.has(app.id) && !addOnly) {
+        shortcutStatus.textContent = "";
+        pins.get(app.id).remove();
+        pins.delete(app.id);
+    } else if (!pins.has(app.id)) {
+        const button = control(`Open pinned ${app.title}`, app.title, () => reopenPin(app, trigger, button));
+        pins.set(app.id, button);
+        pinsBar.append(button);
+    }
+    paintPins();
+    refresh();
+}
+
+selector.addEventListener("change", () => {
+    if (!spaces.has(selector.value)) return;
+    selected = selector.value;
+    refresh();
+});
+addSpace.addEventListener("click", () => {
+    if (spaces.size >= 6) return;
+    let index = 2;
+    while (spaces.has(`space-${index}`)) index++;
+    selected = `space-${index}`;
+    spaces.add(selected);
+    refresh();
+    selector.focus();
+});
+removeSpace.addEventListener("click", () => {
+    if (selected === "space-1") return;
+    for (const row of rows.values()) if (row.space === selected) row.space = "space-1";
+    spaces.delete(selected);
+    selected = "space-1";
+    refresh();
+    selector.focus();
+});
+mover.addEventListener("change", () => {
+    if (!active || !spaces.has(mover.value)) return;
+    active.space = mover.value;
+    refresh();
+});
+
+function pointerAction(handle, row, resize) {
+    handle.addEventListener("pointerdown", event => {
+        if (narrow.matches || row.node.classList.contains("is-max") || event.button !== 0 || (!resize && event.target.closest("button"))) return;
+        const start = layout(row);
+        const origin = { x: event.clientX, y: event.clientY };
+        const move = next => {
+            if (next.pointerId !== event.pointerId) return;
+            const dx = next.clientX - origin.x;
+            const dy = next.clientY - origin.y;
+            row.bounds = resize
+                ? { ...start, w: Math.min(area.clientWidth - start.x, start.w + dx), h: Math.min(area.clientHeight - start.y, start.h + dy) }
+                : { ...start, x: start.x + dx, y: start.y + dy };
+            row.bounds = layout(row);
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("lostpointercapture", () => {
+            handle.removeEventListener("pointermove", move);
+            persist();
+        }, { once: true });
+        handle.setPointerCapture(event.pointerId);
+    });
+    handle.addEventListener("keydown", event => {
+        if (event.target !== handle || narrow.matches || row.node.classList.contains("is-max")) return;
+        const vector = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+        if (!vector) return;
+        event.preventDefault();
+        const [dx, dy] = vector.map(n => n * (event.shiftKey ? 32 : 8));
+        const start = layout(row);
+        row.bounds = resize
+            ? { ...start, w: Math.min(area.clientWidth - start.x, start.w + dx), h: Math.min(area.clientHeight - start.y, start.h + dy) }
+            : { ...start, x: start.x + dx, y: start.y + dy };
+        row.bounds = layout(row);
+        persist();
+    });
+}
+
+export function openWindow(app, trigger, restored) {
+    if (rows.has(app.id)) {
+        activate(rows.get(app.id), true);
+        return;
+    }
+    const node = element("article", "os-window");
+    const title = element("div", "os-title");
+    const heading = element("h2", "", app.title);
+    heading.id = `os-window-${++serial}`;
+    node.setAttribute("aria-labelledby", heading.id);
+    node.tabIndex = -1;
+    title.tabIndex = 0;
+    title.title = "Move with the arrow keys or drag";
+    const offset = 22 + (rows.size % 8) * 32;
+    const tall = app.projectId || ["built-in:notifications", "built-in:notes", "built-in:widgets", "built-in:terminal"].includes(app.id);
+    const row = { id: app.id, node, trigger, space: restored?.space || selected, minimized: restored?.minimized || false,
+        bounds: restored?.bounds || { x: offset, y: offset, w: 470, h: app.id === "built-in:system" ? 550 : tall ? 410 : 260 }, task: null, pin: null };
+    const closeButton = control(`Close ${app.title}`, "×", () => close(row));
+    const changeMaxLabel = maximized => {
+        maxButton.title = `${maximized ? "Restore" : "Maximize"} ${app.title}`;
+        maxButton.setAttribute("aria-label", maxButton.title);
+    };
+    const maxButton = control(`Maximize ${app.title}`, "□", () => {
+        const maximized = node.classList.toggle("is-max");
+        changeMaxLabel(maximized);
+        activate(row);
+    }, "os-max");
+    if (restored?.maximized) {
+        node.classList.add("is-max");
+        changeMaxLabel(true);
+    }
+    title.append(heading, control(`Minimize ${app.title}`, "−", () => minimize(row)), maxButton, closeButton);
+    const pane = element("div", "os-pane");
+    row.controller = app.render(pane);
+    row.pin = element("button", "os-pin-control");
+    row.pin.type = "button";
+    row.pin.addEventListener("click", () => togglePin(app, trigger));
+    pane.append(row.pin);
+    const resize = control(`Resize ${app.title} with arrow keys or drag`, "↘", null, "os-resize");
+    pointerAction(title, row, false);
+    pointerAction(resize, row, true);
+    node.append(title, pane, resize);
+    node.addEventListener("pointerdown", () => activate(row));
+    node.addEventListener("focusin", () => activate(row));
+    row.task = control(app.title, app.title, () => {
+        if (!node.hidden && active === row) minimize(row);
+        else activate(row, true);
+    });
+    area.append(node);
+    taskbar.append(row.task);
+    if (restored) {
+        rows.set(row.id, row);
+        row.node.style.setProperty("--os-z", rows.size);
+        layout(row);
+        refresh();
+    } else activate(row, true);
+}
+
+export function applyOwnerSnapshot(saved, known, missingPin) {
+    if ([...rows.values()].some(row => row.controller?.requestClose)) return { applied: false, reason: "Close Notes before restoring a saved Desktop. Its draft will stay open until you close it." };
+    const omitted = saved.windows.filter(row => !known.has(row.id)).length;
+    restoring = true;
+    try {
+        pinIntent++;
+        for (const row of rows.values()) {
+            row.controller?.dispose?.();
+            row.node.remove();
+            row.task.remove();
+        }
+        for (const button of pins.values()) button.remove();
+        rows.clear();
+        pins.clear();
+        active = null;
+        shortcutStatus.textContent = "";
+        pinStatus.textContent = "";
+        spaces.clear();
+        for (const id of saved.spaces) spaces.add(id);
+        selected = saved.selected;
+        for (const id of saved.pins) {
+            const item = known.get(id) || missingPin(id);
+            if (item) togglePin(item, null, { addOnly: true });
+        }
+        for (const row of saved.windows) if (known.has(row.id)) openWindow(known.get(row.id), null, row);
+        return { applied: true, omitted };
+    } finally {
+        restoring = false;
+        paintPins();
+        refresh();
+    }
+}
+
+export function restoreWindows(builtIns) {
+    if (!saved) { refresh(); return; }
+    const known = new Map(builtIns.map(app => [app.id, app]));
+    restoring = true;
+    try {
+        for (const id of saved.pins) if (known.has(id)) togglePin(known.get(id), null, { addOnly: true });
+        for (const row of saved.windows) if (known.has(row.id)) openWindow(known.get(row.id), null, row);
+    } finally {
+        restoring = false;
+        refresh();
+    }
+}
+
+new ResizeObserver(() => { for (const row of rows.values()) layout(row); }).observe(area);
+// Defer the first write until any saved built-in windows have been restored.

@@ -1,0 +1,258 @@
+import { apiFetch } from "../app/auth-transport.js";
+import { IMAGE_LIMIT, imagePreview } from "./image.js";
+import { AUDIO_LIMIT, audioPreview } from "./audio.js";
+import { VIDEO_LIMIT, videoPreview } from "./video.js";
+
+const audioType = { tag: "audio", name: "Audio", limit: AUDIO_LIMIT, label: "PCM WAV", fetch: audioPreview, fileHint: "small, uncompressed 16-bit PCM WAV files" };
+const videoType = { tag: "video", name: "Video", limit: VIDEO_LIMIT, label: "VP8 WebM", fetch: videoPreview, fileHint: "small, video-only VP8 WebM files" };
+
+function create(parent, tag, text) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    parent.append(node);
+    return node;
+}
+
+export function projectFiles(parent, projectId) {
+    const details = create(parent, "details");
+    details.className = "os-project-files";
+    create(details, "summary", "Files preview");
+    const status = create(details, "p", "Open to browse files for this project.");
+    status.setAttribute("role", "status");
+    const fullFiles = create(details, "a", "Open full Files manager in Console");
+    fullFiles.href = `/console?${new URLSearchParams({ project: projectId, open: "files" })}`;
+    fullFiles.hidden = true;
+    const filter = create(details, "input");
+    filter.type = "search";
+    filter.maxLength = 100;
+    filter.setAttribute("aria-label", "Filter current folder");
+    filter.placeholder = "Filter current folder";
+    const up = create(details, "button", "Parent folder");
+    up.type = "button";
+    const preview = create(details, "div");
+    preview.className = "os-file-content";
+    preview.hidden = true;
+    preview.tabIndex = -1;
+    preview.setAttribute("role", "region");
+    preview.setAttribute("aria-label", "File preview");
+    const entries = create(details, "ul");
+    let current = null;
+    let operation = 0;
+    let lookup;
+    let activeMedia;
+    function clearMedia() {
+        if (!activeMedia) return;
+        const { player, url } = activeMedia;
+        activeMedia = null;
+        player.pause();
+        player.removeAttribute("src");
+        player.load();
+        URL.revokeObjectURL(url);
+    }
+    function resetPreview() {
+        operation++;
+        lookup?.abort();
+        clearMedia();
+        preview.hidden = true;
+        preview.replaceChildren();
+    }
+
+    async function get(endpoint, path, signal) {
+        const query = new URLSearchParams({ projectId, path });
+        const response = await apiFetch(`${endpoint}?${query}`, {
+            cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([signal, AbortSignal.timeout(8000)])
+        });
+        if (!response.ok) throw new Error("Unavailable");
+        return response.json();
+    }
+
+    function draw() {
+        entries.replaceChildren();
+        up.disabled = !current?.parent;
+        if (!current) return;
+        const term = filter.value.trim().toLowerCase();
+        const usable = current.entries.filter(row => typeof row?.name === "string" && typeof row.path === "string" &&
+            (row.type === "directory" || row.type === "file") && row.name.toLowerCase().includes(term));
+        for (const row of usable.slice(0, 120)) {
+            const li = create(entries, "li");
+            const button = create(li, "button", row.type === "directory" ? `${row.name}/` : row.name);
+            button.type = "button";
+            button.onclick = () => row.type === "directory" ? folder(row.path) : file(row);
+        }
+        status.textContent = `${current.path === "." ? "Project root" : current.path}: ${usable.length} matching item${usable.length === 1 ? "" : "s"}${current.truncated || usable.length > 120 ? " (preview is limited)" : ""}.`;
+    }
+
+    async function folder(path) {
+        resetPreview();
+        const request = operation;
+        lookup = new AbortController();
+        status.textContent = "Loading folder…";
+        current = null;
+        draw();
+        try {
+            const next = await get("/api/files", path, lookup.signal);
+            if (request !== operation) return;
+            if (typeof next.path !== "string" || !Array.isArray(next.entries)) throw new Error("Unavailable");
+            current = next;
+            fullFiles.hidden = false;
+            draw();
+        } catch {
+            if (request === operation) {
+                fullFiles.hidden = true;
+                status.textContent = "Files are unavailable here. Use the project's console if your session has file access.";
+            }
+        }
+    }
+
+    function showPreview() {
+        preview.scrollIntoView({ block: "nearest" });
+        preview.focus({ preventScroll: true });
+    }
+
+    async function file(row) {
+        resetPreview();
+        const request = operation;
+        lookup = new AbortController();
+        preview.hidden = false;
+        const avType = /\.wav$/i.test(row.name) ? audioType : /\.webm$/i.test(row.name) ? videoType : null;
+        if (avType) {
+            if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > avType.limit) {
+                preview.textContent = `${avType.name} preview accepts supported ${avType.label} files up to ${avType.limit / 1024 ** 2} MiB.`;
+                showPreview();
+                return;
+            }
+            await media(row, request, lookup.signal, avType);
+            return;
+        }
+        if (/\.(png|jpe?g)$/i.test(row.name)) {
+            if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > IMAGE_LIMIT) {
+                preview.textContent = "This view accepts images between 1 byte and 1 MiB.";
+                showPreview();
+                return;
+            }
+            await picture(row, request, lookup.signal);
+            return;
+        }
+        if (!/\.(txt|md|json|csv|log)$/i.test(row.name) || !Number.isSafeInteger(row.size) || row.size > 256 * 1024) {
+            preview.textContent = "Use the console to open this file type or size.";
+            showPreview();
+            return;
+        }
+        preview.textContent = "Loading text preview…";
+        try {
+            const data = await get("/api/files/content", row.path, lookup.signal);
+            if (request !== operation) return;
+            preview.replaceChildren();
+            const output = create(preview, "pre");
+            output.textContent = typeof data.content === "string"
+                ? `${data.content.slice(0, 24000)}${data.content.length > 24000 ? "\n[Preview clipped]" : ""}`
+                : "This file does not have a text preview here.";
+            if (typeof data.content === "string" && data.path === row.path && !data.binary && !data.too_large) {
+                const editor = create(preview, "a", "Open this file in the Console editor");
+                editor.href = `/console?${new URLSearchParams({ project: projectId, open: "project-text", file: row.path })}`;
+                editor.target = "_blank";
+                editor.rel = "noopener";
+            }
+            showPreview();
+        } catch {
+            if (request === operation) { preview.textContent = "Text preview unavailable."; showPreview(); }
+        }
+    }
+
+    async function picture(row, request, signal) {
+        preview.textContent = "Loading image preview…";
+        try {
+            const data = await imagePreview(projectId, row, signal);
+            if (request !== operation) return;
+            if (!data) throw new Error("Unsupported image");
+            preview.replaceChildren();
+            const label = create(preview, "p", `${row.name} · ${data.width} × ${data.height}`);
+            label.className = "os-image-info";
+            const size = create(preview, "button", "Zoom image");
+            size.type = "button";
+            const well = create(preview, "div");
+            well.className = "os-image-well";
+            const picture = create(well, "img");
+            picture.alt = row.name;
+            picture.addEventListener("load", () => { if (request === operation) showPreview(); }, { once: true });
+            picture.addEventListener("error", () => {
+                if (request === operation) { preview.textContent = "This image could not be decoded."; showPreview(); }
+            }, { once: true });
+            picture.src = data.src;
+            size.onclick = () => {
+                const zoomed = well.classList.toggle("is-zoomed");
+                size.textContent = zoomed ? "Fit image" : "Zoom image";
+                picture.style.width = zoomed ? `${data.width * 2}px` : "";
+            };
+        } catch {
+            if (request === operation) {
+                preview.textContent = "Image unavailable. This view accepts small, non-animated PNG and JPEG files.";
+                showPreview();
+            }
+        }
+    }
+
+    async function media(row, request, signal, format) {
+        preview.textContent = `Loading ${format.tag} preview…`;
+        try {
+            const data = await format.fetch(projectId, row, signal);
+            if (request !== operation) return;
+            if (!data) throw new Error("Unsupported media");
+            preview.replaceChildren();
+            const label = create(preview, "p", `${row.name} · ${format.label}`);
+            if (format.tag === "audio") label.textContent += ` · ${data.seconds.toFixed(1)} s`;
+            const player = create(preview, format.tag);
+            player.controls = true;
+            player.preload = "metadata";
+            player.setAttribute("aria-label", `${format.name} preview for ${row.name}`);
+            player.setAttribute("controlslist", "nodownload noremoteplayback");
+            player.disableRemotePlayback = true;
+            if (format.tag === "video") {
+                player.playsInline = true;
+                player.disablePictureInPicture = true;
+                player.controls = false;
+                player.addEventListener("loadedmetadata", () => {
+                    if (request !== operation || activeMedia?.player !== player) return;
+                    if (player.videoWidth !== data.width || player.videoHeight !== data.height || !(player.duration > 0 && player.duration <= 180)) {
+                        fail("Video preview is limited to the declared size and a maximum duration of three minutes.");
+                        return;
+                    }
+                    label.textContent += ` · ${data.width} × ${data.height} · ${player.duration.toFixed(1)} s`;
+                    player.controls = true;
+                    preview.scrollIntoView({ block: "nearest" });
+                }, { once: true });
+                player.addEventListener("resize", () => {
+                    if (player.videoWidth && (player.videoWidth !== data.width || player.videoHeight !== data.height)) {
+                        fail("This video changed size during playback; it cannot be previewed here.");
+                    }
+                });
+            }
+            function fail(message) {
+                if (request === operation && activeMedia?.player === player) {
+                    clearMedia();
+                    preview.textContent = message;
+                    showPreview();
+                }
+            }
+            player.addEventListener("error", () => fail(`This browser could not play this ${format.label} file.`));
+            const url = URL.createObjectURL(data.blob);
+            activeMedia = { player, url };
+            player.src = url;
+            showPreview();
+        } catch {
+            if (request === operation) {
+                preview.textContent = `${format.name} unavailable. This view accepts ${format.fileHint}.`;
+                showPreview();
+            }
+        }
+    }
+
+    up.disabled = true;
+    up.onclick = () => { if (current?.parent) folder(current.parent); };
+    filter.oninput = draw;
+    details.addEventListener("toggle", () => {
+        if (!details.open) resetPreview();
+        else if (!current) folder(".");
+    });
+    return { dispose: resetPreview, hide: () => activeMedia?.player.pause() };
+}
