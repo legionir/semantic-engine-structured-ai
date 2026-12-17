@@ -1,0 +1,161 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const { once } = require("node:events");
+const { bootApp } = require("../../ci/visual/harness");
+const { terminalFixture } = require("../../ci/visual/agent-os-terminal");
+const catalog = require("../../agent/os/Catalog");
+const producer = require("../../docs/agent-os/example-service.json");
+const consumer = require("../../docs/agent-os/example-service-card.json");
+
+const admin = "test-security-gate-master-fixture";
+const limited = "test-security-gate-single-project-fixture";
+const first = "prj-security-boundary-a";
+const second = "prj-security-boundary-b";
+const localMarker = "private-sibling-fixture-marker";
+const cases = [];
+const test = (name, run) => cases.push({ name, run });
+
+function getResponse(base) {
+    return function call(route, { token = admin, method = "GET", input } = {}) {
+        const headers = {};
+        if (token) headers.authorization = `Bearer ${token}`;
+        if (input !== undefined) headers["content-type"] = "application/json";
+        return fetch(base + route, { method, headers, body: input === undefined ? undefined : JSON.stringify(input), signal: AbortSignal.timeout(5000) });
+    };
+}
+
+async function expect(response, status) {
+    const result = await response;
+    const body = await result.json();
+    assert.equal(result.status, status, JSON.stringify(body));
+    return body;
+}
+
+test("a project reader cannot read another project or operator-only projections", async ({ call }) => {
+    const own = await expect(call(`/api/projects/${first}/desktop-summary`, { token: limited }), 200);
+    assert.equal(own.project_id, first);
+    for (const route of ["desktop-summary", "jobs", "agents", "memory-summary"]) {
+        const blocked = await expect(call(`/api/projects/${second}/${route}`, { token: limited }), 403);
+        assert.doesNotMatch(JSON.stringify(blocked), /private-sibling-fixture-marker/);
+    }
+    for (const route of ["cards", "system", "package-history", "validation-status", "notes", "owner-desktop"]) {
+        await expect(call(`/api/agent-os/v1/${route}`, { token: null }), 401);
+        await expect(call(`/api/agent-os/v1/${route}`, { token: limited }), 403);
+    }
+});
+
+test("the card API withholds static provider text until the existing exact grant", async ({ call, store }) => {
+    const credentialless = `/api/agent-os/v1/cards?${new URLSearchParams({ q: consumer.id })}`;
+    const load = () => expect(call(credentialless), 200);
+    const expected = { id: consumer.id, name: consumer.name, version: consumer.version, body: null, status: "access-required" };
+    assert.deepEqual((await load()).cards, [expected]);
+    assert.equal(catalog.serviceAccess(store, consumer, true, { actor: "fixture", correlationId: "fixture-authorized-control" }), "granted");
+    const allowed = (await load()).cards[0];
+    assert.equal(allowed.status, "installed");
+    assert.equal(allowed.body, producer.view.body);
+    assert.equal(catalog.serviceAccess(store, consumer, false, { actor: "fixture", correlationId: "fixture-revoke" }), "revoked");
+    assert.deepEqual((await load()).cards, [expected]);
+});
+
+test("the existing file preview refuses a disposable sibling outside the selected project", async ({ call, roots }) => {
+    const safe = "/api/files/content?" + new URLSearchParams({ projectId: first, path: "memo.txt", encoding: "utf8-strict" });
+    assert.equal((await expect(call(safe), 200)).content, "authorized fixture text");
+    await expect(call(safe, { token: limited }), 403);
+    const otherFile = path.join(roots[1], "memo.txt");
+    const bodyBefore = fs.readFileSync(otherFile);
+    const outside = path.relative(roots[0], otherFile).split(path.sep).join("/");
+    const read = "/api/files/content?" + new URLSearchParams({ projectId: first, path: outside, encoding: "utf8-strict" });
+    const denied = await expect(call(read), 400);
+    const refused = await expect(call("/api/files/content", { method: "PUT", input: { projectId: first, path: outside, content: "denied fixture write" } }), 400);
+    for (const result of [denied, refused]) {
+        assert.match(result.error, /outside file manager root|escapes the file manager root/);
+        assert.doesNotMatch(JSON.stringify(result), /private-sibling-fixture-marker/);
+        assert.ok(!JSON.stringify(result).includes(path.dirname(roots[1])));
+    }
+    assert.deepEqual(fs.readFileSync(otherFile), bodyBefore);
+});
+
+test("a tagged widget read cannot override the normal private-network refusal", async ({ call }) => {
+    let connections = 0;
+    const destination = http.createServer((_request, res) => {
+        res.writeHead(200, { "content-type": "application/json" }).end('{"fixture":"never needed"}');
+    });
+    destination.on("connection", () => { connections++; });
+    destination.listen(0, "127.0.0.1");
+    await once(destination, "listening");
+    try {
+        const url = `http://127.0.0.1:${destination.address().port}/status`;
+        const widget = "/api/dashboard/widgets/private-destination-fixture";
+        await expect(call(widget, { method: "PUT", input: { title: "A test widget", source: { url }, fields: [{ label: "Fixture", path: "fixture" }] } }), 200);
+        const listing = await expect(call("/api/dashboard?view=desktop-widgets", { token: limited }), 200);
+        assert.ok(listing.sections.flatMap(section => section.widgets).some(row => row.id === "private-destination-fixture" && row.source === true));
+        assert.ok(!JSON.stringify(listing).includes(url));
+        for (const suffix of ["?force=1", "?view=desktop-widgets&force=1"]) {
+            const denied = await expect(call(widget + "/data" + suffix, { token: limited }), 200);
+            assert.equal(denied.ok, false);
+            assert.match(denied.error, /private|loopback/i);
+        }
+        assert.equal(connections, 0, "the policy must refuse before contacting the harness listener");
+    } finally {
+        destination.closeAllConnections();
+        await new Promise(resolve => destination.close(resolve));
+    }
+});
+
+test("denied Terminal requests do not reach the no-op process adapter", async ({ call, terminal, roots }) => {
+    const input = { projectId: first };
+    for (const [token, status] of [[null, 401], [limited, 403]]) {
+        await expect(call("/api/terminal", { token, method: "POST", input }), status);
+        assert.deepEqual(terminal.starts, []);
+    }
+    process.env.CONSOLE_TERMINAL_ENABLED = "0";
+    await expect(call("/api/terminal", { method: "POST", input }), 403);
+    assert.deepEqual(terminal.starts, []);
+    process.env.CONSOLE_TERMINAL_ENABLED = "1";
+    const permitted = await expect(call("/api/terminal", { method: "POST", input }), 201);
+    assert.deepEqual(terminal.starts.map(cwd => path.resolve(cwd)), [path.resolve(roots[0])]);
+    await expect(call(`/api/terminal/${permitted.session.id}`, { method: "DELETE" }), 200);
+});
+
+async function main() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "preview security fixture-"));
+    const store = path.join(root, "catalog");
+    const terminal = terminalFixture();
+    let app;
+    try {
+        Object.assign(process.env, { PROJECTS_ROOT: path.join(root, "projects"), AGENT_OS_DECLARATIVE_CATALOG: store,
+            AGENT_OS_ENABLE_NOTES: "1", AGENT_OS_LEGACY_WIDGET_ADAPTER: "1", DASHBOARD_PRIVATE_SOURCES: "0",
+            CONSOLE_TERMINAL_ENABLED: "1", CONSOLE_FILE_MANAGER_ENABLED: "1",
+            AGENT_CONSOLE_TOKENS: JSON.stringify({ [limited]: { allowedProjects: [first], permissions: ["project:read"] } }) });
+        const meta = { actor: "fixture", correlationId: "setup" };
+        for (const record of [producer, consumer]) catalog.register(store, record, meta);
+        app = await bootApp(admin, { terminal: terminal.options });
+        const call = getResponse(app.base);
+        const roots = [];
+        for (const [index, id] of [first, second].entries()) {
+            const { project } = await expect(call("/api/projects", { method: "POST", input: {
+                id, name: `Security fixture ${index}`, folder: `boundary-${index}`, createIfMissing: true, autoStart: false
+            } }), 201);
+            assert.equal(path.resolve(project.rootPath), path.resolve(root, "projects", `boundary-${index}`, "files"));
+            fs.writeFileSync(path.join(project.rootPath, "memo.txt"), index === 0 ? "authorized fixture text" : localMarker);
+            roots.push(project.rootPath);
+        }
+        let passed = 0;
+        for (const { name, run } of cases) {
+            try { await run({ call, roots, terminal, store }); passed++; console.log(`  ok   ${name}`); }
+            catch (error) { console.error(`  FAIL ${name}\n${error.stack}`); }
+        }
+        console.log(`${passed}/${cases.length} passed`);
+        process.exitCode = passed === cases.length ? 0 : 1;
+    } finally {
+        await app?.close();
+        fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+    }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
