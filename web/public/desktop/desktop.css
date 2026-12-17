@@ -18,6 +18,12 @@
 .os-space-actions { display: flex; gap: 4px; margin: var(--sp-1) 0 var(--sp-2); }
 .os-space-actions button { flex: 1; }
 .os-spaces :disabled { opacity: .62; }
+.os-pin-manager ol { padding-inline-start: var(--sp-4); }
+.os-pin-manager li { margin-bottom: var(--sp-2); }
+.os-pin-name { display: block; overflow-wrap: anywhere; }
+.os-pin-actions { display: flex; gap: 4px; }
+.os-pin-actions button { min-width: 44px; }
+#os-pin-status:empty { display: none; }
 .os-apps { display: grid; gap: var(--sp-2); }
 .os-apps button, .os-more-cards, .os-taskbar button, .os-pins button, .os-window button { min-height: 44px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); cursor: pointer; }
 .os-apps button { text-align: start; padding: var(--sp-2); overflow-wrap: anywhere; }

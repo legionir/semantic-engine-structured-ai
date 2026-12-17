@@ -34,7 +34,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | APP-309 | Open | No dynamic extension/service discovery or runtime dependency resolution. |
 | DESK-401 | Implemented | Existing Home/Console plus new authenticated desktop route, wide and phone smoke, first app launch. |
 | DESK-402 | Implemented for preview | Window geometry, drag/resize/focus/minimize/maximize/restore/close, keyboard control and mobile stacking; Chrome evidence. |
-| DESK-403 | Partial | Window pin shortcuts can be added and removed independently of app closing; no dedicated sorted desktop icons or account-level shortcut repository. |
+| DESK-403 | Partial | Pin shortcuts can be created, reordered and removed independently of app closing. Known built-in pin order survives same-tab reload; no project/account store or missing-target handling across sessions. |
 | DESK-404 | Partial | Open windows can focus/minimize/restore/close; pins are independent and built-in pins survive same-tab reload. |
 | DESK-405 | Partial | Authorized project/built-in/card search and disabled card state; full registry categories and runtime compatibility display remain open. Card results are loaded a page at a time. |
 | DESK-406 | Partial | Quick theme and a scoped, read-only recent project Notification view with deduplication, timestamps and project links. No cross-project live alerts or durable history. |

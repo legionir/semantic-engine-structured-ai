@@ -4,6 +4,9 @@ const area = document.getElementById("os-windows");
 const taskbar = document.getElementById("os-taskbar");
 const blank = document.getElementById("os-blank");
 const pinsBar = document.getElementById("os-pins");
+const pinManager = document.getElementById("os-pin-manager");
+const pinList = document.getElementById("os-pin-list");
+const pinStatus = document.getElementById("os-pin-status");
 const selector = document.getElementById("os-space");
 const mover = document.getElementById("os-move");
 const addSpace = document.getElementById("os-add-space");
@@ -86,6 +89,7 @@ function refresh() {
     }
     refreshSpaces();
     pinsBar.hidden = pins.size === 0;
+    pinManager.hidden = pins.size === 0;
     persist();
 }
 
@@ -119,6 +123,55 @@ function close(row) {
     else document.getElementById("os-search").focus();
 }
 
+function reorderPin(id, shift) {
+    const ordered = [...pins.entries()];
+    const index = ordered.findIndex(item => item[0] === id);
+    const target = index + shift;
+    if (index < 0 || target < 0 || target >= ordered.length) return;
+    [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+    pins.clear();
+    for (const [key, button] of ordered) {
+        pins.set(key, button);
+        pinsBar.append(button);
+    }
+    paintPins(id);
+    pinStatus.textContent = `${pins.get(id).textContent} is now shortcut ${target + 1}.`;
+    persist();
+}
+
+function removePin(id) {
+    const cut = pins.get(id);
+    if (!cut) return;
+    pinStatus.textContent = `Removed shortcut for ${cut.textContent}.`;
+    cut.remove();
+    pins.delete(id);
+    paintPins();
+    refresh();
+    const next = pinManager.hidden ? document.getElementById("os-search") : pinManager.querySelector("summary");
+    next.focus();
+}
+
+function paintPins(restoreFocus) {
+    pinList.replaceChildren();
+    let target;
+    [...pins].forEach(([id, current], index) => {
+        const name = current.textContent;
+        const row = element("li");
+        const label = element("span", "os-pin-name", name);
+        const earlier = control(`Move ${name} earlier`, "↑", () => reorderPin(id, -1));
+        const later = control(`Move ${name} later`, "↓", () => reorderPin(id, 1));
+        const remove = control(`Remove shortcut for ${name}`, "×", () => removePin(id));
+        earlier.disabled = index === 0;
+        later.disabled = index === pins.size - 1;
+        const actions = element("span", "os-pin-actions");
+        actions.append(earlier, later, remove);
+        row.append(label, actions);
+        pinList.append(row);
+        if (id === restoreFocus) target = earlier.disabled ? later : earlier;
+    });
+    target?.focus();
+}
+
 function togglePin(app, trigger, { addOnly = false } = {}) {
     if (pins.has(app.id) && !addOnly) {
         pins.get(app.id).remove();
@@ -128,6 +181,7 @@ function togglePin(app, trigger, { addOnly = false } = {}) {
         pins.set(app.id, button);
         pinsBar.append(button);
     }
+    paintPins();
     refresh();
 }
 

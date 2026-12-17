@@ -1,5 +1,6 @@
 const key = "structured-ai:desktop-preview:v1";
 const known = new Set(["built-in:welcome", "built-in:console"]);
+const allowedPins = new Set([...known, "built-in:widgets", "built-in:notifications", "built-in:system"]);
 const spaceId = /^space-([1-9][0-9]{0,3})$/;
 
 function parse(raw) {
@@ -16,7 +17,7 @@ function parse(raw) {
         windows.push({ id: row.id, space: row.space, bounds: { x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h }, maximized: row.maximized === true, minimized: row.minimized === true });
         seen.add(row.id);
     }
-    const pins = [...new Set(Array.isArray(raw.pins) ? raw.pins : [])].filter(id => known.has(id));
+    const pins = [...new Set(Array.isArray(raw.pins) ? raw.pins : [])].filter(id => allowedPins.has(id));
     return { spaces: [...unique], selected: raw.selected, windows, pins };
 }
 
@@ -31,6 +32,6 @@ export function loadSession() {
 
 export function saveSession({ spaces, selected, windows, pins }) {
     // Entries re-identifiable as projects or installed cards are kept in memory only.
-    const preview = { schemaVersion: 1, spaces, selected, windows: windows.filter(row => known.has(row.id)), pins: pins.filter(id => known.has(id)) };
+    const preview = { schemaVersion: 1, spaces, selected, windows: windows.filter(row => known.has(row.id)), pins: pins.filter(id => allowedPins.has(id)) };
     try { globalThis.sessionStorage.setItem(key, JSON.stringify(preview)); } catch { /* browser storage can be unavailable */ }
 }

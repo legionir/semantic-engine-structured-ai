@@ -117,6 +117,14 @@ async function desktop(browser, base, width, height, image) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.click(`${current} .os-pin-control`);
     assert.ok(await page.$('#os-pins [aria-label="Open pinned Getting started"]'));
+    await page.click("#os-apps button:nth-child(2)");
+    await page.click(`${current} .os-pin-control`);
+    await page.click('[aria-label="Close Console"]');
+    await page.click("#os-pin-manager summary");
+    await page.click('[aria-label="Move Console earlier"]');
+    const pinned = () => page.$$eval("#os-pins button", items => items.map(item => item.textContent));
+    assert.deepEqual(await pinned(), ["Console", "Getting started"]);
+    await page.click("#os-pin-manager summary");
     if (image) await page.screenshot({ path: image, fullPage: true });
     await page.click('[aria-label="Close Getting started"]');
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 1);
@@ -141,6 +149,12 @@ async function desktop(browser, base, width, height, image) {
     await page.click("#os-remove-space");
     assert.equal(await page.$eval("#os-space", node => node.value), "space-1");
     assert.equal(await page.$eval(".os-window.is-active h2", node => node.textContent), "Getting started");
+    assert.deepEqual(await pinned(), ["Console", "Getting started"]);
+    await page.click('#os-pins [aria-label="Open pinned Console"]');
+    await page.click("#os-pin-manager summary");
+    await page.click('[aria-label="Remove shortcut for Console"]');
+    assert.deepEqual(await pinned(), ["Getting started"]);
+    assert.ok(await page.$('[aria-label="Close Console"]'));
     assert.deepEqual(errors, []);
     await page.close();
 }
