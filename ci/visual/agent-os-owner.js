@@ -13,8 +13,8 @@ const privateProject = "prj-owner-fixture";
 const card = { ...example, id: "sample.owner-card", name: "Owner fixture card" };
 const meta = { actor: "fixture", correlationId: "browser-owner-layout" };
 
-async function login(page, base) {
-    await page.setViewport({ width: 1280, height: 850, deviceScaleFactor: 1 });
+async function login(page, base, viewport = { width: 1280, height: 850, deviceScaleFactor: 1 }) {
+    await page.setViewport(viewport);
     await page.goto(`${base}/desktop.html`, { waitUntil: "load" });
     await page.waitForSelector("#consolePassword");
     assert.equal(await page.$("#os-owner-desktop:not([hidden])"), null);
@@ -22,6 +22,41 @@ async function login(page, base) {
     await page.click("#consoleLoginButton");
     await page.waitForSelector("#os-owner-desktop:not([hidden])");
     await page.click("#os-owner-desktop summary");
+}
+
+async function ownerAccessibility(browser, base, out) {
+    const { scaleText, layoutFindings } = require("./zoom-check");
+    const { source: axeSource } = require("axe-core");
+    const evidence = [];
+    for (const theme of ["light", "dark"]) {
+        const context = await browser.createBrowserContext();
+        try {
+            const page = await context.newPage();
+            await page.evaluateOnNewDocument(value => localStorage.setItem("structured-ai-theme", value), theme);
+            await login(page, base, { width: 360, height: 800, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+            assert.equal(await page.$eval("html", node => node.dataset.theme), theme);
+            await page.waitForSelector("#os-owner-desktop[open] #os-save-owner-layout");
+            await page.waitForSelector('[aria-label="Close Owner fixture project"]');
+            await page.$eval("#os-owner-desktop summary", node => node.scrollIntoView({ block: "start" }));
+            await page.evaluate(axeSource);
+            const axe = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations
+                .map(item => ({ id: item.id, impact: item.impact, targets: item.nodes.map(node => node.target.join(" ")) })));
+            await page.evaluate(scaleText, 2);
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            const zoom = await page.evaluate(layoutFindings);
+            evidence.push({ theme, axe, zoom });
+            if (out && theme === "light") {
+                await page.$eval(".os-window.is-active", node => node.scrollIntoView({ block: "start" }));
+                await page.screenshot({ path: path.join(out, "agent-os-owner-zoom.png"), captureBeyondViewport: false });
+            }
+        } finally { await context.close(); }
+    }
+    for (const result of evidence) console.log(JSON.stringify(result));
+    if (out) fs.writeFileSync(path.join(out, "owner-controls-a11y.json"), JSON.stringify({ scope: "owner-only controls with layout restored, 360 px", evidence }, null, 2));
+    for (const { axe, zoom } of evidence) {
+        assert.equal(axe.filter(item => ["serious", "critical"].includes(item.impact)).length, 0);
+        assert.equal((zoom.hOverflow ? 1 : 0) + zoom.offRight.length + zoom.clipped.length, 0);
+    }
 }
 
 async function main([out]) {
@@ -104,6 +139,7 @@ async function main([out]) {
             assert.equal(await page.$eval("#os-restore-owner-at-sign-in", node => node.checked), true);
             assert.equal(await page.$eval("#os-space", node => node.value), "space-2");
         } finally { await optedIn.close(); }
+        if (process.env.AGENT_OS_OWNER_A11Y === "1") await ownerAccessibility(browser, app.base, out);
         console.log("Owner-only Desktop: password session, private save, existing draft retained, fresh browser restored exact geometry and ordered current/stale pins.");
     } finally {
         if (browser) await browser.close();

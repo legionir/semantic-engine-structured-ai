@@ -275,6 +275,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/a11y-report"
           AGENT_ENV_FILE=none node ci/visual/agent-os-a11y.js "$RUNNER_TEMP/a11y-report/agent-os-a11y.json"
+          AGENT_ENV_FILE=none AGENT_OS_OWNER_A11Y=1 node ci/visual/agent-os-owner.js "$RUNNER_TEMP/a11y-report"
       - name: Route contrast (every screen, light + dark)
         if: success() || failure()
         run: |

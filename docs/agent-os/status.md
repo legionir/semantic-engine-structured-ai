@@ -62,7 +62,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | QA-002 | Partial | Live previews, scope denial, optimistic Notes writes, exact-project job/activity/memory and registry projections are covered by scoped fixtures; generic app/workspace API not implemented. |
 | QA-003 | Partial | Local preview migration, subprocess lease/checkpoint and transaction-boundary crash tests, and private backup recovery; production persistence and any host/power-loss claims remain open. |
 | QA-004 | Partial | Benign direct auth/capability-denial fixtures and no arbitrary code or client-directed paths; no deployment security claim. |
-| QA-005 | Partial | Real Chrome wide and phone smoke plus Desktop launcher/System axe checks in both themes and 200% text at 360 px. Geometry, keyboard, auth, search, Notes, widgets and project previews sampled; no full accessibility, perf or UI acceptance claim. |
+| QA-005 | Partial | Real Chrome wide and phone smoke plus Desktop launcher/System and restored owner layout axe checks in both themes and 200% text at 360 px. Geometry, keyboard, auth, search, Notes, widgets and project previews sampled; no full accessibility, perf or UI acceptance claim. |
 | QA-006 | Partial | Linux contract suite tested across Node 20, 22 and 24. Windows, Docker and the full CI matrix are still unverified for the candidate. |
 | QA-007 | Partial | Preview contract and runbook updated; documentation for unimplemented product scope remains open. |
 

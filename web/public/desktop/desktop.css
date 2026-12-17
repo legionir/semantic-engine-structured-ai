@@ -36,13 +36,13 @@
 .os-more-cards { margin-top: var(--sp-2); padding-inline: var(--sp-2); }
 #os-card-status:empty, #os-status:empty { display: none; }
 #os-card-status, #os-status { color: var(--s-text-muted); font-size: var(--fs-sm); }
-.os-workspace { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; border: 1px solid var(--s-line); border-radius: var(--r-lg); }
+.os-workspace { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; border: 1px solid var(--s-line); border-radius: var(--r-lg); }
 .os-windows { position: relative; min-height: 420px; isolation: isolate; background: radial-gradient(ellipse at 80% 20%, var(--s-accent-soft), transparent 65%), var(--s-bg-raised); }
 .os-blank { margin: clamp(28px, 8vw, 92px); max-width: 360px; }
 .os-blank h2 { margin-block: 8px; font-size: clamp(22px, 3vw, 38px); }
 .os-blank p { color: var(--s-text-muted); }
 .os-kicker { font-size: var(--fs-xs); letter-spacing: .12em; color: var(--s-accent-text); font-weight: 700; }
-.os-window { position: absolute; z-index: var(--os-z); inset: var(--os-y) auto auto var(--os-x); width: var(--os-w); height: var(--os-h); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 1px solid var(--s-line-strong); border-radius: var(--r-md); background: var(--s-surface); box-shadow: var(--e-3); }
+.os-window { position: absolute; z-index: var(--os-z); inset: var(--os-y) auto auto var(--os-x); width: var(--os-w); height: var(--os-h); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 1px solid var(--s-line-strong); border-radius: var(--r-md); background: var(--s-surface); box-shadow: var(--e-3); }
 .os-window.is-active { border-color: var(--s-accent-text); }
 .os-window.is-max { inset: 0; width: 100%; height: 100%; }
 .os-title { display: flex; align-items: center; gap: 4px; padding: 4px var(--sp-2); border-bottom: 1px solid var(--s-line); cursor: grab; touch-action: none; }
@@ -53,7 +53,7 @@
 .os-window .os-resize { position: absolute; bottom: 0; right: 0; min-width: 44px; cursor: nwse-resize; touch-action: none; }
 .os-window.is-max .os-resize { display: none; }
 .os-project-activity, .os-project-files, .os-project-directory { margin-top: var(--sp-2); }
-.os-project-activity summary, .os-project-files summary, .os-project-directory summary { cursor: pointer; width: max-content; min-height: 32px; }
+.os-project-activity summary, .os-project-files summary, .os-project-directory summary { cursor: pointer; width: max-content; max-width: 100%; min-height: 32px; overflow-wrap: anywhere; }
 .os-project-jobs li { overflow-wrap: anywhere; }
 .os-project-activity ul, .os-project-files ul { padding-inline-start: var(--sp-5); }
 .os-project-activity button, .os-project-files button, .os-project-directory button { padding-inline: var(--sp-2); }
@@ -98,18 +98,19 @@
 .os-pins, .os-taskbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); background: var(--s-surface); min-height: 60px; padding: var(--sp-2); border-top: 1px solid var(--s-line); }
 .os-pins { min-height: auto; border-top: none; }
 .os-pins::before { content: "Pinned"; padding: 0 var(--sp-1); color: var(--s-text-muted); font-size: var(--fs-sm); }
-.os-pins button, .os-taskbar button { padding-inline: 10px; max-width: 36ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.os-pins button, .os-taskbar button { padding-inline: 10px; min-width: 0; max-width: min(36ch, 100%); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .os-taskbar button[aria-pressed=true] { border-color: var(--s-accent-text); background: var(--s-accent-soft); }
 .os-taskbar p { margin: 0 var(--sp-2); color: var(--s-text-muted); }
 @media (max-width: 700px) {
   .os-top { gap: var(--sp-2); padding: 6px var(--sp-3); }
   .os-preview { display: none; }
-  .os-main { grid-template-columns: 1fr; min-height: 0; }
+  .os-main { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .os-launcher { max-height: none; }
   .os-workspace { grid-template-rows: auto auto; }
-  .os-windows { display: grid; gap: 10px; padding: var(--sp-2); min-height: 240px; }
+  .os-windows { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 10px; padding: var(--sp-2); min-height: 240px; }
   .os-window, .os-window.is-max { position: relative; inset: auto; width: 100%; height: auto; min-height: 176px; }
   .os-window .os-resize, .os-window .os-max { display: none; }
+  .os-pane button { max-width: 100%; overflow-wrap: anywhere; }
   .os-title { cursor: auto; touch-action: auto; }
   .os-blank { margin: var(--sp-5); }
 }
