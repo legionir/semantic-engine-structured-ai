@@ -79,7 +79,8 @@ export function projectPane(pane, app) {
     }
     activityPanel.addEventListener("toggle", () => { if (activityPanel.open && !loaded) update(); });
     reload.addEventListener("click", update);
-    projectFiles(pane, id);
+    const files = projectFiles(pane, id);
     projectDirectory(pane, id);
     projectMemory(pane, id);
+    return files;
 }

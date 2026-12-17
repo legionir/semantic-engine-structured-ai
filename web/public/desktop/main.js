@@ -38,7 +38,7 @@ function contents(app, pane) {
     if (app.id === "built-in:notifications") return notificationsPane(pane, projects);
     if (app.id === "built-in:widgets") return widgetsPane(pane);
     if (app.id === "built-in:notes") return notesPane(pane);
-    if (app.projectId) { projectPane(pane, app); return; }
+    if (app.projectId) return projectPane(pane, app);
     const description = document.createElement("p");
     description.textContent = app.description;
     pane.append(description);

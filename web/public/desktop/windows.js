@@ -74,6 +74,7 @@ function refresh() {
     const visible = [];
     for (const row of rows.values()) {
         row.node.hidden = row.minimized || row.space !== selected;
+        if (row.node.hidden) row.controller?.hide?.();
         row.task.hidden = row.space !== selected;
         if (!row.node.hidden) visible.push(row);
     }

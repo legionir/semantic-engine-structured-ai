@@ -1,4 +1,4 @@
-import { apiFetch } from "../app/auth-transport.js";
+import { fileBytes } from "./file-bytes.js";
 
 export const IMAGE_LIMIT = 1024 * 1024;
 const MAX_PIXELS = 4 * 1024 * 1024;
@@ -50,38 +50,8 @@ function jpegInfo(bytes) {
     return null;
 }
 
-async function fetchBytes(projectId, file) {
-    const query = new URLSearchParams({ projectId, path: file });
-    const response = await apiFetch(`/api/files/download?${query}`, {
-        cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000)
-    });
-    if (!response.ok || !response.body) throw new Error("Image unavailable");
-    const length = response.headers.get("content-length");
-    if (length && (!/^\d+$/.test(length) || Number(length) > IMAGE_LIMIT)) {
-        await response.body.cancel();
-        throw new Error("Image too large");
-    }
-    const reader = response.body.getReader();
-    let count = 0;
-    const output = new Uint8Array(IMAGE_LIMIT);
-    try {
-        for (;;) {
-            const { done, value } = await reader.read();
-            if (done) return output.subarray(0, count);
-            if (count + value.length > IMAGE_LIMIT) {
-                await reader.cancel();
-                throw new Error("Image too large");
-            }
-            output.set(value, count);
-            count += value.length;
-        }
-    } finally {
-        reader.releaseLock();
-    }
-}
-
-export async function imagePreview(projectId, row) {
-    const bytes = await fetchBytes(projectId, row.path);
+export async function imagePreview(projectId, row, signal) {
+    const bytes = await fileBytes(projectId, row.path, IMAGE_LIMIT, signal);
     const info = /\.png$/i.test(row.name) ? pngInfo(bytes) : jpegInfo(bytes);
     if (!info) return null;
     let binary = "";

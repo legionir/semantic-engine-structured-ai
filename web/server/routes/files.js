@@ -269,15 +269,12 @@ module.exports = async function FileRoutes(shared, request) {
                 "cache-control": "no-store",
                 "x-content-type-options": "nosniff"
             });
-            await new Promise(resolve => {
-                const stream = fs.createReadStream(file.target);
-                stream.on("error", () => {
-                    res.destroy();
-                    resolve();
-                });
-                stream.on("end", resolve);
-                stream.pipe(res);
-            });
+            try {
+                // Also close the source descriptor if a bounded preview stops reading.
+                await pipeline(fs.createReadStream(file.target), res);
+            } catch (error) {
+                if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") res.destroy();
+            }
             return true;
         }
 

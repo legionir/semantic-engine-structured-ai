@@ -59,6 +59,18 @@ async function main() {
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     const port = server.address().port;
 
+    await test("only the Desktop page allows local blob media; other CSP directives are unchanged", async () => {
+        const desktop = await get(port, "/desktop.html");
+        const console = await get(port, "/index.html");
+        const home = await get(port, "/home.html");
+        assert.equal(desktop.status, 200);
+        const directives = desktop.headers["content-security-policy"].split("; ");
+        assert.equal(directives.find(item => item.startsWith("media-src")), "media-src blob:");
+        assert.ok(directives.includes("connect-src 'self'"));
+        assert.ok(directives.includes("object-src 'none'"));
+        for (const other of [console, home]) assert.doesNotMatch(other.headers["content-security-policy"], /media-src/);
+    });
+
     await test("a second request with If-None-Match gets 304 and no body", async () => {
         const first = await get(port, "/app/main.js");
         assert.equal(first.status, 200);

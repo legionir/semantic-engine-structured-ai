@@ -16,6 +16,25 @@ const primary = "test-agent-os-fixture-primary-long";
 const limited = "test-agent-os-fixture-scoped-long";
 const ids = ["prj-logbook", "prj-calendar"];
 
+function wavFixture(seconds) {
+    const rate = 8000;
+    const sampleBytes = 2;
+    const bytes = Buffer.alloc(44 + seconds * rate * sampleBytes);
+    bytes.write("RIFF", 0);
+    bytes.writeUInt32LE(bytes.length - 8, 4);
+    bytes.write("WAVEfmt ", 8);
+    bytes.writeUInt32LE(16, 16);
+    bytes.writeUInt16LE(1, 20);
+    bytes.writeUInt16LE(1, 22);
+    bytes.writeUInt32LE(rate, 24);
+    bytes.writeUInt32LE(rate * sampleBytes, 28);
+    bytes.writeUInt16LE(sampleBytes, 32);
+    bytes.writeUInt16LE(16, 34);
+    bytes.write("data", 36);
+    bytes.writeUInt32LE(bytes.length - 44, 40);
+    return bytes; // silence: tests playback mechanics, not output hardware
+}
+
 async function fixtures(base, widgetSource) {
     const widget = await fetch(`${base}/api/dashboard/widgets/example-note`, { method: "PUT", headers: {
         "authorization": `Bearer ${primary}`, "content-type": "application/json"
@@ -39,6 +58,11 @@ async function fixtures(base, widgetSource) {
             fs.copyFileSync(path.resolve(__dirname, "../../test/agent-os/fixtures", filename), path.join(folder, filename));
         }
         fs.writeFileSync(path.join(folder, "unavailable.png"), "This fixture is text, not an image.");
+        fs.writeFileSync(path.join(folder, "preview.wav"), wavFixture(i + 3));
+        const invalidWav = wavFixture(1);
+        invalidWav.writeUInt16LE(7, 20); // Format is not PCM.
+        fs.writeFileSync(path.join(folder, "unavailable.wav"), invalidWav);
+        fs.writeFileSync(path.join(folder, "oversize.wav"), Buffer.alloc(2 * 1024 * 1024 + 1));
         const agentDir = path.join(payload.project.rootPath, ".agent", "agents");
         fs.mkdirSync(agentDir, { recursive: true });
         const agentName = name.toLowerCase() + "-fixture";
@@ -49,6 +73,10 @@ async function fixtures(base, widgetSource) {
         assert.ok(relative && !relative.startsWith("..") && !path.isAbsolute(relative));
         fs.mkdirSync(memoryRoot, { recursive: true });
         fs.writeFileSync(path.join(memoryRoot, "memory.json"), JSON.stringify({ version: 1, updated_at: "2026-12-17T00:00:00Z", facts: ["Only counts should appear in the view"] }));
+    }
+    for (const projectId of ids) {
+        const query = new URLSearchParams({ projectId, path: "preview-fixture/preview.wav" });
+        assert.equal((await fetch(`${base}/api/files/download?${query}`, { headers: { authorization: `Bearer ${limited}` } })).status, 403);
     }
 }
 
@@ -194,6 +222,11 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
     try {
         const page = await context.newPage();
         await page.setViewport({ width: 1280, height: 820, deviceScaleFactor: 1 });
+        await page.evaluateOnNewDocument(() => {
+            const revoke = URL.revokeObjectURL.bind(URL);
+            window.revokedPreviewUrls = [];
+            URL.revokeObjectURL = url => { window.revokedPreviewUrls.push(url); revoke(url); };
+        });
         await page.goto(`${base}/desktop.html?token=${primary}`, { waitUntil: "load" });
         await page.waitForSelector("#os-cards button");
         assert.deepEqual(await page.$$eval("#os-cards button", nodes => nodes.map(node => node.textContent)), ["Imported Widget", "Disabled Card (disabled)", "Service Card", "Welcome Card"]);
@@ -258,7 +291,47 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             await clickFile("sample.txt");
             await page.waitForFunction((selector, expected) => document.querySelector(`${selector} pre`)?.textContent === expected, {}, files,
                 id === ids[0] ? "Logbook fixture text" : "Calendar fixture text");
+            const downloadRequests = [];
+            const capture = request => {
+                const url = new URL(request.url());
+                if (url.pathname === "/api/files/download") downloadRequests.push(url.searchParams.get("path"));
+            };
+            page.on("request", capture);
+            await clickFile("oversize.wav");
+            await page.waitForFunction(selector => document.querySelector(`${selector} .os-file-content`)?.textContent.includes("up to 2 MiB"), {}, files);
+            assert.deepEqual(downloadRequests, []);
+            await clickFile("unavailable.wav");
+            await page.waitForFunction(selector => document.querySelector(`${selector} .os-file-content`)?.textContent.startsWith("Audio unavailable"), {}, files);
+            await clickFile("preview.wav");
+            const player = `${files} audio`;
+            await page.waitForFunction(selector => document.querySelector(selector)?.readyState >= HTMLMediaElement.HAVE_METADATA, {}, player);
+            const media = await page.$eval(player, audio => ({ duration: audio.duration, paused: audio.paused, url: audio.src }));
+            assert.equal(media.duration, id === ids[0] ? 3 : 4);
+            assert.equal(media.paused, true);
+            assert.match(media.url, /^blob:/);
+            await page.$eval(player, async audio => { await audio.play(); });
+            await page.waitForFunction(selector => document.querySelector(selector)?.currentTime > 0, {}, player);
+            await page.$eval(player, audio => { audio.pause(); audio.currentTime = 1.25; });
+            await page.waitForFunction(selector => {
+                const audio = document.querySelector(selector);
+                return audio?.paused && !audio.seeking && audio.currentTime === 1.25;
+            }, {}, player);
+            assert.deepEqual(downloadRequests, ["preview-fixture/unavailable.wav", "preview-fixture/preview.wav"]);
+            page.off("request", capture);
+            if (fileImage && id === ids[0]) {
+                await page.click('[aria-label="Maximize Logbook"]');
+                await page.$eval(player, node => node.scrollIntoView({ block: "center" }));
+                await page.screenshot({ path: path.join(path.dirname(fileImage), "agent-os-audio.png"), fullPage: true });
+                await page.click('[aria-label="Restore Logbook"]');
+            }
+            await page.$eval(player, audio => { void audio.play(); });
+            const minimizeLabel = id === ids[0] ? "Minimize Logbook" : "Minimize Calendar";
+            await page.click(`[aria-label="${minimizeLabel}"]`);
+            const parked = await page.$("article[hidden] .os-project-files audio");
+            assert.ok(parked && await parked.evaluate(audio => audio.paused));
+            await page.click(`#os-projects button:nth-child(${index + 1})`);
             await clickFile("unavailable.png");
+            assert.equal(await page.evaluate(url => window.revokedPreviewUrls.includes(url), media.url), true);
             await page.waitForFunction(selector => document.querySelector(`${selector} .os-file-content`)?.textContent.startsWith("Image unavailable"), {}, files);
             for (const file of ["preview.jpg", "preview.png"]) {
                 await clickFile(file);
@@ -380,7 +453,7 @@ async function main([out]) {
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text and image previews, windows, pins, spaces, reload, keyboard and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text, image and audio previews, windows, pins, spaces, reload, keyboard and phone layout passed.");
     } finally {
         if (app) await app.close();
         await new Promise(resolve => source.close(resolve));

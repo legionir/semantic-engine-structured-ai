@@ -62,13 +62,14 @@ function inlineScriptHashes(html) {
 }
 
 
-function contentSecurityPolicy(html) {
+function contentSecurityPolicy(html, relative) {
 
     return [
         "default-src 'self'",
         ["script-src 'self'", ...inlineScriptHashes(html)].join(" "),
         "style-src 'self'",
         "img-src 'self' data:",
+        ...(relative === "desktop.html" ? ["media-src blob:"] : []),
         "font-src 'self'",
         "connect-src 'self'",
         "object-src 'none'",
@@ -170,7 +171,7 @@ async function serveStatic(req, res, pathname) {
     /* under a proxy sub-path the page links back through it (BasePath.js) */
     const source = withStyleBundle(relative, entry.body.toString("utf8"));
     const page = BasePath.rewriteHtml(await withModulePreloads(PUBLIC_DIR, source), BasePath.of(req));
-    headers["content-security-policy"] = contentSecurityPolicy(page);
+    headers["content-security-policy"] = contentSecurityPolicy(page, relative);
 
     send(req, res, entry, Buffer.from(page, "utf8"), headers);
 }

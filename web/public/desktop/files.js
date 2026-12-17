@@ -1,5 +1,6 @@
 import { apiFetch } from "../app/auth-transport.js";
 import { IMAGE_LIMIT, imagePreview } from "./image.js";
+import { AUDIO_LIMIT, audioPreview } from "./audio.js";
 
 function create(parent, tag, text) {
     const node = document.createElement(tag);
@@ -33,11 +34,29 @@ export function projectFiles(parent, projectId) {
     const entries = create(details, "ul");
     let current = null;
     let operation = 0;
+    let lookup;
+    let activeMedia;
+    function clearMedia() {
+        if (!activeMedia) return;
+        const { player, url } = activeMedia;
+        activeMedia = null;
+        player.pause();
+        player.removeAttribute("src");
+        player.load();
+        URL.revokeObjectURL(url);
+    }
+    function resetPreview() {
+        operation++;
+        lookup?.abort();
+        clearMedia();
+        preview.hidden = true;
+        preview.replaceChildren();
+    }
 
-    async function get(endpoint, path) {
+    async function get(endpoint, path, signal) {
         const query = new URLSearchParams({ projectId, path });
         const response = await apiFetch(`${endpoint}?${query}`, {
-            cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000)
+            cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([signal, AbortSignal.timeout(8000)])
         });
         if (!response.ok) throw new Error("Unavailable");
         return response.json();
@@ -60,14 +79,14 @@ export function projectFiles(parent, projectId) {
     }
 
     async function folder(path) {
-        const request = ++operation;
+        resetPreview();
+        const request = operation;
+        lookup = new AbortController();
         status.textContent = "Loading folder…";
         current = null;
-        preview.hidden = true;
-        preview.textContent = "";
         draw();
         try {
-            const next = await get("/api/files", path);
+            const next = await get("/api/files", path, lookup.signal);
             if (request !== operation) return;
             if (typeof next.path !== "string" || !Array.isArray(next.entries)) throw new Error("Unavailable");
             current = next;
@@ -87,15 +106,26 @@ export function projectFiles(parent, projectId) {
     }
 
     async function file(row) {
-        const request = ++operation;
+        resetPreview();
+        const request = operation;
+        lookup = new AbortController();
         preview.hidden = false;
+        if (/\.wav$/i.test(row.name)) {
+            if (!Number.isSafeInteger(row.size) || row.size <= 44 || row.size > AUDIO_LIMIT) {
+                preview.textContent = "Audio preview accepts PCM WAV files up to 2 MiB.";
+                showPreview();
+                return;
+            }
+            await audio(row, request, lookup.signal);
+            return;
+        }
         if (/\.(png|jpe?g)$/i.test(row.name)) {
             if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > IMAGE_LIMIT) {
                 preview.textContent = "This view accepts images between 1 byte and 1 MiB.";
                 showPreview();
                 return;
             }
-            await picture(row, request);
+            await picture(row, request, lookup.signal);
             return;
         }
         if (!/\.(txt|md|json|csv|log)$/i.test(row.name) || !Number.isSafeInteger(row.size) || row.size > 256 * 1024) {
@@ -105,7 +135,7 @@ export function projectFiles(parent, projectId) {
         }
         preview.textContent = "Loading text preview…";
         try {
-            const data = await get("/api/files/content", row.path);
+            const data = await get("/api/files/content", row.path, lookup.signal);
             if (request !== operation) return;
             preview.replaceChildren();
             const output = create(preview, "pre");
@@ -118,10 +148,10 @@ export function projectFiles(parent, projectId) {
         }
     }
 
-    async function picture(row, request) {
+    async function picture(row, request, signal) {
         preview.textContent = "Loading image preview…";
         try {
-            const data = await imagePreview(projectId, row);
+            const data = await imagePreview(projectId, row, signal);
             if (request !== operation) return;
             if (!data) throw new Error("Unsupported image");
             preview.replaceChildren();
@@ -151,8 +181,45 @@ export function projectFiles(parent, projectId) {
         }
     }
 
+    async function audio(row, request, signal) {
+        preview.textContent = "Loading audio preview…";
+        try {
+            const data = await audioPreview(projectId, row, signal);
+            if (request !== operation) return;
+            if (!data) throw new Error("Unsupported audio");
+            preview.replaceChildren();
+            create(preview, "p", `${row.name} · ${data.seconds.toFixed(1)} s · PCM WAV`);
+            const player = create(preview, "audio");
+            player.controls = true;
+            player.preload = "metadata";
+            player.setAttribute("aria-label", `Audio preview for ${row.name}`);
+            player.setAttribute("controlslist", "nodownload noremoteplayback");
+            player.disableRemotePlayback = true;
+            player.addEventListener("error", () => {
+                if (request === operation && activeMedia?.player === player) {
+                    clearMedia();
+                    preview.textContent = "This browser could not play this WAV file.";
+                    showPreview();
+                }
+            });
+            const url = URL.createObjectURL(data.blob);
+            activeMedia = { player, url };
+            player.src = url;
+            showPreview();
+        } catch {
+            if (request === operation) {
+                preview.textContent = "Audio unavailable. This view accepts small, uncompressed 16-bit PCM WAV files.";
+                showPreview();
+            }
+        }
+    }
+
     up.disabled = true;
     up.onclick = () => { if (current?.parent) folder(current.parent); };
     filter.oninput = draw;
-    details.addEventListener("toggle", () => { if (details.open && !current) folder("."); });
+    details.addEventListener("toggle", () => {
+        if (!details.open) resetPreview();
+        else if (!current) folder(".");
+    });
+    return { dispose: resetPreview, hide: () => activeMedia?.player.pause() };
 }
