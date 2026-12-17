@@ -26,7 +26,8 @@ import { notify, isNetworkError } from "../ui/notify.js";
 import { openDialog } from "./dialog.js";
 
 
-const cache = { key: null, at: 0, data: null, pending: null };
+let cache = { key: null, at: 0, data: null, pending: null };
+let modalRequest = 0;
 const ui = { modal: null, query: "", filter: "all" };
 
 
@@ -48,20 +49,19 @@ export async function loadSkills({ force = false } = {}) {
 
     const params = key ? `?projectId=${encodeURIComponent(key)}` : "";
 
-    cache.key = key;
-    cache.pending = apiFetch(`/api/skills${params}`)
+    const entry = { key, at: 0, data: null, pending: null };
+    cache = entry;
+    entry.pending = apiFetch(`/api/skills${params}`)
         .then(async response => {
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.error || `Skills could not be loaded (${response.status}).`);
-            cache.data = payload;
-            cache.at = Date.now();
+            entry.data = payload;
+            entry.at = Date.now();
             return payload;
         })
-        .finally(() => {
-            cache.pending = null;
-        });
+        .finally(() => { entry.pending = null; });
 
-    return cache.pending;
+    return entry.pending;
 }
 
 
@@ -91,7 +91,10 @@ export function rankSkills(skills, query, limit = 30) {
 /* items for the composer's completion list after "/skill " */
 export async function matchSkillItems(query) {
 
+    const key = projectKey();
+    const navigation = state.projectNavigation;
     const data = await loadSkills();
+    if (projectKey() !== key || state.projectNavigation !== navigation) return [];
 
     return rankSkills(data.skills, query).map(skill => ({
         type: "skill",
@@ -140,7 +143,10 @@ export function skillSlashCommand({ submit }) {
                 await openSkillsModal();
                 return { preserveInput: true };
             }
+            const key = projectKey();
+            const navigation = state.projectNavigation;
             const data = await loadSkills();
+            if (key !== projectKey() || navigation !== state.projectNavigation) return { preserveInput: true };
             if (!data.skills.some(skill => skill.name === name)) {
                 throw new Error(`Unknown skill "${name}". Type /skill to browse every skill.`);
             }
@@ -262,7 +268,9 @@ function paintStats(stats, data) {
 }
 
 
-function renderBody(body, data, handle) {
+function renderBody(body, data, handle, sameProject) {
+    let renderRequest = 0;
+    const current = () => sameProject() && ui.modal === handle && handle.isOpen();
 
     const search = node("input", "skills-search");
     search.type = "search";
@@ -310,13 +318,18 @@ function renderBody(body, data, handle) {
     };
 
     const refresh = async () => {
-        data = await loadSkills({ force: true });
+        if (!current()) return;
+        const request = ++renderRequest;
+        const next = await loadSkills({ force: true });
+        if (!current() || request !== renderRequest) return;
+        data = next;
         summary.textContent = summaryText(data);
         paintStats(stats, data);
         paint();
     };
 
     const onToggle = async (skill, enabled, box) => {
+        if (!current()) return;
         box.disabled = true;
         box.setAttribute("aria-checked", enabled ? "true" : "false");
         const ok = await toggle(skill, enabled, say);
@@ -329,6 +342,7 @@ function renderBody(body, data, handle) {
     };
 
     const onUse = skill => {
+        if (!current()) return;
         useSkill(skill.name);
         handle.close("used");
     };
@@ -345,6 +359,7 @@ function renderBody(body, data, handle) {
     });
 
     reset.addEventListener("click", async () => {
+        if (!current()) return;
         const response = await apiFetch("/api/skills/prompt/reset", { method: "POST" });
         if (!response.ok) {
             say(response.status === 403 ? "Resetting the selection needs the admin token." : `Reset failed (${response.status}).`, true);
@@ -370,15 +385,20 @@ export async function openSkillsModal() {
 
     if (ui.modal && ui.modal.isOpen()) return ui.modal;
 
+    const key = projectKey();
+    const navigation = state.projectNavigation;
+    const request = ++modalRequest;
+    const current = () => request === modalRequest && projectKey() === key && state.projectNavigation === navigation;
     let data;
 
     try {
         data = await loadSkills({ force: true });
     } catch (error) {
-        notify(error.message, { retry: isNetworkError(error) ? openSkillsModal : null });
+        if (current()) notify(error.message, { retry: isNetworkError(error) ? openSkillsModal : null });
         return null;
     }
 
+    if (!current()) return null;
     const body = node("div", "skills-body");
 
     const handle = openDialog({
@@ -393,10 +413,10 @@ export async function openSkillsModal() {
     });
 
     ui.modal = handle;
-    renderBody(body, data, handle);
+    renderBody(body, data, handle, current);
 
     return handle;
 }
 
 
-export const skillsActions = { rankSkills, useSkill, summaryText, visible, ui, cache };
+export const skillsActions = { rankSkills, useSkill, summaryText, visible, ui, get cache() { return cache; } };

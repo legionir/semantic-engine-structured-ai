@@ -24,7 +24,7 @@ const LIMIT_MS = 200;
 
 /* "file:line" -> why a fixed time is the point of the test */
 const ALLOWED = new Map([
-    ["test/web/operator-units.test.js:465", "a real shell gets 300 ms to start before input; a pipe-mode shell prints no prompt to wait for"]
+    ["test/web/operator-units.test.js:469", "a real shell gets 300 ms to start before input; a pipe-mode shell prints no prompt to wait for"]
 ]);
 
 const results = [];

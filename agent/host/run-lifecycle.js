@@ -13,6 +13,7 @@
 | filled in, and returns what the rest of the runtime uses.
 */
 
+const { AsyncResource } = require("node:async_hooks");
 const toolRuntime = require("../tools");
 const events = require("../events");
 const settings = require("../config");
@@ -104,6 +105,7 @@ module.exports = function createRunLifecycle(host) {
         currentRun().started_at = Date.now();
         currentRun().plan_budget_ms = 0;
         currentRun().budget_warning_sent = false;
+        currentRun().budget_extension_ms = 0;
 
         /*
         | Archived records outlive the process, so they carry the run they
@@ -177,6 +179,10 @@ module.exports = function createRunLifecycle(host) {
                     : undefined
             );
 
+        if (currentRun() instanceof AgentRunContext && currentRun().status === "running") {
+            startBudgetTimer(currentRun());
+        }
+
         return currentRun().carried;
     }
 
@@ -187,10 +193,13 @@ module.exports = function createRunLifecycle(host) {
     */
 
     function runDeadlineAt() {
+        const wholeRunDeadline = wholeRunDeadlineAt();
+        const hookDeadline = currentRun().inHook && currentRun().hook_deadline_at;
+        return hookDeadline ? Math.min(wholeRunDeadline ?? Infinity, hookDeadline) : wholeRunDeadline;
+    }
 
-        if (currentRun().inHook && currentRun().hook_deadline_at) {
-            return currentRun().hook_deadline_at;
-        }
+
+    function wholeRunDeadlineAt() {
 
         if (!currentRun().started_at) {
             return null;
@@ -217,7 +226,54 @@ module.exports = function createRunLifecycle(host) {
             planBudget
         );
 
-        return currentRun().started_at + Math.max(configured, currentRun().plan_budget_ms);
+        return currentRun().started_at + Math.max(configured, currentRun().plan_budget_ms) +
+            (currentRun().budget_extension_ms || 0);
+    }
+
+
+    const deadlineKeys = new Set(["MAX_RUN_MS", "MAX_RUN_MS_PER_STEP", "MAX_RUN_MS_CAP"]);
+
+    function startBudgetTimer(run) {
+        let timer;
+        // Settings changes and the HTTP endpoint run outside this run's scope.
+        const refresh = AsyncResource.bind(() => {
+            clearTimeout(timer);
+            if (run.controller?.signal.aborted) return;
+            const remaining = wholeRunDeadlineAt() - Date.now();
+            if (remaining <= 0) {
+                cancelRun("deadline");
+                return;
+            }
+            timer = setTimeout(refresh, Math.min(remaining, 2147483647));
+            timer.unref();
+        });
+        const change = ({ key }) => {
+            if (deadlineKeys.has(key)) refresh();
+        };
+        run.refreshBudgetTimer = refresh;
+        run.extendBudget = AsyncResource.bind(() => {
+            if (run.status !== "running" || !run.run_open || run.controller?.signal.aborted || wholeRunDeadlineAt() <= Date.now()) return null;
+            run.budget_extension_ms += 180000;
+            run.budget_warning_sent = false;
+            refresh();
+            return wholeRunDeadlineAt();
+        });
+        run.stopBudgetTimer = () => {
+            clearTimeout(timer);
+            settings.bus.off("change", change);
+            run.refreshBudgetTimer = null;
+            run.extendBudget = null;
+            run.stopBudgetTimer = null;
+        };
+        settings.bus.on("change", change);
+        refresh();
+    }
+
+    function extendRunBudget(runId) {
+        const run = runManager.get(runId);
+        if (!run) return { status: 404 };
+        const deadline = run.extendBudget?.();
+        return deadline ? { status: 200, deadline_at_ms: deadline } : { status: 409 };
     }
 
 
@@ -330,6 +386,7 @@ module.exports = function createRunLifecycle(host) {
         cancelRunById,
         currentAgentBudget,
         currentRun,
+        extendRunBudget,
         runDeadlineAt,
         startRun
     };

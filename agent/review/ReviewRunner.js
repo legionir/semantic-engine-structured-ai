@@ -37,6 +37,7 @@ const os = require("os");
 const path = require("path");
 
 const settings = require("../config");
+const { toolResultText } = require("../mcp/protocol");
 const childEnvironment = require("../tools/process/ChildEnvironment");
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
@@ -170,16 +171,6 @@ async function githubRepository(root) {
 }
 
 
-function mcpText(result) {
-
-    if (typeof result === "string") return result;
-
-    const content = result && Array.isArray(result.content) ? result.content : [];
-
-    return content.filter(part => part && part.type === "text").map(part => part.text).join("\n");
-}
-
-
 /* the MCP entry for one of `names`, on a server whose name mentions github first */
 function findMcpTool(manager, names, projectId) {
 
@@ -217,7 +208,14 @@ async function pullRequestDiff({ root, number, owner, repo, projectId, mcp }) {
     const entry = modern || older;
     const result = await manager.call(entry.server, entry.tool, modern ? { method: "get_diff", ...args } : args);
 
-    return { diff: mcpText(result), server: entry.server, ...where };
+    const diff = toolResultText(result);
+
+    // A transport or payload mismatch is not evidence of an empty change set.
+    if (typeof diff !== "string" || (diff !== "" && !/^diff --git \S+/m.test(diff))) {
+        throw reviewError("PR_DIFF_UNAVAILABLE", "the GitHub MCP server did not return a pull request diff", 502);
+    }
+
+    return { diff, server: entry.server, ...where };
 }
 
 
@@ -255,7 +253,7 @@ async function collectDiff(root, { target = "diff", ref, base, number, owner, re
 
         const pr = Number(number);
 
-        if (!Number.isInteger(pr) || pr <= 0) {
+        if (!Number.isSafeInteger(pr) || pr <= 0) {
             throw reviewError("INVALID_PR", "number must be a pull request number");
         }
 

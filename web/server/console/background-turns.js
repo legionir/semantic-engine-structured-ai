@@ -17,10 +17,14 @@
 const core = require("../../../agent");
 const startCheckpoint = require("./turn-checkpoint");
 const { runFlagOptions } = require("./run-flags");
+const { turnOutcome, persistenceError } = require("./turn-outcome");
 
+
+const jobsFor = require("./project-jobs");
 
 module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
 
+    const jobs = jobsFor(shared);
     const {
         conversations,
         projectQueue,
@@ -56,6 +60,10 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
             stopRequested: false
         });
 
+        if (conv.session) {
+            if (runOptions.projectAccess && !conv.session.project_access) conv.history = [];
+            conv.session.project_access ||= runOptions.projectAccess || null;
+        }
         rememberPlan(conv, runOptions);
 
         /* one counter for every turn the console starts keeps ids unique */
@@ -63,6 +71,7 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
             `turn-${Date.now()}-${(state.turnCounter = (state.turnCounter || 0) + 1)}`;
 
         conv.currentTurnId = turn_id;
+        const outcome = turnOutcome(turn_id, runOptions.runFlags);
 
         const addMessage = entry => conversations.addMessage(conv, entry);
 
@@ -87,14 +96,19 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
                     turn_id,
                     history: conv.history,
                     projectId,
+                    onRunTracked(runId, status, metadata) {
+                        outcome.track(runId, status, metadata);
+                        jobs.update(runOptions.jobId, status, runId);
+                    },
                     ...(runOptions.reasoningEffort ? { reasoning_effort: runOptions.reasoningEffort } : {}),
                     ...(runOptions.schedulerTicket ? { scheduler_ticket: runOptions.schedulerTicket } : {}),
+                    project_access: conv.session?.project_access || runOptions.projectAccess,
                     ...runFlagOptions(runOptions.runFlags)
                 });
 
             conv.answer = action.response ? action.response.content : null;
             conv.error = action.error || null;
-            settled = action.error ? "failed" : "done";
+            settled = outcome.classify({ action, stopRequested: conv.stopRequested });
 
             if (conv.answer) {
                 addMessage({ role: "assistant", kind: "response", turn_id, content: conv.answer });
@@ -111,10 +125,8 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
 
         } catch (error) {
 
-            const cancelled =
-                conv.stopRequested ||
-                error.code === "RUN_CANCELLED" ||
-                /cancel/i.test(error.message);
+            settled = outcome.classify({ error, stopRequested: conv.stopRequested });
+            const cancelled = settled === "cancelled";
 
             conv.error = {
                 code: cancelled ? "CANCELLED" : error.name || "RUNTIME_ERROR",
@@ -122,14 +134,12 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
                 retryable: false
             };
 
-            settled = cancelled ? "cancelled" : "failed";
-
             if (!error.runTerminalEmitted) {
 
                 runtime.events.emit("run:error", {
                     message: error.message,
                     cancelled,
-                    turn_id,
+                    ...outcome.fields(),
                     ...attribution(projectId)
                 });
             }
@@ -163,41 +173,52 @@ module.exports = function createBackgroundTurns(shared, support, scheduleNext) {
             /* the project is free only now that its turn has unwound: a
                message sent meanwhile waited in the queue instead of
                starting a turn this one's ending would then trample */
+            if (conv.stopRequested) settled = "cancelled";
             conv.status = settled;
-
-            /* a waiting message is the operator's next turn; it goes first */
-            const next = projectQueue.takeNext(conv);
-
-            const again =
-                !next && shouldAutoContinue(conv, runOptions);
 
             sweepApprovals(turn_id);
 
+            let durability;
+            try {
+                durability = conversations.saveConversation(conv, { strict: true, outcome: outcome.status(conv, settled, "saved") });
+            } catch (error) {
+                durability = "failed";
+                conv.status = "failed";
+                conv.error = persistenceError;
+                if (conv.session) {
+                    conv.session.status = "failed";
+                    conv.session.final_turn = outcome.status(conv, settled, durability);
+                }
+                jobs.update(runOptions.jobId, "failed", undefined, persistenceError.code);
+                projectQueue.setPaused(projectId, true);
+                core.LogStore.logs.warn("sessions", `could not finalize a project conversation: ${error.message}`);
+            }
+
+            const next = durability === "failed" ? null : projectQueue.takeNext(conv);
+            const again = durability !== "failed" && !next && shouldAutoContinue(conv, runOptions);
+            if (durability !== "failed") jobs.update(runOptions.jobId, again ? "queued" : settled);
+
             runtime.events.emit("run:status", {
-                status: conv.status,
-                answer: conv.answer,
-                error: conv.error,
-                turn_id,
+                ...outcome.status(conv, settled, durability),
                 background: true,
-                ...(runOptions.runFlags && runOptions.runFlags.planMode ? { plan_mode: true } : {}),
                 ...attribution(projectId)
             });
-
-            conversations.saveConversation(conv);
 
             if (next) {
 
                 scheduleNext(next.text, {
                     projectId,
+                    jobId: next.jobId,
                     reasoningEffort: next.reasoningEffort,
                     runFlags: next.runFlags,
+                    projectAccess: next.projectAccess,
                     kind: next.kind,
                     fromQueue: true
                 });
 
             } else if (again) {
 
-                scheduleNext(continuationTask(), { ...runOptions, kind: "message", fromQueue: false });
+                scheduleNext(continuationTask(), { ...runOptions, schedulerTicket: null, kind: "message", fromQueue: false });
             }
         }
     }

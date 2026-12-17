@@ -42,6 +42,8 @@
 */
 
 const fs = require("fs");
+const { randomUUID } = require("crypto");
+const BestEffort = require("../runtime/BestEffort");
 const path = require("path");
 
 const dataRoot = require("../persistence/DataRoot");
@@ -66,13 +68,9 @@ const DIRECTORIES = [
 
 
 /* Every regular file under `dir`, relative to it (recursive). */
-function walkFiles(dir) {
+function walkFiles(dir, onError) {
 
     const found = [];
-
-    if (!fs.existsSync(dir)) {
-        return found;
-    }
 
     const stack = [""];
 
@@ -87,8 +85,9 @@ function walkFiles(dir) {
 
             entries = fs.readdirSync(absolute, { withFileTypes: true });
 
-        } catch {
+        } catch (error) {
 
+            if (error.code !== "ENOENT" || relative !== "") onError(absolute, error);
             continue;
         }
 
@@ -118,21 +117,24 @@ function walkFiles(dir) {
    what a rerun changed (nothing). */
 function copyMissing(source, target) {
 
+    const temp = path.join(path.dirname(target), `.migration-${randomUUID()}`);
     try {
-
-        if (fs.existsSync(target)) {
-            return "skipped";
+        const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+        if (stat) return stat.isFile() ? "skipped" : "migration destination is not a regular file";
+        fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+        fs.copyFileSync(source, temp, fs.constants.COPYFILE_EXCL);
+        BestEffort.setMode(temp, 0o600);
+        try {
+            fs.linkSync(temp, target);
+        } catch (error) {
+            if (error.code === "EEXIST" && fs.lstatSync(target).isFile()) return "skipped";
+            throw error;
         }
-
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.copyFileSync(source, target);
-
         return "copied";
-
     } catch (error) {
-
         return error.message;
-
+    } finally {
+        BestEffort.removeFile(temp);
     }
 }
 
@@ -202,7 +204,8 @@ function migrateProject(record) {
             name => fs.existsSync(path.join(source, name))
         ),
         ...DIRECTORIES.flatMap(
-            dir => walkFiles(path.join(source, dir))
+            dir => walkFiles(path.join(source, dir), (file, error) =>
+                report.errors.push({ file: path.relative(source, file), error: error.message }))
                 .map(relative => path.join(dir, relative))
         )
     ];

@@ -106,7 +106,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         { id: 2, at: "2026-11-25T10:00:01.000Z", level: "error", source: "ai", message: "AI request failed: HTTP 401 from api.example (gpt)", details: { status: 401, model: "gpt", provider: "api.example", response: "{\"error\":\"bad key ****\"}" } },
         { id: 3, at: "2026-11-25T10:00:02.000Z", level: "warn", source: "ai", message: "Retrying AI request in 600 ms (attempt 1/3)" }
     ];
-    const summary = () => ({ counts: { debug: 0, info: 1, warn: 1, error: 1 }, sources: ["ai", "run"], total: logEntries.length, last_id: logEntries.at(-1)?.id || 0, file: "/data/logs/structured-ai.jsonl" });
+    const summary = () => ({ counts: { debug: 0, info: 1, warn: 1, error: 1 }, sources: ["ai", "run"], total: logEntries.length, generation: "opaque genesis", last_id: logEntries.at(-1)?.id || 0, file: "/data/logs/structured-ai.jsonl" });
     server.on("GET", "/api/logs", ({ query }) => {
         const after = Number(query.get("after")) || 0;
         const level = query.get("level");
@@ -176,8 +176,12 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         deliver(stream, { type: "entry", entry: logEntries.at(-1) });
         assert.equal(modal.querySelector(".log-entry .log-message").textContent, "Tool write_file failed: EACCES");
 
-        server.on("DELETE", "/api/logs", () => ({ ok: true, summary: { ...summary(), total: 0 } }));
-        const deletes = () => server.calls.filter(call => call.method === "DELETE" && call.url === "/api/logs").length;
+        server.on("DELETE", "/api/logs", ({ query }) => {
+            assert.equal(query.get("through"), "4");
+            assert.equal(query.get("generation"), "opaque genesis");
+            return { ok: true, through: 4, summary: { ...summary(), total: 1, last_id: 5 } };
+        });
+        const deletes = () => server.calls.filter(call => call.method === "DELETE" && new URL(call.url, "http://test.invalid").pathname === "/api/logs").length;
         const clear = modal.querySelector(".modal-foot .logs-clear");
 
         /* M5-4: no confirmation; the list empties and a toast offers Undo */
@@ -197,9 +201,14 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(deletes(), 0, "an undone Clear never reaches the server");
 
         clear.dispatch("click");
+        const future = { id: 5, at: "2026-11-25T10:00:04.000Z", level: "info", source: "run", message: "New after click" };
+        deliver(stream, { type: "entry", entry: future });
+        assert.match(modal.querySelector(".log-message").textContent, /New after click/);
         await waitFor(() => deletes() === 1, { label: "the DELETE after the Undo window" });
         await settle();
-        assert.equal(modal.querySelectorAll(".log-entry").length, 0);
+        assert.equal(modal.querySelectorAll(".log-entry").length, 1);
+        deliver(stream, { type: "cleared", through: 4, summary: { ...summary(), total: 1, last_id: 5 } });
+        assert.match(modal.querySelector(".log-message").textContent, /New after click/);
         state.logs.undoMs = 6000;
 
         close("logs");
@@ -210,7 +219,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
     await test("the header badge counts new errors while the dialog is closed and stops for a scoped token", async () => {
         const badge = document.getElementById("logsBadge");
         state.logs.badgePrimed = true;
-        logEntries = [...logEntries, { id: 5, at: "2026-11-25T10:01:00.000Z", level: "error", source: "ai", message: "AI request gave up" }];
+        logEntries = [...logEntries, { id: 6, at: "2026-11-25T10:01:00.000Z", level: "error", source: "ai", message: "AI request gave up" }];
         await logsInternals.pollBadge();
         await settle();
         assert.deepEqual([badge.hidden, badge.textContent], [false, "1"]);
@@ -225,6 +234,37 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         const before = server.calls.length;
         await logsInternals.pollBadge();
         assert.equal(server.calls.length, before, "no more polling once the log is forbidden");
+    });
+
+    await test("a confirmed log generation replacement does not accept an old clear result", async () => {
+        const id = 1;
+        const newEntry = { id, at: "2026-11-25T10:02:00.000Z", level: "info", source: "run", message: "Log after service restart" };
+        let finish;
+        server.on("DELETE", "/api/logs", () => new Promise(resolve => { finish = resolve; }));
+        state.logs.undoMs = 15;
+        try {
+            server.on("GET", "/api/logs", () => ({ entries: logEntries, summary: summary() }));
+            document.getElementById("logsButton").dispatch("click");
+            await waitFor(() => dialog("logs")?.querySelector(".logs-clear") && state.logs.live === false, { label: "log actions" });
+            await settle();
+            const stream = console_.streams.at(-1);
+            const oldGeneration = state.logs.generation;
+            assert.ok(oldGeneration);
+            dialog("logs").querySelector(".logs-clear").dispatch("click");
+            await waitFor(() => typeof finish === "function", { label: "previous-generation clear request" });
+            const nextSummary = { counts: { debug: 0, info: 1, warn: 0, error: 0 }, sources: ["run"], total: 1, last_id: id, generation: "new-store" };
+            server.on("GET", "/api/logs", () => ({ entries: [newEntry], summary: nextSummary }));
+            deliver(stream, { type: "snapshot", summary: nextSummary });
+            await waitFor(() => dialog("logs")?.textContent.includes(newEntry.message), { label: "fresh generation with smaller IDs" });
+            finish({ ok: true, through: 6, summary: { ...nextSummary, last_id: 6, generation: oldGeneration } });
+            await settle();
+            assert.equal(state.logs.generation, "new-store");
+            assert.match(dialog("logs").querySelector(".log-message").textContent, /Log after service restart/);
+        } finally {
+            finish?.({});
+            state.logs.undoMs = 6000;
+            close("logs");
+        }
     });
 
     await test("panel errors are reported once each, and opaque cross-origin errors are skipped", async () => {

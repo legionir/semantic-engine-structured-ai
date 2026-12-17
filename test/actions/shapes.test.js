@@ -99,8 +99,9 @@ async function main() {
             const listen = event => captured.push(event);
             events.bus.on("event", listen);
 
+            let outcome;
             try {
-                await runtime.runAgent({ task: `shape: ${name}` });
+                outcome = await runtime.runAgent({ task: `shape: ${name}` });
             } finally {
                 events.bus.off("event", listen);
             }
@@ -121,7 +122,12 @@ async function main() {
             }
 
             if (expectedAction === "tool_call") {
-                assert.ok(captured.some(event => event.type === "tool:end" && event.name === "fs_read"), "the call ran");
+                const ends = captured.filter(event => event.type === "tool:end" && event.name === "fs_read");
+                assert.equal(ends.length, 1);
+                assert.equal(ends[0].success, true);
+                assert.match(ends[0].result.content, /^alpha\s*$/);
+                assert.equal(outcome.error, null);
+                assert.equal(outcome.response.content, "read it");
             }
         });
     }

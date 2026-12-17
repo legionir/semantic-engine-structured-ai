@@ -102,7 +102,8 @@ function CatalogCard({ entry, mcp, actions, project, categories }) {
             <span>${install.name}</span>
             <span class="muted">${install.scope === "project" ? `projects: ${(install.projects || []).join(", ")}` : "every project"}</span>
             <span class="muted">${install.state}${install.tool_count ? ` · ${install.tool_count} tools` : ""}</span>
-            <button type="button" class="ghost danger" disabled=${mcp.deactivating.has(install.name)} onClick=${() => actions.deactivate(entry, install)}>Deactivate</button>
+            ${install.scope === "project" ? html`<button type="button" class="ghost danger" disabled=${mcp.deactivating.has(install.name)} onClick=${() => actions.deactivate(entry, install)}>Deactivate in this project</button>` : null}
+            <button type="button" class="ghost danger" disabled=${mcp.deactivating.has(install.name)} onClick=${() => actions.deactivate(entry, install, true)}>Deactivate everywhere…</button>
             ${install.error ? html`<div class="mcp-error">${install.error}</div>` : null}
         </div>`)}
         ${failure ? html`<div class="mcp-error">${failure}</div>` : null}

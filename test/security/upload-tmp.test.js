@@ -32,7 +32,7 @@ const day = 24 * 60 * 60 * 1000;
 test("upload_tmp ignores itself for git", () => {
     const directory = path.join(root, "a", "upload_tmp");
     fs.mkdirSync(directory, { recursive: true });
-    prepareUploadDirectory(directory);
+    prepareUploadDirectory(path.dirname(directory));
     assert.equal(fs.readFileSync(path.join(directory, ".gitignore"), "utf8"), "*\n");
 });
 
@@ -40,7 +40,7 @@ test("an existing .gitignore is not rewritten", () => {
     const directory = path.join(root, "b", "upload_tmp");
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(path.join(directory, ".gitignore"), "custom\n");
-    prepareUploadDirectory(directory);
+    prepareUploadDirectory(path.dirname(directory));
     assert.equal(fs.readFileSync(path.join(directory, ".gitignore"), "utf8"), "custom\n");
 });
 
@@ -52,7 +52,7 @@ test("day-old attachments are swept, fresh ones and folders kept", () => {
     fs.writeFileSync(path.join(directory, "new.png"), "x");
     const old = new Date(now - day - 60000);
     fs.utimesSync(path.join(directory, "old.png"), old, old);
-    prepareUploadDirectory(directory, now);
+    prepareUploadDirectory(path.dirname(directory), now);
     assert.equal(fs.existsSync(path.join(directory, "old.png")), false);
     assert.equal(fs.existsSync(path.join(directory, "new.png")), true);
     assert.equal(fs.existsSync(path.join(directory, "folder")), true);
@@ -61,8 +61,8 @@ test("day-old attachments are swept, fresh ones and folders kept", () => {
 
 test("the upload route checks the symlink before it writes or sweeps", () => {
     const source = fs.readFileSync(path.join(__dirname, "..", "..", "web", "server", "routes", "tasks.js"), "utf8");
-    const check = source.indexOf("upload_tmp must remain inside the project root");
-    const prepare = source.indexOf("prepareUploadDirectory(realUploadDirectory)");
+    const check = source.indexOf('fs.mkdirSync(projectPath(realRoot, "upload_tmp")');
+    const prepare = source.indexOf("prepareUploadDirectory(realRoot)");
     assert.ok(check > 0 && prepare > check, "prepareUploadDirectory runs only after the containment check");
 });
 

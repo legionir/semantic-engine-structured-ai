@@ -282,6 +282,7 @@ class AnthropicProvider extends LLMProvider {
         let id = null;
         let model = request.model;
         let stop = null;
+        let complete = false;
         let usage = {};
 
         const blocks = [];
@@ -353,9 +354,12 @@ class AnthropicProvider extends LLMProvider {
 
             } else if (type === "message_stop") {
 
+                complete = true;
                 break;
             }
         }
+
+        if (!complete) throw new ProviderError(`${this.name} stream ended without a terminal response`, { code: "incomplete_stream", retryable: true });
 
         const present = blocks.filter(Boolean);
 

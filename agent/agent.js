@@ -240,6 +240,7 @@ const {
     cancelAllRuns,
     cancelRun,
     cancelRunById,
+    extendRunBudget,
     runDeadlineAt,
     startRun
 } = Object.assign(host, createRunLifecycle(host));
@@ -463,6 +464,7 @@ module.exports = {
     runScheduler,
     observability,
     cancelRunById,
+    extendRunBudget,
     cancelAllRuns,
     effectiveProject,
     effectiveProjectId,

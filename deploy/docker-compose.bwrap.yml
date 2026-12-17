@@ -27,15 +27,16 @@ services:
       PROCESS_SANDBOX_MODE: bwrap
       AGENT_APPROVAL: prompt
       AGENT_CONSOLE_TOKEN: ${AGENT_CONSOLE_TOKEN:?set AGENT_CONSOLE_TOKEN to 24+ random characters}
-      # projects in ./structured-temp/main/projects/<name>/files
+      # projects in the structured-ai-data volume: /data/main/projects/<name>/files
       STRUCTURED_AI_ROOT: /data
     security_opt:
       - seccomp=./seccomp-bwrap.json
       - apparmor=unconfined
       - systempaths=unconfined
     volumes:
-      - ./structured-temp:/data
+      - structured-ai-data:/data
       - structured-ai-home:/home/structured
 
 volumes:
+  structured-ai-data:
   structured-ai-home:

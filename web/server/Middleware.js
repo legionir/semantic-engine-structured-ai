@@ -1,6 +1,8 @@
 "use strict";
 
 const crypto = require("crypto");
+const net = require("net");
+const { ConsoleAuth: { tokenMatches } } = require("../../agent");
 
 const CONSOLE_COOKIE = "structured_ai_console";
 
@@ -34,24 +36,7 @@ function parseCookies(header) {
 }
 
 
-function tokenMatches(candidate, expected) {
-
-    if (
-        typeof candidate !== "string" ||
-        typeof expected !== "string" ||
-        candidate.length !== expected.length
-    ) {
-        return false;
-    }
-
-    return crypto.timingSafeEqual(
-        Buffer.from(candidate),
-        Buffer.from(expected)
-    );
-}
-
-
-function requestToken(req, url) {
+function requestHeaderToken(req) {
 
     const authorization =
         typeof req.headers.authorization === "string"
@@ -63,20 +48,31 @@ function requestToken(req, url) {
         (typeof req.headers["x-console-token"] === "string"
             ? req.headers["x-console-token"]
             : null) ||
-        /* plan S8: an address token only opens a page or an event stream;
-           a write carries its credential in a header or the cookie */
-        (["GET", "HEAD"].includes(String(req.method || "GET").toUpperCase())
-            ? url.searchParams.get("token")
-            : null) ||
-        parseCookies(req.headers.cookie)[CONSOLE_COOKIE] ||
         null
     );
 }
 
 
-function requestPasswordSession(req, url) {
+function requestQueryToken(req, url) {
+    return ["GET", "HEAD"].includes(String(req.method || "GET").toUpperCase())
+        ? url.searchParams.get("token")
+        : null;
+}
 
-    const cookie = parseCookies(req?.headers?.cookie).structured_ai_console_password;
+
+function requestToken(req, url) {
+    return requestHeaderToken(req) || requestQueryToken(req, url);
+}
+
+
+function requestPasswordSession(req, url) {
+    return requestBrowserSession(req, url, "structured_ai_console_password");
+}
+
+
+function requestBrowserSession(req, url, cookieName = CONSOLE_COOKIE) {
+
+    const cookie = parseCookies(req?.headers?.cookie)[cookieName];
 
     if (typeof cookie === "string" && cookie.length > 0) {
         return cookie;
@@ -114,7 +110,8 @@ function normalizeIp(value) {
         return "";
     }
 
-    return trimmed.startsWith("::ffff:") ? trimmed.slice(7) : trimmed;
+    const mapped = trimmed.startsWith("::ffff:") ? trimmed.slice(7) : "";
+    return net.isIPv4(mapped) ? mapped : trimmed;
 }
 
 
@@ -144,25 +141,24 @@ function isTrustedProxy(req, trustedProxiesSetting) {
 
 
 /*
-| The client an address belongs to: the first X-Forwarded-For entry when the
-| socket peer is a configured trusted proxy (the proxy appends the real
-| client), the socket address otherwise — an untrusted peer's forwarded
-| header is attacker-controlled and must not mint a fresh rate-limit key.
+| Walk the chain from the socket toward the client. Only a configured
+| proxy can vouch for the preceding hop; stop at the first untrusted or
+| invalid hop instead of accepting values further left.
 */
 function clientIpOf(req, trustedProxiesSetting) {
 
-    if (isTrustedProxy(req, trustedProxiesSetting)) {
+    const trusted = parseTrustedProxies(trustedProxiesSetting);
+    let address = normalizeIp(req?.socket?.remoteAddress) || "unknown";
+    if (!trusted.has(address)) return address;
 
-        const forwarded = normalizeIp(
-            String(req?.headers?.["x-forwarded-for"] || "").split(",")[0]
-        );
-
-        if (forwarded) {
-            return forwarded;
-        }
+    const chain = String(req?.headers?.["x-forwarded-for"] || "").split(",");
+    for (let index = chain.length - 1; index >= 0; index--) {
+        const upstream = normalizeIp(chain[index]);
+        if (!net.isIP(upstream)) break;
+        address = upstream;
+        if (!trusted.has(address)) break;
     }
-
-    return normalizeIp(req?.socket?.remoteAddress) || "unknown";
+    return address;
 }
 
 
@@ -382,7 +378,9 @@ module.exports = {
     CONSOLE_COOKIE,
     newConsoleToken,
     tokenMatches,
-    requestToken,
+    requestHeaderToken,
+    requestQueryToken,
+    requestBrowserSession,
     requestPasswordSession,
     isTrustedProxy,
     clientIpOf,

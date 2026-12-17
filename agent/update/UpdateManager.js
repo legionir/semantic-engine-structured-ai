@@ -40,6 +40,7 @@ const UpdateGit = require("./UpdateGit");
 const UpdateStage = require("./UpdateStage");
 
 const TIMING = Object.freeze({ firstCheckMs: 60000 });
+const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const PHASES = Object.freeze(["fetching", "installing", "verifying", "waiting", "restarting"]);
 
 
@@ -106,7 +107,7 @@ class UpdateManager {
         if (state.status !== "done") this.cleanup();
 
         Swap.patchState(this.install, { seen: true });
-        this.log(state.status === "done" ? "info" : "error", `${state.kind || "update"} ${short(state.plan?.from?.commit) || ""} → ${short(state.plan?.to?.commit) || ""}: ${state.status}${state.error ? ` (${state.error})` : ""}`);
+        this.log(state.status === "done" ? "info" : "error", `${state.kind || "update"} job ${state.id || "unknown"}: ${state.status}, approved=${state.selected_commit || "none"}, applied=${state.applied_commit || "none"}${state.error ? ` (${state.error})` : ""}`);
     }
 
 
@@ -115,7 +116,7 @@ class UpdateManager {
 
         const state = Swap.readState(this.install);
         const recorded = state && state.status !== "restarting"
-            ? { kind: state.kind || "update", status: state.status, error: state.error || null, from: state.plan?.from || null, to: state.plan?.to || null, finished_at: state.finished_at || null }
+            ? { kind: state.kind || "update", status: state.status, error: state.error || null, from: state.plan?.from || null, to: state.plan?.to || null, id: state.id || null, selected_commit: state.selected_commit || null, applied_commit: state.applied_commit || null, finished_at: state.finished_at || null }
             : null;
 
         if (!this.stopped) return recorded;
@@ -182,10 +183,10 @@ class UpdateManager {
 
         if (state && state.status === "restarting") {
             const timer = setTimeout(() => {
-                const done = Swap.confirm(this.install);
+                const done = Swap.confirm(this.install, state.id);
                 if (done) {
                     Swap.patchState(this.install, { seen: true });
-                    this.log(done.status === "done" ? "info" : "error", `${done.kind || "update"} → ${short(done.plan?.to?.commit) || "restart"}: ${done.status}${done.error ? ` (${done.error})` : ""}`);
+                    this.log(done.status === "done" ? "info" : "error", `${done.kind || "update"} job ${done.id}: ${done.status}, approved=${done.selected_commit || "none"}, applied=${done.applied_commit || "none"}${done.error ? ` (${done.error})` : ""}`);
                     this.emit();
                 }
             }, Swap.LIMITS.confirmMs);
@@ -230,13 +231,14 @@ class UpdateManager {
 
         const options = this.options();
         const checkedAt = Date.now();
+        let info;
 
         try {
             const remoteUrl = (await UpdateGit.git(this.install, ["remote", "get-url", options.remote])).stdout;
             const target = await UpdateGit.fetchTarget(this.install, options);
             const head = (await UpdateGit.git(this.install, ["rev-parse", "HEAD"])).stdout;
 
-            this.info = { ...options, remote_url: remoteUrl, checked_at: checkedAt, error: null, head, latest: null, available: false, blockers: [], relation: "none" };
+            info = { ...options, remote_url: remoteUrl, checked_at: checkedAt, error: null, head, latest: null, available: false, blockers: [], relation: "none" };
 
             if (target.commit) {
                 const manifest = await UpdateGit.packageAt(this.install, target.commit);
@@ -246,32 +248,33 @@ class UpdateManager {
                 const between = relation === "behind" || relation === "diverged" ? await UpdateGit.commitsBetween(this.install, head, target.commit) : { total: 0, commits: [] };
                 const modules = relation === "behind" ? await UpdateGit.dependenciesChanged(this.install, head, target.commit) : false;
 
-                this.info.relation = relation;
-                this.info.available = relation === "behind" || relation === "diverged";
-                this.info.latest = { ref: target.ref, commit: target.commit, short: short(target.commit), version: manifest.version || null, ...between, dependencies_changed: modules };
+                info.relation = relation;
+                info.available = relation === "behind" || relation === "diverged";
+                info.latest = { ref: target.ref, commit: target.commit, short: short(target.commit), version: manifest.version || null, ...between, dependencies_changed: modules };
 
                 if (relation === "diverged") {
-                    this.info.blockers.push({ code: "diverged", message: `This installation has commits that are not in ${target.ref}.`, hint: "Push or drop them (git log, git reset) before updating." });
+                    info.blockers.push({ code: "diverged", message: `This installation has commits that are not in ${target.ref}.`, hint: "Push or drop them (git log, git reset) before updating." });
                 } else if (relation === "behind") {
-                    this.info.blockers.push(...await UpdateGit.switchBlockers(this.install, { target: target.commit, needsModules: modules }));
+                    info.blockers.push(...await UpdateGit.switchBlockers(this.install, { target: target.commit, needsModules: modules }));
                 }
             }
         } catch (error) {
-            this.info = { ...options, checked_at: checkedAt, error: error.message, latest: this.info?.latest || null, available: false, blockers: [] };
+            info = { ...options, checked_at: checkedAt, error: error.message, latest: this.info?.latest || null, available: false, blockers: [] };
         }
 
+        this.info = info;
         this.emit();
 
-        return this.view();
+        return this.view(info);
     }
 
 
     /* what the panel shows (no secrets, no paths beyond the install folder) */
-    view() {
+    view(info = this.info) {
 
-        const options = this.options();
+        const options = info || this.options();
         const state = Swap.readState(this.install);
-        const head = this.info?.head || this.running.commit;
+        const head = info?.head || this.running.commit;
         const switched = previousPlan(state);
         const previous = switched && head === switched.to.commit ? switched.from : null;
 
@@ -282,18 +285,18 @@ class UpdateManager {
             channel: options.channel,
             branch: options.branch,
             remote: options.remote,
-            remote_url: this.info?.remote_url || null,
+            remote_url: info?.remote_url || null,
             check_hours: Number(this.setting("UPDATE_CHECK_HOURS", 12)),
             restart_mode: this.restartMode(),
             can_restart: Boolean(this.attached),
             running: { ...this.running, short: short(this.running.commit) },
             files_changed: Boolean(head && this.running.commit && head !== this.running.commit),
-            checked_at: this.info?.checked_at || null,
-            check_error: this.info?.error || null,
-            latest: this.info?.latest || null,
-            relation: this.info?.relation || null,
-            available: Boolean(this.info?.available),
-            blockers: this.info?.blockers || [],
+            checked_at: info?.checked_at || null,
+            check_error: info?.error || null,
+            latest: info?.latest || null,
+            relation: info?.relation || null,
+            available: Boolean(info?.available),
+            blockers: info?.blockers || [],
             warnings: this.warnings(),
             job: this.job ? { ...this.job, controller: undefined } : null,
             last: this.lastOutcome(),
@@ -361,19 +364,24 @@ class UpdateManager {
 
 
     /* starts the pipeline; progress is in view().job and the update:status event */
-    begin(kind, { stopRunning = false } = {}) {
+    begin(kind, { stopRunning = false, expectedCommit } = {}) {
 
         if (!this.supported.ok) throw Object.assign(new Error(this.supported.reason), { status: 409 });
         if (!this.attached) throw Object.assign(new Error("only a console started with --serve can restart itself"), { status: 409 });
         if (this.job) throw Object.assign(new Error(`a ${this.job.kind} is already in progress`), { status: 409 });
 
-        this.job = { id: crypto.randomBytes(6).toString("hex"), kind, phase: "fetching", message: null, started_at: Date.now(), stop_running: Boolean(stopRunning), work: null, controller: new AbortController() };
+        if (kind === "update" && (typeof expectedCommit !== "string" || !COMMIT_ID.test(expectedCommit))) {
+            throw Object.assign(new Error("a full approved commit ID is required; check the update and confirm it again"), { status: 400 });
+        }
+
+        this.job = { id: crypto.randomBytes(6).toString("hex"), kind, phase: "fetching", message: null, started_at: Date.now(), selected_commit: kind === "update" ? expectedCommit : null, stop_running: Boolean(stopRunning), work: null, controller: new AbortController() };
         this.emit();
 
+        const job = this.job;
         this.run().catch(error => {
-            const cancelled = this.job?.cancelled || error.cancelled;
-            this.log(cancelled ? "info" : "error", `${kind} stopped: ${error.message}`);
-            this.stopped = { kind, status: cancelled ? "cancelled" : "failed", error: cancelled ? "cancelled" : error.message, from: null, to: null, finished_at: Date.now() };
+            const cancelled = job.cancelled || error.cancelled;
+            this.log(cancelled ? "info" : "error", `${kind} job ${job.id} stopped: approved=${job.selected_commit || "none"}, applied=none (${error.message})`);
+            this.stopped = { id: job.id, kind, selected_commit: job.selected_commit, applied_commit: null, status: cancelled ? "cancelled" : "failed", error: cancelled ? "cancelled" : error.message, from: null, to: null, finished_at: Date.now() };
             this.cleanup();
             this.job = null;
             this.hooks.resume?.();
@@ -407,6 +415,7 @@ class UpdateManager {
         const head = (await UpdateGit.git(this.install, ["rev-parse", "HEAD"])).stdout;
         const branch = (await UpdateGit.git(this.install, ["symbolic-ref", "--quiet", "--short", "HEAD"], { allowFail: true })).stdout || null;
         let to;
+        let blockers;
 
         if (job.kind === "rollback") {
             const switched = previousPlan(Swap.readState(this.install));
@@ -415,8 +424,12 @@ class UpdateManager {
         } else {
             const view = await this.check();
             if (view.check_error) throw new Error(view.check_error);
-            if (!view.available) throw new Error("this server already runs the latest version");
-            to = { commit: view.latest.commit, branch: view.channel === "branch" ? view.branch : null, ref: view.latest.ref, version: view.latest.version };
+            if (view.latest?.commit !== job.selected_commit) {
+                throw new Error("the update candidate changed; check for updates and confirm the new commit before installing");
+            }
+            if (!view.available) throw new Error("this server already runs the approved version, or the remote is behind it");
+            to = { commit: job.selected_commit, branch: view.channel === "branch" ? view.branch : null, ref: view.latest.ref, version: view.latest.version };
+            blockers = view.blockers;
             if (view.channel === "branch" && branch !== view.branch && (await UpdateGit.git(this.install, ["rev-parse", "--verify", "--quiet", `refs/heads/${view.branch}`], { allowFail: true })).ok &&
                 !await UpdateGit.isAncestor(this.install, `refs/heads/${view.branch}`, to.commit)) {
                 throw new Error(`the local branch ${view.branch} has commits that are not on the remote`);
@@ -424,7 +437,7 @@ class UpdateManager {
         }
 
         const modules = await UpdateGit.dependenciesChanged(this.install, head, to.commit);
-        const blockers = job.kind === "rollback" ? await UpdateGit.switchBlockers(this.install, { target: to.commit, needsModules: modules }) : this.info.blockers;
+        if (!blockers) blockers = await UpdateGit.switchBlockers(this.install, { target: to.commit, needsModules: modules });
 
         if (blockers.length > 0) throw new Error(blockers.map(item => item.message).join(" "));
 

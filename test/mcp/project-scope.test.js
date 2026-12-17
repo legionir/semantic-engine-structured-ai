@@ -162,15 +162,15 @@ async function main() {
         runWithProject(ctx("prj-a", A), () => serverNames());
         runWithProject(ctx("prj-b", B), () => serverNames());
 
-        const instanceB = managerRegistry.forRoot(B);
+        const instanceB = managerRegistry.forRoot(B, "prj-b");
         const loadedB = instanceB.loadedAt;
 
         assert.ok(loadedB, "project B must be loaded");
 
-        managerRegistry.forRoot(A).invalidate();
+        managerRegistry.forRoot(A, "prj-a").invalidate();
 
         assert.strictEqual(instanceB.loadedAt, loadedB);
-        assert.notStrictEqual(managerRegistry.forRoot(A), instanceB);
+        assert.notStrictEqual(managerRegistry.forRoot(A, "prj-a"), instanceB);
     });
 
     const failed = results.filter(result => !result.ok);

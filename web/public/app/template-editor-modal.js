@@ -77,14 +77,14 @@ export function openTemplateEditorModal(template = null, { onSaved = null } = {}
     const modeSelect = makeSelect(
         [["", "Keep current mode"], ["auto", "auto"], ["prompt", "prompt"], ["deny", "deny"], ["plan", "plan"]],
         "template-mode-select",
-        "Default mode for template"
+        "Suggested approval mode or plan-only for this task"
     );
     const effortSelect = makeSelect(
         [["", "Keep current effort"], ["inherit", "inherit"], ["low", "low"], ["medium", "medium"], ["high", "high"], ["xhigh", "extra high"]],
         "template-effort-select",
         "Default reasoning effort for template"
     );
-    rowOptions.append(makeField("Mode", modeSelect), makeField("Effort", effortSelect));
+    rowOptions.append(makeField("Mode suggestion", modeSelect), makeField("Effort", effortSelect));
 
     const errorEl = document.createElement("p");
     errorEl.className = "templates-error";

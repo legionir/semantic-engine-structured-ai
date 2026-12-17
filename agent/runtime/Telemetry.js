@@ -5,6 +5,7 @@ const settings = require("../config");
 const childEnvironment = require("../tools/process/ChildEnvironment");
 const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 const Scope = require("./RunScope");
+const ToolProvenance = require("./ToolProvenance");
 
 /*
 |--------------------------------------------------------------------------
@@ -26,7 +27,7 @@ const STATE = {
     per_tool: new Map(),
     recent: [],
     changed_files: new Set(),
-    baseline_git: new Map(),
+    baseline_git: null,
     change_tracking_complete: true
 };
 
@@ -67,8 +68,7 @@ function normalisePath(value, root = WORKSPACE_ROOT) {
             ? nodePath.relative(root, value)
             : value;
 
-    const path = absolute
-        .replace(/\\/g, "/")
+    const path = nodePath.posix.normalize(absolute.replace(/\\/g, "/"))
         .replace(/^\.\//, "")
         .trim();
 
@@ -135,7 +135,7 @@ async function gitStatusMap(root = WORKSPACE_ROOT) {
         return status;
 
     } catch {
-        return new Map();
+        return null;
     }
 }
 
@@ -144,7 +144,7 @@ async function gitStatusMap(root = WORKSPACE_ROOT) {
    with it, and every tool of the run, waits for it first */
 function captureBaseline(target, root) {
 
-    target.baseline_git = new Map();
+    target.baseline_git = null;
     target.baseline_ready = gitStatusMap(root).then(status => {
         target.baseline_git = status;
     });
@@ -153,11 +153,16 @@ function captureBaseline(target, root) {
 }
 
 
-function baselineReady(runId) {
+function provenanceView(runId, root, projectId) {
+    return runId ? ToolProvenance.provenanceView(RUN_BUCKETS.get(runId), root, projectId) : STATE;
+}
 
-    const bucket = runId ? RUN_BUCKETS.get(runId) : null;
 
-    return (bucket || STATE).baseline_ready || Promise.resolve();
+function baselineReady(runId, root, projectId) {
+    const target = runId
+        ? ToolProvenance.provenanceFor(bucketFor(runId), root, projectId, activeProjectRoot, captureBaseline)
+        : STATE;
+    return target.baseline_ready || Promise.resolve();
 }
 
 
@@ -214,9 +219,8 @@ function bucketFor(runId) {
             total_failures: 0,
             per_tool: new Map(),
             recent: [],
-            changed_files: new Set(),
-            baseline_git: new Map(),
-            change_tracking_complete: true
+            provenance: new Map(),
+            primary: null
         };
 
         RUN_BUCKETS.set(runId, bucket);
@@ -295,11 +299,6 @@ function record({
 
         const bucket = bucketFor(run_id);
 
-        /* the tool context is authoritative for where this run works */
-        if (project_root) {
-            bucket.root = project_root;
-        }
-
         bucket.total_calls++;
 
         if (!success) {
@@ -324,8 +323,10 @@ function record({
 
         bucket.per_tool.set(name, scopedStats);
 
-        if (success) {
-            recordMutation(name, args || {}, bucket);
+        const target = ToolProvenance.provenanceFor(bucket, project_root, project_id, activeProjectRoot, captureBaseline);
+        // A command may have changed files even when it reports failure.
+        if (success || ["terminal_exec", "process_start", "process_write"].includes(name)) {
+            recordMutation(name, args || {}, target);
         }
 
         /* Additive run/project attribution on scoped entries; the
@@ -351,48 +352,42 @@ function record({
 }
 
 
-async function changedFiles(runId = Scope.currentRunId()) {
+function projectPaths(paths) {
+    return [...paths].filter(file => file !== ".agent" && !file.startsWith(".agent/")).sort();
+}
 
-    const bucket = runId ? RUN_BUCKETS.get(runId) : null;
-    await baselineReady(runId);
-    const changed = new Set(bucket ? bucket.changed_files : STATE.changed_files);
-    const baseline = bucket ? bucket.baseline_git : STATE.baseline_git;
-    const current = await gitStatusMap((bucket && bucket.root) || activeProjectRoot());
 
-    for (const [file, code] of current) {
-
-        /* Runtime-owned plan, archive, memory and session files are not
-           project deliverables and never belong in an automatic commit. */
-        if (file === ".agent" || file.startsWith(".agent/")) {
-            continue;
-        }
-
-        if (
-            !baseline.has(file) ||
-            baseline.get(file) !== code
-        ) {
-            changed.add(file);
+async function changedFiles(runId = Scope.currentRunId(), root, projectId) {
+    const target = provenanceView(runId, root, projectId);
+    if (!target) return [];
+    await target.baseline_ready;
+    const changed = new Set(target.changed_files);
+    if (target.baseline_git) {
+        const current = await gitStatusMap(target.root || activeProjectRoot());
+        if (!current) target.change_tracking_complete = false;
+        for (const [file, code] of current || []) {
+            if (target.baseline_git.get(file) !== code) changed.add(file);
         }
     }
+    return projectPaths(changed);
+}
 
-    return [...changed].sort();
+
+function ownedFiles(runId, root, projectId) {
+    const target = provenanceView(runId, root, projectId);
+    return target ? projectPaths(target.changed_files) : [];
 }
 
 
 async function dirtyFiles(runId) {
-
-    /* runId is accepted so hook callers can use one provenance API; dirty
-       files are the live repository view and do not depend on the bucket. */
-    const bucket = runId ? RUN_BUCKETS.get(runId) : null;
-    return [...(await gitStatusMap((bucket && bucket.root) || activeProjectRoot())).keys()]
-        .filter(file => file !== ".agent" && !file.startsWith(".agent/"))
-        .sort();
+    const target = provenanceView(runId);
+    return projectPaths((await gitStatusMap(target?.root || activeProjectRoot()))?.keys() || []);
 }
 
 
-function changeTrackingComplete(runId = Scope.currentRunId()) {
-    const bucket = runId ? RUN_BUCKETS.get(runId) : null;
-    return bucket ? bucket.change_tracking_complete : STATE.change_tracking_complete;
+function changeTrackingComplete(runId = Scope.currentRunId(), root, projectId) {
+    const target = provenanceView(runId, root, projectId);
+    return Boolean(target?.baseline_git && target.change_tracking_complete);
 }
 
 
@@ -422,8 +417,8 @@ async function runtimeStats(args, context) {
         uptime_ms: Date.now() - STATE.started_at,
         total_calls: view.total_calls,
         total_failures: view.total_failures,
-        files_changed: await changedFiles(view === STATE ? null : runId),
-        file_tracking_complete: changeTrackingComplete(view === STATE ? null : runId),
+        files_changed: await changedFiles(view === STATE ? null : runId, context?.root, context?.projectId),
+        file_tracking_complete: changeTrackingComplete(view === STATE ? null : runId, context?.root, context?.projectId),
         tools: perTool,
         system: systemFigures()
     };
@@ -450,8 +445,7 @@ function reset(runId, root) {
     if (runId) {
         RUN_BUCKETS.delete(runId);
         const bucket = bucketFor(runId);
-        bucket.root = root || activeProjectRoot();
-        return captureBaseline(bucket, bucket.root);
+        return ToolProvenance.provenanceFor(bucket, root, Scope.currentProjectId(), activeProjectRoot, captureBaseline).baseline_ready;
     }
 
     STATE.started_at = Date.now();
@@ -482,6 +476,7 @@ module.exports = {
     runtime_stats: runtimeStats,
     executedToolNames,
     changedFiles,
+    ownedFiles,
     dirtyFiles,
     baselineReady,
     changeTrackingComplete,

@@ -216,17 +216,21 @@ module.exports = function createConversationRewind(shared) {
         const runs = snapshotRuns(primary.events, plan.turns);
         const done = { restored: 0, removed: 0, runs: [] };
 
+        const conflictError = (result, incomplete) => Object.assign(
+            fail(409, `${result.conflicts.length} file(s) changed again after run ${result.run_id}; restore with force to overwrite them`),
+            { code: "SNAPSHOT_CONFLICT", conflicts: result.conflicts, restored_runs: done.runs, restore_incomplete: incomplete }
+        );
+        const blocked = await RunSnapshots.preflightReverts(root, runs, { force });
+        if (blocked) throw conflictError(blocked, false);
+
         for (const runId of runs) {
-
-            const result = await RunSnapshots.revert(root, runId, { force });
-
-            if (!result.reverted) {
-                throw Object.assign(fail(409, `${result.conflicts.length} file(s) changed again after run ${runId}; restore with force to overwrite them`), {
-                    code: "SNAPSHOT_CONFLICT",
-                    conflicts: result.conflicts,
-                    restored_runs: done.runs
-                });
+            let result;
+            try {
+                result = await RunSnapshots.revert(root, runId, { force });
+            } catch (error) {
+                throw Object.assign(error, { restored_runs: done.runs, restore_incomplete: true });
             }
+            if (!result.reverted) throw conflictError(result, done.runs.length > 0);
 
             done.restored += result.restored.length;
             done.removed += result.removed.length;

@@ -33,14 +33,9 @@ function tokenMatches(candidate, expected) {
         return false;
     }
 
-    if (candidate.length !== expected.length || expected.length === 0) {
-        return false;
-    }
-
-    return crypto.timingSafeEqual(
-        Buffer.from(candidate),
-        Buffer.from(expected)
-    );
+    const supplied = Buffer.from(candidate);
+    const wanted = Buffer.from(expected);
+    return wanted.length > 0 && supplied.length === wanted.length && crypto.timingSafeEqual(supplied, wanted);
 }
 
 

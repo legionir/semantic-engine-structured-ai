@@ -16,6 +16,7 @@
 */
 
 import { hugViewport } from "./viewport.js";
+import { prefersReducedMotion } from "./motion.js";
 
 const FOCUSABLE = [
     "a[href]", "button:not([disabled])", "input:not([disabled])",
@@ -38,6 +39,7 @@ let pendingBacks = 0;
 
 /* the history.back() calls still waiting for their popstate */
 const settling = new Set();
+const sheetPops = new WeakSet();
 
 /*
 | Resolves once every closed sheet has left its history entry. A sheet
@@ -61,12 +63,12 @@ export async function createSheetWhenSettled(options) {
 
 
 export function isSheetPopState(event) {
-    return Boolean(event?.state?.sSheet) || openEntries > 0 || pendingBacks > 0;
+    return sheetPops.has(event) || Boolean(event?.state?.sSheet) || openEntries > 0 || pendingBacks > 0;
 }
 
 /* the overlay drawn last is the one the keyboard belongs to */
 function isTopLayer(backdrop) {
-    const layers = document.querySelectorAll(".s-sheet-backdrop, .modal-backdrop");
+    const layers = document.querySelectorAll(".s-sheet-backdrop:not([inert]), .modal-backdrop:not([inert])");
     return layers.length > 0 && layers[layers.length - 1] === backdrop;
 }
 
@@ -84,9 +86,10 @@ export function createSheet({ title, content, trigger, onClose, label, className
     function onKey(event) {
 
         /* a dialog opened above the sheet owns Escape and Tab */
-        if (!backdrop || !isTopLayer(backdrop)) return;
+        if (!backdrop || !isTopLayer(backdrop) || event.defaultPrevented) return;
 
         if (event.key === "Escape") {
+            event.preventDefault();
             event.stopPropagation();
             close();
             return;
@@ -111,12 +114,13 @@ export function createSheet({ title, content, trigger, onClose, label, className
         }
     }
 
-    function onPopState() {
+    function onPopState(event) {
         /* the popstate of an earlier sheet's history.back() is not ours */
         if (pendingBacks > 0) return;
         /* One browser Back pops one sheet, not every sheet listening. */
-        const sheets = document.querySelectorAll(".s-sheet-backdrop");
+        const sheets = document.querySelectorAll(".s-sheet-backdrop:not([data-sheet-exiting])");
         if (sheets[sheets.length - 1] !== backdrop) return;
+        sheetPops.add(event);
         if (historyPushed) openEntries = Math.max(0, openEntries - 1);
         historyPushed = false;
         close({ fromBack: true });
@@ -204,8 +208,8 @@ export function createSheet({ title, content, trigger, onClose, label, className
             openEntries += 1;
         }
 
-        window.addEventListener("popstate", onPopState);
-        document.addEventListener("keydown", onKey, true);
+        window.addEventListener("popstate", onPopState, true);
+        document.addEventListener("keydown", onKey);
 
         const focusable = panel.querySelector(FOCUSABLE);
         (focusable || panel).focus();
@@ -225,8 +229,18 @@ export function createSheet({ title, content, trigger, onClose, label, className
 
         let backSettled = Promise.resolve();
 
-        window.removeEventListener("popstate", onPopState);
-        document.removeEventListener("keydown", onKey, true);
+        window.removeEventListener("popstate", onPopState, true);
+        document.removeEventListener("keydown", onKey);
+        const ownedFocus = isTopLayer(backdrop);
+        backdrop.setAttribute("data-sheet-exiting", "");
+        backdrop.setAttribute("inert", "");
+        backdrop.setAttribute("aria-hidden", "true");
+        const focusTarget = restoreFocus;
+        if (ownedFocus && focusTarget?.isConnected) queueMicrotask(() => {
+            const foreground = document.querySelectorAll(".s-sheet-backdrop:not([inert]), .modal-backdrop:not([inert])");
+            const top = foreground[foreground.length - 1];
+            if (!top || top.contains(focusTarget)) focusTarget.focus();
+        });
 
         if (historyPushed) {
             openEntries = Math.max(0, openEntries - 1);
@@ -239,10 +253,15 @@ export function createSheet({ title, content, trigger, onClose, label, className
                     const settle = () => {
                         if (settled) return;
                         settled = true;
+                        window.removeEventListener("popstate", onBack);
                         pendingBacks = Math.max(0, pendingBacks - 1);
                         resolve();
                     };
-                    window.addEventListener("popstate", () => setTimeout(settle, 0), { once: true });
+                    const onBack = event => {
+                        sheetPops.add(event);
+                        setTimeout(settle, 0);
+                    };
+                    window.addEventListener("popstate", onBack, { once: true });
                     /* a back that never fires popstate must not mute the page */
                     setTimeout(settle, 1000);
                 });
@@ -268,15 +287,12 @@ export function createSheet({ title, content, trigger, onClose, label, className
                 backdrop?.remove();
                 panel = null;
                 backdrop = null;
-                if (restoreFocus && typeof restoreFocus.focus === "function") {
-                    restoreFocus.focus();
-                }
                 restoreFocus = null;
                 if (onClose) onClose();
                 resolve();
             };
 
-            if (typeof panel.animate !== "function") {
+            if (prefersReducedMotion() || typeof panel.animate !== "function") {
                 done();
                 return;
             }

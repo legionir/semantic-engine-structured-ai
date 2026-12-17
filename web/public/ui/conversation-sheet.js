@@ -168,7 +168,11 @@ function wireGestures(item, row, { entry, onDelete, onRename, longPressMs }) {
         input.value = entry.title || "";
         input.maxLength = 120;
         input.setAttribute("aria-label", `Rename ${entry.title || "conversation"}`);
-        form.append(input);
+        const saveButton = document.createElement("button");
+        saveButton.type = "submit";
+        saveButton.className = "chat-sheet-rename-save s-btn";
+        saveButton.textContent = "Save";
+        form.append(input, saveButton);
 
         let done = false;
 
@@ -178,10 +182,8 @@ function wireGestures(item, row, { entry, onDelete, onRename, longPressMs }) {
             const title = input.value.replace(/\s+/g, " ").trim();
             form.remove();
             row.hidden = false;
-            if (!save || !title || title === entry.title) {
-                row.focus?.();
-                return;
-            }
+            row.focus?.();
+            if (!save || !title || title === entry.title) return;
             const heading = row.querySelector(".s-row-title");
             const previous = entry.title;
             entry.title = title;
@@ -195,11 +197,10 @@ function wireGestures(item, row, { entry, onDelete, onRename, longPressMs }) {
         };
 
         form.addEventListener("submit", event => { event.preventDefault(); void finish(true); });
-        input.addEventListener("keydown", event => {
+        form.addEventListener("keydown", event => {
             /* Escape cancels the rename, not the whole sheet */
             if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); void finish(false); }
         });
-        input.addEventListener("blur", () => { void finish(true); });
 
         row.hidden = true;
         item.append(form);

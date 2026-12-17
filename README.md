@@ -329,7 +329,7 @@ node bin/agent.js -i -w /path/to/project
 node bin/agent.js --serve 7777 -w /path/to/project
 ```
 
-سپس در مرورگر به آدرس `http://localhost:7777` مراجعه کنید. برای اجرای خودکار
+پیش از اجرا، `AGENT_CONSOLE_TOKEN` را در فایل محیط خصوصی تنظیم کنید یا ورود با رمز را فعال کنید. سپس `http://localhost:7777` را باز کنید و اعتبار را در فرم ورود وارد کنید؛ URL راه‌اندازی هیچ اعتباری ندارد. برای اجرای خودکار
 وب در محیط‌هایی مثل Docker یا سرویس‌های میزبانی، کافی است `PORT` را تنظیم کنید؛
 اگر command task یا حالت دیگری نداده باشید، CLI بدون `--serve` سرور را روی
 `0.0.0.0:$PORT` بالا می‌آورد:
@@ -351,10 +351,7 @@ PORT=8080 npm start
 docker compose up --build -d
 ```
 
-`AGENT_CONSOLE_TOKEN` اختیاری است (بدون آن هر بار یک token تصادفی ساخته می‌شود
-و نشانی کنسول در `docker compose logs` دیده می‌شود) و داده‌ها در volume
-`structured-ai-data` می‌مانند. راهِ آزموده‌شده در CI، با bind mount و token
-اجباری:
+`AGENT_CONSOLE_TOKEN` برای این فایل‌های Compose الزامی است؛ لاگ فقط نشانی بدون اعتبار را نشان می‌دهد. داده‌ها در volume `structured-ai-data` می‌مانند. راهِ آزموده‌شده در CI، با bind mount:
 
 ```bash
 AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
@@ -371,7 +368,7 @@ AGENT_CONSOLE_TOKEN=$(openssl rand -base64 32) \
   (`Can't mount proc on /newroot/proc`)؛ خط `systempaths=unconfined` برای همین است.
 - روی میزبان‌هایی که user namespace بدون امتیاز را محدود می‌کنند (Ubuntu 24.04 به
   بعد) یک بار `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` لازم است.
-- در راه `deploy/`، پوشهٔ `deploy/structured-temp` (`STRUCTURED_AI_ROOT=/data` داخل container) باید برای کاربر `structured` قابل‌نوشتن باشد؛ راه ریشهٔ مخزن اما داده‌ها را در volume نگه می‌دارد و به پوشهٔ میزبان وابسته نیست.
+- هر دو نمونهٔ Compose داده را در volume نام‌دار `structured-ai-data` (`/data` داخل کانتینر) نگه می‌دارند. اگر قبلاً نمونهٔ `deploy/` را با bind mount اجرا کرده‌اید، پیش از شروع نسخهٔ جدید، کانتینر قدیمی را متوقف کنید و با حفظ مالکیت، دادهٔ `deploy/structured-temp` را به volume منتقل کنید. پوشهٔ قبلی خودکار حذف یا منتقل نمی‌شود.
 - راه دیگر: کنسول را روی میزبان اجرا کنید و `PROCESS_SANDBOX_MODE=docker` بگذارید
   تا هر دستور در یک container جدا اجرا شود.
 - workflow `Docker commands smoke` در CI همین compose را می‌سازد و یک `terminal_exec`
@@ -468,12 +465,12 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `AGENT_BASE_URL` | string | `""` | Base URL of the OpenAI compatible endpoint. Leave empty when only named providers are used. |
 | `AGENT_API_KEY` | string · secret | `"your-api-key"` | Bearer token sent with every request. |
 | `AGENT_PROXY_URL` | string | `""` | Optional outbound proxy for all LLM provider requests. Supports http://, socks5:// and socks5h://. A password in the URL is shown as ****; saving with **** keeps it. Changes apply to the next request. |
-| `AGENT_CONSOLE_TOKEN` | string · secret | `""` | Bearer token for the web console control plane. Empty generates a token at startup. |
+| `AGENT_CONSOLE_TOKEN` | string · secret | `""` | Bearer token for the web console control plane. Required for CLI token sign-in; in password mode an empty value generates an internal token that is never printed. |
 | `AGENT_CONSOLE_TOKENS` | string · secret | `""` | JSON map of extra console tokens to { allowedProjects, permissions }. The AGENT_CONSOLE_TOKEN itself remains a master token. |
 | `AGENT_CONSOLE_PASSWORD_REQUIRED` | boolean · fixed at startup | `false` | Require a password login before the web console UI is loaded. Configure AGENT_CONSOLE_PASSWORD and restart to change this. |
 | `AGENT_CONSOLE_PASSWORD` | string · secret, fixed at startup | `""` | Password used by the web console login when AGENT_CONSOLE_PASSWORD_REQUIRED=true. Set through the environment and restart to change it. |
-| `CONSOLE_PASSWORD_SESSION_TTL_MS` | number | `86400000` | How long one password sign-in stays valid when AGENT_CONSOLE_PASSWORD_REQUIRED is on, in milliseconds. Each sign-in gets its own session; a restart ends all of them. |
-| `CONSOLE_PASSWORD_SESSIONS_MAX` | number | `500` | Most password sign-in sessions kept at once. Expired sessions go first, then the oldest is dropped to make room for a new sign-in. |
+| `CONSOLE_PASSWORD_SESSION_TTL_MS` | number | `86400000` | How long a browser session stays valid after token or password sign-in, in milliseconds. Restart ends all sessions. |
+| `CONSOLE_PASSWORD_SESSIONS_MAX` | number | `500` | Most browser sign-in sessions kept at once. Expired sessions go first, then the oldest is dropped to make room for a new sign-in. |
 | `TRUSTED_PROXIES` | string · fixed at startup | `""` | Comma-separated list of trusted reverse proxy IP addresses (for example 127.0.0.1,::1). Empty ignores X-Forwarded-Host and X-Forwarded-Proto headers. |
 | `DASHBOARD_PRIVATE_SOURCES` | boolean | `false` | Whether a home-page widget may read its data from a loopback, private or link-local address (a service on this machine or its network). Off: only public addresses. |
 | `CHAT_MAX_ATTACHMENT_BYTES` | number | `5000000` | Largest file, in bytes, that can be sent with one message in the home page's direct chat. Images go to the model as images, text files as text. |
@@ -683,7 +680,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_APPROVAL` | enum | `"inherit"` | Whether calling an MCP tool needs approval. inherit follows the policy rules and each server's trust setting, always asks every time, never asks at all. |
 | `MCP_GATEWAY_APPROVAL_TTL_MS` | number | `900000` | How long an approval answer for a global MCP server is reused before the next call asks again. 0 asks every time. |
 | `SECRET_STORE_KEY` | string | `""` | Passphrase that encrypts the secret store (`<data home>/secrets.enc`). Empty: a random key is kept in `<data home>/secrets.key`. Set through the environment and restart to change it. |
-| `SECRET_STORE_KEY_FILE` | string | `""` | Where the secret store's key file is kept. Empty: `<data home>/secrets.key`. Put it outside the data home so a copy of the data home alone cannot open the store. Not used when `SECRET_STORE_KEY` is set. |
+| `SECRET_STORE_KEY_FILE` | string | `""` | Where the secret store's key file is kept. Empty: `<data home>/secrets.key`. Put it outside the data home and every project root so neither a backup of the data home nor a project export can expose it. Not used when `SECRET_STORE_KEY` is set. |
 | `MCP_RECONNECT_ENABLED` | boolean | `true` | Start an MCP server again on its own when it exits unexpectedly, waiting longer after each failed attempt. |
 | `MCP_RECONNECT_BASE_MS` | number | `1000` | Wait before the first reconnect attempt; each further attempt doubles it (±20% jitter), up to `MCP_RECONNECT_MAX_MS`. |
 | `MCP_RECONNECT_MAX_MS` | number | `60000` | Longest wait between two reconnect attempts. |
@@ -693,7 +690,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MCP_OAUTH_REDIRECT_BASE` | string | `""` | The console's public address (https://host:port) an OAuth provider redirects back to after an MCP sign-in, ending in /api/mcp/oauth/callback. Empty: the address the panel was opened at. |
 | `MCP_SAMPLING_ENABLED` | boolean | `false` | Whether an MCP server whose definition says sampling: true may ask this runtime's model for a completion (sampling/createMessage). Off: the capability is not advertised and every request is refused. |
 | `MCP_SAMPLING_MAX_TOKENS` | number | `1024` | Largest completion one sampling request may produce; a server asking for more gets this many. |
-| `MCP_SAMPLING_BUDGET_TOKENS` | number | `20000` | Tokens (prompt plus completion) each MCP server may spend on sampling while this process runs; a request beyond it is refused. 0 refuses every request. |
+| `MCP_SAMPLING_BUDGET_TOKENS` | number | `20000` | Estimated admission budget for sampling, per server and project while this process runs. Reported usage settles reservations when available. 0 refuses every request. |
 | `MCP_ELICITATION_TIMEOUT_MS` | number | `300000` | How long a server's question to the user (elicitation/create) waits in the panel before it is answered with cancel. |
 | `MCP_SERVE_ENABLED` | boolean | `true` | Whether this console answers MCP clients at /mcp (and agent mcp-serve over stdio), offering list_projects, run_task and task_status to a caller holding a console or project token. |
 | `MCP_SERVE_WORKSPACE_TOOLS` | enum | `"full"` | What an external agent connected at /mcp may do in a project directly, besides run_task: read (files, search, git status/diff/log), write (also edit, move, delete, git add/commit), full (also commands and background processes on the server, admin token only). A project token reaches only its own projects and permissions. |
@@ -716,14 +713,15 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `MAX_RUNS_PER_PROJECT` | number | `1` | Active runs allowed inside one project. Default 1 serializes a project's runs. |
 | `MAX_WORKERS_PER_USER` | number | `8` | Hard cap on total inflight runs for this process. |
 | `RUN_QUEUE_LIMIT` | number | `16` | Per-project waiting-run depth. Overflow is rejected with RUN_QUEUE_FULL rather than hanging. |
-| `PROJECT_MEMORY_LIMIT` | number | `0` | Bytes of recorded per-project memory after which new runs are refused. 0 disables the cap; the value is always exposed on /api/metrics. |
+| `PROJECT_MEMORY_LIMIT` | number | `0` | Reserved. The built-in server cannot measure per-project memory in its shared process and does not enforce this setting. |
 | `PROJECT_CPU_LIMIT` | number | `0` | Observational CPU percent ceiling per project. 0 means unlimited; the live percent is reported on /api/metrics. |
 | `RESOURCE_MONITOR_INTERVAL_MS` | number | `30000` | How often the console samples CPU, memory and disk and checks the low-memory and low-disk limits. 0 turns the warnings off; the System view still samples on demand. |
 | `RESOURCE_MIN_FREE_MEMORY_MB` | number | `200` | Available memory in MB below which a warning goes to the global log and the System view. 0 disables the memory warning. |
 | `RESOURCE_MIN_FREE_DISK_MB` | number | `1024` | Free disk space in MB (where the data home and the workspace live) below which a warning goes to the global log and the System view. 0 disables the disk warning. |
 | `PROJECTS_ROOT` | string | `""` | Advanced: the folder projects are created, cloned and registered in instead of `<workspace>/projects`. Each project is `<folder>/<name>` with its files in `files/` and the agent's state in `agent/`. |
 | `ALLOW_SYSTEM_WORKSPACE` | boolean | `false` | Allow a workspace or project that is, is inside or contains Structured AI's own code or its data home, for developing Structured AI with itself. Off: such a folder is refused, and started from inside the code the agent works in the workspace's default project. |
-| `GIT_CLONE_TOKEN` | string · secret | `""` | Access token for cloning private repositories over https when no secret is named in the clone form. Read from the environment; prefer a secret in the secret store (`GITHUB_PAT` for github.com, `GITLAB_TOKEN` for gitlab.com are used automatically). |
+| `GIT_CLONE_TOKEN` | string · secret | `""` | Token for admin clones over HTTPS. Select `GIT_CLONE_TOKEN` in the clone form and approve the origin explicitly. |
+| `GIT_CLONE_CREDENTIAL_ORIGINS` | string | `""` | JSON object mapping exact HTTPS origins to approved clone secret names or `GIT_CLONE_TOKEN`. `https://github.com` and `https://gitlab.com` accept `GITHUB_PAT` and `GITLAB_TOKEN` by default. No credential is selected automatically. |
 | `GIT_CLONE_TIMEOUT_MS` | number | `900000` | Longest a clone may run before it is stopped and its half-written folder removed. |
 | `LOG_LEVEL` | enum | `"info"` | Lowest level kept in the application log (Logs in the console): failed AI requests and retries, run, tool, hook and MCP failures, server errors and crashes. |
 | `LOG_BUFFER_ENTRIES` | number | `2000` | Application log entries kept in memory for the console. |
@@ -826,26 +824,27 @@ AGENT_CONSOLE_PASSWORD_REQUIRED=true AGENT_CONSOLE_PASSWORD='choose-a-long-passw
 ```
 
 فلگ و رمز در طول عمر process ثابت‌اند؛ صفحهٔ وب پس از ورود یک cookie امنِ
-`HttpOnly` می‌گیرد. URL حاوی bearer token برای حالت رمزدار چاپ نمی‌شود.
+`HttpOnly` می‌گیرد. URL راه‌اندازی در هیچ حالتی حاوی bearer token نیست. اگر قبلاً از token چاپ‌شده استفاده می‌کردید، `AGENT_CONSOLE_TOKEN` تازه‌ای در محیط خصوصی تنظیم کنید و token قدیمی را در صورت نگه‌داری لاگ تعویض کنید.
 
 **ورود، iframe و reverse proxy:**
 
 - بدون رمز، صفحهٔ ورود token کنسول را می‌گیرد و `POST /auth/login` با
   `{token}` آن را بررسی و cookie را تنظیم می‌کند. `/auth/status` وضعیت واقعی
   ورود را برمی‌گرداند.
-- با رمز، هر ورود یک نشست جدا با عمر `CONSOLE_PASSWORD_SESSION_TTL_MS` می‌سازد
-  (حداکثر `CONSOLE_PASSWORD_SESSIONS_MAX` نشست هم‌زمان).
+- ورود با توکن یا رمز یک نشست جدا با عمر `CONSOLE_PASSWORD_SESSION_TTL_MS` می‌سازد
+  (حداکثر `CONSOLE_PASSWORD_SESSIONS_MAX` نشست هم‌زمان). cookie فقط شناسهٔ نشست را دارد
+  و بعد از restart باید دوباره وارد شوید. cookieهای قدیمی که خود توکن را نگه می‌داشتند دیگر معتبر نیستند.
+  کلاینت‌های API همچنان می‌توانند توکن را در هدر `Authorization` بفرستند.
 - **خروج:** دکمهٔ **Sign out** آخرین گزینهٔ منوی بالای پنل است و در پالت فرمان هم هست. بعد از تأیید، `POST /auth/logout` فرستاده می‌شود:
-  - نشست رمزدار همان مرورگر در سرور باطل می‌شود، پس کپی cookie هم دیگر کار نمی‌کند.
+  - نشست همان مرورگر در سرور باطل و استریم‌های آن بسته می‌شوند؛ کپی cookie هم دیگر کار نمی‌کند.
   - هر دو cookie کنسول با `Max-Age=0` منقضی می‌شوند.
   - token یا نشستی که در حافظهٔ تب بوده پاک می‌شود و صفحه بدون query دوباره بارگذاری می‌شود تا صفحهٔ ورود بیاید.
   - این مسیر فقط از همان origin پذیرفته می‌شود و بدون اعتبار معتبر هم پاسخ `200 {ok, revoked}` می‌دهد، پس تکرارش بی‌خطر است. اگر سرور خروج را تأیید نکند، کاربر وارد می‌ماند و خطا نمایش داده می‌شود.
   - تسک‌های در حال اجرا متوقف نمی‌شوند. token کنسول هم باطل نمی‌شود، چون جزو تنظیمات است نه نشست.
 - روی HTTPS cookie با `Secure; SameSite=None; Partitioned` صادر می‌شود تا پنل
   داخل iframe هم کار کند. روی HTTP همان `SameSite=Strict` می‌ماند.
-- اگر مرورگر cookie را در iframe مسدود کند، صفحه token یا نشست را فقط در
-  حافظهٔ همان تب نگه می‌دارد و با هدر (`Authorization` یا `x-console-session`)
-  می‌فرستد. فقط EventSource و لینک دانلود، که هدر نمی‌پذیرند، آن را در آدرس
+- اگر مرورگر cookie را در iframe مسدود کند، صفحه فقط شناسهٔ نشست را در
+  حافظهٔ همان تب نگه می‌دارد و با هدر `x-console-session` می‌فرستد. فقط EventSource و لینک دانلود، که هدر نمی‌پذیرند، آن را در آدرس
   می‌گذارند. سرور `?session=` را فقط برای `GET` و `HEAD` می‌پذیرد.
 - `X-Forwarded-Host` و `X-Forwarded-Proto` فقط وقتی درخواست از نشانی‌ای در
   `TRUSTED_PROXIES` بیاید حساب می‌شوند: در بررسی Origin (کنسول و `/mcp`)، در
@@ -1038,7 +1037,7 @@ Esc، Tab، `^C`، `^D`، `^Z`، `^L`، جهت‌ها، Home/End و PgUp/PgDn. C
 |---|---|---|
 | `GET` | `/api/projects` | فهرست پروژه‌های ثبت‌شده، با فیلتر token |
 | `POST` | `/api/projects` | ثبت پروژه با `rootPath` و permissionهای آن |
-| `GET/POST` | `/api/project-clones` | ریشهٔ پروژه‌ها و jobهای clone / ساخت پروژه از git URL با `{url, branch, shallow, folder, name, secret}` (P1-02)؛ پاسخ `202 {job}`، پوشهٔ موجود `409`. token از secret نام‌برده، سپس `GIT_CLONE_TOKEN`، سپس `GITHUB_PAT`/`GITLAB_TOKEN` خوانده و فقط به‌صورت header به git داده می‌شود. فقط tokenی که به همهٔ پروژه‌ها دسترسی دارد |
+| `GET/POST` | `/api/project-clones` | List clone jobs or start a clone with `{url, branch, shallow, folder, name, secret}`. The token must have global project write access. SSH and an explicit `secret` require admin; HTTPS credentials may only be used for their approved origin. |
 | `GET` | `/api/project-clones/:id` | پیشرفت clone (`phase`، `percent`، خروجی git) و پروژهٔ ثبت‌شده پس از پایان |
 | `GET/PATCH/DELETE` | `/api/projects/:projectId` | دریافت، ویرایش یا حذف یک registry record |
 | `GET` | `/api/projects/:projectId/state` | snapshot محدود به همان پروژه |
@@ -1078,10 +1077,7 @@ discussion حفظ شده‌اند. مسیر project-scoped علاوه بر `acce
 
 ### استریم و امنیت
 
-`GET /api/events?projectId=<id>` فقط eventهای همان پروژه را می‌فرستد؛ eventهای
-global در stream پروژه‌ای صرفاً metadata aggregate هستند. token master یا
-توکن scoped با permissionهای `project:read`، `project:write`،
- کنترل می‌شود. خطاهای validation کلید
+`GET /api/events?projectId=<id>` برای توکن scoped با مجوز `project:read` فقط eventهای همان پروژه را می‌فرستد. metadata رویدادهای سراسری فقط برای توکن master در دسترس است. snapshot توکن scoped تنظیمات، فهرست MCP یا پیکربندی سراسری کنسول را برنمی‌گرداند. خطاهای validation کلید
 `error` و در صورت نیاز `code` را به‌صورت additive حفظ می‌کنند.
 
 ## ۷. کاتالوگ کامل ابزارها و گروه‌ها (Tools & Tool Groups)
@@ -1275,7 +1271,7 @@ MCP_SERVERS                       متغیر محیطی، بالاترین او�
 * **ساخت سرور توسط agent:** `mcp_build` یک سرور Node یا Python بدون وابستگی در `.agent/mcp-servers/<name>/` می‌سازد (یا از یک سند OpenAPI)، ثبت و بی‌ری‌استارت بارگذاری می‌کند؛ پس از ویرایش `tools.js` با `action: reload` دوباره بالا می‌آید.
 * **پروتکل کامل:** resourceها و promptها هم ابزار agent‌اند (`mcp_resources`، `mcp_prompts`) و هم در پنل؛ promptها با تایپ `/` در کادر پیام دستورند. سؤال سرور (elicitation) در پنجره‌ای در کنسول پرسیده می‌شود (بدون کنسول فوراً cancel)، پیشرفت فراخوانی‌ها کنار سرور دیده می‌شود، و sampling فقط با `MCP_SAMPLING_ENABLED` و `sampling: true` سرور و در بودجهٔ `MCP_SAMPLING_BUDGET_TOKENS` مجاز است.
 * **structured-ai به‌عنوان سرور MCP:** `POST /mcp` روی کنسول، یا برای کلاینت‌های stdio: `AGENT_CONSOLE_TOKEN=<token> agent mcp-serve http://host:7777`. token پروژه فقط پروژهٔ خودش را می‌بیند. خاموش کردن: `MCP_SERVE_ENABLED=false`.
-* **اتصال ایجنت خارجی به فضای کاری:** Claude Code، Cursor، Codex یا هر کلاینت MCP دیگر علاوه بر `run_task` مستقیم در پروژه کار می‌کند: خواندن و نوشتن فایل (`fs_*`)، جستجو (`search_*`)، git (`git_status`، `git_diff`، `git_log`، `git_add`، `git_commit`)، plan (`plan_get`، جایگزینی با `plan_set`، افزودن مرحله و تغییر وضعیت با `plan_update`؛ پنل Plan همان لحظه به‌روز می‌شود) و اجرای دستور و پروسهٔ پس‌زمینه روی سرور (`terminal_exec`، `process_*`). همان ابزارهای ایجنت داخلی با همان مرز مسیر، sandbox و ماسک خروجی؛ آرگومان `project` پروژه را انتخاب می‌کند. خواندن `project:read`، تغییر فایل `project:write` و اجرای دستور فقط token ادمین می‌خواهد. تأیید با خود کلاینت است، قوانین deny سیاست همچنان اعمال می‌شوند و هر فراخوانی در Logs (منبع `mcp`) ثبت می‌شود. سقف دسترسی: `MCP_SERVE_WORKSPACE_TOOLS` (`off`/`read`/`write`/`full`). دستور آماده برای هر کلاینت در زبانهٔ **Connect** پنجرهٔ MCP:
+* **اتصال ایجنت خارجی به فضای کاری:** Claude Code، Cursor، Codex یا هر کلاینت MCP دیگر علاوه بر `run_task` مستقیم در پروژه کار می‌کند: خواندن و نوشتن فایل (`fs_*`)، جستجو (`search_*`)، git (`git_status`، `git_diff`، `git_log`، `git_add`، `git_commit`)، plan (`plan_get`، جایگزینی با `plan_set`، افزودن مرحله و تغییر وضعیت با `plan_update`؛ پنل Plan همان لحظه به‌روز می‌شود) و اجرای دستور و پروسهٔ پس‌زمینه روی سرور (`terminal_exec`، `process_*`). همان ابزارهای ایجنت داخلی با همان مرز مسیر، sandbox و ماسک خروجی؛ آرگومان `project` پروژه را انتخاب می‌کند. خواندن `project:read`، تغییر فایل `project:write` و اجرای دستور فقط token ادمین می‌خواهد. مسیر مستقیم فقط تصمیم صریح allow را می‌پذیرد. اگر سیاست نیاز به تأیید دارد، از گردش کار کنسول با پشتیبانی تأیید استفاده کنید. هر فراخوانی در Logs (منبع `mcp`) ثبت می‌شود. سقف دسترسی: `MCP_SERVE_WORKSPACE_TOOLS` (`off`/`read`/`write`/`full`). دستور آماده برای هر کلاینت در زبانهٔ **Connect** پنجرهٔ MCP:
   ```bash
   export STRUCTURED_AI_TOKEN=<console token>
   claude mcp add --transport http structured-ai https://host/mcp --header "Authorization: Bearer $STRUCTURED_AI_TOKEN"

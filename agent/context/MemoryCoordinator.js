@@ -1,6 +1,7 @@
 "use strict";
 
 const settings = require("../config");
+const dataRoot = require("../persistence/DataRoot");
 const memoryRepository = require("../persistence/MemoryRepository");
 const { conversationSize } = require("./ConversationSizer");
 const { findExchanges } = require("./ExchangeDetector");
@@ -27,23 +28,17 @@ const { appendFoldProvenance, preserveForMemory } = require("../persistence/Memo
 
 const { FIELDS, MEMORY_MARKER } = memoryRepository;
 
-
 function isEmpty(memory) {
-
     return FIELDS.every(
         field => (memory[field] || []).length === 0
     );
 }
 
-
 function memorySize(memory) {
-
     return JSON.stringify(memory).length;
 }
 
-
 async function condense(memory, summarise) {
-
     const limit =
         settings.get("MEMORY_MAX_CHARS");
 
@@ -66,11 +61,9 @@ async function condense(memory, summarise) {
     let reply;
 
     try {
-
         reply = await summarise(prompt, instructions(), summaryOptions());
 
     } catch {
-
         return { memory, condensed: false };
     }
 
@@ -96,7 +89,6 @@ async function condense(memory, summarise) {
     };
 
     for (const field of FIELDS) {
-
         const previousFacts = ["files", "decisions"].includes(field)
             ? memory[field]
             : [];
@@ -119,9 +111,7 @@ async function condense(memory, summarise) {
     };
 }
 
-
 function memoryMessage(memory) {
-
     return {
         role: "user",
 
@@ -145,7 +135,6 @@ function memoryMessage(memory) {
     };
 }
 
-
 function isMemoryMessage(message) {
 
     return (
@@ -154,7 +143,6 @@ function isMemoryMessage(message) {
         message.content.includes(`"${MEMORY_MARKER}"`)
     );
 }
-
 
 function isQuarantinedExchange(messages, exchange) {
 
@@ -167,7 +155,6 @@ function isQuarantinedExchange(messages, exchange) {
         /^(?:net_|browser_|mcp(?:__|_))/i.test(name)
     );
 }
-
 
 function refreshMemoryMessage(messages, memory) {
 
@@ -198,14 +185,12 @@ function refreshMemoryMessage(messages, memory) {
     );
 }
 
-
 function runIdOf(runtime) {
 
     const currentRun = runtime.currentRun();
 
     return typeof currentRun?.id === "string" ? currentRun.id : null;
 }
-
 
 function exchangeId(messages, exchange) {
 
@@ -223,7 +208,21 @@ function exchangeId(messages, exchange) {
 }
 
 
+const foldsByRoot = new Map();
+
 async function foldIntoMemory(messages, scope) {
+    const root = dataRoot.currentRoot();
+    const prior = foldsByRoot.get(root) || Promise.resolve();
+    const work = prior.then(() => foldInRoot(messages, scope, root), () => foldInRoot(messages, scope, root));
+    foldsByRoot.set(root, work);
+    try {
+        return await work;
+    } finally {
+        if (foldsByRoot.get(root) === work) foldsByRoot.delete(root);
+    }
+}
+
+async function foldInRoot(messages, scope, root) {
 
     const runtime = host();
 
@@ -299,7 +298,7 @@ async function foldIntoMemory(messages, scope) {
         return null;
     }
 
-    const previousMemory = memoryRepository.loadMemory();
+    const previousMemory = memoryRepository.loadMemory(root);
 
     const absorbed =
         await absorb(
@@ -407,7 +406,8 @@ async function foldIntoMemory(messages, scope) {
         foldMetadata
     );
 
-    memoryRepository.saveMemory(condensed.memory);
+    runtime.assertRunActive("saving folded history");
+    memoryRepository.saveMemory(condensed.memory, root);
 
     /*
     | Drop the folded exchanges and refresh the memory message.

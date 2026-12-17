@@ -231,7 +231,7 @@ async function executeTool(
 
         /* the run's baseline git status is read in the background
            (Telemetry); no tool may change the tree before it is taken */
-        await telemetry.baselineReady(toolContext && toolContext.runId);
+        await telemetry.baselineReady(toolContext?.runId, toolContext?.root, toolContext?.projectId);
 
         const implementation =
             IMPLEMENTATIONS[name];

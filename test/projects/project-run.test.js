@@ -408,6 +408,11 @@ async function main() {
     process.env.ENDPOINT_MAIN_MODEL = "test-model";
     process.env.ENDPOINT_L1_MODEL = "test-model";
 
+    const scopedToken = "synthetic-project-run-token";
+    process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({
+        [scopedToken]: { allowedProjects: ["prj-a"], permissions: ["project:read", "project:write"] }
+    });
+
     const runtime = require(path.join(REPO_ROOT, "agent", "agent.js"));
     const { createServer } = require(path.join(REPO_ROOT, "web", "server.js"));
 
@@ -542,6 +547,63 @@ async function main() {
 
     });
 
+
+    await test("a scoped console run sees its own project, including when queued", async () => {
+        const before = stub.state.requests.length;
+        const request = (suffix, task) => fetch(`${baseUrl}/api/projects/prj-a/${suffix}`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${scopedToken}` },
+            body: JSON.stringify({ task })
+        });
+        const regular = await request("tasks", "Summarize the project safely");
+        assert.equal(regular.status, 202);
+        const first = await regular.json();
+        const queued = await request("tasks", "Summarize the test workspace next");
+        assert.equal(queued.status, 202);
+        const second = await queued.json();
+        assert.notEqual(first.job_id, second.job_id);
+        assert.ok(first.job_id && second.job_id);
+        const expectedTasks = new Set(["Summarize the project safely", "Summarize the test workspace next"]);
+        const scopedRequests = () => stub.state.requests.slice(before).filter(({ messages }) =>
+            expectedTasks.has(messages.findLast(message => message.role === "user")?.content));
+        const deadline = Date.now() + 5000;
+        while (scopedRequests().length < 2 && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        const contexts = scopedRequests().map(({ messages }) => messages.map(({ content }) => {
+            try { return JSON.parse(content); } catch { return null; }
+        }).find(value => value?.type === "project_context"));
+        assert.equal(contexts.length, 2, "both turns reached the local test model");
+        for (const context of contexts) {
+            assert.equal(context?.project?.id, "prj-a");
+            assert.deepEqual(context.available_projects || [], []);
+        }
+        assert.equal((await waitForTerminal(baseUrl, 5000, "?projectId=prj-a")).status, "done");
+        const readJob = async job => {
+            const response = await fetch(`${baseUrl}/api/projects/prj-a/jobs/${job.job_id}`, {
+                headers: { authorization: `Bearer ${scopedToken}` }
+            });
+            assert.equal(response.status, 200);
+            return response.json();
+        };
+        for (const { job_id } of [first, second]) {
+            const job = await readJob({ job_id });
+            assert.equal(job.job_id, job_id);
+            assert.equal(job.project_id, "prj-a");
+            assert.equal(job.status, "done");
+            assert.match(job.run_id, /^run-/);
+        }
+    });
+
+    await test("run access accepts its own project and is not defaulted by unrelated caller state", () => {
+        const access = require(path.join(REPO_ROOT, "agent", "runtime", "RunProjectAccess"));
+        const scope = access.fromClaims({ master: false }, "prj-a");
+        assert.equal(scope.projectId, "prj-a");
+        assert.ok(Object.isFrozen(scope));
+        assert.doesNotThrow(() => access.requireTarget(scope, "prj-a"));
+        assert.throws(() => access.requireTarget(scope, null), { code: "PROJECT_ACCESS_DENIED" });
+        assert.equal(access.fromClaims({ master: true }, "prj-a"), null);
+    });
 
     const failed = results.filter(item => !item.ok);
 

@@ -183,7 +183,7 @@ function rollBackNow(install, state, reason, log) {
 
     try {
         rollback(install, state.plan);
-        writeState(install, { ...readState(install), status: "rolled_back", error: reason, finished_at: Date.now() });
+        writeState(install, { ...readState(install), status: "rolled_back", applied_commit: state.plan.from.commit, error: reason, finished_at: Date.now() });
         log(`update: ${reason}; rolled back to ${String(state.plan.from.commit).slice(0, 7)}`);
         return true;
     } catch (error) {
@@ -280,17 +280,17 @@ function tryCleanup(install) {
 
 
 /* the new version has served for a while: the update is done */
-function confirm(install) {
+function confirm(install, expectedId) {
 
     const state = readState(install);
 
-    if (!state || state.status !== "restarting") return null;
+    if (!state || state.status !== "restarting" || (expectedId !== undefined && state.id !== expectedId)) return null;
 
     if (!switched(install, state)) {
         return writeState(install, { ...state, status: "failed", error: "the server restarted before the new version was put in place", finished_at: Date.now() });
     }
 
-    const done = writeState(install, { ...state, status: "done", finished_at: Date.now() });
+    const done = writeState(install, { ...state, status: "done", applied_commit: state.plan?.to?.commit || null, finished_at: Date.now() });
 
     /* leftovers are removed again before the next update */
     tryCleanup(install);

@@ -87,7 +87,7 @@ module.exports = async function liveConfigurationCases(ctx) {
         );
     });
 
-    await test("no runtime value is left outside the store", async () => {
+    await test("runtime tuning stays in the store; only named hard limits are fixed", async () => {
 
         const fs = require("fs");
         const path = require("path");
@@ -120,12 +120,26 @@ module.exports = async function liveConfigurationCases(ctx) {
             walk(path.join(__dirname, "..", "..", "..", root));
         }
 
+        // Fixed resource ceilings are not operator defaults. Keep any exception
+        // tied to the exact file and constant so new tuning still fails here.
+        const fixedLimits = new Map([
+            ["agent/mcp/McpInteractions.js", ["MAX_PENDING_PER_SERVER_PROJECT", "MAX_STARTS_PER_MINUTE"]],
+            ["agent/mcp/transports/HttpTransport.js", ["MAX_POST_RESPONSE_BYTES"]],
+            ["agent/providers/HttpTransport.js", ["DEFAULT_RESPONSE_BYTES"]],
+            ["agent/providers/StreamReaders.js", ["MAX_STREAM_BYTES", "MAX_LINE_CHARS"]],
+            ["agent/schedule/ScheduleStore.js", ["DELIVERY_TTL_MS", "MAX_RECENT_DELIVERIES"]],
+            ["agent/tools/filesystem/BoundedRead.js", ["MAX_READ_BYTES"]],
+            ["agent/tools/process/TestReport.js", ["MAX_LINE_LENGTH"]],
+            ["agent/tools/search/SearchTools.js", ["MAX_ACTIVE_SEARCHES"]],
+            ["web/server/console/archive-extract.js", ["MAX_ARCHIVE_METADATA_BYTES", "MAX_TAR_RECORD_BYTES"]],
+            ["web/server/console/project-jobs.js", ["MAX_TRACKED", "MAX_PENDING_ADMISSIONS"]]
+        ]);
         const problems = [];
 
         for (const file of files) {
 
             const source = fs.readFileSync(file, "utf8");
-            const name = path.relative(path.join(__dirname, "..", "..", ".."), file);
+            const name = path.relative(path.join(__dirname, "..", "..", ".."), file).split(path.sep).join("/");
 
             /* a setting captured once at module load goes stale */
             for (
@@ -143,7 +157,7 @@ module.exports = async function liveConfigurationCases(ctx) {
                 of source.matchAll(/^const\s+([A-Z][A-Z0-9_]*)\s*=\s*[0-9][0-9_ */]*;/gm)
             ) {
 
-                if (file.endsWith("storage.js")) {
+                if (file.endsWith("storage.js") || fixedLimits.get(name)?.includes(match[1])) {
                     continue;
                 }
 

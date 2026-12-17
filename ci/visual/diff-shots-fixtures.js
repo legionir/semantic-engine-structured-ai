@@ -1,7 +1,7 @@
 "use strict";
 
 /*--------------------------------------------------------------------------
-| UI-0.3: the visual gate decodes and compares PNGs with the built-in zlib
+| UI-0.3: the manual comparator decodes and compares PNGs with the built-in zlib
 | only. Fixtures are encoded here, so the test needs no image library.
 |--------------------------------------------------------------------------*/
 
@@ -11,7 +11,7 @@ const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
 
-const shots = require(path.join(__dirname, "..", "..", "ci", "visual", "diff-shots.js"));
+const shots = require(path.join(__dirname, "diff-shots.js"));
 
 const results = [];
 
@@ -157,7 +157,7 @@ test("the gate passes tiny drift and fails past 0.1%", () => {
     fs.writeFileSync(path.join(baseline, "big.png"), encodePng(100, 100, base));
     fs.writeFileSync(path.join(fresh, "big.png"), encodePng(100, 100, paintDiff(base, bigSpots)));
 
-    const result = shots.diffDirs({ freshDir: fresh, baselineDir: baseline, outDir: out, thresholdPct: 0.1 });
+    const result = shots.diffDirs({ freshDir: fresh, baselineDir: baseline, outDir: out, thresholdPct: 0.1, expected: ["tiny.png", "big.png"] });
     const byFile = Object.fromEntries(result.shots.map(shot => [shot.file, shot]));
 
     assert.equal(byFile["tiny.png"].status, "pass", "5/10000 = 0.05%");
@@ -175,12 +175,31 @@ test("a missing baseline and a size mismatch fail the shot", () => {
     fs.writeFileSync(path.join(baseline, "small.png"), encodePng(4, 4, solid(0, 0, 0)));
     fs.writeFileSync(path.join(fresh, "small.png"), encodePng(8, 4, solid(0, 0, 0)));
 
-    const result = shots.diffDirs({ freshDir: fresh, baselineDir: baseline, outDir: out, thresholdPct: 0.1 });
+    const result = shots.diffDirs({ freshDir: fresh, baselineDir: baseline, outDir: out, thresholdPct: 0.1, expected: ["new.png", "small.png"] });
     const byFile = Object.fromEntries(result.shots.map(shot => [shot.file, shot]));
 
     assert.equal(byFile["new.png"].status, "missing-baseline");
     assert.equal(byFile["small.png"].status, "dimension-mismatch");
     assert.equal(result.failed, 2);
+});
+
+test("manifest rejects missing fresh shots, empty sets, and stale extras", () => {
+    const { fresh, baseline, out } = tempDirs();
+    const png = encodePng(2, 2, solid(1, 2, 3));
+    fs.writeFileSync(path.join(baseline, "fresh-missing.png"), png);
+    fs.writeFileSync(path.join(fresh, "not-expected.png"), png);
+    const args = { freshDir: fresh, baselineDir: baseline, outDir: out, thresholdPct: 0.1 };
+    const result = shots.diffDirs({ ...args, expected: ["fresh-missing.png", "both-missing.png"] });
+    assert.deepEqual(result.shots.map(shot => shot.status), ["unexpected", "missing-fresh", "missing-both"]);
+    assert.equal(result.failed, 3);
+    assert.throws(() => shots.diffDirs({ ...args, expected: [] }), /visual manifest/);
+});
+
+test("the committed baseline matches the expected capture plan", () => {
+    const { expectedShots } = require("./shot-manifest");
+    const baseline = path.join(__dirname, "../../docs/audit-evidence/screenshots/after");
+    assert.ok(expectedShots.length > 0);
+    assert.deepEqual(fs.readdirSync(baseline).filter(name => name.endsWith(".png")).sort(), [...expectedShots].sort());
 });
 
 test("threshold parsing keeps the 0.1 default and rejects garbage", () => {

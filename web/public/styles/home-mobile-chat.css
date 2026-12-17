@@ -334,6 +334,4 @@
   30% { opacity: 1; transform: translateY(-3px); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .bubble.typing > span { animation: none; opacity: .6; }
-}
+html[data-effective-motion="reduced"] .bubble.typing > span { animation: none; opacity: .6; }

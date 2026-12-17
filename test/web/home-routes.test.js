@@ -182,7 +182,7 @@ async function main() {
         const refused = await call("GET", "/api/dashboard/widgets/price/data");
         assert.strictEqual(refused.status, 200);
         assert.strictEqual(refused.body.ok, false);
-        assert.match(refused.body.error, /private or local address/);
+        assert.match(refused.body.error, /not an allowed address.*DASHBOARD_PRIVATE_SOURCES/);
 
         settings.set("DASHBOARD_PRIVATE_SOURCES", true);
 

@@ -11,11 +11,9 @@
 | (*-controller.js, project-*.js); this file wires index.html's controls
 | to them and starts the console.
 |
-| Three things are deliberately modal rather than inline, because they
-| interrupt: settings, an approval request, and the full detail of one
-| executed call. They share the Modal service in modal.js.
 */
 
+import { prefersReducedMotion } from "../ui/motion.js";
 import { openSystem, refreshSystemWarnings } from "./system-view.js";
 import { openProcesses } from "./processes-controller.js";
 import { openSchedules } from "./schedules-controller.js";
@@ -58,7 +56,6 @@ import { installSegmentScroll } from "../ui/segment.js";
 import { hugViewport } from "../ui/viewport.js";
 import { notify, isNetworkError } from "../ui/notify.js";
 import { lazy } from "./lazy.js";
-
 
 /* views only a click opens: each loads on its first use (lazy.js) */
 const openUsage = lazy(() => import("./usage-view.js"), "openUsage");
@@ -140,6 +137,12 @@ el("taskForm").addEventListener("submit", async submitEvent => {
 /* Run and Queue submit the form; Stop cancels (panels-controller sets the mode) */
 el("runButton").addEventListener("click", event => {
 
+    if (event.currentTarget.dataset.mode === "sequence") {
+        event.preventDefault();
+        stopProjectQueue();
+        notify("Remaining projects were stopped. Any task already submitted was not cancelled.");
+        return;
+    }
     if (event.currentTarget.dataset.mode === "stop") {
         event.preventDefault();
         void cancelCurrentRun();
@@ -297,7 +300,7 @@ function registerConsoleSlashCommands() {
             category: "Navigation",
             execute: () => {
                 openPlanModal();
-                if (!state.planModal) el("planPanel")?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+                if (!state.planModal) el("planPanel")?.scrollIntoView?.({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "nearest" });
             }
         },
         { name: "settings", description: "Open runtime settings", category: "Settings", execute: () => openSettings() },

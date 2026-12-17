@@ -18,6 +18,13 @@
     var KEY = "structured-ai-appearance";
     var SCALES = [87, 100, 112, 125];
     var MOTIONS = ["system", "reduced", "full"];
+    var systemMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+    var currentMotion = "system";
+
+    function applyMotion() {
+        var reduced = currentMotion === "reduced" || (currentMotion === "system" && systemMotion && systemMotion.matches);
+        document.documentElement.setAttribute("data-effective-motion", reduced ? "reduced" : "full");
+    }
 
     function normScale(value) {
         var n = Number(value);
@@ -54,6 +61,8 @@
         el.style.fontSize = prefs.textScale === 100 ? "" : prefs.textScale + "%";
         if (prefs.motion === "system") el.removeAttribute("data-appearance-motion");
         else el.setAttribute("data-appearance-motion", prefs.motion);
+        currentMotion = prefs.motion;
+        applyMotion();
         if (prefs.haptics === false) el.setAttribute("data-haptics", "off");
         else el.removeAttribute("data-haptics");
         return prefs;
@@ -87,6 +96,7 @@
         return apply({ textScale: 100, motion: "system", haptics: true });
     }
 
+    if (systemMotion && systemMotion.addEventListener) systemMotion.addEventListener("change", applyMotion);
     apply(read());
 
     window.StructuredAiAppearance = {

@@ -1,7 +1,7 @@
 "use strict";
 
 /*
-| mvp.test.js: from "recovery: a crashed worker and a cancelled run leave the neighbour running"
+| mvp.test.js: from "recovery: a reported crash changes only its project health; the next neighbour run can complete"
 |
 | Runs inside mvp.test.js, in order, with what the runner set up
 | (passed in `ctx`); a test here may rely on what an earlier group did.
@@ -32,7 +32,7 @@ module.exports = async function recoveryACrashedWorkerAndACases(ctx) {
         workspaceHandler
     } = ctx;
 
-    await test("recovery: a crashed worker and a cancelled run leave the neighbour running", async () => {
+    await test("recovery: a reported crash changes only its project health; the next neighbour run can complete", async () => {
 
         runtime.observability.reset();
         runtime.observability.recordCrash(recordA.id, "worker-down");

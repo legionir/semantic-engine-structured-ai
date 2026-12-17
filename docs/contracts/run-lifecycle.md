@@ -57,3 +57,9 @@ Enforced by: `test/runs/run-terminal.test.js`, `test/runs/queued-cancel.test.js`
 
 
 A run with an open plan derives its time budget from the number of pending and in-progress steps (three minutes per open step, bounded by MAX_RUN_MS_CAP). The configured MAX_RUN_MS remains the minimum. At 80% elapsed, the runtime emits `run:budget_warning`; increasing MAX_RUN_MS from the Settings panel recalculates the active deadline and reschedules an in-flight request timer without cancelling the run.
+
+### Leftover project run lock
+
+After an abnormal exit, the affected project can retain `run.lock` in its data root. The runtime refuses to take over a leftover or unparseable lock. Stop every CLI and console process sharing the data root and verify there are no active runs before removing that one file and restarting. Do not do a rolling upgrade with old runtimes using the same data root: stop them first, then upgrade. The data filesystem must support hard links within a directory.
+
+The built-in runtime does not enforce `PROJECT_MEMORY_LIMIT`. It does not have a project-attributed memory measurement, and its per-project memory metric is `null` when unknown.

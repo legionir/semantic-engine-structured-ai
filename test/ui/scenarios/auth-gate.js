@@ -69,7 +69,7 @@ function page(replies) {
         byId("projectDashboard").hidden &&
         document.querySelector("header").hidden;
 
-    return { window, document, calls, state, byId, run, settle, submit, loginShown };
+    return { window, fakeWindow, document, calls, state, byId, run, settle, submit, loginShown };
 }
 
 
@@ -185,7 +185,7 @@ module.exports = async function AuthGate({ test }) {
         const p = page({
             "/auth/status": { body: { passwordRequired: false, authenticated: false } },
             "/auth/login": ({ body }) => JSON.parse(body).token === "tok-ok"
-                ? { status: 200, body: { ok: true } }
+                ? { status: 200, body: { ok: true, sessionToken: "opaque-sess" } }
                 : { status: 401, body: { error: "invalid console token" } }
         });
         await p.run();
@@ -199,6 +199,8 @@ module.exports = async function AuthGate({ test }) {
         assert.equal(p.state.imported, 0);
 
         await p.submit("tok-ok");
+        assert.equal(p.fakeWindow.__structuredAiConsoleSession, "opaque-sess");
+        assert.equal(p.fakeWindow.__structuredAiConsoleToken, undefined);
         assert.equal(p.state.imported, 1);
         assert.equal(p.byId("consoleLogin").hidden, true);
     });

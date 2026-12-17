@@ -204,7 +204,8 @@ class RunManager {
         planMode = false,
         goal = null,
         maxCostUsd = null,
-        approvalPolicy = null
+        approvalPolicy = null,
+        projectAccess = null
     } = {}) {
 
         const context =
@@ -220,7 +221,8 @@ class RunManager {
                 planMode,
                 goal,
                 maxCostUsd,
-                approvalPolicy
+                approvalPolicy,
+                projectAccess
             });
 
         return context;

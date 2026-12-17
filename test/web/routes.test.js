@@ -86,7 +86,7 @@ async function main() {
     await test("the complete route inventory is unique and method-aware", async () => {
 
         assert.equal(assertUnique(), true);
-        assert.equal(ROUTES.length, 155);
+        assert.equal(ROUTES.length, 160);
 
         const required = [
             "GET /auth/status",
@@ -134,6 +134,7 @@ async function main() {
             "POST /api/projects/:projectId/cancel",
             "POST /api/projects/:projectId/chat",
             "POST /api/projects/:projectId/tasks",
+            "GET /api/projects/:projectId/jobs/:jobId",
             "GET /api/projects/:projectId/metrics",
             "GET /api/projects/:projectId/usage",
             "GET /api/projects/:projectId/health",
@@ -158,6 +159,9 @@ async function main() {
             "POST /api/approval-mode",
             "GET /api/settings",
             "POST /api/settings",
+            "GET /api/settings/providers/:id",
+            "PATCH /api/settings/providers/:id",
+            "DELETE /api/settings/providers/:id",
             "POST /api/settings/providers/:id/enabled",
             "GET /api/stats",
             "GET /api/metrics",
@@ -228,6 +232,7 @@ async function main() {
             "POST /api/snapshots/:runId/revert",
             "POST /api/snapshots/:runId/decision",
             "POST /api/review",
+            "POST /api/runs/extend-budget",
             "GET /api/schedules",
             "POST /api/schedules",
             "PATCH /api/schedules/:id",
@@ -342,8 +347,31 @@ async function main() {
     });
 
 
+    await test("console session expiry and eviction close tracked connections", async () => {
+        const ConsoleSessions = require(path.join(REPO, "web", "server", "ConsoleSessions"));
+        let now = 100;
+        const sessions = new ConsoleSessions({ ttlMs: () => 50, max: () => 1, now: () => now });
+        try {
+            const closed = [];
+            const first = sessions.issue({ label: "first" });
+            sessions.track(first.id, () => closed.push("first"));
+            const second = sessions.issue({ label: "second" });
+            assert.deepEqual(closed, ["first"]);
+            assert.equal(sessions.get(first.id), null);
+            sessions.track(second.id, () => closed.push("second"));
+            now += 50;
+            assert.equal(sessions.get(second.id), null);
+            assert.deepEqual(closed, ["first", "second"]);
+        } finally {
+            sessions.close();
+        }
+    });
+
     await test("Middleware centralizes authentication, origin and rate limits", async () => {
 
+        assert.equal(middleware.tokenMatches("é", "x"), false);
+        assert.equal(middleware.tokenMatches("é", "é"), true);
+        assert.equal(middleware.tokenMatches("", ""), false);
         const auth = {
             resolve: (candidate, expected) =>
                 candidate === expected
@@ -424,16 +452,12 @@ async function main() {
 
         /* behind a trusted proxy the forwarded client is the key; without
            the trust the header is ignored (no spoofed fresh windows) */
-        const forwarded = middleware.clientIpOf(
-            { socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" } },
-            "127.0.0.1"
-        );
-        assert.equal(forwarded, "203.0.113.7");
-        assert.equal(
-            middleware.clientIpOf({ socket: { remoteAddress: "10.9.9.9" }, headers: { "x-forwarded-for": "203.0.113.7" } }, "127.0.0.1"),
-            "10.9.9.9",
-            "an untrusted peer cannot forge a different key"
-        );
+        const viaChain = { socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" } };
+        assert.equal(middleware.clientIpOf(viaChain, "127.0.0.1,10.0.0.1"), "203.0.113.7");
+        assert.equal(middleware.clientIpOf(viaChain, "127.0.0.1"), "10.0.0.1");
+        assert.equal(middleware.clientIpOf(viaChain, ""), "127.0.0.1");
+        const invalidHop = { socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": "unknown, 10.0.0.1" } };
+        assert.equal(middleware.clientIpOf(invalidHop, "127.0.0.1,10.0.0.1"), "10.0.0.1");
 
         const proxied = new middleware.RateLimiter({
             limit: 1,

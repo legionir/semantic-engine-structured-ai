@@ -7,7 +7,7 @@
 |
 | A process holds <data root>/run.lock while it runs the agent there. A
 | second process (the CLI next to a busy server) stops with "in use by
-| pid N"; the lock of a pid that is gone is removed and taken over.
+| pid N"; a leftover lock requires manual cleanup.
 |--------------------------------------------------------------------------
 */
 
@@ -65,21 +65,16 @@ test("a lock held by another live process refuses with its pid", () => {
 });
 
 
-test("the lock of a dead pid (or an unreadable one) is removed and taken over", async () => {
-
+test("a leftover lock is preserved until the operator clears it", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "run-lock-"));
-    writeLock(root, await deadPid());
-
-    const release = RunLock.acquire(root, { owner: "cli" });
-    assert.equal(RunLock.read(root).pid, process.pid);
-    release();
-    assert.equal(fs.existsSync(path.join(root, "run.lock")), false);
-
-    fs.writeFileSync(path.join(root, "run.lock"), "{not json");
+    const pid = await deadPid();
+    writeLock(root, pid);
+    assert.throws(() => RunLock.acquire(root), { code: "RUN_LOCKED", pid });
+    assert.equal(RunLock.read(root).pid, pid);
+    fs.unlinkSync(path.join(root, "run.lock"));
     RunLock.acquire(root)();
-    assert.equal(fs.existsSync(path.join(root, "run.lock")), false);
+    assert.equal(RunLock.read(root), null);
 });
-
 
 test("one process's runs share the lock; the last one out removes it", () => {
 
@@ -157,6 +152,7 @@ test("the CLI on a project another process is running exits with \"in use by pid
         server.kill();
         await new Promise(resolve => server.on("exit", resolve));
 
+        fs.unlinkSync(path.join(root, "run.lock"));
         const ran = await cli(workspace, endpoint.port);
         assert.equal(ran.code, 0, ran.stderr);
         assert.ok(endpoint.state.requests >= 1);

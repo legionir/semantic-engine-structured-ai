@@ -65,17 +65,18 @@ export function createChatActions({ state, api, refreshList, openChat, draw, for
        the chat's own file and never prunes a pinned chat */
     async function togglePin() {
 
-        if (!state.chat) return;
+        const id = state.chat?.id;
+        if (!id) return;
 
         try {
-            const { chat } = await api(`${path(state.chat.id)}/pin`, {
+            const { chat } = await api(`${path(id)}/pin`, {
                 method: "PUT",
                 body: { pinned: !(state.chat.pinned === true) }
             });
-            state.chat = chat;
+            if (state.chat?.id === id) state.chat = { ...state.chat, pinned: chat.pinned };
             await refreshList();
         } catch (error) {
-            state.error = error.message;
+            if (state.chat?.id === id) state.error = error.message;
         }
 
         draw();

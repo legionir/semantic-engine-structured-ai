@@ -174,6 +174,7 @@ class OpenAIChatProvider extends LLMProvider {
         let text = "";
         let reasoning = "";
         let finish = null;
+        let complete = false;
         let usage = null;
 
         const calls = [];
@@ -181,6 +182,7 @@ class OpenAIChatProvider extends LLMProvider {
         for await (const event of readSse(response.body)) {
 
             if (String(event.data).trim() === "[DONE]") {
+                complete = true;
                 break;
             }
 
@@ -261,6 +263,8 @@ class OpenAIChatProvider extends LLMProvider {
                 finish = choice.finish_reason;
             }
         }
+
+        if (!complete && !finish) throw new ProviderError(`${this.name} stream ended without a terminal response`, { code: "incomplete_stream", retryable: true });
 
         return chatResponse({
             id,

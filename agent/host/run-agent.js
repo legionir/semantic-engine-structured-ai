@@ -18,6 +18,7 @@ const events = require("../events");
 const eventstore = require("../persistence/EventStoreRepository");
 const runtimeEngine = require("../runtime/engine");
 const RunSnapshots = require("../runtime/RunSnapshots");
+const { restrict, requireTarget } = require("../runtime/RunProjectAccess");
 const RunLock = require("../persistence/RunLock");
 const DataRoot = require("../persistence/DataRoot");
 const { logs } = require("../runtime/LogStore");
@@ -59,10 +60,16 @@ module.exports = function createRunAgent(host) {
     */
     async function runAgentModular(options = {}) {
 
+        const access = options.project_access;
+        const requestedId = options.projectId ?? options.project?.projectId ?? options.project?.id ?? null;
+        if (access && (requestedId || access.projectId)) requireTarget(access, requestedId);
+
         /* Resolved before the context is created so a bad project reference
            still fails fast and no half-built run is ever tracked. */
         const projectContext =
             resolveRunProjectContext(options);
+        const projectAccess = access ? restrict(projectContext?.projectId) : null;
+        if (access?.projectId) requireTarget(access, projectContext?.projectId);
 
         /* R34: a plain-language plan-only request starts in plan mode even
            when the composer toggle was not used. */
@@ -95,7 +102,8 @@ module.exports = function createRunAgent(host) {
                 planMode: options.plan_mode === true || planIntent.detected,
                 goal: options.goal || null,
                 maxCostUsd: options.max_cost_usd ?? null,
-                approvalPolicy: options.approval_policy || null
+                approvalPolicy: options.approval_policy || null,
+                projectAccess
             });
 
         const projectId =
@@ -104,11 +112,14 @@ module.exports = function createRunAgent(host) {
                 : null;
 
         runManager.enqueue(context);
+        options.onRunTracked?.(context.runId, "queued", { planMode: context.planMode });
 
         try {
 
         return await runScheduler.schedule(projectId, () =>
             runManager.execute(context, async () => {
+
+            options.onRunTracked?.(context.runId, "running");
 
             /* P3-09: the working tree before and after the task, as hidden refs */
             const snapshotRoot =
@@ -288,6 +299,7 @@ module.exports = function createRunAgent(host) {
                 throw error;
 
             } finally {
+                context.stopBudgetTimer?.();
                 if (!afterSnapshotCaptured) {
                     await RunSnapshots.captureQuietly(snapshotRoot, context.runId, "after", snapshotOptions);
                 }

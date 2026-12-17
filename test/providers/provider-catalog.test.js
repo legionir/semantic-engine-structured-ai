@@ -546,11 +546,12 @@ async function main() {
     });
 
     await test("the doctor prints one line per provider and never a key", async () => {
-        SecretStore.set("P12_DOCTOR_KEY", "sk-doctor-never-shown");
+        SecretStore.set("P12_DOCTOR_KEY", "fixture-doctor-never-shown");
+        SecretStore.set("P12_DOCTOR_REFUSED_KEY", "fixture-refused-never-shown");
         try {
             const list = JSON.stringify([
                 { id: "p-good", type: "openai", baseUrl: "https://api.openai.com/v1", apiKey: "${secret:P12_DOCTOR_KEY}" },
-                { id: "p-refused", type: "anthropic", baseUrl: "https://api.anthropic.com", apiKey: "${secret:P12_DOCTOR_KEY}" }
+                { id: "p-refused", type: "anthropic", baseUrl: "https://api.anthropic.com", apiKey: "${secret:P12_DOCTOR_REFUSED_KEY}" }
             ]);
             const store = { get: key => (key === "PROVIDERS" ? list : "") };
             const fetchImpl = async url => url.startsWith("https://api.openai.com")
@@ -565,11 +566,12 @@ async function main() {
             assert.match(checks[1].detail, /refused the API key \(401\)/);
 
             const printed = JSON.stringify(checks);
-            assert.ok(!printed.includes("sk-doctor-never-shown"), "a key reached the doctor output");
+            assert.ok(!/fixture-(?:doctor|refused)-never-shown/.test(printed), "a key reached the doctor output");
 
             assert.deepEqual(await providerChecks({ get: () => "" }, { fetchImpl }), []);
         } finally {
             SecretStore.remove("P12_DOCTOR_KEY");
+            SecretStore.remove("P12_DOCTOR_REFUSED_KEY");
         }
     });
 

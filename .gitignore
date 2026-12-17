@@ -2,8 +2,11 @@
 # Runtime state of any demo/test workspace, never source
 **/.agent/
 
-# The workspace folder of deploy/docker-compose.bwrap.yml
-deploy/workspace/
+# Legacy local deployment state and settings
+/structured-temp/
+/deploy/structured-temp/
+/deploy/workspace/
+**/.system/
 
 # User-provided chat uploads are temporary runtime input, never source
 **/upload_tmp/
@@ -14,8 +17,8 @@ deploy/workspace/
 
 # Ruflo local secrets and runtime data
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 .claude-flow/data/
 .claude-flow/logs/
 .claude-flow/sessions/

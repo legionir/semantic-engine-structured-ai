@@ -3,6 +3,8 @@
 const fs = require("fs");
 
 const PathBoundary = require("./PathBoundary");
+const { withTextLines } = require("./BoundedRead");
+const settings = require("../../config");
 
 
 /*
@@ -25,103 +27,31 @@ async function fsRead(args, context) {
         return { exists: false, path: ctx.relative(target) };
     }
 
-    const stats =
-        await fs.promises.stat(target);
+    return withTextLines(target, settings.get("BINARY_PROBE_BYTES"), async ({ stats, binary, lines }) => {
+        const relative = ctx.relative(target);
+        if (binary) return { path: relative, binary, size_bytes: stats.size, content: null,
+            note: "Binary file. Read it with a terminal command if inspection is required." };
 
-    if (stats.isDirectory()) {
-
-        throw new Error(
-            `Path is a directory, use fs_list: ${args.path}`
-        );
-    }
-
-    const buffer =
-        await fs.promises.readFile(target);
-
-    if (PathBoundary.looksBinary(buffer)) {
-
-        return {
-            path:
-                ctx.relative(target),
-
-            binary: true,
-
-            size_bytes:
-                stats.size,
-
-            content: null,
-
-            note:
-                "Binary file. Read it with a terminal command if inspection is required."
-        };
-    }
-
-    const text =
-        buffer.toString("utf8");
-
-    const lines =
-        text.split("\n");
-
-    const totalLines =
-        lines.length;
-
-    let startLine = 0;
-    let endLine = totalLines;
-
-    if (Number.isInteger(args.tail)) {
-
-        startLine =
-            Math.max(
-                0,
-                totalLines - args.tail
-            );
-
-    } else {
-
-        if (Number.isInteger(args.offset)) {
-
-            startLine =
-                Math.max(0, args.offset);
+        let total = 0;
+        const tail = Number.isInteger(args.tail) ? Math.max(0, args.tail) : null;
+        let start = tail === null && Number.isInteger(args.offset) ? Math.max(0, args.offset) : 0;
+        const limit = Number.isInteger(args.limit) ? Math.max(0, args.limit) : Infinity;
+        const selected = [];
+        for await (const line of lines()) {
+            if (tail === null && total >= start && total < start + limit) selected.push(line);
+            total++;
         }
-
-        if (Number.isInteger(args.limit)) {
-
-            endLine =
-                Math.min(
-                    totalLines,
-                    startLine + args.limit
-                );
+        if (tail !== null) {
+            start = Math.max(0, total - tail);
+            if (start < total) {
+                let index = 0;
+                for await (const line of lines()) if (index++ >= start) selected.push(line);
+            }
         }
-    }
-
-    const selected =
-        lines.slice(startLine, endLine);
-
-    return {
-        path:
-            ctx.relative(target),
-
-        binary: false,
-
-        size_bytes:
-            stats.size,
-
-        total_lines:
-            totalLines,
-
-        start_line:
-            startLine,
-
-        end_line:
-            endLine,
-
-        partial:
-            startLine !== 0 ||
-            endLine !== totalLines,
-
-        content:
-            selected.join("\n")
-    };
+        const end = tail === null ? Math.min(total, start + limit) : total;
+        return { path: relative, binary: false, size_bytes: stats.size, total_lines: total,
+            start_line: start, end_line: end, partial: start !== 0 || end !== total, content: selected.join("\n") };
+    });
 }
 
 
@@ -132,9 +62,6 @@ async function fsRead(args, context) {
 */
 
 async function fsReadMany(args, context) {
-
-    const ctx = PathBoundary.bound(context);
-
 
     const paths =
         Array.isArray(args.paths)
@@ -148,45 +75,16 @@ async function fsReadMany(args, context) {
         );
     }
 
-    const files =
-        await Promise.all(
-            paths.map(
-                async item => {
-
-                    try {
-
-                        /* the caller's context MUST be passed on: without it every item
-                           was read in the default project (audit F-009) */
-                        const result =
-                            await fsRead(
-                                {
-                                    path: item,
-
-                                    offset:
-                                        args.offset,
-
-                                    limit:
-                                        args.limit
-                                },
-                                context
-                            );
-
-                        return {
-                            ...result,
-                            success: true
-                        };
-
-                    } catch (error) {
-
-                        return {
-                            path: item,
-                            success: false,
-                            error: error.message
-                        };
-                    }
-                }
-            )
-        );
+    if (paths.length > 32) throw new Error("At most 32 files may be read at once.");
+    const files = [];
+    for (const item of paths) {
+        try {
+            const result = await fsRead({ path: item, offset: args.offset, limit: args.limit }, context);
+            files.push({ ...result, success: true });
+        } catch (error) {
+            files.push({ path: item, success: false, error: error.message });
+        }
+    }
 
     return {
         requested:

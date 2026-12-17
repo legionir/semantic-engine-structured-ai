@@ -162,15 +162,16 @@ async function main() {
         assert.match(unknown.body.error, /unknown MCP server: nope/);
     });
 
-    await test("an approval policy that refuses is a 400 on every route, and nothing changes", async () => {
+    await test("an approval policy refuses every mutation without changing config", async () => {
 
+        const editor = (await call("GET", "/api/mcp/config")).body;
         settings.set("AGENT_APPROVAL", "deny");
         try {
             const attempts = [
                 ["POST", "/api/mcp", { name: "denied", ...definition }],
                 ["DELETE", "/api/mcp/fixture"],
                 ["POST", "/api/mcp/fixture/enabled", { enabled: false }],
-                ["PUT", "/api/mcp/config", { text: JSON.stringify({ mcpServers: { denied: definition } }) }]
+                ["PUT", "/api/mcp/config", { target: editor.target, revision: editor.revision, text: JSON.stringify({ mcpServers: { denied: definition } }) }]
             ];
             for (const [method, url, body] of attempts) {
                 const refused = await call(method, url, body);
@@ -224,6 +225,7 @@ async function main() {
     await test("PUT /api/mcp/config refuses what it cannot load and leaves the file as it was", async () => {
 
         const before = fs.readFileSync(configFile, "utf8");
+        const { revision } = (await call("GET", "/api/mcp/config")).body;
 
         for (const [text, reason] of [
             ["{", /JSON/],
@@ -234,7 +236,7 @@ async function main() {
             ["{\"mcpServers\":{\"bad\":\"node server.js\"}}", /must have a name and an object definition/],
             ["{\"mcpServers\":{\"bad\":{\"transport\":\"stdio\"}}}", /command/]
         ]) {
-            const refused = await call("PUT", "/api/mcp/config", { text });
+            const refused = await call("PUT", "/api/mcp/config", { text, target: "workspace", revision });
             assert.equal(refused.status, 400, text);
             assert.match(refused.body.error, reason, text);
         }
@@ -246,7 +248,8 @@ async function main() {
     await test("PUT /api/mcp/config writes a private file that is loaded but only started once trusted", async () => {
 
         const text = JSON.stringify({ mcpServers: { from_config: definition } }, null, 2);
-        const saved = await call("PUT", "/api/mcp/config", { text });
+        const opened = (await call("GET", "/api/mcp/config")).body;
+        const saved = await call("PUT", "/api/mcp/config", { text, target: opened.target, revision: opened.revision });
         assert.equal(saved.status, 200, saved.body && saved.body.error);
         assert.equal(saved.body.path, configFile);
         if (process.platform !== "win32") {
@@ -271,7 +274,11 @@ async function main() {
         const read = await call("GET", "/api/mcp/config");
         assert.deepEqual(JSON.parse(read.body.text), JSON.parse(text));
 
-        const cleared = await call("PUT", "/api/mcp/config", { text: "{\"mcpServers\":{}}" });
+        const payload = { text: '{"mcpServers":{}}', target: read.body.target };
+        assert.equal(saved.body.revision, read.body.revision);
+        assert.equal(saved.body.target, read.body.target);
+        assert.equal((await call("PUT", "/api/mcp/config", { ...payload, revision: opened.revision })).status, 409);
+        const cleared = await call("PUT", "/api/mcp/config", { ...payload, revision: read.body.revision });
         assert.equal(cleared.status, 200);
         assert.equal(named(await listed(), "from_config"), undefined, "a server left out is removed");
     });

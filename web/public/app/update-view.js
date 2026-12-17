@@ -236,13 +236,19 @@ export const updateActions = {
     async apply() {
 
         const latest = view().data?.latest;
+        const commit = latest?.commit;
+        if (!commit) {
+            view().error = "Check for an update before approving a commit.";
+            touch("update");
+            return;
+        }
         const choice = await confirmRestart(
-            `Install ${latest ? `${latest.ref} ${latest.short}` : "the new version"} and restart the console? It is installed and tried first; new tasks wait, running ones finish, then the console restarts (about a minute). If the new version does not start, the current one comes back by itself.`,
+            `Install ${latest.ref} (${commit}) and restart the console? It is installed and tried first; new tasks wait, running ones finish, then the console restarts. If the new version does not start, the current one comes back by itself.`,
             "Update",
             "Update now"
         );
 
-        if (choice) await send("/api/update/apply", choice);
+        if (choice) await send("/api/update/apply", { ...choice, expected_commit: commit });
     },
 
     async rollback() {

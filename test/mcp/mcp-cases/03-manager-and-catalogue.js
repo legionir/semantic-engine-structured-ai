@@ -382,9 +382,8 @@ module.exports = async function managerAndCatalogueCases(ctx) {
             maxActive = Math.max(maxActive, active);
             await new Promise(done => setTimeout(done, 25));
             active -= 1;
-            manager.catalogue = new Map([[`tool-${runs}`, { name: `tool-${runs}` }]]);
-            manager.lastDiscoveryAt = Date.now();
-            return [...manager.catalogue.values()];
+            /* runDiscovery returns the next catalogue; discover() installs it */
+            return new Map([[`tool-${runs}`, { name: `tool-${runs}` }]]);
         };
 
         const [, forcedB, plain] = await Promise.all([

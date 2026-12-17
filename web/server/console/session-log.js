@@ -73,13 +73,14 @@ module.exports = function createSessionLog(shared) {
 
 
     /* { durable: false } while a turn runs (plan D4) */
-    function saveSession(options = {}) {
+    function saveSession({ strict = false, outcome, ...options } = {}) {
 
         if (!sessionsEnabled()) {
-            return state.session;
+            return strict ? "disabled" : state.session;
         }
 
         state.session.status = state.status;
+        if (outcome) state.session.final_turn = outcome;
 
         state.session.history = withoutImages(state.history);
 
@@ -87,9 +88,11 @@ module.exports = function createSessionLog(shared) {
 
         try {
 
-            return sessions.saveSession(state.session, foregroundRoot(), options);
+            const saved = sessions.saveSession(state.session, foregroundRoot(), options);
+            return strict ? "saved" : saved;
 
-        } catch {
+        } catch (error) {
+            if (strict) throw error;
 
             /* a workspace that cannot be written is not fatal */
             return state.session;
@@ -289,71 +292,37 @@ module.exports = function createSessionLog(shared) {
     }
 
 
-    function activateSession(id, root) {
-
-        const loaded =
-            sessions.loadSession(id, root);
-
-        if (!loaded) {
-            return null;
+    async function readSessionReplay(loaded, root) {
+        const events = [...loaded.events];
+        const runIds = new Set(events.map(event => event.run_id).filter(Boolean));
+        if (loaded.final_turn?.run_id) runIds.add(loaded.final_turn.run_id);
+        if (runIds.size && runtime.eventstore?.queryReplay) {
+            const stored = await runtime.eventstore.queryReplay({ run_ids: runIds, root });
+            const have = new Map();
+            for (const event of events) {
+                if (!have.has(event.run_id)) have.set(event.run_id, new Set());
+                have.get(event.run_id).add(event.seq);
+            }
+            for (const event of stored) {
+                if (!runIds.has(event.run_id)) continue;
+                if (!have.has(event.run_id)) have.set(event.run_id, new Set());
+                const ids = have.get(event.run_id);
+                if (ids.has(event.seq)) continue;
+                events.push(event);
+                ids.add(event.seq);
+            }
+            events.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
         }
+        return events;
+    }
 
+    function activateSession(loaded, root, events) {
         state.session = loaded;
         sessionRoots.set(loaded, root || sessions.defaultRoot());
-
-        /* the foreground is the default workspace's conversation; a
-           project's conversations open in that project (conversations.openSession) */
+        /* A project's sessions are opened in its own holder, never here. */
         state.projectId = null;
-
-        state.history =
-            Array.isArray(loaded.history)
-                ? loaded.history
-                : [];
-
-        state.events = [...loaded.events];
-
-        /* A session's events are capped, so the event store is the source
-           of truth: backfill anything the session dropped so a reopened
-           conversation replays the complete run, not just the tail. */
-        if (
-            runtime.eventstore &&
-            typeof runtime.eventstore.query === "function"
-        ) {
-
-            const run_ids =
-                new Set(
-                    loaded.events
-                        .filter(event => event.run_id)
-                        .map(event => event.run_id)
-                );
-
-            const stored =
-                runtime.eventstore.query();
-
-            const have =
-                new Set(
-                    state.events.map(event => `${event.run_id || ""}|${event.seq}`)
-                );
-
-            for (const event of stored) {
-
-                if (
-                    run_ids.size === 0 ||
-                    (event.run_id && run_ids.has(event.run_id))
-                ) {
-
-                    const key = `${event.run_id || ""}|${event.seq}`;
-
-                    if (!have.has(key)) {
-
-                        state.events.push(event);
-                        have.add(key);
-                    }
-                }
-            }
-
-            state.events.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-        }
+        state.history = Array.isArray(loaded.history) ? loaded.history : [];
+        state.events = events;
 
         state.answer = null;
         state.error = null;
@@ -428,6 +397,7 @@ module.exports = function createSessionLog(shared) {
         addMessage,
         executionMessageKey,
         recordGitReport,
-        activateSession
+        activateSession,
+        readSessionReplay
     };
 };

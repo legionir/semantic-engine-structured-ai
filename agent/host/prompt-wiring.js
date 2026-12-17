@@ -119,7 +119,7 @@ module.exports = function createPromptWiring(host) {
             PROMPT_FACADE =
                 promptKit.createPromptBuilder({
                     listProjects:
-                        () => projects.registry().list(),
+                        () => currentRun().projectAccess ? [] : projects.registry().list(),
 
                     main: {
                         systemPrompt: () => systemPrompt(),

@@ -44,35 +44,39 @@ async function main() {
         assert.equal(refreshedRepository.clean, true);
         console.log("  ok   git status and repository metadata refresh asynchronously into a cache");
 
-        await fs.promises.writeFile(
-            path.join(workspace, "catastrophic.txt"),
-            `${"a".repeat(10 * 1024 * 1024)}!`
-        );
-
-        const startedAt = Date.now();
+        const { MAX_READ_BYTES } = require("../../agent/tools/filesystem/BoundedRead");
+        const RegexWorkerMatcher = require("../../agent/tools/search/RegexWorker");
+        const needle = "sample match";
+        await fs.promises.writeFile(path.join(workspace, "small.txt"), `${needle}\n`);
+        await fs.promises.writeFile(path.join(workspace, "over-limit.txt"), `${needle}${"x".repeat(MAX_READ_BYTES)}`);
         const started = await run("search_start", {
-            path: ".",
-            query: "(a+)+$",
-            is_regex: true,
-            wait_ms: 100,
-            max_results: 10
+            path: ".", query: "^sample match", is_regex: true, wait_ms: 100, max_results: 10
         });
-
         let current = started;
         const deadline = Date.now() + 4500;
-
         while (current.status === "running" && Date.now() < deadline) {
             await new Promise(resolve => setTimeout(resolve, 50));
             current = await run("search_get", { search_id: started.search_id });
         }
+        assert.equal(current.status, "completed", `search status was ${current.status}`);
+        assert.deepStrictEqual(current.results.map(result => result.path), ["small.txt"]);
+        console.log("  ok   regex search reads a normal file and skips an oversized one");
 
-        assert.equal(current.status, "failed", `search status was ${current.status}`);
-        assert.match(current.error, /exceeded 2000 ms/);
-        assert.ok(heartbeat >= 5, `main event loop only ticked ${heartbeat} times`);
-        assert.ok(Date.now() - startedAt < 4000, "the regex was not stopped near its two-second budget");
-
-        console.log("  ok   a catastrophic regex over a 10 MiB line is stopped in a worker while the event loop stays responsive");
-        console.log("\n1/1 passed");
+        // Model a worker that never replies without evaluating an expensive regex.
+        const matcher = new RegexWorkerMatcher("^sample", "", 250);
+        matcher.worker.postMessage = () => {};
+        const exited = new Promise(resolve => matcher.worker.once("exit", resolve));
+        const before = heartbeat;
+        try {
+            await assert.rejects(matcher.test(needle), /exceeded 250 ms/);
+            await exited;
+            assert.ok(heartbeat - before >= 2, "the main event loop remains responsive");
+            await assert.rejects(matcher.test(needle), /worker is closed/);
+        } finally {
+            await matcher.close();
+        }
+        console.log("  ok   a stalled regex worker is terminated without blocking the event loop");
+        console.log("\n3/3 passed");
     } finally {
         clearInterval(tick);
         tools.shutdown();

@@ -112,6 +112,7 @@ const GROUPS = [
             "test/providers/tool-protocol.test.js",
             "test/providers/runtime-envelope.test.js",
             "test/providers/streaming.test.js",
+            "test/providers/bounded-streams.test.js",
             "test/providers/model-catalog.test.js",
             "test/providers/provider-catalog.test.js",
             "test/providers/provider-tuning.test.js",
@@ -176,6 +177,8 @@ const GROUPS = [
             "test/runtime/delegation-plan-guard.test.js",
             "test/runtime/write-guidance.test.js",
             "test/runtime/run-budget-extension.test.js",
+            "test/runtime/remediation-invariants.test.js",
+            "test/runtime/process-recovery.test.js",
             "test/runtime/run-budget-default.test.js",
             "test/runtime/sandbox-health.test.js",
             "test/runtime/snapshot-git-init.test.js"
@@ -214,6 +217,7 @@ const GROUPS = [
         files: [
             "test/persistence/journal.test.js",
             "test/persistence/eventstore.test.js",
+            "test/persistence/audit-replay.test.js",
             "test/persistence/project-stores.test.js",
             "test/persistence/repositories.test.js",
             "test/persistence/atomic-saves.test.js",
@@ -236,7 +240,8 @@ const GROUPS = [
             "test/mcp/project-scope.test.js",
             "test/mcp/platform.test.js",
             "test/mcp/completion.test.js",
-            "test/mcp/trust-tie.test.js"
+            "test/mcp/trust-tie.test.js",
+            "test/mcp/offline-transport-contracts.test.js"
         ]
     },
     {
@@ -252,7 +257,8 @@ const GROUPS = [
         name: "cli",
         description: "CLI modules",
         files: [
-            "test/cli/modules.test.js"
+            "test/cli/modules.test.js",
+            "test/cli/workflows.test.js"
         ]
     },
     {
@@ -288,7 +294,8 @@ const GROUPS = [
             "test/ui/chat-model.test.js",
             "test/browser/chat-scroll.test.js",
             "test/browser/home-chat-layout.test.js",
-            "test/browser/theme-switch.test.js"
+            "test/browser/theme-switch.test.js",
+            "test/browser/keyboard-motion.test.js"
         ]
     },
     {
@@ -307,6 +314,8 @@ const GROUPS = [
             "test/web/routes.test.js",
             "test/web/agents-api.test.js",
             "test/web/static-cache.test.js",
+            "test/web/audit-io.test.js",
+            "test/web/audit-turns.test.js",
             "test/web/console-load.test.js",
             "test/web/reconnect.test.js",
             "test/web/project-concurrency.test.js",
@@ -328,6 +337,7 @@ const GROUPS = [
             "test/web/console-routes.test.js",
             "test/web/operator-units.test.js",
             "test/web/file-transfer.test.js",
+            "test/web/defensive-boundaries.test.js",
             "test/web/operator-routes.test.js",
             "test/web/base-path.test.js"
         ]
@@ -371,7 +381,6 @@ const GROUPS = [
             "test/ci/fixed-waits.test.js",
             "test/ci/file-size.test.js",
             "test/ci/architecture.test.js",
-            "test/ci/visual-diff.test.js",
             "test/ci/contrast-check.test.js",
             "test/ci/route-gates.test.js"
         ]

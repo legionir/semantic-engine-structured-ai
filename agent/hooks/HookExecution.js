@@ -99,6 +99,11 @@ class HookExecution {
             )
         ];
 
+        if (hook.phase === "after_task") {
+            const owned = new Set(context.files_owned || []);
+            paths = paths.filter(file => owned.has(file));
+        }
+
         if (paths.length === 0) {
             throw new Error(
                 "No safely attributable paths are available for this commit hook."

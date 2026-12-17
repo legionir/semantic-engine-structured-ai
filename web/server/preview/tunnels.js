@@ -22,6 +22,7 @@
 const core = require("../../../agent");
 const crypto = require("crypto");
 const childProcess = require("child_process");
+const { addAbortListener } = require("events");
 const BestEffort = core.BestEffort;
 
 const LIMITS = Object.freeze({ tunnels: 5, startMs: 30_000, outputLines: 20 });
@@ -102,6 +103,7 @@ function createTunnels({ settings, startGateway, logs = null, spawn = childProce
 
         clearTimeout(tunnel.timer);
         tunnel.status = status;
+        tunnel.startup.abort(new Error(error || "tunnel startup cancelled"));
         tunnel.error = error;
 
         if (tunnel.child && tunnel.child.exitCode === null && !tunnel.child.killed) {
@@ -146,9 +148,11 @@ function createTunnels({ settings, startGateway, logs = null, spawn = childProce
         });
     }
 
-    async function start(port, provider) {
+    async function start(port, provider, { signal } = {}) {
 
-        const definition = PROVIDERS[provider];
+        signal?.throwIfAborted();
+
+        const definition = Object.hasOwn(PROVIDERS, provider) ? PROVIDERS[provider] : null;
 
         if (!definition) throw Object.assign(new Error(`provider must be one of: ${Object.keys(PROVIDERS).join(", ")}`), { status: 400 });
 
@@ -163,14 +167,34 @@ function createTunnels({ settings, startGateway, logs = null, spawn = childProce
         }
 
         const id = crypto.randomBytes(6).toString("hex");
-        const tunnel = { id, port, provider, status: "starting", url: null, error: null, startedAt: now(), output: [], child: null, gateway: null, timer: null };
+        const tunnel = { id, port, provider, status: "starting", url: null, error: null, startedAt: now(), output: [], child: null, gateway: null, timer: null, startup: new AbortController() };
 
         tunnels.set(id, tunnel);
 
-        tunnel.gateway = await startGateway(`tun:${id}`, port);
+        const disconnect = signal && addAbortListener(signal, () => stop(id));
+        tunnel.timer = setTimeout(() => {
+            if (tunnel.status === "starting") finish(tunnel, "failed", `${provider} gave no public address within ${LIMITS.startMs / 1000} s`);
+        }, LIMITS.startMs);
+        tunnel.timer.unref?.();
 
         try {
-            tunnel.child = spawn(definition.command, definition.args(tunnel.gateway.port), {
+            const starting = tunnel.startup.signal;
+            const gateway = await new Promise((resolve, reject) => {
+                const cancelled = addAbortListener(starting, () => reject(starting.reason));
+                Promise.resolve().then(() => {
+                    starting.throwIfAborted();
+                    return startGateway(`tun:${id}`, port, starting);
+                }).then(gateway => {
+                    if (starting.aborted) gateway.close();
+                    else resolve(gateway);
+                }).catch(reject).finally(() => cancelled[Symbol.dispose]());
+            });
+            if (starting.aborted) {
+                gateway.close();
+                return view(tunnel);
+            }
+            tunnel.gateway = gateway;
+            tunnel.child = spawn(definition.command, definition.args(gateway.port), {
                 stdio: ["ignore", "pipe", "pipe"],
                 env: { ...process.env, ...definition.env(settings) },
                 windowsHide: true
@@ -178,6 +202,8 @@ function createTunnels({ settings, startGateway, logs = null, spawn = childProce
         } catch (error) {
             finish(tunnel, "failed", error.message);
             return view(tunnel);
+        } finally {
+            disconnect?.[Symbol.dispose]();
         }
 
         tunnel.child.on("error", error => {
@@ -195,11 +221,6 @@ function createTunnels({ settings, startGateway, logs = null, spawn = childProce
 
         readLines(tunnel, tunnel.child.stdout);
         readLines(tunnel, tunnel.child.stderr);
-
-        tunnel.timer = setTimeout(() => {
-            if (tunnel.status === "starting") finish(tunnel, "failed", `${provider} gave no public address within ${LIMITS.startMs / 1000} s`);
-        }, LIMITS.startMs);
-        tunnel.timer.unref?.();
 
         record("info", `starting tunnel ${provider} for port ${port}`);
 

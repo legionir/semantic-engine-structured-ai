@@ -18,7 +18,9 @@
 
 const dns = require("dns");
 const net = require("net");
-const BestEffort = require("../runtime/BestEffort");
+const http = require("http");
+const https = require("https");
+const { addAbortListener } = require("events");
 
 /* one source answer: at most 1 MB, within 10 seconds */
 const LIMITS = Object.freeze({ bytes: 1024 * 1024, timeoutMs: 10000 });
@@ -26,52 +28,65 @@ const LIMITS = Object.freeze({ bytes: 1024 * 1024, timeoutMs: 10000 });
 const cache = new Map();
 
 
-function privateAddress(address) {
+const reserved = new net.BlockList();
+for (const [address, prefix] of [
+    ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
+    ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24],
+    ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24],
+    ["203.0.113.0", 24], ["224.0.0.0", 3]
+]) reserved.addSubnet(address, prefix, "ipv4");
 
-    if (net.isIPv4(address)) {
-        const [a, b] = address.split(".").map(Number);
-        return (
-            a === 0 || a === 10 || a === 127 ||
-            (a === 100 && b >= 64 && b <= 127) ||
-            (a === 169 && b === 254) ||
-            (a === 172 && b >= 16 && b <= 31) ||
-            (a === 192 && b === 168) ||
-            (a === 198 && (b === 18 || b === 19)) ||
-            a >= 224
-        );
-    }
-
-    const lower = address.toLowerCase();
-
-    if (lower.startsWith("::ffff:")) {
-        return privateAddress(lower.slice(7));
-    }
-
-    return (
-        lower === "::" || lower === "::1" ||
-        lower.startsWith("fc") || lower.startsWith("fd") ||
-        lower.startsWith("fe8") || lower.startsWith("fe9") || lower.startsWith("fea") || lower.startsWith("feb") ||
-        lower.startsWith("ff")
-    );
+const globalV6 = new net.BlockList();
+globalV6.addSubnet("2000::", 3, "ipv6");
+for (const [address, prefix] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]]) {
+    reserved.addSubnet(address, prefix, "ipv6");
 }
 
+function publicAddress(address) {
+    if (net.isIPv4(address)) return !reserved.check(address, "ipv4");
+    /* Default IPv6 policy only permits global unicast, not mapped or translated forms. */
+    return net.isIPv6(address) && globalV6.check(address, "ipv6") && !reserved.check(address, "ipv6");
+}
 
-async function assertPublic(url, allowPrivate) {
-
-    if (allowPrivate) return;
-
+async function approvedAddress(url, { allowPrivate, lookup, signal }) {
     const host = url.hostname.replace(/^\[|\]$/g, "");
-    const addresses =
-        net.isIP(host)
-            ? [{ address: host }]
-            : await dns.promises.lookup(host, { all: true, verbatim: true });
-
-    if (addresses.length === 0 || addresses.some(entry => privateAddress(entry.address))) {
-        throw Object.assign(
-            new Error(`${host} is a private or local address; set DASHBOARD_PRIVATE_SOURCES to allow it`),
-            { status: 403 }
-        );
+    const ip = net.isIP(host);
+    if (ip) {
+        if (allowPrivate || publicAddress(host)) return { address: host, family: ip };
+    } else {
+        const addresses = await new Promise((resolve, reject) => {
+            const subscription = addAbortListener(signal, () => reject(signal.reason));
+            Promise.resolve().then(() => lookup(host, { all: true, verbatim: true })).then(resolve, reject)
+                .finally(() => subscription[Symbol.dispose]());
+        });
+        if (addresses.length && addresses.every(({ address, family }) =>
+            net.isIP(address) && family === net.isIP(address) && (allowPrivate || publicAddress(address)))) {
+            return addresses[0];
+        }
     }
+    throw new Error(`${host} is not an allowed address; check DASHBOARD_PRIVATE_SOURCES`);
+}
+
+function pinnedLookup({ address, family }) {
+    return (_host, options, callback) => {
+        if (options.all) callback(null, [{ address, family }]);
+        else callback(null, address, family);
+    };
+}
+
+function requestResponse(url, address, signal) {
+    const transport = url.protocol === "https:" ? https : http;
+    return new Promise((resolve, reject) => {
+        /* Only the socket address changes. The original URL supplies Host and TLS identity. */
+        const request = transport.get(url, {
+            agent: false,
+            lookup: pinnedLookup(address),
+            headers: { accept: "application/json", "user-agent": "structured-ai-dashboard" },
+            rejectUnauthorized: true,
+            signal
+        }, resolve);
+        request.on("error", reject);
+    });
 }
 
 
@@ -118,25 +133,17 @@ function extract(widget, body) {
 
 async function readLimited(response) {
 
-    const declared = Number(response.headers.get("content-length"));
-
+    const declared = Number(response.headers["content-length"]);
     if (Number.isFinite(declared) && declared > LIMITS.bytes) {
         throw new Error("the source answered with more than 1 MB");
     }
 
-    const reader = response.body.getReader();
     const chunks = [];
     let size = 0;
-
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.length;
-        if (size > LIMITS.bytes) {
-            await BestEffort.settle(reader.cancel());
-            throw new Error("the source answered with more than 1 MB");
-        }
-        chunks.push(Buffer.from(value));
+    for await (const chunk of response) {
+        size += chunk.length;
+        if (size > LIMITS.bytes) throw new Error("the source answered with more than 1 MB");
+        chunks.push(chunk);
     }
 
     return Buffer.concat(chunks).toString("utf8");
@@ -149,33 +156,31 @@ async function load(widget, options = {}) {
         return { ok: true, values: [], fetched_at: null };
     }
 
-    const key = `${widget.id}\n${widget.source.url}\n${JSON.stringify(widget.fields)}\n${widget.items || ""}`;
-    const cached = cache.get(key);
+    const allowPrivate = options.allowPrivate === true;
+    const key = JSON.stringify([allowPrivate, widget.id, widget.source.url, widget.display, widget.limit, widget.fields, widget.items]);
     const now = Date.now();
-
-    if (!options.force && cached && now - cached.at < cached.ttl) {
-        return cached.result;
-    }
-
-    const url = new URL(widget.source.url);
+    const signal = AbortSignal.timeout(LIMITS.timeoutMs);
+    let cached;
     let result;
+    let response;
+    let address;
 
     try {
-
-        await assertPublic(url, options.allowPrivate === true);
-
-        const response = await (options.fetch || fetch)(url, {
-            redirect: "manual",
-            headers: { accept: "application/json", "user-agent": "structured-ai-dashboard" },
-            signal: AbortSignal.timeout(LIMITS.timeoutMs)
-        });
-
-        if (response.status >= 300 && response.status < 400) {
-            throw new Error(`the source redirected (${response.status}); use the final URL`);
+        const url = new URL(widget.source.url);
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+            throw new Error("the source requires an HTTP(S) URL without credentials");
         }
-
-        if (!response.ok) {
-            throw new Error(`the source answered ${response.status}`);
+        address = await approvedAddress(url, { allowPrivate, lookup: options.lookup || dns.promises.lookup, signal });
+        signal.throwIfAborted();
+        const candidate = cache.get(key);
+        if (candidate?.address === address.address) cached = candidate;
+        if (!options.force && cached && now - cached.at < cached.ttl) return cached.result;
+        response = await (options.request || requestResponse)(url, address, signal);
+        if (response.statusCode >= 300 && response.statusCode < 400) {
+            throw new Error(`the source redirected (${response.statusCode}); use the final URL`);
+        }
+        if (!(response.statusCode >= 200 && response.statusCode < 300)) {
+            throw new Error(`the source answered ${response.statusCode}`);
         }
 
         let body;
@@ -190,12 +195,14 @@ async function load(widget, options = {}) {
 
     } catch (error) {
 
-        const message = error.name === "TimeoutError" ? "the source did not answer in time" : error.message;
+        const message = signal.aborted ? "the source did not answer in time" : error.message;
 
         /* a failed refresh keeps showing the last good values */
         result = cached && cached.result.ok
             ? { ...cached.result, stale: true, error: message }
             : { ok: false, error: message, fetched_at: new Date(now).toISOString() };
+    } finally {
+        response?.destroy();
     }
 
     /* a failure is retried after a minute, not after the whole interval */
@@ -203,7 +210,8 @@ async function load(widget, options = {}) {
         ? widget.source.refresh * 1000
         : Math.min(widget.source.refresh, 60) * 1000;
 
-    cache.set(key, { at: now, ttl, result });
+    if (address) cache.set(key, { at: now, ttl, result, address: address.address });
+    else cache.delete(key);
 
     if (cache.size > 200) {
         cache.delete(cache.keys().next().value);
@@ -216,5 +224,7 @@ async function load(widget, options = {}) {
 module.exports = {
     pick,
     extract,
-    load
+    load,
+    publicAddress,
+    pinnedLookup
 };

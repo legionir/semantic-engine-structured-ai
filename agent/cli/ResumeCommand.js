@@ -19,6 +19,8 @@
 */
 
 const SessionResume = require("../persistence/SessionResume");
+const RunLock = require("../persistence/RunLock");
+const { requireTarget, restrict } = require("../runtime/RunProjectAccess");
 
 
 function roots(runtime, options) {
@@ -46,7 +48,31 @@ async function runResume(runtime, options, { fail, write = text => process.stdou
         fail(options.resumeId ? `no stored conversation ${options.resumeId}` : "no stored conversation to resume");
     }
 
-    const { session, root } = found;
+    const { root } = found;
+    const projectId = options.project || found.session.project_id || null;
+    const storageRoot = root || runtime.sessions.defaultRoot();
+    const context = runtime.resolveRunProjectContext(projectId ? { projectId } : {});
+    let release;
+    try {
+        release = RunLock.acquireRoots([context?.dataRoot || storageRoot, storageRoot], { owner: "cli" });
+    } catch (error) {
+        if (error.code !== "RUN_LOCKED") throw error;
+        process.stderr.write(`\nagent: resume blocked\n${error.message}\n`);
+        return { session: found.session, action: null, error: { code: error.code, message: error.message } };
+    }
+    try {
+        const session = runtime.sessions.loadSession(found.session.id, root);
+        if (!session || session.updated_at !== found.session.updated_at || session.project_id !== found.session.project_id) {
+            fail(`conversation ${found.session.id} changed; select it again before resuming`);
+        }
+        return await resumeLocked(runtime, options, { fail, write, session, root, projectId });
+    } finally {
+        release();
+    }
+}
+
+
+async function resumeLocked(runtime, options, { fail, write, session, root, projectId }) {
     const message = options.positional.join(" ").trim();
     const cutOff = SessionResume.wasCutOff(session.status);
 
@@ -59,7 +85,9 @@ async function runResume(runtime, options, { fail, write = text => process.stdou
             ? SessionResume.resumeTask(session, message)
             : message;
 
-    const projectId = options.project || session.project_id || null;
+    const savedAccess = session.project_access || null;
+    const projectAccess = savedAccess || (!Object.hasOwn(session, "project_access") ? restrict(projectId) : null);
+    if (savedAccess && (projectId || savedAccess.projectId)) requireTarget(savedAccess, projectId);
     const history = Array.isArray(session.history) ? session.history : [];
     const turnId = `turn-${Date.now()}-cli`;
 
@@ -81,6 +109,7 @@ async function runResume(runtime, options, { fail, write = text => process.stdou
                 task,
                 turn_id: turnId,
                 history,
+                project_access: projectAccess,
                 ...(projectId ? { projectId } : {})
             });
 
@@ -101,6 +130,7 @@ async function runResume(runtime, options, { fail, write = text => process.stdou
     }
 
     session.history = history;
+    session.project_access = projectAccess;
     session.status = error ? "failed" : "done";
     session.turns = session.messages.filter(item => item.role === "user").length;
 

@@ -8,6 +8,8 @@
 | or updating templates.
 */
 
+import { state, touch } from "./store.js";
+import { notify } from "../ui/notify.js";
 import { el } from "./console-core.js";
 import { writeTaskDraft } from "./composer-controller.js";
 import {
@@ -39,12 +41,11 @@ export function applyTemplateToComposer(template) {
         field.dispatchEvent(new Event("input", { bubbles: true }));
         field.focus();
     }
-    if (template.mode) {
-        const modeSelect = el("approvalMode");
-        if (modeSelect && modeSelect.value !== template.mode) {
-            modeSelect.value = template.mode;
-            modeSelect.dispatchEvent(new Event("change", { bubbles: true }));
-        }
+    if (template.mode === "plan") {
+        state.composerPlanMode = true;
+        touch("header", "composer");
+    } else if (template.mode && (state.composerPlanMode || template.mode !== state.approvalMode)) {
+        notify(`Template loaded. Its suggested approval mode (${template.mode}) was not applied. Review the current mode before sending.`);
     }
     if (template.effort) {
         const effortSelect = el("taskEffort");
@@ -334,7 +335,7 @@ function renderTemplatesModalBody(container, modalHandle) {
             if (template.mode) {
                 const modeChip = document.createElement("span");
                 modeChip.className = "chip template-item-meta";
-                modeChip.textContent = `mode: ${template.mode}`;
+                modeChip.textContent = template.mode === "plan" ? "mode: plan only" : `suggested approval: ${template.mode}`;
                 itemHead.appendChild(modeChip);
             }
             if (template.effort) {

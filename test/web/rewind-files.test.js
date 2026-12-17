@@ -196,6 +196,22 @@ async function main() {
             assert.deepStrictEqual(userTexts(await state()), ["write notes.txt first", "write notes.txt fifth"]);
         });
 
+        await test("a conflict in an older run prevents all writes during multi-run preflight", async () => {
+            const older = "write notes.txt sixth";
+            const newer = "write extra.txt independent";
+            await run(older);
+            const current = await run(newer);
+            fs.writeFileSync(path.join(WORKSPACE, "notes.txt"), "preserve this later edit\n");
+            const refused = await api("POST", "/api/rewind", { turn_id: turnOf(current, older), restore_files: true });
+            assert.equal(refused.status, 409);
+            assert.equal(refused.body.code, "SNAPSHOT_CONFLICT");
+            assert.deepEqual(refused.body.restored_runs, []);
+            assert.equal(refused.body.restore_incomplete, false);
+            assert.equal(notes(), "preserve this later edit\n");
+            assert.equal(read(extra), "independent\n", "the newer run was not reverted before the older conflict was seen");
+            assert.ok(userTexts(await state()).includes(newer));
+        });
+
     } finally {
         await web.close();
         await new Promise(resolve => model.close(resolve));

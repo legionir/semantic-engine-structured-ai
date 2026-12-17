@@ -1,10 +1,38 @@
 "use strict";
 
 const ProcessEnv = require("../config/ProcessEnvironment");
+const { budgetStop } = require("./HeadlessOutput");
+
+function runOptionsFor(options) {
+    return {
+        ...(options.project ? { projectId: options.project } : {}),
+        ...(options.planMode ? { plan_mode: true } : {}),
+        ...(options.goal ? { goal: options.goal } : {}),
+        ...(options.maxCost !== undefined ? { max_cost_usd: options.maxCost } : {})
+    };
+}
+
+function runOptionConflict(options) {
+    const runFlags = [options.planMode && "--plan", options.goal && "--goal", options.maxCost !== undefined && "--max-cost"].filter(Boolean);
+    const other = [
+        [options.serve, "--serve"], [options.interactive, "--interactive"], [options.discussion, "--discussion"],
+        [options.review, "review"], [options.resume, "resume"], [options.doctor, "doctor"], [options.migrate, "--migrate"],
+        [options.trust, "--trust"], [options.untrust, "--untrust"], [options.listTrusted, "--list-trusted"],
+        [options.listTools, "--list-tools"], [options.listAgents, "--list-agents"], [options.listPolicy, "--list-policy"],
+        [options.positional?.[0] === "mcp-serve", "mcp-serve"]
+    ].find(([active]) => active)?.[1];
+    if (other && (options.untilDone || runFlags.length)) return `${[...(options.untilDone ? ["--until-done"] : []), ...runFlags].join(", ")} cannot be combined with ${other}`;
+    if (options.untilDone && options.planMode) return "--until-done cannot be combined with --plan, which does not execute plan steps";
+    if (options.untilDone && (options.json || options.jsonSchema)) return "--until-done cannot be combined with --json or --json-schema";
+    if (options.maxCycles !== undefined && (!options.untilDone || !Number.isSafeInteger(options.maxCycles) || options.maxCycles <= 0)) {
+        return "--max-cycles requires --until-done and a positive integer";
+    }
+    return null;
+}
 
 /* CLI listing, auto-run cycles, and discussion workflows. */
 
-function createCliWorkflows({ EXIT, fail, readStdin, fs, path }) {
+function createCliWorkflows({ EXIT, fail, readStdin, fs, path, loadDiscussion = () => require("../discussion") }) {
 function printCatalogue(runtime, options) {
 
     const {
@@ -103,154 +131,64 @@ function printCatalogue(runtime, options) {
 
 async function runUntilDone(runtime, options, task) {
 
-    const maxCycles =
-        options.maxCycles ||
-        runtime.settings.get("MAX_AUTO_CYCLES");
+    const maxCycles = options.maxCycles ?? runtime.settings.get("MAX_AUTO_CYCLES");
+    const runOptions = runOptionsFor(options);
+    const project = runOptions.projectId ? runtime.resolveRunProjectContext(runOptions) : null;
+    const plan = () => project
+        ? runtime.runWithProject(project, () => runtime.currentPlanSummary())
+        : runtime.currentPlanSummary();
+    const signatureOf = summary => summary.exists ? `${summary.steps}:${summary.done}:${summary.blocked}` : "none";
 
     let stopped = false;
+    const stop = () => {
+        stopped = true;
+        process.stderr.write("\nagent: stopping after the current run\n");
+        runtime.cancelRun("operator stop");
+    };
+    process.on("SIGINT", stop);
 
-    process.on(
-        "SIGINT",
-        () => {
+    try {
+        for (let cycle = 1; cycle <= maxCycles; cycle++) {
+            if (stopped) return EXIT.INTERRUPTED;
 
-            process.stderr.write(
-                "\nagent: stopping after the current run\n"
-            );
+            const before = plan();
+            if (before.error) throw new Error(`could not read the plan: ${before.error}`);
+            process.stderr.write(`\nagent: cycle ${cycle}${before.exists ? `, ${before.done}/${before.steps} steps done` : ", no plan yet"}\n`);
 
-            stopped = true;
-
-            runtime.cancelRun("operator stop");
-        }
-    );
-
-    /*
-    | The same progress signature the console uses: a cycle counts as
-    | progress when a step finishes, a step is added, or one becomes
-    | blocked, not only when done increases.
-    */
-
-    const signatureOf = summary =>
-        summary.exists
-            ? `${summary.steps}:${summary.done}:${summary.blocked}`
-            : "none";
-
-    let lastSignature = null;
-
-    for (
-        let cycle = 1;
-        cycle <= maxCycles;
-        cycle++
-    ) {
-
-        if (stopped) {
-            break;
-        }
-
-        const before =
-            runtime.currentPlanSummary();
-
-        if (
-            before.exists &&
-            before.complete
-        ) {
-
-            process.stdout.write(
-                `\nagent: the plan is complete, ${before.done} of ${before.steps} steps done\n`
-            );
-
-            return EXIT.SUCCESS;
-        }
-
-        process.stderr.write(
-            `\nagent: cycle ${cycle}${
-                before.exists
-                    ? `, ${before.done}/${before.steps} steps done`
-                    : ", no plan yet"
-            }\n`
-        );
-
-        try {
-
-            const action =
-                await runtime.runAgent({
-                    task:
-                        cycle === 1
-                            ? task
-                            : "Continue the plan: read it, take the next open step, verify it, and record the result.",
-
-                    ...(options.project
-                        ? { projectId: options.project }
-                        : {})
-                });
-
-            if (
-                action.error &&
-                action.error.code === "NEEDS_INPUT"
-            ) {
-
-                process.stdout.write(
-                    `\nagent: input needed, ${action.error.message}\n`
-                );
-
-                return EXIT.FAILED;
+            const action = await runtime.runAgent({
+                ...runOptions,
+                task: cycle === 1 ? task : "Continue the plan: read it, take the next open step, verify it, and record the result."
+            });
+            if (stopped) return EXIT.INTERRUPTED;
+            if (budgetStop(action)) {
+                process.stderr.write(`\nagent: cycle ${cycle} stopped at its budget${action.stop_reason ? ` (${action.stop_reason})` : ""}\n`);
+                return EXIT.BUDGET;
+            }
+            if (action?.stop_reason && runtime.isRunCancelled()) return EXIT.INTERRUPTED;
+            if (!action?.response || action.error || action.wind_down || action.stop_reason) {
+                const reason = action?.error?.message || action?.error || action?.stop_reason || "run returned no final response";
+                throw new Error(`cycle ${cycle} failed: ${reason}`);
             }
 
-        } catch (error) {
-
-            if (runtime.isRunCancelled()) {
-                break;
+            const after = plan();
+            if (after.error) throw new Error(`could not read the plan: ${after.error}`);
+            if (!after.exists) throw new Error("no plan to continue or verify as complete");
+            if (after.complete) {
+                process.stdout.write(`\nagent: the plan is complete, ${after.done} of ${after.steps} steps done\n`);
+                return EXIT.SUCCESS;
             }
-
-            process.stderr.write(
-                `\nagent: cycle ${cycle} failed, ${error.message}\n`
-            );
-
-            return EXIT.FAILED;
+            if (signatureOf(after) === signatureOf(before)) throw new Error("the plan did not move in this cycle, stopping to avoid spinning");
+            if (cycle === maxCycles) throw new Error(`cycle limit reached with ${after.done} of ${after.steps} steps done`);
         }
-
-        const after =
-            runtime.currentPlanSummary();
-
-        if (!after.exists) {
-
-            /* nothing to continue from */
-            return EXIT.SUCCESS;
-        }
-
-        if (after.complete) {
-
-            process.stdout.write(
-                `\nagent: the plan is complete, ${after.done} of ${after.steps} steps done\n`
-            );
-
-            return EXIT.SUCCESS;
-        }
-
-        const signature =
-            signatureOf(after);
-
-        if (signature === lastSignature) {
-
-            process.stderr.write(
-                "\nagent: the plan did not move in this cycle, stopping to avoid spinning\n"
-            );
-
-            return EXIT.FAILED;
-        }
-
-        lastSignature = signature;
+        throw new Error("no cycles ran");
+    } catch (error) {
+        process.stderr.write(`\nagent: ${error.message}\n`);
+        if (stopped) return EXIT.INTERRUPTED;
+        if (budgetStop(error)) return EXIT.BUDGET;
+        return runtime.isRunCancelled() ? EXIT.INTERRUPTED : EXIT.FAILED;
+    } finally {
+        process.removeListener("SIGINT", stop);
     }
-
-    const final =
-        runtime.currentPlanSummary();
-
-    process.stdout.write(
-        `\nagent: stopped with ${final.done || 0} of ${final.steps || 0} steps done\n`
-    );
-
-    return stopped
-        ? EXIT.INTERRUPTED
-        : EXIT.SUCCESS;
 }
 
 
@@ -310,7 +248,7 @@ async function runDiscussion(runtime, options) {
         PERSONAS,
         transcriptRepository
     } =
-        require(path.join(REPO_ROOT, "agent", "discussion"));
+        loadDiscussion();
 
     const available = PERSONAS.map(persona => persona.id);
 
@@ -348,7 +286,7 @@ async function runDiscussion(runtime, options) {
 
     const discussionDataRoot =
         projectContext?.dataRoot ||
-        require(path.join(REPO_ROOT, "agent", "persistence", "DataRoot")).defaultDataRoot();
+        require("../persistence/DataRoot").defaultDataRoot();
 
     const workspaceContext =
         projectContext
@@ -494,4 +432,4 @@ async function runDiscussion(runtime, options) {
     return { printCatalogue, runUntilDone, runDiscussion };
 }
 
-module.exports = { createCliWorkflows };
+module.exports = { createCliWorkflows, runOptionsFor, runOptionConflict };

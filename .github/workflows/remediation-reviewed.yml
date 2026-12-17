@@ -1,0 +1,73 @@
+name: Remediation reviewed checks
+
+on:
+  push:
+    branches: [fix/repository-audit-2026-12-13]
+
+permissions:
+  contents: read
+
+jobs:
+  reviewed:
+    name: Reviewed synthetic checks (Linux, Node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NODE_IMAGE: node:22.24.0-bookworm@sha256:a9d1a8d55c021ed343f07bf360b214da01a663c00e1ea1ab925e64b296611a31
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Prepare clean source and dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          root="$RUNNER_TEMP/remediation-reviewed"
+          mkdir -p "$root/source" "$root/deps"
+          git archive "$GITHUB_SHA" | tar -x -C "$root/source"
+          cp "$root/source/package.json" "$root/source/package-lock.json" "$root/deps/"
+          mkdir -p "$root/source/node_modules"
+          docker pull "$NODE_IMAGE"
+          docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev \
+            --mount "type=bind,src=$root/deps,dst=/deps" --workdir /deps \
+            --env HOME=/tmp --env npm_config_cache=/tmp/npm \
+            "$NODE_IMAGE" npm ci --ignore-scripts --omit=optional --no-audit --no-fund
+      - name: Run only approved fixtures without network access
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/remediation-reviewed"
+          docker run --rm --network=none --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges --pids-limit=256 --memory=3g \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,mode=1777 \
+            --mount "type=bind,src=$root/source,dst=/src,readonly" \
+            --mount "type=bind,src=$root/deps/node_modules,dst=/src/node_modules,readonly" \
+            --workdir /src "$NODE_IMAGE" bash -ceu '
+              scratch=$(mktemp -d)
+              mkdir -p "$scratch/home" "$scratch/tmp" "$scratch/data"
+              exec env -i PATH="$PATH" HOME="$scratch/home" TMPDIR="$scratch/tmp" \
+                STRUCTURED_AI_DATA_HOME="$scratch/data" STRUCTURED_AI_ROOT="$scratch/data" \
+                AGENT_ENV_FILE=none CI=true LANG=C.UTF-8 GIT_CONFIG_NOSYSTEM=1 \
+                GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 PROCESS_SANDBOX_MODE=deny \
+                bash -ceu '\''
+                  npm run check
+                  npm run lint
+                  node ci/env-example.js --check
+                  node ci/visual/contrast-check.js
+                  for fixture in \
+                    test/ci/workflows.test.js \
+                    test/ci/contrast-check.test.js \
+                    test/cli/workflows.test.js \
+                    test/providers/bounded-streams.test.js \
+                    test/projects/project-continue.test.js \
+                    test/persistence/run-lock.test.js \
+                    test/runtime/process-recovery.test.js \
+                    test/web/interrupted-resume.test.js
+                  do
+                    printf "\n== %s ==\n" "$fixture"
+                    timeout --kill-after=5 60 node "$fixture"
+                  done
+                '\''
+            '

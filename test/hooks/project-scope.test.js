@@ -46,6 +46,7 @@ writeHooks(B, ["b-hook"]);
 
 process.env.WORKSPACE_ROOT = DEFAULT_WS;
 process.env.STRUCTURED_AI_DATA_HOME = DATA_HOME;
+process.env.STRUCTURED_AI_TRUST_FILE = path.join(DATA_HOME, "test-workspace-trust.json");
 process.env.AGENT_VERBOSE = "0";
 
 const REPO = path.resolve(__dirname, "..", "..");
@@ -78,6 +79,8 @@ const ids = config => config.before_task.map(hook => hook.id);
 
 async function main() {
 
+    const trust = require(path.join(REPO, "agent", "projects", "WorkspaceTrust"));
+    for (const root of [DEFAULT_WS, A, B]) trust.trust(root);
     const loader = new HookLoader();
 
     await test("each project loads only its own hooks", () => {

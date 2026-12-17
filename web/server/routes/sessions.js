@@ -21,6 +21,7 @@ module.exports = async function SessionsRoutes(shared, request) {
 
     const {
         activateSession,
+        readSessionReplay,
         calls,
         conversations,
         runtime,
@@ -367,21 +368,22 @@ module.exports = async function SessionsRoutes(shared, request) {
             return true;
         }
 
-        saveSession();
-
-        const opened = activateSession(id, location.root);
-
-        if (!opened) {
-
-            sendJson(res, 404, {
-                error: "unknown session"
-            });
-
+        const previous = state.session;
+        const previousTurn = state.currentTurnId;
+        if (previous.id === id) saveSession();
+        const source = previous.id === id ? sessions.loadSession(id, location.root) || stored : stored;
+        const replay = await readSessionReplay(source, location.root);
+        const current = sessions.loadSession(id, location.root);
+        if (state.status === "running" || state.session !== previous || state.currentTurnId !== previousTurn ||
+            !current || current.updated_at !== source.updated_at) {
+            sendJson(res, 409, { error: "the conversation changed while it was being opened; try again" });
             return true;
         }
+        if (previous.id !== id) saveSession();
+        const opened = activateSession(current, location.root, replay);
 
         sendJson(res, 200, {
-            session: opened
+            session: { ...opened, events: replay }
         });
 
         return true;

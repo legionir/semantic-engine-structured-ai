@@ -397,6 +397,8 @@ class BedrockProvider extends LLMProvider {
             }
         }
 
+        if (!stop) throw new ProviderError(`${this.name} stream ended without a terminal response`, { code: "incomplete_stream", retryable: true });
+
         const present = blocks.filter(Boolean);
 
         return chatResponse({

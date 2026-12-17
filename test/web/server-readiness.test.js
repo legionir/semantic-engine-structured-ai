@@ -251,26 +251,17 @@ async function main() {
         assert.equal((await api("GET", "/api/project-clones/clone-nope")).status, 404);
     });
 
-    await test("a token reaches git as a header and is stored nowhere", async () => {
-
-        process.env.GIT_CLONE_TOKEN = "tok-secret-123";
-
+    await test("public clone leaves configured operator credentials unused", async () => {
+        process.env.GIT_CLONE_TOKEN = "test-only-token";
         try {
-
             const before = authorizations.length;
-            const started = await api("POST", "/api/project-clones", { url: `${gitBase}/repo.git`, folder: "with-token" });
+            const started = await api("POST", "/api/project-clones", { url: `${gitBase}/repo.git`, folder: "public-clone" });
+            assert.equal(started.status, 202);
             const job = await finished(started.body.job.id);
-
             assert.equal(job.status, "succeeded", job.error);
-            assert.equal(job.credentials, "GIT_CLONE_TOKEN");
-            assert.ok(!JSON.stringify(job).includes("tok-secret-123"), "not in the job");
-
-            const sent = authorizations.slice(before).filter(Boolean);
-            assert.ok(sent.length > 0, "an Authorization header was sent");
-            assert.equal(Buffer.from(sent[0].replace(/^Basic /, ""), "base64").toString(), "x-access-token:tok-secret-123");
-
-            assert.ok(!fs.readFileSync(path.join(job.path, ".git", "config"), "utf8").includes("tok-secret"), "not in .git/config");
-
+            assert.equal(job.credentials, null);
+            assert.ok(authorizations.length > before);
+            assert.ok(authorizations.slice(before).every(value => value === null));
         } finally {
             delete process.env.GIT_CLONE_TOKEN;
         }

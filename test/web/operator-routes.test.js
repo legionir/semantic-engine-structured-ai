@@ -245,7 +245,10 @@ async function main() {
         assert.match(download.headers.get("content-disposition"), /attachment; filename="structured-ai-log-.*\.jsonl"/);
         assert.match(String(download.body), /route probe failure/);
 
-        assert.equal((await call("DELETE", "/api/logs")).status, 200);
+        const { generation, last_id } = (await call("GET", "/api/logs")).body.summary;
+        logs.warn("run", "newer clear fixture");
+        assert.equal((await call("DELETE", `/api/logs?through=${last_id}&generation=${generation}`)).status, 200);
+        assert.ok((await call("GET", "/api/logs")).body.entries.some(entry => entry.message === "newer clear fixture"));
         assert.equal((await call("GET", "/api/logs?q=route%20probe")).body.entries.length, 0);
         assert.equal((await call("PUT", "/api/logs")).status, 405);
     });

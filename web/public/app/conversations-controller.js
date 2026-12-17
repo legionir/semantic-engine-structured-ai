@@ -59,7 +59,7 @@ export function conversationChanges(before, after) {
         }
 
         if (old.status === "running" && item.status !== "running" && item.status !== "idle") {
-            changes.push({ item, kind: item.status === "done" ? "done" : item.status === "cancelled" ? "cancelled" : "failed" });
+            changes.push({ item, kind: ["done", "planned"].includes(item.status) ? "done" : item.status === "cancelled" ? "cancelled" : "failed" });
         }
 
         if ((item.pending_approvals || 0) > (old.pending_approvals || 0)) {

@@ -11,13 +11,20 @@
 |--------------------------------------------------------------------------
 */
 
+const MAX_STREAM_BYTES = 32 * 1024 * 1024;
+const MAX_LINE_CHARS = 2 * 1024 * 1024;
+
 async function* readLines(chunks) {
 
     const decoder = new TextDecoder("utf-8");
 
     let buffer = "";
+    let bytes = 0;
 
     for await (const chunk of chunks) {
+
+        bytes += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.byteLength;
+        if (bytes > MAX_STREAM_BYTES) throw new Error("provider stream exceeded the byte limit");
 
         buffer +=
             typeof chunk === "string"
@@ -28,6 +35,7 @@ async function* readLines(chunks) {
 
         while ((index = buffer.indexOf("\n")) !== -1) {
 
+            if (index > MAX_LINE_CHARS) throw new Error("provider stream line exceeded the limit");
             let line = buffer.slice(0, index);
 
             buffer = buffer.slice(index + 1);
@@ -38,6 +46,7 @@ async function* readLines(chunks) {
 
             yield line;
         }
+        if (buffer.length > MAX_LINE_CHARS) throw new Error("provider stream line exceeded the limit");
     }
 
     buffer += decoder.decode();
@@ -52,6 +61,7 @@ async function* readSse(chunks) {
 
     let event = "";
     let data = [];
+    let dataLength = 0;
 
     for await (const line of readLines(chunks)) {
 
@@ -63,6 +73,7 @@ async function* readSse(chunks) {
 
             event = "";
             data = [];
+            dataLength = 0;
 
             continue;
         }
@@ -84,6 +95,8 @@ async function* readSse(chunks) {
         if (field === "event") {
             event = value;
         } else if (field === "data") {
+            dataLength += value.length + 1;
+            if (dataLength > MAX_LINE_CHARS) throw new Error("provider stream event exceeded the limit");
             data.push(value);
         }
     }

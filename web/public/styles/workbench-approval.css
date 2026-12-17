@@ -94,7 +94,7 @@
 .step.retry .step-mark { border-color: var(--s-warn); color: var(--s-warn); }
 .step.running .step-mark { border-color: var(--s-accent); border-top-color: transparent; animation: step-spin 1s linear infinite; }
 @keyframes step-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .step.running .step-mark { animation: none; border-top-color: var(--s-accent); } }
+html[data-effective-motion="reduced"] .step.running .step-mark { animation: none; border-top-color: var(--s-accent); }
 
 .step-body {
   display: flex;

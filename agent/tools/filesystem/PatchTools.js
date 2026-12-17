@@ -275,6 +275,27 @@ function prepareFile(file, context, declaredPaths) {
 }
 
 
+function sameRevision(a, b) {
+    return b && a.ino === b.ino && a.dev === b.dev && a.mtimeNs === b.mtimeNs && a.size === b.size && a.mode === b.mode;
+}
+
+
+function createExclusive(target, bytes, mode = 0o666) {
+    /* Stage first, then link without replacing an existing path. The
+       revision describes our staged inode, not some later writer's. */
+    const temp = path.join(path.dirname(target), `.patch-${require("crypto").randomUUID()}`);
+    try {
+        fs.writeFileSync(temp, bytes, { flag: "wx", mode });
+        if (mode !== 0o666) BestEffort.setMode(temp, mode);
+        const stat = fs.lstatSync(temp, { bigint: true });
+        fs.linkSync(temp, target);
+        return stat;
+    } finally {
+        BestEffort.removeFile(temp);
+    }
+}
+
+
 async function applyPatch(args = {}, context) {
 
     const ctx = PathBoundary.bound(context);
@@ -313,39 +334,47 @@ async function applyPatch(args = {}, context) {
         "before apply_patch"
     );
 
+    const written = [];
+    const verify = file => {
+        ctx.assertSafe(path.dirname(file.target), { rejectSymlinks: true });
+        const current = fs.lstatSync(file.target, { throwIfNoEntry: false });
+        if (file.operation === "add" ? current :
+            (!current?.isFile() || (current.mode & 0o777) !== file.mode ||
+             current.size !== file.originalBytes.length || !fs.readFileSync(file.target).equals(file.originalBytes))) {
+            throw new Error(`Patch target changed after validation: ${file.path}.`);
+        }
+    };
+    for (const file of prepared) verify(file);
     try {
         for (const file of prepared) {
-            if (file.operation === "add") {
-                try {
-                    fs.lstatSync(file.target);
-                    throw new Error(`Patch add target appeared after validation: ${file.path}.`);
-                } catch (error) {
-                    if (error.code !== "ENOENT") throw error;
-                }
-            } else if (!fs.readFileSync(file.target).equals(file.originalBytes)) {
-                throw new Error(`Patch target changed after validation: ${file.path}.`);
-            }
-        }
-        for (const file of prepared) {
+            verify(file);
             if (file.operation === "delete") {
                 fs.unlinkSync(file.target);
-                continue;
-            }
-            if (file.operation === "add") {
-                fs.writeFileSync(file.target, file.updatedBytes, { flag: "wx" });
-                continue;
-            }
-            AtomicFile.writeFile(file.target, file.updatedBytes);
-            if (file.mode !== null) {
-                /* Windows ACLs differ */
-                BestEffort.setMode(file.target, file.mode);
+                written.push({ file, revision: null });
+            } else {
+                const revision = file.operation === "add"
+                    ? createExclusive(file.target, file.updatedBytes)
+                    : AtomicFile.writeFile(file.target, file.updatedBytes, { mode: file.mode, returnRevision: true });
+                written.push({ file, revision });
             }
         }
     } catch (error) {
-        try {
-            checkpoints.undoCheckpoint(checkpoint.checkpoint_id, ctx);
-        } catch (rollbackError) {
-            error.message += `; checkpoint rollback failed: ${rollbackError.message}`;
+        for (const { file, revision } of written.reverse()) {
+            try {
+                ctx.assertSafe(path.dirname(file.target), { rejectSymlinks: true });
+                if (file.operation === "delete") {
+                    createExclusive(file.target, file.originalBytes, file.mode);
+                    continue;
+                }
+                const stat = fs.lstatSync(file.target, { bigint: true });
+                if (!stat.isFile() || !sameRevision(stat, revision) || !fs.readFileSync(file.target).equals(file.updatedBytes)) {
+                    throw new Error("file no longer matches the patch write");
+                }
+                if (file.operation === "add") fs.unlinkSync(file.target);
+                else AtomicFile.writeFile(file.target, file.originalBytes, { mode: file.mode });
+            } catch (rollbackError) {
+                error.message += `; rollback skipped for ${file.path}: ${rollbackError.message}`;
+            }
         }
         throw error;
     }

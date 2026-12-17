@@ -331,6 +331,15 @@ async function main() {
     const api = (method, url, body, headers = admin) =>
         raw(consolePort, method, url, { headers: { ...headers, ...(body ? json : {}) }, body: body ? JSON.stringify(body) : undefined });
 
+    async function signIn(token) {
+        const response = await api("POST", "/auth/login", { token }, {});
+        assert.strictEqual(response.status, 200);
+        return String(response.headers["set-cookie"]).split(";")[0];
+    }
+
+    const adminCookie = await signIn(server.token);
+    const scopedCookie = await signIn(SCOPED);
+
     await test("GET /api/preview is for the admin and lists the app's port", async () => {
 
         const overview = await api("GET", "/api/preview");
@@ -353,11 +362,11 @@ async function main() {
 
     await test("plan S1: path previews are off until the operator trusts them", async () => {
 
-        const signedIn = { cookie: `structured_ai_console=${server.token}` };
+        const signedIn = { cookie: adminCookie };
         const refused = await raw(consolePort, "GET", `/preview/${app.port}/`, { headers: signedIn });
         assert.strictEqual(refused.status, 403);
         assert.match(refused.text, /PREVIEW_PATH_TRUSTED/);
-        assert.match(await upgrade(consolePort, `/preview/${app.port}/hmr`, { Host: `127.0.0.1:${consolePort}`, Cookie: `structured_ai_console=${server.token}` }), /^HTTP\/1\.1 403/);
+        assert.match(await upgrade(consolePort, `/preview/${app.port}/hmr`, { Host: `127.0.0.1:${consolePort}`, Cookie: adminCookie }), /^HTTP\/1\.1 403/);
         assert.strictEqual((await api("POST", "/api/preview/links", { port: app.port, kind: "path" })).status, 409);
         assert.strictEqual((await api("GET", "/api/preview")).json.path, false);
         settings.set("PREVIEW_PATH_TRUSTED", true);
@@ -367,9 +376,9 @@ async function main() {
     await test("path mode: the signed-in admin gets the app under /preview/<port>/", async () => {
 
         assert.strictEqual((await raw(consolePort, "GET", `/preview/${app.port}/`)).status, 401);
-        assert.strictEqual((await raw(consolePort, "GET", `/preview/${app.port}/`, { headers: { cookie: `structured_ai_console=${SCOPED}` } })).status, 401, "a scoped token is not the admin");
+        assert.strictEqual((await raw(consolePort, "GET", `/preview/${app.port}/`, { headers: { cookie: scopedCookie } })).status, 401, "a scoped token is not the admin");
 
-        const signedIn = { cookie: `structured_ai_console=${server.token}; app_pref=1`, "x-console-token": server.token };
+        const signedIn = { cookie: `${adminCookie}; app_pref=1`, "x-console-token": server.token };
 
         const moved = await raw(consolePort, "GET", `/preview/${app.port}?a=1`, { headers: signedIn });
         assert.strictEqual(moved.status, 301);
@@ -403,7 +412,7 @@ async function main() {
             settings.reset("PREVIEW_PORTS");
         }
 
-        const handshake = await upgrade(consolePort, `/preview/${app.port}/hmr`, { Host: `127.0.0.1:${consolePort}`, Cookie: `structured_ai_console=${server.token}` });
+        const handshake = await upgrade(consolePort, `/preview/${app.port}/hmr`, { Host: `127.0.0.1:${consolePort}`, Cookie: adminCookie });
         assert.match(handshake, /^HTTP\/1\.1 101/);
         assert.strictEqual(app.seen.at(-1).url, "/hmr");
         assert.match(await upgrade(consolePort, `/preview/${app.port}/hmr`, { Host: `127.0.0.1:${consolePort}` }), /^HTTP\/1\.1 401/);

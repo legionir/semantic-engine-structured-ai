@@ -168,9 +168,8 @@ button.conversation-switch-trigger.attention { box-shadow: inset 0 0 0 1px var(-
 .conversation-tab .tab-queue { flex: 0 0 auto; font-family: var(--mono); font-size:var(--fs-xs); color: var(--s-accent); }
 .conversation-tab.attention { box-shadow: inset 0 0 0 1px var(--s-warn); }
 @keyframes tab-pulse { 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) {
-  .conversation-tab.running .tab-dot, .conversation-switch-trigger.running .tab-dot { animation: none; }
-}
+html[data-effective-motion="reduced"] .conversation-tab.running .tab-dot,
+html[data-effective-motion="reduced"] .conversation-switch-trigger.running .tab-dot { animation: none; }
 
 /* -- message queue (P1-04): what waits for the project's next turn */
 .message-queue-host:empty { display: none; }

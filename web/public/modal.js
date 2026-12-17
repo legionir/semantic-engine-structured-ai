@@ -21,6 +21,52 @@ const Modal = (() => {
 
     const stack = [];
     let modalTitleSeq = 0;
+    const madeInert = new Set();
+    let childObserver = null;
+
+    function topLayer() {
+        const layers = document.querySelectorAll("body > .modal-backdrop, body > .s-sheet-backdrop:not([data-sheet-exiting])");
+        return layers[layers.length - 1];
+    }
+
+    function syncBackground() {
+        const foreground = stack.length ? topLayer() : null;
+        if (foreground && !childObserver && typeof MutationObserver === "function") {
+            childObserver = new MutationObserver(syncBackground);
+            childObserver.observe(document.body, { childList: true });
+        } else if (!foreground && childObserver) {
+            childObserver.disconnect();
+            childObserver = null;
+        }
+        for (const node of madeInert) {
+            if (!foreground || node === foreground || !node.isConnected) {
+                if (!node.hasAttribute("data-sheet-exiting")) node.removeAttribute("inert");
+                madeInert.delete(node);
+            }
+        }
+        if (!foreground) return;
+        for (const node of document.body.children) {
+            if (node !== foreground && !node.hasAttribute("inert")) {
+                node.setAttribute("inert", "");
+                madeInert.add(node);
+            }
+        }
+    }
+
+    function focusable(dialog) {
+        return [...dialog.querySelectorAll("a[href], area[href], button, input, select, textarea, iframe, summary, [contenteditable='true'], [tabindex]")]
+            .filter(node => node.tabIndex >= 0 && !node.matches(":disabled, input[type='hidden']") &&
+                !node.closest("[hidden], [inert]") &&
+                (!node.ownerDocument.defaultView?.getComputedStyle ||
+                    node.ownerDocument.defaultView.getComputedStyle(node).visibility !== "hidden") &&
+                (node.offsetParent !== null || node.getClientRects().length > 0 ||
+                    node === dialog.ownerDocument.activeElement))
+            .sort((a, b) => (a.tabIndex || Infinity) - (b.tabIndex || Infinity));
+    }
+
+    function focusFirst(handle) {
+        (focusable(handle.element)[0] || handle.element).focus();
+    }
 
 
     function escape(value) {
@@ -119,6 +165,7 @@ const Modal = (() => {
         dialog.className =
             `modal modal-${size}${className ? ` ${className}` : ""}`;
 
+        dialog.tabIndex = -1;
         dialog.setAttribute("role", "dialog");
         dialog.setAttribute("aria-modal", "true");
 
@@ -171,8 +218,7 @@ const Modal = (() => {
 
         backdrop.appendChild(dialog);
 
-        const previouslyFocused =
-            document.activeElement;
+        let previouslyFocused = document.activeElement;
 
         /* A callback is application code. It must never be able to leave a
            modal in the internal stack or the page permanently scroll-locked
@@ -184,6 +230,10 @@ const Modal = (() => {
             element: dialog,
 
             backdrop,
+
+            replaceRestoreTarget: (removed, fallback) => {
+                if (removed.contains(previouslyFocused)) previouslyFocused = fallback;
+            },
 
             dismissible,
 
@@ -269,7 +319,9 @@ const Modal = (() => {
 
                 /* Remove the handle first. Even if a callback fails, a later
                    click must be able to open another modal. */
+                const ownedFocus = topLayer() === backdrop;
                 stack.splice(index, 1);
+                for (const openModal of stack) openModal.replaceRestoreTarget(backdrop, previouslyFocused);
 
                 try {
                     backdrop.remove();
@@ -278,15 +330,12 @@ const Modal = (() => {
                         document.body.classList.remove("modal-open");
                     }
 
-                    if (
-                        previouslyFocused &&
-                        typeof previouslyFocused.focus === "function"
-                    ) {
-                        try {
-                            previouslyFocused.focus();
-                        } catch {
-                            /* The borrowed focus target may have been removed. */
-                        }
+                    syncBackground();
+                    if (ownedFocus) {
+                        const next = top();
+                        if (previouslyFocused?.isConnected && !previouslyFocused.closest("[inert], [hidden]") &&
+                            (!next || next.element.contains(previouslyFocused))) previouslyFocused.focus();
+                        if (next && !next.element.contains(document.activeElement)) focusFirst(next);
                     }
                 }
 
@@ -337,14 +386,8 @@ const Modal = (() => {
 
         stack.push(handle);
 
-        const focusable =
-            dialog.querySelector(
-                "button, input, select, textarea, [tabindex]"
-            );
-
-        if (focusable && typeof focusable.focus === "function") {
-            focusable.focus();
-        }
+        syncBackground();
+        focusFirst(handle);
 
         return handle;
     }
@@ -402,11 +445,20 @@ const Modal = (() => {
 
         document.addEventListener("keydown", event => {
 
-            if (event.key === "Escape" && stack.length > 0) {
-
+            const handle = top();
+            if (!handle || topLayer() !== handle.backdrop || event.defaultPrevented) return;
+            if (event.key === "Escape") {
                 event.preventDefault();
-
                 closeTop("escape");
+                return;
+            }
+            if (event.key !== "Tab") return;
+            const nodes = focusable(handle.element);
+            const active = document.activeElement;
+            const index = nodes.indexOf(active);
+            if (index < 0 || (event.shiftKey ? index === 0 : index === nodes.length - 1)) {
+                event.preventDefault();
+                ((event.shiftKey ? nodes[nodes.length - 1] : nodes[0]) || handle.element).focus();
             }
 
         });

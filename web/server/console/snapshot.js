@@ -33,6 +33,17 @@ module.exports = function createSnapshot(shared) {
         state
     } = shared;
 
+    const approvalView = request => ({
+        id: request.id,
+        agent: request.agent,
+        tool: request.tool,
+        reason: request.reason,
+        risk: request.risk || null,
+        risk_reason: request.risk_reason || null,
+        arguments: request.arguments,
+        project_id: request.project_id || null
+    });
+
     function snapshot() {
 
         const context =
@@ -98,18 +109,7 @@ module.exports = function createSnapshot(shared) {
                 ).length,
 
             pending_approvals:
-                approvalStore.pendingValues().map(
-                    request => ({
-                        id: request.id,
-                        agent: request.agent,
-                        tool: request.tool,
-                        reason: request.reason,
-                        risk: request.risk || null,
-                        risk_reason: request.risk_reason || null,
-                        arguments: request.arguments,
-                        project_id: request.project_id || null
-                    })
-                ),
+                approvalStore.pendingValues().map(approvalView),
 
             /* the default workspace's own; a project's discussion is shown
                in that project (projectSnapshot) */
@@ -167,6 +167,13 @@ module.exports = function createSnapshot(shared) {
     }
 
 
+    function canReadProject(claims, projectId) {
+        return Boolean(projectId && consoleAuth.authorize(claims, {
+            projectId, permission: "project:read"
+        }).ok);
+    }
+
+
     function eventForClient(event, client) {
 
         if (!client) {
@@ -176,31 +183,21 @@ module.exports = function createSnapshot(shared) {
         const visibleOnProjectStream =
             runtime.events.visibleOnProjectStream;
 
-        const aggregateMetadata =
-            runtime.events.aggregateMetadata;
-
         if (client.projectId) {
+
+            if (client.claims && !consoleAuth.isAdmin(client.claims)) {
+                return event.project_id === client.projectId && canReadProject(client.claims, client.projectId)
+                    ? event : null;
+            }
 
             return typeof visibleOnProjectStream === "function"
                 ? visibleOnProjectStream(event, client.projectId)
                 : (event.project_id === client.projectId ? event : null);
         }
 
-        if (
-            client.claims &&
-            !consoleAuth.allowsAllProjects(client.claims)
-        ) {
-
-            if (
-                event.project_id &&
-                !consoleAuth.allowsProject(client.claims, event.project_id)
-            ) {
-                return null;
-            }
-
-            if (!event.project_id && typeof aggregateMetadata === "function") {
-                return aggregateMetadata(event);
-            }
+        if (client.claims && !consoleAuth.isAdmin(client.claims)) {
+            /* Scoped clients never receive console-wide event payloads. */
+            if (!canReadProject(client.claims, event.project_id)) return null;
         }
 
         return event;
@@ -209,70 +206,29 @@ module.exports = function createSnapshot(shared) {
 
     function snapshotFor(claims) {
 
-        const snap = snapshot();
-
-        /* the console's own conversation queues like a project's */
-        snap.queue = projectQueue.view(null);
-
-        if (!claims || consoleAuth.allowsAllProjects(claims)) {
-            return snap;
+        if (!claims || consoleAuth.isAdmin(claims)) {
+            return { ...snapshot(), queue: projectQueue.view(null) };
         }
 
-        const foregroundAllowed =
-            Boolean(state.projectId && consoleAuth.allowsProject(claims, state.projectId));
-
-        if (!foregroundAllowed) {
-            snap.status = "idle";
-            snap.task = null;
-            snap.answer = null;
-            snap.error = null;
-            snap.started_at = null;
-            snap.finished_at = null;
-            snap.workspace = null;
-            snap.limits = snap.limits ? { ...snap.limits, workspace_root: null } : snap.limits;
-            snap.cycles = 0;
-            snap.turns = 0;
-            snap.plan = null;
-            snap.discussion = null;
-            snap.session = null;
-            snap.messages = [];
-            snap.project = null;
-            snap.queue = null;
-        } else if (
-            snap.discussion &&
-            snap.discussion.project_id &&
-            !consoleAuth.allowsProject(claims, snap.discussion.project_id)
-        ) {
-            snap.discussion = null;
+        /* Allowlist, do not start with an admin snapshot. Its settings,
+           model, MCP inventory, workspace and default transcript are not
+           a project token's configuration, including wildcard tokens. */
+        const snap = {
+            status: "idle", task: null, answer: null, error: null,
+            started_at: null, finished_at: null, cycles: 0, turns: 0,
+            workspace: null, limits: { workspace_root: null },
+            plan: null, discussion: null, session: null, messages: [],
+            project: null, queue: null,
+            sessions: sessionsEnabled() ? sessions.listSessions() : [],
+            events: state.events.map(event => eventForClient(event, { claims })).filter(Boolean),
+            pending_approvals: approvalStore.pendingValues().map(approvalView),
+            conversations: conversations.list(),
+            interrupted: shared.interrupted ? shared.interrupted.list() : []
+        };
+        const own = item => canReadProject(claims, item.project_id);
+        for (const key of ["sessions", "pending_approvals", "conversations", "interrupted"]) {
+            snap[key] = snap[key].filter(own);
         }
-
-        snap.sessions =
-            snap.sessions.filter(
-                item =>
-                    item.project_id !== null &&
-                    consoleAuth.allowsProject(claims, item.project_id)
-            );
-
-        snap.events =
-            snap.events
-                .map(event => eventForClient(event, { claims }))
-                .filter(Boolean);
-
-        snap.pending_approvals =
-            snap.pending_approvals.filter(
-                item =>
-                    Boolean(item.project_id && consoleAuth.allowsProject(claims, item.project_id))
-            );
-
-        snap.conversations = conversationsFor(claims, snap.conversations);
-
-        snap.interrupted =
-            snap.interrupted.filter(
-                item =>
-                    item.project_id !== null &&
-                    consoleAuth.allowsProject(claims, item.project_id)
-            );
-
         return snap;
     }
 
@@ -280,13 +236,12 @@ module.exports = function createSnapshot(shared) {
     /* the conversations a token may see: its projects, never the default */
     function conversationsFor(claims, list = conversations.list()) {
 
-        if (!claims || consoleAuth.allowsAllProjects(claims)) {
+        if (!claims || consoleAuth.isAdmin(claims)) {
             return list;
         }
 
         return list.filter(item =>
-            item.project_id !== null &&
-            consoleAuth.allowsProject(claims, item.project_id)
+            canReadProject(claims, item.project_id)
         );
     }
 
@@ -301,7 +256,7 @@ module.exports = function createSnapshot(shared) {
 
         } catch {
 
-            return runtime.currentPlanView();
+            return null;
         }
     }
 
@@ -323,7 +278,8 @@ module.exports = function createSnapshot(shared) {
         };
 
         for (const event of conv ? conv.events : []) {
-            add(event);
+            const visible = eventForClient(event, client);
+            if (visible) add(visible);
         }
 
         for (const event of state.events) {
@@ -365,21 +321,30 @@ module.exports = function createSnapshot(shared) {
 
         snap.queue = projectQueue.view(projectId);
 
-        if (state.projectId !== projectId) {
+        const scoped = claims && !consoleAuth.isAdmin(claims);
+
+        if (scoped || state.projectId !== projectId) {
 
             let projectWorkspace = null;
             let projectRecord = null;
 
             try {
                 const projectCtx = runtime.resolveRunProjectContext({ projectId });
-                projectWorkspace = projectCtx ? projectCtx.workspaceRoot : null;
-                projectRecord = runtime.runWithProject(projectCtx, () => runtime.project.loadProject());
+                if (projectCtx) {
+                    projectWorkspace = projectCtx.workspaceRoot;
+                    if (scoped) {
+                        projectRecord = { id: projectCtx.projectId, name: projectCtx.projectName, rootPath: projectWorkspace };
+                    } else {
+                        projectRecord = runtime.runWithProject(projectCtx, () => runtime.project.loadProject());
+                    }
+                }
             } catch {
                 projectWorkspace = null;
                 projectRecord = null;
             }
 
             snap.workspace = projectWorkspace;
+            snap.workspace_dir = scoped ? projectWorkspace : snap.workspace_dir;
             snap.project = projectRecord;
             snap.limits = snap.limits ? { ...snap.limits, workspace_root: projectWorkspace } : snap.limits;
             /* the discussion on screen is this project's only */
@@ -387,7 +352,7 @@ module.exports = function createSnapshot(shared) {
         }
 
         const own =
-            conv && (conv.background || state.projectId !== projectId);
+            conv && (scoped || conv.background || state.projectId !== projectId);
 
         snap.conversation =
             own
@@ -399,7 +364,7 @@ module.exports = function createSnapshot(shared) {
         if (conv && !own) {
 
             snap.messages = conv.messages;
-        } else if (!conv && state.projectId !== projectId) {
+        } else if (!conv && (scoped || state.projectId !== projectId)) {
 
             Object.assign(snap, {
                 status: "idle",
@@ -431,7 +396,7 @@ module.exports = function createSnapshot(shared) {
                 session:
                     conv.session
                         ? sessions.summarise(conv.session)
-                        : (state.projectId === projectId ? snap.session : null)
+                        : (!scoped && state.projectId === projectId ? snap.session : null)
             });
         }
 

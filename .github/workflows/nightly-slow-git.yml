@@ -44,12 +44,17 @@ jobs:
           printf '#!/bin/sh\nsleep 0.4\nexec "%s" "$@"\n' "$real" > "$dir/git"
           chmod +x "$dir/git"
           echo "$dir" >> "$GITHUB_PATH"
+      - name: Allow the loopback-only test namespace
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - name: Run the suite
         env:
           TEST_TIME_SCALE: "4"
         run: |
           command -v git
-          node ci/run-tests.js --out out.txt --junit junit.xml
+          bash ci/test-network.sh node ci/run-tests.js --out out.txt --junit junit.xml
       - name: Upload output
         if: always()
         uses: actions/upload-artifact@v4

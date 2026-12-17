@@ -47,6 +47,14 @@ export const OUTCOMES = Object.freeze({
         explanation: "The run hit an error and ended early. Retry sends the same task again.",
         action: "Retry"
     },
+    unsaved: {
+        kind: "unsaved",
+        tone: "bad",
+        icon: "⚠",
+        label: "Conversation not saved",
+        explanation: "The run ended, but the conversation was not saved. Any actions it took may already have taken effect.",
+        action: null
+    },
     planned: {
         kind: "planned",
         tone: "ok",
@@ -64,6 +72,7 @@ export function outcomeOf(status, lastError = null) {
     if (status === "cancelled") return OUTCOMES.stopped;
     if (status === "planned") return OUTCOMES.planned;
     if (status !== "failed") return null;
+    if (lastError?.code === "CONVERSATION_SAVE_FAILED") return OUTCOMES.unsaved;
 
     /* a stop the operator asked for can settle as failed on the wire */
     if (lastError && lastError.cancelled) return OUTCOMES.stopped;
@@ -223,7 +232,7 @@ export function OutcomeView() {
     const act = actionFor(outcome);
     const sandbox = sandboxSentence(state.gatewayHealth);
     const error = state.lastRunError;
-    const message = error && error.message && !error.cancelled ? error.message : "";
+    const message = error && error.message && !error.cancelled && outcome.kind !== "unsaved" ? error.message : "";
     const { lead, steps, extra } = splitRemainingSteps(message);
     const expanded = state.runOutcomeExpanded === key;
     const long = lead.length > 160 || steps.length > STEP_PREVIEW || extra > 0;
@@ -237,8 +246,8 @@ export function OutcomeView() {
         <div class="run-outcome-head">
             <span class="run-outcome-icon" aria-hidden="true">${outcome.icon}</span>
             <span class="run-outcome-label">${outcome.label}</span>
-            ${error && error.message
-                ? html`<${Detail} message=${error.message} />`
+            ${message
+                ? html`<${Detail} message=${message} />`
                 : null}
             <button
                 type="button"

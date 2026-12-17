@@ -43,8 +43,9 @@ function quality() {
 const projectQuery = () =>
     state.currentProjectId ? `?projectId=${encodeURIComponent(state.currentProjectId)}` : "";
 
-const projectBody = () =>
-    state.currentProjectId ? { projectId: state.currentProjectId } : {};
+const projectBody = projectId => projectId ? { projectId } : {};
+const origin = () => ({ id: state.currentProjectId || null, navigation: state.projectNavigation });
+const stillHere = where => where.id === (state.currentProjectId || null) && where.navigation === state.projectNavigation;
 
 
 /* ------------------------------------------------------------ plan banner */
@@ -55,7 +56,7 @@ function planVisible(view) {
 
     if (!ready) return false;
 
-    return !ready.project_id || ready.project_id === (view.currentProjectId || null);
+    return (ready.project_id || null) === (view.currentProjectId || null);
 }
 
 
@@ -64,22 +65,23 @@ export function PlanApproval({ state: view, actions }) {
     if (!planVisible(view)) return null;
 
     const local = quality();
+    const display = view.planReady;
 
     return html`
         <div class="plan-approval" role="status" aria-live="polite">
             <strong>The plan is ready for your approval</strong>
             <span class="muted">Nothing in the project has changed yet. Open Plan to read it.</span>
             <div class="plan-approval-actions">
-                <button type="button" disabled=${local.planBusy} onClick=${() => actions.approve()}>Approve and run</button>
+                <button type="button" disabled=${local.planBusy} onClick=${() => actions.approve(display)}>Approve and run</button>
                 <input
                     type="text"
                     placeholder="What should change in the plan?"
                     value=${local.revision}
                     disabled=${local.planBusy}
                     onInput=${event => { local.revision = event.target.value; }}
-                    onKeyDown=${event => { if (event.key === "Enter") actions.revise(); }}
+                    onKeyDown=${event => { if (event.key === "Enter") actions.revise(display); }}
                 />
-                <button type="button" class="ghost" disabled=${local.planBusy} onClick=${() => actions.revise()}>Revise</button>
+                <button type="button" class="ghost" disabled=${local.planBusy} onClick=${() => actions.revise(display)}>Revise</button>
                 <button type="button" class="ghost" disabled=${local.planBusy} onClick=${() => actions.dismiss()}>Dismiss</button>
             </div>
         </div>
@@ -89,25 +91,31 @@ export function PlanApproval({ state: view, actions }) {
 
 export const planActions = {
 
-    async approve() {
+    async approve(expected = state.planReady) {
 
+        if (!planVisible(state) || expected !== state.planReady) return;
+        const displayed = state.planReady;
+        const project = origin();
         const local = quality();
 
         local.planBusy = true;
         touch("quality");
 
         /* no plan_mode: this turn may change the project */
-        const ok = await submitTask("The plan is approved. Execute it now, step by step, and report what you changed.", null, {});
+        const ok = await submitTask("The plan is approved. Execute it now, step by step, and report what you changed.", null, {}, project.id);
 
         local.planBusy = false;
-        if (ok) {
+        if (ok && stillHere(project) && state.planReady === displayed) {
             state.planReady = null;
         }
         touch("quality");
     },
 
-    async revise() {
+    async revise(expected = state.planReady) {
 
+        if (!planVisible(state) || expected !== state.planReady) return;
+        const displayed = state.planReady;
+        const project = origin();
         const local = quality();
         const text = local.revision.trim();
 
@@ -116,10 +124,10 @@ export const planActions = {
         local.planBusy = true;
         touch("quality");
 
-        const ok = await submitTask(`Revise the plan: ${text}`, null, { plan_mode: true });
+        const ok = await submitTask(`Revise the plan: ${text}`, null, { plan_mode: true }, project.id);
 
         local.planBusy = false;
-        if (ok) {
+        if (ok && stillHere(project) && state.planReady === displayed) {
             local.revision = "";
             state.planReady = null;
         }
@@ -175,6 +183,7 @@ function fixTaskFor(findings, label) {
 function ReviewBody({ actions }) {
 
     const view = quality().review;
+    const result = view.result && stillHere(view.result.origin) ? view.result : null;
     const needsRef = view.target === "commit" || view.target === "branch" || view.target === "pr";
 
     return html`
@@ -196,12 +205,12 @@ function ReviewBody({ actions }) {
         </form>
         ${view.loading ? html`<${SkeletonCards} count=${3} label="Running review…" />` : null}
         ${view.error ? html`<p class="interrupted-error">${view.error}</p>` : null}
-        ${view.result ? html`
+        ${result ? html`
             <div class="review-result">
-                <p><strong>${view.result.label}</strong>${view.result.truncated ? " (diff cut at REVIEW_MAX_DIFF_CHARS)" : ""} — ${view.result.summary}</p>
-                ${view.result.findings.length === 0 ? html`<p class="muted">No findings.</p>` : null}
+                <p><strong>${result.label}</strong>${result.truncated ? " (diff cut at REVIEW_MAX_DIFF_CHARS)" : ""} — ${result.summary}</p>
+                ${result.findings.length === 0 ? html`<p class="muted">No findings.</p>` : null}
                 <ul class="review-findings">
-                    ${view.result.findings.map((item, index) => html`
+                    ${result.findings.map((item, index) => html`
                         <li key=${index} class=${`finding severity-${item.severity}`}>
                             <label>
                                 <input type="checkbox" checked=${view.selected.has(index)} onChange=${() => actions.toggle(index)} />
@@ -215,7 +224,7 @@ function ReviewBody({ actions }) {
                         </li>
                     `)}
                 </ul>
-                ${view.result.findings.length > 0 ? html`
+                ${result.findings.length > 0 ? html`
                     <button type="button" disabled=${view.selected.size === 0} onClick=${() => actions.fix()}>
                         Fix selected (${view.selected.size})
                     </button>` : null}
@@ -230,6 +239,9 @@ const reviewActions = {
 
         const view = quality().review;
         const ref = view.ref.trim();
+        const project = origin();
+        const request = Symbol("review");
+        view.request = request;
 
         view.loading = true;
         view.error = null;
@@ -238,19 +250,21 @@ const reviewActions = {
 
         const result = await apiRequest("/api/review", {
             json: {
-                ...projectBody(),
+                ...projectBody(project.id),
                 target: view.target,
                 ...(view.target === "pr" ? { number: Number(ref) } : ref ? { ref } : {}),
                 ...(view.focus.trim() ? { focus: view.focus.trim() } : {})
             }
         });
 
+        if (view.request !== request) return;
         view.loading = false;
+        if (!stillHere(project)) { touch("review"); return; }
 
         if (result.ok) {
             const findings = [...(result.payload.findings || [])]
                 .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
-            view.result = { ...result.payload, findings };
+            view.result = { ...result.payload, findings, origin: project };
             view.selected = new Set(findings.map((item, index) => index).filter(index => ["critical", "high"].includes(findings[index].severity)));
         } else {
             view.error = result.error;
@@ -272,13 +286,16 @@ const reviewActions = {
     async fix() {
 
         const view = quality().review;
-        const findings = view.result.findings.filter((item, index) => view.selected.has(index));
+        const reviewed = view.result;
+        const handle = reviewHandle;
+        if (!reviewed || !stillHere(reviewed.origin)) return;
+        const findings = reviewed.findings.filter((item, index) => view.selected.has(index));
 
         if (findings.length === 0) return;
 
-        const ok = await submitTask(fixTaskFor(findings, view.result.label), null, {});
-        if (ok) {
-            reviewHandle?.close?.();
+        const ok = await submitTask(fixTaskFor(findings, reviewed.label), null, {}, reviewed.origin.id);
+        if (ok && reviewHandle === handle && view.result === reviewed) {
+            handle?.close?.();
         }
     }
 };
@@ -288,13 +305,21 @@ let reviewHandle = null;
 
 export function openReview() {
 
+    if (reviewHandle?.isOpen()) return reviewHandle;
     let dispose = () => {};
 
     reviewHandle = Modal.open({
         title: "Review",
         subtitle: "A structured review by a separate reviewer prompt",
         size: "large",
-        onClose: () => { dispose(); reviewHandle = null; }
+        onClose: () => {
+            dispose();
+            const view = quality().review;
+            view.request = null;
+            view.result = null;
+            view.loading = false;
+            reviewHandle = null;
+        }
     });
 
     dispose = mountInModal(reviewHandle, () => ReviewBody({ actions: reviewActions }), ["review", "projects"], {}, "quality-modal");

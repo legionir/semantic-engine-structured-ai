@@ -1,9 +1,9 @@
 "use strict";
 
-const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { EventEmitter } = require("events");
+const AtomicFile = require("../persistence/AtomicFile");
 
 const { DEFINITIONS, coerce, definitionOf } = require("./SettingsSchema");
 const { resolve } = require("./SettingsResolver");
@@ -34,7 +34,7 @@ const bus = new EventEmitter();
 
 bus.setMaxListeners(64);
 
-const overrides = new Map();
+let overrides = new Map();
 
 
 /*
@@ -80,21 +80,23 @@ function loadOverrides() {
 }
 
 
-function persistOverrides() {
+function replaceOverrides(next) {
 
     try {
-        const file = overridesPath();
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        /* temp + rename, like AtomicFile: a random name, never pid-only */
-        const temp = `${file}.${crypto.randomBytes(6).toString("hex")}.tmp`;
-        fs.writeFileSync(temp, `${JSON.stringify(Object.fromEntries(overrides), null, 2)}\n`, { mode: 0o600 });
-        fs.renameSync(temp, file);
+        AtomicFile.writeFile(
+            overridesPath(),
+            `${JSON.stringify(Object.fromEntries(next), null, 2)}\n`,
+            { mode: 0o600, syncDir: true }
+        );
     } catch {
-        /* the change is live in memory either way; the next set or reset
-           retries the write, so an unwritable home never blocks a change */
-        return;
+        /* Do not echo the underlying error: it can contain private paths. */
+        const failure = new Error("Settings could not be saved to disk; no change was applied.");
+        failure.code = "SETTINGS_PERSIST_FAILED";
+        failure.status = 500;
+        throw failure;
     }
 
+    overrides = next;
 }
 
 
@@ -142,8 +144,9 @@ function set(key, value) {
                 definition.format === "proxy-url" ? restoreUrlPassword(value, previous) : value
             );
 
-    overrides.set(key, coerced);
-    persistOverrides();
+    const next = new Map(overrides);
+    next.set(key, coerced);
+    replaceOverrides(next);
 
     bus.emit("change", {
         key,
@@ -170,8 +173,9 @@ function reset(key) {
 
     const previous = get(key);
 
-    overrides.delete(key);
-    persistOverrides();
+    const next = new Map(overrides);
+    next.delete(key);
+    replaceOverrides(next);
 
     const value = get(key);
 

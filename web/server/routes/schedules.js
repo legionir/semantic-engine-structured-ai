@@ -26,6 +26,7 @@ const core = require("../../../agent");
 const consoleAuth = core.ConsoleAuth;
 const Store = core.ScheduleStore;
 const { sendJson } = require("../Response");
+const { readBytes } = require("../RequestBody");
 
 const JOB_PATH = /^\/api\/schedules\/([^/]+)(?:\/(run|webhook))?$/;
 const HOOK_PATH = /^\/hooks\/schedules\/([^/]+)$/;
@@ -35,21 +36,7 @@ const LIMITS = Object.freeze({ body: 64 * 1024, hook: 1024 * 1024 });
 /* the raw body (the webhook signs its exact bytes) */
 function rawBody(req, maxBytes) {
 
-    return new Promise((resolve, reject) => {
-        const chunks = [];
-        let size = 0;
-        req.on("data", chunk => {
-            size += chunk.length;
-            if (size > maxBytes) {
-                req.destroy();
-                reject(Object.assign(new Error("request body is too large"), { status: 413 }));
-                return;
-            }
-            chunks.push(chunk);
-        });
-        req.on("end", () => resolve(Buffer.concat(chunks)));
-        req.on("error", reject);
-    });
+    return readBytes(req, { maxBytes, tooLargeStatus: 413 });
 }
 
 
@@ -109,7 +96,14 @@ module.exports = async function ScheduleRoutes(ctx, request) {
             return true;
         }
 
-        sendJson(res, 202, scheduler.fire(job, "webhook"));
+        const prior = Store.claimDelivery(job.id, signature);
+        if (prior) {
+            sendJson(res, 202, prior);
+            return true;
+        }
+        const result = scheduler.fire(job, "webhook");
+        Store.recordDeliveryResult(job.id, signature, result);
+        sendJson(res, 202, result);
         return true;
     }
 
@@ -162,7 +156,7 @@ module.exports = async function ScheduleRoutes(ctx, request) {
 
         if (refuse(consoleAuth.authorize(claims, { projectId: job.project_id, permission: "project:write" }))) return true;
 
-        sendJson(res, 202, scheduler.fire(job, "manual"));
+        sendJson(res, 202, scheduler.fire(job, "manual", { projectAccess: core.RunProjectAccess.fromClaims(claims, job.project_id) }));
         return true;
     }
 

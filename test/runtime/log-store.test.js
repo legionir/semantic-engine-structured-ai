@@ -175,6 +175,21 @@ async function main() {
         assert.equal(new LogStore().persistTo(dir).list().length, 0, "cleared entries do not come back");
     });
 
+    await test("bounded clear keeps later entries in memory and after restart", async () => {
+        const dir = path.join(TEMP, "bounded-clear");
+        const store = new LogStore().persistTo(dir);
+        const through = store.info("fixture", "old row").id;
+        store.info("fixture", "after click");
+        await store.flush();
+        const work = store.clear(through);
+        store.info("fixture", "while clearing");
+        await work;
+        await store.flush();
+        const expected = ["after click", "while clearing"];
+        assert.deepEqual(store.list().map(entry => entry.message), expected);
+        assert.deepEqual(new LogStore().persistTo(dir).list().map(entry => entry.message), expected);
+    });
+
     await test("the file rotates past LOG_FILE_MAX_MB keeping LOG_FILE_KEEP files; LOG_FILE_ENABLED=false keeps it in memory", async () => {
 
         const dir = path.join(TEMP, "rotate");

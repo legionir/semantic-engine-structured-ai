@@ -29,6 +29,8 @@ const TEST_COMMAND =
 /* "# pass 2" (TAP) and "ℹ pass 2" (spec reporter) */
 const SUMMARY = /^(?:#|ℹ)\s*(tests|pass|fail|cancelled|skipped|todo)\s+(\d+)\s*$/;
 const PLAN = /^1\.\.(\d+)\b/;
+const DIRECTIVE = /(?:^|\s)#\s*(SKIP|TODO)\b/i;
+const MAX_LINE_LENGTH = 16 * 1024;
 const TOP_RESULT = /^(not ok|ok)\b(?:\s+\d+)?/;
 const JEST = /^Tests:\s+(.*\btotal)\s*$/;
 const MOCHA = /^\s*(\d+)\s+(passing|failing|pending)\b/;
@@ -46,14 +48,17 @@ function createTally() {
     const seen = {
         summary: {},
         plan: null,
-        top: { ok: 0, notOk: 0 },
+        top: { passed: 0, failed: 0, skipped: 0, todo: 0 },
+        bailout: false,
+        oversized: false,
         jest: null,
         mocha: {},
         ratio: null,
         tap: false
     };
     /* a partial line waits per stream, so stdout and stderr never splice */
-    const carry = {};
+    const carry = { stdout: "", stderr: "" };
+    const discarding = { stdout: false, stderr: false };
 
     const line = raw => {
 
@@ -61,6 +66,7 @@ function createTally() {
         let match;
 
         if (/^TAP version \d+/.test(text)) seen.tap = true;
+        if (/^Bail out!/i.test(text)) seen.bailout = true;
 
         if ((match = SUMMARY.exec(text))) {
             seen.summary[match[1]] = Number(match[2]);
@@ -74,8 +80,10 @@ function createTally() {
         }
 
         if ((match = TOP_RESULT.exec(text))) {
-            if (match[1] === "ok") seen.top.ok++;
-            else seen.top.notOk++;
+            const directive = DIRECTIVE.exec(text.slice(match[0].length));
+            const key = directive ? directive[1].toLowerCase() === "skip" ? "skipped" : "todo"
+                : match[1] === "ok" ? "passed" : "failed";
+            seen.top[key]++;
             return;
         }
 
@@ -102,16 +110,33 @@ function createTally() {
     return {
 
         push(chunk, stream = "stdout") {
-            const text = (carry[stream] || "") + String(chunk);
-            const lines = text.split("\n");
-            carry[stream] = lines.pop();
-            for (const item of lines) line(item);
+            const key = stream === "stderr" ? "stderr" : "stdout";
+            const text = String(chunk);
+            let start = 0;
+            while (start < text.length) {
+                const newline = text.indexOf("\n", start);
+                const end = newline < 0 ? text.length : newline;
+                if (!discarding[key]) {
+                    if (carry[key].length + end - start > MAX_LINE_LENGTH) {
+                        seen.oversized = true;
+                        carry[key] = "";
+                        discarding[key] = true;
+                    } else {
+                        carry[key] += text.slice(start, end);
+                    }
+                }
+                if (newline < 0) break;
+                if (!discarding[key]) line(carry[key]);
+                carry[key] = "";
+                discarding[key] = false;
+                start = newline + 1;
+            }
         },
 
         finish(outcome) {
             for (const stream of Object.keys(carry)) {
                 if (carry[stream]) line(carry[stream]);
-                delete carry[stream];
+                carry[stream] = "";
             }
             return verdictOf(seen, outcome || {});
         }
@@ -119,13 +144,20 @@ function createTally() {
 }
 
 
+function countResults(top) {
+
+    return top.passed + top.failed + top.skipped + top.todo;
+}
+
+
 function countsOf(seen) {
 
     const summary = seen.summary;
 
-    if (summary.tests !== undefined || summary.pass !== undefined || summary.fail !== undefined) {
+    if (Object.keys(summary).length > 0) {
         return {
-            tests: summary.tests ?? (summary.pass || 0) + (summary.fail || 0),
+            tests: summary.tests ?? ((summary.pass || 0) + (summary.fail || 0) +
+                (summary.cancelled || 0) + (summary.skipped || 0) + (summary.todo || 0)),
             passed: summary.pass || 0,
             failed: summary.fail || 0,
             cancelled: summary.cancelled || 0,
@@ -145,10 +177,11 @@ function countsOf(seen) {
         };
     }
 
-    if (seen.mocha.passing !== undefined || seen.mocha.failing !== undefined) {
+    if (Object.keys(seen.mocha).length > 0) {
         const passed = seen.mocha.passing || 0;
         const failed = seen.mocha.failing || 0;
-        return { tests: passed + failed, passed, failed, cancelled: 0, skipped: seen.mocha.pending || 0, todo: 0 };
+        const skipped = seen.mocha.pending || 0;
+        return { tests: passed + failed + skipped, passed, failed, cancelled: 0, skipped, todo: 0 };
     }
 
     if (seen.ratio) {
@@ -162,9 +195,8 @@ function countsOf(seen) {
         };
     }
 
-    if (seen.tap && seen.top.ok + seen.top.notOk > 0) {
-        const tests = seen.top.ok + seen.top.notOk;
-        return { tests, passed: seen.top.ok, failed: seen.top.notOk, cancelled: 0, skipped: 0, todo: 0 };
+    if (seen.tap && (countResults(seen.top) > 0 || seen.plan === 0)) {
+        return { tests: countResults(seen.top), ...seen.top, cancelled: 0 };
     }
 
     return null;
@@ -181,10 +213,11 @@ function verdictOf(seen, { exitCode = null, signal = null, timedOut = false, com
     }
 
     const reasons = [];
-    const executed = seen.top.ok + seen.top.notOk;
+    const topResults = countResults(seen.top);
+    const executed = counts ? counts.passed + counts.failed : undefined;
     const planned = seen.plan;
-    const crashed = Boolean(signal) || timedOut ||
-        (seen.tap && planned === null && executed > 0) ||
+    const missingPlan = seen.tap && planned === null && topResults > 0;
+    const crashed = Boolean(signal) || timedOut || seen.bailout || missingPlan ||
         (exitCode !== 0 && exitCode !== null && counts !== null && counts.failed === 0 && counts.cancelled === 0);
 
     if (timedOut) reasons.push("the test command timed out");
@@ -195,14 +228,22 @@ function verdictOf(seen, { exitCode = null, signal = null, timedOut = false, com
     if (counts) {
         if (counts.failed > 0) reasons.push(`${counts.failed} failed`);
         if (counts.cancelled > 0) reasons.push(`${counts.cancelled} cancelled`);
-        if (counts.tests === 0) reasons.push("no tests ran");
+        if (executed === 0) reasons.push("no tests ran");
+        if (counts.tests !== executed + counts.cancelled + counts.skipped + counts.todo) {
+            reasons.push("the reported test counts do not match the total");
+        }
     }
 
-    if (seen.tap && planned !== null && executed < planned) {
-        reasons.push(`ran ${executed} of ${planned} planned`);
+    if (seen.tap && planned !== null && topResults < planned) {
+        reasons.push(`ran ${topResults} of ${planned} planned (including skip/todo results)`);
+    } else if (seen.tap && planned !== null && topResults > planned) {
+        reasons.push(`received ${topResults} results for ${planned} planned`);
     }
 
-    if (seen.tap && planned === null && executed > 0) {
+    if (seen.bailout) reasons.push("the TAP runner bailed out");
+    if (seen.oversized) reasons.push("a test output line exceeded the parser limit");
+
+    if (missingPlan) {
         reasons.push("the TAP stream ended without its plan (the runner stopped early)");
     }
 
@@ -223,7 +264,7 @@ function verdictOf(seen, { exitCode = null, signal = null, timedOut = false, com
         reasons,
         ...(counts || {}),
         planned: planned ?? undefined,
-        executed: seen.tap ? executed : undefined,
+        executed,
         crashed: crashed || undefined,
         exit_code: exitCode
     };

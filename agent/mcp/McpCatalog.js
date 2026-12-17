@@ -456,12 +456,7 @@ function secretsStillUsed(exceptName) {
 }
 
 
-/*
-| deactivate(manager, name, { projectId, forgetSecrets }) → what changed.
-| A project-scoped server shared by several projects only loses the
-| given project; otherwise the server is removed from the user file and
-| disconnected, and the user file is back to what it was before.
-*/
+/* Project deactivation removes only that membership. */
 async function deactivate(manager, name, options = {}) {
 
     const definition = loader.readUserServer(name);
@@ -470,13 +465,16 @@ async function deactivate(manager, name, options = {}) {
         throw failure(`"${name}" is not a server the console activated`, 404);
     }
 
-    if (
-        options.projectId &&
-        definition.scope === "project" &&
-        Array.isArray(definition.projects) &&
-        definition.projects.length > 1 &&
-        definition.projects.includes(String(options.projectId))
-    ) {
+    const scoped = options.projectId !== undefined && options.projectId !== null;
+    if (scoped === (options.allProjects === true)) {
+        throw failure("specify a project or explicitly confirm removal everywhere", 400);
+    }
+    if (scoped && (definition.scope !== "project" || !Array.isArray(definition.projects) ||
+        !definition.projects.includes(String(options.projectId)))) {
+        throw failure("the server is not installed specifically for that project", 404);
+    }
+
+    if (scoped && definition.projects.length > 1) {
 
         loader.writeUserServer(name, {
             ...definition,

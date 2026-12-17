@@ -1,18 +1,6 @@
 "use strict";
 
-/*
-|--------------------------------------------------------------------------
-| MCP config loader — EXECUTION_PLAN Phase 20
-|--------------------------------------------------------------------------
-|
-| A server may be declared in four places, and the later one wins:
-|
-|   1. registry/mcp_servers.json   shipped with the runtime
-|   2. <workspace>/.mcp.json       committed with the project
-|   3. <workspace>/.agent/mcp.json runtime state of one workspace
-|   4. MCP_SERVERS                 a JSON blob in the environment
-|--------------------------------------------------------------------------
-*/
+/* Merge registry, user, project, workspace and environment MCP layers. */
 
 const fs = require("fs");
 const path = require("path");
@@ -340,6 +328,12 @@ function persist(workspaceRoot, config, options = {}) {
 
     if (config.transport === "stdio") {
 
+        if (config.built) {
+            stored.built = true;
+            stored.build_workspace = config.workspaceRoot;
+            stored.integrity = config.integrity;
+            stored.network = config.sandbox.network;
+        }
         stored.command = config.command;
         stored.args = config.args && config.args.length ? config.args : undefined;
         stored.cwd = config.cwd || undefined;

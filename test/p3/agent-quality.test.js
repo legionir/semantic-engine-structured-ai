@@ -144,7 +144,7 @@ function decide(body) {
 
     if (all.includes("[plan-mode]")) {
         if (tools.length === 0) return call("p1", "fs_write", { path: "planned.txt", content: "no\n" });
-        if (tools.length === 1) return call("p2", "terminal_exec", { command: "git status" });
+        if (tools.length === 1) return call("p2", "git_status", { cwd: "." });
         if (tools.length === 2) return call("p3", "plan_set", { objective: "Write planned.txt", phases: [{ title: "Do it", steps: [{ title: "write planned.txt" }] }] });
         return final("Plan: write planned.txt");
     }
@@ -215,6 +215,7 @@ async function main() {
     const ScopedRules = require(path.join(REPO, "agent", "prompt", "ScopedRules"));
     const Headless = require(path.join(REPO, "agent", "cli", "HeadlessOutput"));
     const Review = require(path.join(REPO, "agent", "review", "ReviewRunner"));
+    const { unpackToolResult } = require(path.join(REPO, "agent", "mcp", "protocol"));
     const Snapshots = require(path.join(REPO, "agent", "runtime", "RunSnapshots"));
     const RunGoal = require(path.join(REPO, "agent", "runtime", "RunGoal"));
 
@@ -293,12 +294,11 @@ async function main() {
 
         assert.equal(planModeRefusal("fs_read", { path: "x" }), null);
         assert.equal(planModeRefusal("plan_set", {}), null);
-        assert.equal(planModeRefusal("terminal_exec", { command: "git status" }), null);
-        assert.match(planModeRefusal("terminal_exec", { command: "rm -rf build" }), /read-only commands/);
+        assert.match(planModeRefusal("terminal_exec", { command: "git status" }), /plan mode/);
         assert.equal(planModeRefusal("git_branch", { action: "list" }), null);
         assert.match(planModeRefusal("git_branch", { action: "create", name: "x" }), /plan mode/);
-        assert.match(planModeRefusal("mcp_call", { tool: "x" }), /readOnlyHint/);
-        assert.equal(planModeRefusal("mcp_call", { tool: "x" }, { catalogueEntry: () => ({ annotations: { readOnlyHint: true } }) }), null);
+        assert.match(planModeRefusal("mcp_call", { tool: "x" }), /plan mode/);
+        assert.match(planModeRefusal("mcp_call", { tool: "x" }, { catalogueEntry: () => ({ annotations: { readOnlyHint: true } }) }), /plan mode/);
     });
 
     /* -------------------------------------------------------- P3-05 unit */
@@ -384,10 +384,10 @@ async function main() {
         assert.deepEqual(Headless.validate({ status: "ok", items: [{ name: "a" }], count: 2, id: 3 }, schema), []);
 
         const errors = Headless.validate({ status: "maybe", items: [{}], count: -1, extra: 1 }, schema);
-        assert.ok(errors.some(item => /must be one of/.test(item)));
-        assert.ok(errors.some(item => /\$\.items\[0\]: missing required property name/.test(item)));
+        assert.ok(errors.some(item => /must be equal to one of/.test(item)));
+        assert.ok(errors.some(item => /\/items\/0 must have required property 'name'/.test(item)));
         assert.ok(errors.some(item => /must be >= 0/.test(item)));
-        assert.ok(errors.some(item => /property extra is not allowed/.test(item)));
+        assert.ok(errors.some(item => /must NOT have additional properties/.test(item)));
 
         assert.deepEqual(Headless.extractJson("```json\n{\"a\":1}\n```"), { a: 1 });
         assert.equal(Headless.checkOutput({ response: { content: "not json" } }, schema).ok, false);
@@ -441,7 +441,7 @@ async function main() {
             call: async (server, tool, args) => {
                 calls.push({ server, tool, args });
                 return tool === "pull_request_read"
-                    ? { content: [{ type: "text", text: "diff --git a/edit.txt b/edit.txt\n--- a/edit.txt\n+++ b/edit.txt\n@@ -1 +1 @@\n-before\n+after\n" }] }
+                    ? unpackToolResult({ content: [{ type: "text", text: "diff --git a/edit.txt b/edit.txt\n--- a/edit.txt\n+++ b/edit.txt\n@@ -1 +1 @@\n-before\n+after\n" }] })
                     : { content: [{ type: "text", text: "ok" }] };
             }
         };
@@ -464,6 +464,28 @@ async function main() {
         assert.equal(calls[1].tool, "pull_request_review_write");
         assert.match(calls[1].args.body, /edit\.txt:1/);
         assert.match(Review.fixTask(result.findings, "PR #7"), /1\. \[medium\] edit\.txt:1 — check/);
+    });
+
+    await test("reviewer: a missing or invalid PR diff is not a successful empty review", async () => {
+
+        const review = result => Review.review({
+            root: WORKSPACE, target: "pr", number: 7, owner: "acme", repo: "app",
+            callAI: async () => assert.fail("no model call for unavailable or explicitly empty diffs"),
+            mcp: {
+                catalogueEntries: () => [{ server: "github", tool: "pull_request_read" }],
+                call: async () => result
+            }
+        });
+
+        for (const result of [{ content: [] }, { text: "No diff was available." }, { text: "   " }]) {
+            await assert.rejects(review(result), error => error.code === "PR_DIFF_UNAVAILABLE" && error.status === 502);
+        }
+        const empty = await review(unpackToolResult({ content: [{ type: "text", text: "" }] }));
+        assert.equal(empty.summary, "Nothing to review: the change set is empty.");
+        assert.deepEqual(empty.files, []);
+        await assert.rejects(Review.collectDiff(WORKSPACE, {
+            target: "pr", number: "9007199254740993", owner: "acme", repo: "app"
+        }), error => error.code === "INVALID_PR");
     });
 
     /* -------------------------------------------------------- P3-09 unit */
@@ -495,7 +517,7 @@ async function main() {
 
         assert.match(toolTexts[0], /plan mode: the plan has not been approved yet/);
         assert.match(toolTexts[0], /PolicyDenied|policy/i);
-        assert.ok(!/plan mode/.test(toolTexts[1]), "a read-only command runs in plan mode");
+        assert.ok(!/plan mode/.test(toolTexts[1]), "a dedicated inspection tool runs in plan mode");
         assert.ok(last.some(message => textOf(message).includes("\"run_status\"") && textOf(message).includes("Plan mode is on")), "the agent is told it plans");
 
         const plan = runtime.currentPlanSummary();

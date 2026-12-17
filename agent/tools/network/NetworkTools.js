@@ -3,7 +3,7 @@ const net = require("net");
 const http = require("http");
 const https = require("https");
 
-const { truncateText } = require("../../context/WorkspaceBoundary");
+const { readNodeResponse } = require("./BoundedResponse");
 
 const settings = require("../../config");
 
@@ -274,31 +274,6 @@ async function assertHostIsReachable(url) {
 }
 
 
-function readNodeResponse(response, limit) {
-
-    return new Promise((resolve, reject) => {
-        let text = "";
-        let bytes = 0;
-        let truncated = false;
-
-        response.on("data", chunk => {
-            bytes += chunk.length;
-            if (text.length < limit) {
-                const remaining = limit - text.length;
-                const part = chunk.toString("utf8");
-                text += part.slice(0, remaining);
-                if (part.length > remaining) truncated = true;
-            } else {
-                truncated = true;
-            }
-        });
-
-        response.on("end", () => resolve({ text, bytes, truncated }));
-        response.on("error", reject);
-    });
-}
-
-
 function stripHeaders(headers, names) {
 
     if (!headers || typeof headers !== "object") {
@@ -348,10 +323,7 @@ function requestPinned(url, args, address, controller) {
             if (request) request.destroy(error);
         };
 
-        request = transport.request(options, response => {
-            cleanup();
-            resolve(response);
-        });
+        request = transport.request(options, resolve);
 
         if (controller.signal.aborted) {
             abort();
@@ -528,7 +500,7 @@ async function netFetch(args) {
             const received =
                 await readNodeResponse(
                     response,
-                    responseLimit()
+                    responseLimit(), controller.signal
                 );
 
             const raw = received.text;

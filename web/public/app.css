@@ -313,12 +313,10 @@ textarea:focus { border-color: var(--s-accent); box-shadow: 0 0 0 3px var(--s-ti
     box-shadow: 0 0 0 3px var(--s-tint-bad-14);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  #runButton.is-stop:not(:disabled) {
+html[data-effective-motion="reduced"] #runButton.is-stop:not(:disabled) {
     animation: none;
     border-color: var(--s-bad);
   }
-}
 
 button {
   background: var(--grad-accent);

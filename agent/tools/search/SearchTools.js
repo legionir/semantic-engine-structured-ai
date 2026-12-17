@@ -10,6 +10,7 @@ const {
     toWorkspaceRelative
 } = require("../../context/WorkspaceBoundary");
 
+const { withTextLines } = require("../filesystem/BoundedRead");
 const ToolContext = require("../ToolContext");
 const { createSearchMatchers } = require("./SearchMatchers");
 
@@ -28,8 +29,8 @@ const { createSearchMatchers } = require("./SearchMatchers");
 const SESSIONS = new Map();
 
 let sessionCounter = 0;
-
-
+let activeSearches = 0;
+const MAX_ACTIVE_SEARCHES = 4;
 
 /*
 | Paths are shown relative to the search's own root: the project root
@@ -161,65 +162,24 @@ async function runSearch(session) {
                 continue;
             }
 
-            let content;
-
             try {
-
-                const buffer =
-                    await fs.promises.readFile(fullPath);
-
-                if (
-                    buffer.subarray(0, settings.get("BINARY_PROBE_BYTES")).includes(0)
-                ) {
-                    continue;
-                }
-
-                content =
-                    buffer.toString("utf8");
-
+                await withTextLines(fullPath, settings.get("BINARY_PROBE_BYTES"), async ({ binary, lines }) => {
+                    if (binary) return;
+                    let number = 0;
+                    for await (const line of lines()) {
+                        if (session.status !== "running") return;
+                        if (session.results.length >= session.max_results) {
+                            session.result_limit_reached = true;
+                            return;
+                        }
+                        number++;
+                        if (await countMatchesInLine(line, session, matcher)) {
+                            session.results.push({ path: sessionRelative(session, fullPath), line: number, text: line.trim().slice(0, 400) });
+                        }
+                    }
+                });
             } catch {
-
-                continue;
-            }
-
-            const lines =
-                content.split("\n");
-
-            for (
-                let index = 0;
-                index < lines.length;
-                index++
-            ) {
-
-                if (
-                    session.results.length >=
-                    session.max_results
-                ) {
-
-                    session.result_limit_reached = true;
-
-                    return;
-                }
-
-                if (
-                    await countMatchesInLine(
-                        lines[index],
-                        session,
-                        matcher
-                    )
-                ) {
-
-                    session.results.push({
-                        path:
-                            sessionRelative(session, fullPath),
-
-                        line:
-                            index + 1,
-
-                        text:
-                            lines[index].trim().slice(0, 400)
-                    });
-                }
+                continue; /* unreadable, changed or larger than the per-file limit */
             }
         }
     }
@@ -236,9 +196,7 @@ async function runSearch(session) {
 
         session.status = "failed";
         session.error = error.message;
-
     } finally {
-
         if (matcher && typeof matcher.close === "function") {
             await matcher.close();
         }
@@ -375,6 +333,9 @@ async function searchStart(args, context) {
         }
     }
 
+    if (activeSearches >= Math.min(MAX_ACTIVE_SEARCHES, settings.get("MAX_SEARCH_SESSIONS"))) {
+        throw new Error("Too many searches are running; try again after one finishes.");
+    }
     sessionCounter++;
 
     const session = {
@@ -459,9 +420,8 @@ async function searchStart(args, context) {
 
     pruneSessions();
 
-    session.promise =
-        runSearch(session);
-
+    activeSearches++;
+    session.promise = runSearch(session).finally(() => { activeSearches--; });
     const waitMs =
         Number.isInteger(args.wait_ms)
             ? args.wait_ms

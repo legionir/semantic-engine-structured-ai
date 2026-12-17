@@ -24,9 +24,6 @@
 | field.
 */
 
-const fs = require("fs");
-const path = require("path");
-
 const core = require("../../../agent");
 const consoleAuth = core.ConsoleAuth;
 const { readBody } = require("../RequestBody");
@@ -40,7 +37,8 @@ const {
     internalAgents,
     findInternal,
     validate,
-    writeAgentFile
+    writeAgentFile,
+    deleteAgentFile
 } = require("../console/agent-records");
 
 const INTERNAL_PATH = /^\/api\/agents(?:\/([^/]+))?$/;
@@ -88,13 +86,7 @@ module.exports = async function AgentRoutes(shared, request) {
                     return true;
                 }
 
-                const target = path.join(found.project.rootPath, ".agent", "agents", `${created}.md`);
-                if (fs.existsSync(target)) {
-                    sendJson(res, 400, { errors: { name: "A project agent with this name already exists." } });
-                    return true;
-                }
-
-                writeAgentFile(found.project.rootPath, created, body);
+                writeAgentFile(found.project.rootPath, created, body, { create: true });
                 const [entry] = readProjectAgents(runtime, found.project.rootPath)
                     .filter(agent => agent.name === created);
                 sendJson(res, 201, { agent: entry });
@@ -126,12 +118,7 @@ module.exports = async function AgentRoutes(shared, request) {
 
             if (req.method === "DELETE" && name) {
 
-                const target = path.join(found.project.rootPath, ".agent", "agents", `${name}.md`);
-                if (!fs.existsSync(target)) {
-                    sendJson(res, 404, { error: "project agent not found" });
-                    return true;
-                }
-                fs.unlinkSync(target);
+                deleteAgentFile(found.project.rootPath, name);
                 sendJson(res, 200, { deleted: name });
                 return true;
             }
@@ -139,7 +126,9 @@ module.exports = async function AgentRoutes(shared, request) {
             return false;
 
         } catch (error) {
-            sendJson(res, error.status || 500, { error: error.message || "project agent write failed" });
+            if (error.code === "EEXIST") sendJson(res, 400, { errors: { name: "A project agent with this name already exists." } });
+            else if (error.code === "ENOENT") sendJson(res, 404, { error: "project agent not found" });
+            else sendJson(res, error.status || 500, { error: error.message || "project agent write failed" });
             return true;
         }
     }

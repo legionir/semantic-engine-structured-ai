@@ -98,6 +98,16 @@ endpoint or key, and it must name its own model. When a layer names a
 `PROVIDERS` entry, that layer wins over the same role in `PROVIDER_ROLES`
 (once-per-role warning in the log).
 
+### Editing named providers in the console
+
+Use the Providers settings form to add, edit, rotate, clear, or remove one provider at a time. Its admin API (`GET`, `PATCH`, and `DELETE /api/settings/providers/:id`) checks the row revision returned by `GET`. A `PATCH` with `revision: null` is create-only. A stale revision returns `409`; reload and review the current row before retrying. Older bulk clients must switch from `POST /api/settings` for this setting. Operator-supplied `PROVIDERS` configuration remains readable at startup.
+
+A key written in the form is paired with that provider's ID, adapter, and destination. Enter a newly authorized key or explicitly clear the existing key when changing that destination. Use HTTPS for non-loopback endpoints; the form rejects credentials, queries, and fragments in the base URL. Bedrock needs an explicit region for a managed key. Managed keys are not exposed through the general-purpose secret API and cannot be selected by name for MCP.
+
+If older entries share a key name, the runtime refuses to use that shared key. To migrate, verify each provider's destination, rotate the key with that provider, and enter a separate replacement (or clear it) on each affected row. Do not copy the old value between rows. After checking that no other configuration needs the old generic secret name, revoke the old credential at its provider and remove that name from the Secrets page. A unique existing generic reference continues to work for compatibility; migrate it by supplying a replacement through its provider's form.
+
+The console stages a new encrypted credential before atomically replacing the settings file. An ordinary write failure removes the unused staged key and keeps the old reference live. If the process is interrupted between files, an encrypted unused record may remain, but it cannot change a live reference or resolve for a different destination. The API serializes check-and-write inside one server process; do not use multiple independent services to edit the same data home.
+
 ## Router
 
 `createRouter().complete(request, { role, signal, onDelta })` retries 429, 5xx,

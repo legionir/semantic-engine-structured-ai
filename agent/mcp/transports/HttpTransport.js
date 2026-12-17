@@ -4,20 +4,9 @@ const https = require("https");
 const protocol = require("../protocol");
 
 
-/*
-|--------------------------------------------------------------------------
-| Streamable HTTP Transport
-|--------------------------------------------------------------------------
-|
-| One POST carries one message. The server may answer with a JSON body,
-| or with an event stream when it wants to send progress notifications
-| before the result. Both are handled here, because which one arrives is
-| the server's choice and not something a call site should care about.
-|
-| A session id handed out by the server on initialize is echoed on every
-| later request, which is what lets a stateful server keep the session.
-|--------------------------------------------------------------------------
-*/
+/* Streamable HTTP carries JSON-RPC messages with JSON or SSE replies. */
+
+const MAX_POST_RESPONSE_BYTES = 16 * 1024 * 1024;
 
 const DEFAULT_PATHS = [
     "/mcp",
@@ -181,7 +170,7 @@ class HttpTransport {
     }
 
 
-    headers(extra = {}) {
+    headers(extra = {}, accessToken = null) {
 
         const configured = this.config.headers || {};
         const headers = {};
@@ -199,8 +188,9 @@ class HttpTransport {
             headers.authorization = `Bearer ${this.config.token}`;
         }
 
-        if (this.accessToken) {
-            headers.authorization = `Bearer ${this.accessToken}`;
+        if (accessToken) {
+            for (const key of Object.keys(headers)) if (key.toLowerCase() === "authorization") delete headers[key];
+            headers.authorization = `Bearer ${accessToken}`;
         }
 
         if (this.sessionId && !hasHeader(headers, "mcp-session-id")) {
@@ -234,11 +224,11 @@ class HttpTransport {
         }
 
         /* P4-08: a valid token first; one refresh and retry on a 401 */
-        this.accessToken = await this.auth.accessToken();
+        const accessToken = await this.auth.accessToken();
 
         try {
 
-            return await this.postOnce(message, options);
+            return await this.postOnce(message, options, accessToken);
 
         } catch (error) {
 
@@ -246,14 +236,13 @@ class HttpTransport {
                 throw error;
             }
 
-            this.accessToken = await this.auth.afterUnauthorized(error.wwwAuthenticate);
-
-            return this.postOnce(message, options);
+            const renewed = await this.auth.afterUnauthorized();
+            return this.postOnce(message, options, renewed);
         }
     }
 
 
-    postOnce(message, options = {}) {
+    postOnce(message, options = {}, accessToken = null) {
 
         const timeoutMs =
             options.timeoutMs || 30000;
@@ -261,7 +250,8 @@ class HttpTransport {
         const body =
             JSON.stringify(message);
 
-        return new Promise((resolve, reject) => {
+        let deadline;
+        const result = new Promise((resolve, reject) => {
 
             const request =
                 agentFor(this.endpoint).request(
@@ -271,15 +261,14 @@ class HttpTransport {
 
                         headers: this.headers({
                             "content-length": Buffer.byteLength(body)
-                        }),
-
-                        timeout: timeoutMs
+                        }, accessToken)
                     },
                     response => {
 
+                        response.once("error", reject);
                         if (response.statusCode === 401) {
 
-                            response.resume();
+                            response.destroy();
 
                             const error =
                                 new Error(
@@ -296,6 +285,12 @@ class HttpTransport {
 
                             reject(error);
 
+                            return;
+                        }
+
+                        if (response.statusCode < 200 || response.statusCode >= 300) {
+                            response.destroy();
+                            reject(new Error(`MCP server "${this.name}" answered HTTP ${response.statusCode}.`));
                             return;
                         }
 
@@ -330,16 +325,11 @@ class HttpTransport {
                     }
                 );
 
-            request.on("timeout", () => {
-
+            deadline = setTimeout(() => {
+                reject(new Error(`MCP request to "${this.name}" timed out after ${timeoutMs}ms.`));
                 request.destroy();
-
-                reject(
-                    new Error(
-                        `MCP request "${message.method}" to "${this.name}" timed out after ${timeoutMs}ms.`
-                    )
-                );
-            });
+            }, timeoutMs);
+            deadline.unref?.();
 
             request.on("error", error => {
 
@@ -354,6 +344,7 @@ class HttpTransport {
 
             request.end();
         });
+        return result.finally(() => clearTimeout(deadline));
     }
 
 
@@ -361,7 +352,7 @@ class HttpTransport {
 
         const chunks = [];
 
-        response.on("data", chunk => chunks.push(chunk));
+        this.readPostBody(response, chunk => chunks.push(chunk), reject);
 
         response.on("end", () => {
 
@@ -373,21 +364,8 @@ class HttpTransport {
             | and there is nothing to parse.
             */
 
-            if (response.statusCode === 202 || text.trim() === "") {
-
-                resolve(undefined);
-
-                return;
-            }
-
-            if (response.statusCode >= 400) {
-
-                reject(
-                    new Error(
-                        `MCP server "${this.name}" answered ${response.statusCode}: ${text.slice(0, 300)}`
-                    )
-                );
-
+            if (text.trim() === "") {
+                this.settle(null, message, resolve, reject);
                 return;
             }
 
@@ -477,7 +455,7 @@ class HttpTransport {
                 text => this.diagnose(text)
             );
 
-        response.on("data", chunk => decoder.push(chunk));
+        this.readPostBody(response, chunk => decoder.push(chunk), reject);
 
         response.on("end", () => {
 
@@ -490,7 +468,7 @@ class HttpTransport {
             | a notification, which has no id to wait for.
             */
 
-            if (message.id === undefined) {
+            if (!protocol.isRequest(message)) {
 
                 resolve(undefined);
 
@@ -506,21 +484,34 @@ class HttpTransport {
     }
 
 
+    readPostBody(response, consume, reject) {
+
+        let bytes = 0;
+        response.on("data", chunk => {
+            bytes += chunk.length;
+            if (bytes > MAX_POST_RESPONSE_BYTES) {
+                reject(new Error(`MCP response from "${this.name}" exceeded the byte limit.`));
+                response.destroy();
+                return;
+            }
+            consume(chunk);
+        });
+    }
+
+
     settle(payload, message, resolve, reject) {
 
-        const envelope =
-            Array.isArray(payload)
-                ? payload.find(
-                    item =>
-                        protocol.isResponse(item) &&
-                        item.id === message.id
-                )
-                : payload;
+        if (!protocol.isRequest(message)) {
+            resolve(undefined);
+            return;
+        }
+
+        const envelope = (Array.isArray(payload) ? payload : [payload]).find(
+            item => protocol.isResponse(item) && item.id === message.id
+        );
 
         if (!envelope) {
-
-            resolve(undefined);
-
+            reject(new Error(`MCP server "${this.name}" did not return the expected response.`));
             return;
         }
 
@@ -583,7 +574,7 @@ class HttpTransport {
         | specification says the client should say when it is done.
         */
 
-        if (this.sessionId) {
+        if (this.sessionId && !this.auth) {
 
             await new Promise(resolve => {
 

@@ -291,6 +291,45 @@ function recordRun(id, { trigger, status, detail = null, at = Date.now() }) {
 }
 
 
+// The HMAC identifies the authenticated body. Provider delivery headers are
+// not covered by this signature and cannot be used as the deduplication key.
+const DELIVERY_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_RECENT_DELIVERIES = 1024;
+
+function deliveryKey(signature) {
+    return crypto.createHash("sha256").update(signature.trim()).digest("hex");
+}
+
+function claimDelivery(id, signature, now = Date.now()) {
+    let result = null;
+    mutate(id, job => {
+        const key = deliveryKey(signature);
+        const deliveries = (job.webhook?.deliveries || []).filter(item => item.at > now - DELIVERY_TTL_MS);
+        const previous = deliveries.find(item => item.key === key);
+        if (previous) {
+            result = previous.result || { started: false, reason: "the delivery was already accepted" };
+            return job;
+        }
+        if (deliveries.length >= MAX_RECENT_DELIVERIES) {
+            throw Object.assign(new Error("Too many distinct deliveries for this schedule."), { status: 429 });
+        }
+        return { ...job, webhook: { ...job.webhook, deliveries: [...deliveries, { key, at: now }] } };
+    });
+    return result;
+}
+
+function recordDeliveryResult(id, signature, result) {
+    const key = deliveryKey(signature);
+    mutate(id, job => ({
+        ...job,
+        webhook: job.webhook ? {
+            ...job.webhook,
+            deliveries: (job.webhook.deliveries || []).map(item => item.key === key ? { ...item, result } : item)
+        } : null
+    }));
+}
+
+
 /* a GitHub-style "sha256=<hex>" HMAC of the raw body, compared in constant time */
 function verifySignature(job, body, signature) {
 
@@ -318,5 +357,7 @@ module.exports = {
     recordRun,
     nextRun,
     view,
-    verifySignature
+    verifySignature,
+    claimDelivery,
+    recordDeliveryResult
 };

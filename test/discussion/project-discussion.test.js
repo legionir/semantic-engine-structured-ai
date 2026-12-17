@@ -32,6 +32,11 @@ process.env.AGENT_VERBOSE = "0";
 process.env.AGENT_PRINT_FINAL = "0";
 process.env.SESSIONS_ENABLED = "false";
 
+const READ_ONLY = "phase28-project-b-read-only";
+process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({
+    [READ_ONLY]: { allowedProjects: ["phase28-b"], permissions: ["project:read"] }
+});
+
 const results = [];
 
 
@@ -230,14 +235,17 @@ async function main() {
     });
 
     await test("a scoped discussion requires project write permission", async () => {
+      const allowed = await request(base, "GET", `/api/projects/${projectB.id}/discussions`, READ_ONLY);
+      assert.equal(allowed.response.status, 200);
+      assert.equal(allowed.body.project_id, projectB.id);
       const denied = await request(
         base,
         "POST",
         `/api/projects/${projectB.id}/discussions`,
-        "unknown-token",
+        READ_ONLY,
         { task: "x", personas: ["security"], max_rounds: 1 }
       );
-      assert.equal(denied.response.status, 401);
+      assert.equal(denied.response.status, 403);
     });
   } finally {
     await server.close();

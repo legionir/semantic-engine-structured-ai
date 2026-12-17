@@ -123,6 +123,16 @@ function makeWorkspace() {
 }
 
 
+function copyRuntimeFixture(fixture) {
+    const runtimeRoot = path.join(fixture, "install");
+    fs.mkdirSync(runtimeRoot);
+    for (const entry of ["agent", "bin", "web", "package.json"]) {
+        fs.cpSync(path.join(REPO_ROOT, entry), path.join(runtimeRoot, entry), { recursive: true });
+    }
+    return runtimeRoot;
+}
+
+
 let cliWorkspaceDir = null;
 
 function cliWorkspace() {
@@ -143,7 +153,9 @@ function cliWorkspace() {
 function runCli(args, {
     port,
     env = {},
-    stdin = null
+    stdin = null,
+    runtimeRoot = REPO_ROOT,
+    workspaceRoot = process.env.WORKSPACE_ROOT || cliWorkspace()
 } = {}) {
 
     return new Promise(resolve => {
@@ -151,9 +163,9 @@ function runCli(args, {
         const child =
             spawn(
                 process.execPath,
-                [BIN, ...args],
+                [runtimeRoot === REPO_ROOT ? BIN : path.join(runtimeRoot, "bin", "agent.js"), ...args],
                 {
-                    cwd: REPO_ROOT,
+                    cwd: runtimeRoot,
 
                     env: {
                         ...process.env,
@@ -164,8 +176,7 @@ function runCli(args, {
                            write its .agent runtime state (journal, event
                            store, sessions) into the repository root; point
                            it at an isolated temp workspace instead. */
-                        WORKSPACE_ROOT:
-                            process.env.WORKSPACE_ROOT || cliWorkspace(),
+                        WORKSPACE_ROOT: workspaceRoot,
 
                         MAX_EMPTY_FINAL_NUDGES: "0",
 
@@ -270,6 +281,7 @@ async function main() {
             env: {
                 ...process.env,
                 PORT: String(port),
+                AGENT_CONSOLE_TOKEN: "synthetic-console-launch-token-for-tests",
                 WORKSPACE_ROOT: workspace,
                 STRUCTURED_AI_DATA_HOME: dataHome,
                 AGENT_VERBOSE: "0",
@@ -307,6 +319,7 @@ async function main() {
             });
 
             assert.match(stdout, new RegExp(`http://localhost:${port}`));
+            assert.ok(!stdout.includes("synthetic-console-launch-token-for-tests"));
             const status = await fetch(`http://127.0.0.1:${port}/auth/status`);
             assert.equal(status.status, 200);
             assert.equal((await status.json()).passwordRequired, false);
@@ -346,13 +359,17 @@ async function main() {
 
     await test("the workspace is kept apart from Structured AI's own code", async () => {
 
-        const dataHome = fs.mkdtempSync(path.join(os.tmpdir(), "agent-cli-separate-"));
+        const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "agent-cli-separate-"));
+        const dataHome = path.join(fixture, "data");
 
         try {
+            const runtimeRoot = copyRuntimeFixture(fixture);
 
             /* started inside the checkout without a folder: the workspace's default project */
             const fallback = await runCli(["--list-policy"], {
-                env: { WORKSPACE_ROOT: "", STRUCTURED_AI_DATA_HOME: dataHome, STRUCTURED_AI_ROOT: `${dataHome}-root` }
+                runtimeRoot,
+                workspaceRoot: "",
+                env: { AGENT_ENV_FILE: "none", STRUCTURED_AI_DATA_HOME: dataHome, STRUCTURED_AI_ROOT: `${dataHome}-root` }
             });
 
             assert.strictEqual(fallback.code, 0, fallback.stderr);
@@ -360,23 +377,26 @@ async function main() {
             assert.ok(fs.statSync(path.join(`${dataHome}-root`, "main", "projects", "default", "files")).isDirectory());
 
             /* chosen on purpose: refused, unless developing Structured AI itself */
-            const chosen = await runCli(["--list-policy", "-w", path.join(REPO_ROOT, "agent")], {
-                env: { WORKSPACE_ROOT: "", STRUCTURED_AI_DATA_HOME: dataHome }
+            const chosen = await runCli(["--list-policy", "-w", path.join(runtimeRoot, "agent")], {
+                runtimeRoot,
+                workspaceRoot: "",
+                env: { AGENT_ENV_FILE: "none", STRUCTURED_AI_DATA_HOME: dataHome }
             });
 
             assert.strictEqual(chosen.code, 2);
             assert.match(chosen.stderr, /The workspace .* is inside Structured AI's own code .*ALLOW_SYSTEM_WORKSPACE=true/);
 
-            const allowed = await runCli(["--list-policy", "-w", REPO_ROOT], {
-                env: { WORKSPACE_ROOT: "", STRUCTURED_AI_DATA_HOME: dataHome, ALLOW_SYSTEM_WORKSPACE: "true" }
+            const allowed = await runCli(["--list-policy", "-w", runtimeRoot], {
+                runtimeRoot,
+                workspaceRoot: "",
+                env: { AGENT_ENV_FILE: "none", STRUCTURED_AI_DATA_HOME: dataHome, ALLOW_SYSTEM_WORKSPACE: "true" }
             });
 
             assert.strictEqual(allowed.code, 0, allowed.stderr);
             assert.doesNotMatch(allowed.stderr, /working in/);
 
         } finally {
-            fs.rmSync(dataHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-            fs.rmSync(`${dataHome}-root`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+            fs.rmSync(fixture, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         }
     });
 
@@ -857,37 +877,38 @@ async function main() {
         fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     });
 
-    await test("a run without --workspace does not write runtime state into the repo root", async () => {
+    await test("a run from the install directory falls back to the isolated default project", async () => {
 
-        const stub =
-            await startStub(() => finalAction("ok"));
-
-        const repoAgent =
-            path.join(REPO_ROOT, ".agent");
-
-        fs.rmSync(repoAgent, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+        const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "agent-cli-fallback-"));
+        const dataRoot = path.join(fixture, "data");
+        const projectsRoot = path.join(dataRoot, "main", "projects");
+        let stub;
 
         try {
+            const runtimeRoot = copyRuntimeFixture(fixture);
+            stub = await startStub(() => finalAction("ok"));
 
-            const run =
-                await runCli(
-                    ["--quiet", "say hello"],
-                    { port: stub.port }
-                );
+            const run = await runCli(["--quiet", "say hello"], {
+                runtimeRoot,
+                workspaceRoot: "",
+                port: stub.port,
+                env: {
+                    AGENT_ENV_FILE: "none",
+                    ALLOW_SYSTEM_WORKSPACE: "false",
+                    STRUCTURED_AI_ROOT: dataRoot,
+                    STRUCTURED_AI_DATA_HOME: path.join(dataRoot, ".system"),
+                    STRUCTURED_AI_WORKSPACE: "main",
+                    PROJECTS_ROOT: projectsRoot
+                }
+            });
 
-            await stub.close();
-
-            assert.equal(run.code, 0);
-
-            assert.equal(
-                fs.existsSync(repoAgent),
-                false,
-                "no .agent runtime state leaked into the repository root"
-            );
-
+            assert.equal(run.code, 0, run.stderr);
+            assert.ok(stub.state.requests.length > 0, "the CLI reached the test model");
+            assert.ok(fs.statSync(path.join(projectsRoot, "default", "files")).isDirectory());
+            assert.equal(fs.existsSync(path.join(runtimeRoot, ".agent")), false);
         } finally {
-
-            fs.rmSync(repoAgent, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+            if (stub) await stub.close();
+            fs.rmSync(fixture, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         }
     });
 
@@ -909,7 +930,7 @@ async function main() {
 
     await test("--json-schema: a conforming answer is printed alone and exits 0", async () => {
 
-        const stub = await startStub(() => finalAction("Here it is:\n```json\n{\"status\":\"ok\",\"files\":[\"a.js\"]}\n```"));
+        const stub = await startStub(() => finalAction("```json\n{\"status\":\"ok\",\"files\":[\"a.js\"]}\n```"));
         const workspace = makeWorkspace();
 
         const run = await runCli(["--workspace", workspace, "--quiet", "--json-schema", writeSchema(workspace), "list files"], { port: stub.port });
@@ -934,10 +955,25 @@ async function main() {
 
         assert.equal(run.code, 3, run.stderr);
         const report = JSON.parse(run.stdout);
-        assert.ok(report.violations.some(item => /missing required property files/.test(item)));
-        assert.ok(report.violations.some(item => /must be one of/.test(item)));
+        assert.ok(report.violations.some(item => /must have required property 'files'/.test(item)));
+        assert.ok(report.violations.some(item => /must be equal to one of the allowed values/.test(item)));
 
         fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    });
+
+    await test("--json-schema false rejects an otherwise valid JSON answer", async () => {
+        const workspace = makeWorkspace();
+        const stub = await startStub(() => finalAction("{}"));
+        try {
+            const schema = path.join(workspace, "false.json");
+            fs.writeFileSync(schema, "false");
+            const run = await runCli(["--workspace", workspace, "--quiet", "--json-schema", schema, "Return JSON"], { port: stub.port });
+            assert.equal(run.code, 3, run.stderr);
+            assert.match(JSON.parse(run.stdout).violations[0], /no value is allowed/);
+        } finally {
+            await stub.close();
+            fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+        }
     });
 
     await test("--json-schema: an unreadable schema is a usage error", async () => {

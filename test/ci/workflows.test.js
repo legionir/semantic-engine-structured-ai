@@ -7,8 +7,8 @@
 |
 | Every job has a timeout, every Node setup caches npm, Windows runs Node
 | 22 only, the old unused workflow copy is gone, and a pull request starts
-| at most 40 jobs. The workflows are read line by line (no YAML library
-| in the dependencies); matrices must use the explicit `include:` form so
+| at most 40 jobs. Parse YAML so key order has no effect; matrices must use
+| the explicit `include:` form so
 | the count is exact.
 |--------------------------------------------------------------------------
 */
@@ -16,6 +16,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
+const YAML = require("yaml");
 
 const REPO = path.resolve(__dirname, "..", "..");
 const DIR = path.join(REPO, ".github", "workflows");
@@ -32,68 +33,92 @@ function test(name, fn) {
     }
 }
 
-/* { name, jobs: [{ name, lines }], pullRequest } */
-function parse(file) {
-    const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
-    const start = lines.indexOf("jobs:");
-    const jobs = [];
-    for (let i = start + 1; i < lines.length; i++) {
-        const header = /^ {2}([\w-]+):\s*$/.exec(lines[i]);
-        if (header) jobs.push({ name: header[1], lines: [] });
-        else if (jobs.length) jobs[jobs.length - 1].lines.push(lines[i]);
-    }
-    const triggers = lines.slice(0, start).join("\n");
-    return { name: path.basename(file), jobs, pullRequest: /^\s{2}pull_request:/m.test(triggers) };
+function parse(text, name) {
+    const flow = YAML.parse(text);
+    assert.ok(flow?.jobs && typeof flow.jobs === "object", `${name}: missing jobs`);
+    const triggers = flow.on;
+    const pullRequest = typeof triggers === "string" ? triggers === "pull_request"
+        : Array.isArray(triggers) ? triggers.includes("pull_request") : Object.hasOwn(triggers || {}, "pull_request");
+    return { name, pullRequest, jobs: Object.entries(flow.jobs).map(([id, config]) => ({ ...config, id })) };
 }
 
-/* how many jobs one job definition starts */
-function width(job) {
-    const text = job.lines.join("\n");
-    if (!/^\s+matrix:/m.test(text)) return 1;
-    assert.ok(/^\s+include:/m.test(text), `${job.name}: use an explicit matrix include list`);
-    return (text.match(/^\s+- os:/gm) || []).length;
+function matrixRows(job) {
+    const matrix = job.strategy?.matrix;
+    if (matrix === undefined) return null;
+    assert.ok(matrix && Object.keys(matrix).length === 1 && Array.isArray(matrix.include) && matrix.include.length > 0,
+        `${job.name}: use a nonempty explicit matrix include list with no expansion axes`);
+    return matrix.include;
 }
 
-function combos(job) {
-    const found = [];
-    job.lines.forEach((line, index) => {
-        const os = /^\s+- os:\s*(\S+)/.exec(line);
-        const node = os && /^\s+node:\s*(\S+)/.exec(job.lines[index + 1] || "");
-        if (os) found.push({ os: os[1], node: node && node[1] });
-    });
-    return found;
-}
+const workflows = fs.readdirSync(DIR).filter(name => /\.ya?ml$/.test(name)).map(name => parse(fs.readFileSync(path.join(DIR, name), "utf8"), name));
 
-const workflows = fs.readdirSync(DIR).filter(name => name.endsWith(".yml")).map(name => parse(path.join(DIR, name)));
+// The position and formatting of the keys are deliberately different in each row.
+test("explicit matrix rows are parsed in either key order", () => {
+    const flow = parse(`on: [pull_request, push]
+jobs:
+  suite:
+    strategy:
+      matrix:
+        include:
+          - node: 22
+            os: windows-latest
+          - { os: ubuntu-latest, node: "20" }
+`, "reordered.yml");
+    assert.equal(flow.pullRequest, true);
+    assert.deepEqual(matrixRows(flow.jobs[0]), [{ node: 22, os: "windows-latest" }, { os: "ubuntu-latest", node: "20" }]);
+});
 
 test("every job of every workflow has timeout-minutes", () => {
-    const missing = workflows.flatMap(flow => flow.jobs.filter(job => !job.lines.some(line => /^\s{4}timeout-minutes:\s*\d+/.test(line))).map(job => `${flow.name}:${job.name}`));
+    const missing = workflows.flatMap(flow => flow.jobs.filter(job => !Number.isInteger(job["timeout-minutes"]) || job["timeout-minutes"] <= 0).map(job => `${flow.name}:${job.name}`));
     assert.deepEqual(missing, []);
 });
 
-test("every setup-node step caches npm", () => {
-    const missing = [];
+test("workflow dependencies refer to jobs in the same workflow", () => {
     for (const flow of workflows) {
+        const jobs = new Set(flow.jobs.map(job => job.id));
         for (const job of flow.jobs) {
-            job.lines.forEach((line, index) => {
-                if (/uses:\s*actions\/setup-node/.test(line) && !job.lines.slice(index + 1, index + 6).some(next => /cache:\s*npm/.test(next))) {
-                    missing.push(`${flow.name}:${job.name}`);
-                }
-            });
+            for (const dependency of [job.needs || []].flat()) {
+                assert.ok(jobs.has(dependency), `${flow.name}:${job.id} needs missing job ${dependency}`);
+            }
         }
     }
+});
+
+test("CI keeps browser and accessibility jobs without screenshot comparison", () => {
+    const config = YAML.parse(fs.readFileSync(path.join(DIR, "p0-regression.yml"), "utf8")).jobs;
+    assert.ok(config.browser && config.a11y);
+    assert.ok(!Object.hasOwn(config, "visual"));
+    for (const file of workflows.map(item => item.name)) {
+        const text = fs.readFileSync(path.join(DIR, file), "utf8");
+        assert.doesNotMatch(text, /capture-after\.js|diff-shots\.js|visual-report/, file);
+    }
+});
+
+test("every setup-node step caches npm", () => {
+    const missing = workflows.flatMap(flow => flow.jobs.filter(job =>
+        (job.steps || []).some(step => /^actions\/setup-node@/.test(step.uses || "") && step.with?.cache !== "npm")
+    ).map(job => `${flow.name}:${job.name}`));
     assert.deepEqual(missing, []);
 });
 
 test("Windows runs Node 22 only; the full Node matrix is Linux", () => {
-    const odd = workflows.flatMap(flow => flow.jobs.flatMap(job => combos(job).filter(combo => /windows/.test(combo.os) && combo.node !== "22").map(combo => `${flow.name}:${job.name} ${combo.os}/${combo.node}`)));
+    const odd = workflows.flatMap(flow => flow.jobs.flatMap(job => (matrixRows(job) || []).filter(combo => {
+        assert.ok(combo && typeof combo.os === "string" && /^\d+$/.test(String(combo.node)), `${flow.name}:${job.name}: every matrix row needs os and node`);
+        return /windows/.test(combo.os) && String(combo.node) !== "22";
+    }).map(combo => `${flow.name}:${job.name} ${combo.os}/${combo.node}`)));
     assert.deepEqual(odd, []);
 });
 
 test("a pull request starts at most 40 jobs", () => {
-    const total = workflows.filter(flow => flow.pullRequest).reduce((sum, flow) => sum + flow.jobs.reduce((count, job) => count + width(job), 0), 0);
-    assert.ok(total <= 40, `${total} jobs per pull request`);
+    const total = workflows.filter(flow => flow.pullRequest).reduce((sum, flow) => sum + flow.jobs.reduce((count, job) => count + (matrixRows(job)?.length ?? 1), 0), 0);
+    assert.ok(total > 0 && total <= 40, `${total} jobs per pull request`);
     console.log(`       ${total} jobs per pull request`);
+});
+
+test("compatibility docs agree with the manifest's minimum Node.js version", () => {
+    const { engines } = require("../../package.json");
+    const docs = fs.readFileSync(path.join(REPO, "docs", "compatibility.md"), "utf8");
+    assert.equal(/declares Node\.js `([^`]+)`/.exec(docs)?.[1], engines.node);
 });
 
 test("the unused workflow copy is gone", () => {

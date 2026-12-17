@@ -77,7 +77,8 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         project: [{ name: "reviewer", layer: "L1" }],
         personas: [{ id: "critic", name: "critic", layer: "L2" }]
     });
-    console_.reply("PUT /api/secrets/PROVIDER_p1", { secret: { name: "PROVIDER_p1" } });
+    console_.reply("GET /api/settings/providers/p1", { provider: PROVIDERS[0], revision: "p1-before" });
+    console_.reply("PATCH /api/settings/providers/p1", { provider: PROVIDERS[0], revision: "p1-after", setting: settingsList()[0] });
 
     /* saving a catalog-config key drops the cached /api/models, so the
     | first open in this scenario loads from the reply above — the default
@@ -135,7 +136,7 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         }
     });
 
-    await test("Edit types the key once: it goes to the secret store, the setting keeps the reference", async () => {
+    await test("Edit sends the revision and credential in one provider-scoped request", async () => {
         try {
         const dialog = await openLlm();
 
@@ -153,19 +154,23 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         assert.equal(keyInput.placeholder, "Key set — enter a replacement");
         assert.match(modal.textContent, /key set \(PROVIDER_p1\)/);
 
-        keyInput.value = "sk-typed-once";
-        keyInput.dispatch("input");
+        const before = console_.posted.length;
+        inputs[1].value = "https://new.provider.example/v1";
+        inputs[1].dispatch("input");
         button(modal, "Save").dispatch("click");
-        await sleep(20);
+        assert.match(modal.querySelector(".provider-form-error").textContent, /clearing the old key or entering a replacement/);
+        assert.equal(console_.posted.length, before, "changing the destination without a credential decision cannot send");
 
-        const put = console_.posted.find(item => item.url === "/api/secrets/PROVIDER_p1" && item.method === "PUT");
-        assert.ok(put, "the raw key went to the secret store");
-        assert.equal(put.body.value, "sk-typed-once");
+        const replacement = modal.querySelector('input[type="password"]');
+        replacement.value = "fixture-replacement";
+        replacement.dispatch("input");
+        console_.reply("PATCH /api/settings/providers/p1", { provider: { ...PROVIDERS[0], baseUrl: "https://new.provider.example/v1" }, revision: "p1-after", setting: settingsList()[0] });
+        button(modal, "Save").dispatch("click");
+        await waitFor(() => !document.querySelector(".provider-modal"), { label: "confirmed provider change" });
 
-        const saved = providerPosts().at(-1);
-        assert.ok(saved, "PROVIDERS was saved");
-        assert.ok(String(saved.body.value).includes("${secret:PROVIDER_p1}"), "the setting keeps only the reference");
-        assert.ok(!String(saved.body.value).includes("sk-typed-once"), "the raw key never reaches the setting");
+        const writes = console_.posted.slice(before).filter(item => item.method !== "GET");
+        assert.deepEqual(writes, [{ method: "PATCH", url: "/api/settings/providers/p1", body: { revision: "p1-before", type: "openai", baseUrl: "https://new.provider.example/v1", apiKey: "fixture-replacement" } }]);
+        assert.ok(!JSON.stringify(settingsList()).includes("fixture-replacement"));
         } finally {
             await closeAll();
         }
@@ -200,6 +205,8 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         assert.match(dialog.querySelector(".providers-section").textContent, /p1 is used by Main/);
         assert.equal(providerPosts().length, before, "nothing was saved");
 
+        console_.reply("GET /api/settings/providers/p2", { provider: PROVIDERS[1], revision: "p2-current" });
+        console_.reply("DELETE /api/settings/providers/p2", { provider: null, revision: null, setting: setting("PROVIDERS", "endpoint", JSON.stringify([PROVIDERS[0], PROVIDERS[2]])) });
         button(dialog.querySelector('[data-provider="p2"]'), "Delete").dispatch("click");
         await sleep(10);
 
@@ -208,9 +215,10 @@ module.exports = async function providersLayers({ test, Modal, console_ }) {
         button(confirm, "Delete").dispatch("click");
         await sleep(20);
 
-        const saved = providerPosts().at(-1);
-        assert.ok(saved, "PROVIDERS was saved without p2");
-        assert.deepEqual(JSON.parse(saved.body.value).map(entry => entry.id), ["p1", "p3"]);
+        const saved = console_.posted.find(item => item.url === "/api/settings/providers/p2" && item.method === "DELETE");
+        assert.deepEqual(saved?.body, { revision: "p2-current" });
+        assert.equal(providerPosts().length, before, "delete does not rewrite PROVIDERS from a stale copy");
+        assert.equal(dialog.querySelector('[data-provider="p2"]'), null);
         } finally {
             await closeAll();
         }

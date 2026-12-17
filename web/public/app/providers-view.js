@@ -1,7 +1,7 @@
 import { html, h, render } from "./dom.js";
 import { state, touch } from "./store.js";
 import { apiFetch } from "./auth-transport.js";
-import { confirmDialog } from "./operator-api.js";
+import { apiRequest, confirmDialog } from "./operator-api.js";
 import { showToast } from "../ui/toast.js";
 import { ID_PATTERN, recordProviderTest, isLayerModelSetting, parseProviders, providerEnabled, unknownProviderRef, secretNameOf, providersInUse, loadProviderModels, forgetProviderModels, layerPickerGroups } from "./providers-models.js";
 import { openDialog } from "./dialog.js";
@@ -47,8 +47,53 @@ async function runTest(id) {
 }
 
 
-/* Add / Edit: the key is typed once, stored as a secret, never shown again */
-function openProviderDialog({ entry, entries, setting, onSave }) {
+const providerPath = id => `/api/settings/providers/${encodeURIComponent(id)}`;
+let mutationTail = Promise.resolve();
+let editTicket = 0;
+
+function mutateProvider(id, method, body, suffix = "") {
+    const request = mutationTail.then(async () => {
+        const result = await apiRequest(`${providerPath(id)}${suffix}`, { method, json: body });
+        const setting = result.payload?.setting;
+        const confirmed = method === "DELETE" ? result.payload?.provider === null
+            : result.payload?.provider?.id === id && (suffix === "/enabled" || result.payload.revision != null);
+        if (result.ok && confirmed && setting?.key === "PROVIDERS") {
+            state.settings = state.settings.map(item => item.key === "PROVIDERS" ? setting : item);
+            state.providerSettingsRevision = (state.providerSettingsRevision || 0) + 1;
+            state.modelCatalog = null;
+            state.modelCatalogResult = null;
+            state.modelCatalogLoading = false;
+            delete state.providerModels[id];
+            sectionError = null;
+            touch("settings");
+        }
+        return result;
+    });
+    mutationTail = request.then(() => undefined, () => undefined);
+    return request;
+}
+
+function mutationError(result, fallback) {
+    return [409, 428].includes(result.status)
+        ? "The provider changed or the ID already exists. Reload the provider before saving or deleting."
+        : result.error || fallback;
+}
+
+async function editProvider(id, entries, trigger) {
+    const ticket = ++editTicket;
+    const panel = trigger?.closest(".modal, .s-sheet");
+    const result = await apiRequest(providerPath(id));
+    if (ticket !== editTicket || (panel && !panel.isConnected)) return;
+    if (!result.ok || result.payload?.provider?.id !== id || result.payload.revision == null) {
+        setSectionError(mutationError(result, "The server did not confirm this provider and its revision."));
+        return;
+    }
+    openProviderDialog({ entry: result.payload.provider, revision: result.payload.revision, entries });
+}
+
+/* The revision and credential operation are committed by the same provider endpoint. */
+function openProviderDialog({ entry, revision = null, entries }) {
+    editTicket++;
 
     const container = document.createElement("div");
     container.className = "provider-dialog-body";
@@ -62,11 +107,13 @@ function openProviderDialog({ entry, entries, setting, onSave }) {
         baseUrl: entry?.baseUrl || "",
         rawKey: "",
         clearKey: false,
-        error: null
+        error: null,
+        saving: false
     };
 
     let open = true;
 
+    const saveButton = Modal.button("Save", "", () => commit());
     const handle = openDialog({
         title: entry ? `Edit ${entry.id}` : "Add provider",
         subtitle: entry ? "the id and its references stay as they are" : "a named endpoint layers can point at",
@@ -75,16 +122,20 @@ function openProviderDialog({ entry, entries, setting, onSave }) {
         body: container,
         footer: Modal.row(
             Modal.button("Cancel", "ghost", () => handle.close("cancel")),
-            Modal.button("Save", "", () => commit())
+            saveButton
         ),
         onClose: () => {
             open = false;
+            form.rawKey = "";
             render(null, container);
         }
     });
 
     const draw = () => {
-        if (open) render(h(FormBody, {}), container);
+        if (open) {
+            saveButton.disabled = form.saving;
+            render(h(FormBody, {}), container);
+        }
     };
 
     function FormBody() {
@@ -92,6 +143,7 @@ function openProviderDialog({ entry, entries, setting, onSave }) {
         const configured = Boolean(entry && entry.apiKey);
 
         return html`<div class="provider-form">
+            <fieldset disabled=${form.saving} class="provider-fieldset">
             <label class="provider-field">
                 <span>id</span>
                 <input
@@ -136,12 +188,14 @@ function openProviderDialog({ entry, entries, setting, onSave }) {
                 >Clear key</button>
                 ${form.clearKey ? html`<span class="provider-key-cleared">will be cleared on save</span>` : null}
             </div>` : null}
+            </fieldset>
             ${form.error ? html`<p class="provider-form-error" role="alert">${form.error}</p>` : null}
         </div>`;
     }
 
     async function commit() {
 
+        if (form.saving) return;
         form.error = null;
 
         const id = String(form.id || "").trim();
@@ -165,42 +219,28 @@ function openProviderDialog({ entry, entries, setting, onSave }) {
             return;
         }
 
-        let apiKey = form.clearKey ? "" : (entry?.apiKey || "");
-
-        if (String(form.rawKey || "").trim()) {
-
-            const name = `PROVIDER_${id.replace(/[^A-Za-z0-9_]/g, "_")}`;
-
-            try {
-                const response = await apiFetch(`/api/secrets/${name}`, {
-                    method: "PUT",
-                    headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ value: form.rawKey })
-                });
-
-                if (!response.ok) {
-                    const payload = await response.json().catch(() => ({}));
-                    form.error = payload.error || `the key was not stored (${response.status})`;
-                    draw();
-                    return;
-                }
-            } catch (error) {
-                form.error = `the key was not stored: ${error.message || "network error"}`;
-                draw();
-                return;
-            }
-
-            apiKey = "${secret:" + name + "}";
+        const replacing = String(form.rawKey || "").trim() !== "";
+        if (entry?.apiKey && (baseUrl !== entry.baseUrl || form.type !== entry.type) && !replacing && !form.clearKey) {
+            form.error = "Changing the destination requires clearing the old key or entering a replacement.";
+            draw();
+            return;
         }
 
-        const saved = { ...(entry || {}), id, type: form.type, baseUrl, apiKey };
-        const next = entry
-            ? entries.map(item => (item === entry ? saved : item))
-            : [...entries, saved];
-
+        const body = { revision, type: form.type, baseUrl };
+        if (form.clearKey) body.apiKey = null;
+        else if (replacing) body.apiKey = form.rawKey;
+        form.saving = true;
+        draw();
+        const result = await mutateProvider(id, "PATCH", body);
+        form.saving = false;
+        form.rawKey = "";
+        if (!open) return;
+        if (!result.ok || result.payload?.provider?.id !== id || result.payload.revision == null) {
+            form.error = mutationError(result, "The server did not confirm the provider was saved.");
+            draw();
+            return;
+        }
         handle.close("saved");
-        sectionError = null;
-        onSave(setting, { value: JSON.stringify(next) });
     }
 
     draw();
@@ -217,55 +257,33 @@ function openProviderDialog({ entry, entries, setting, onSave }) {
 */
 async function setProviderEnabled(entry, enabled) {
 
-    try {
-        const response = await apiFetch(`/api/settings/providers/${encodeURIComponent(entry.id)}/enabled`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ enabled })
-        });
-        const payload = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-            setSectionError(payload.error || `${entry.id} was not ${enabled ? "enabled" : "disabled"} (${response.status})`);
-            return;
-        }
-
-        if (payload.setting) {
-            state.settings = state.settings.map(item => (item.key === payload.setting.key ? payload.setting : item));
-        }
-
-        delete state.providerModels[entry.id];
-        sectionError = null;
-        touch("settings");
-    } catch (error) {
-        setSectionError(`${entry.id} was not ${enabled ? "enabled" : "disabled"}: ${error.message || "network error"}`);
-    }
+    const result = await mutateProvider(entry.id, "POST", { enabled }, "/enabled");
+    if (!result.ok) setSectionError(mutationError(result, `${entry.id} was not ${enabled ? "enabled" : "disabled"}.`));
 }
 
-
-async function deleteProvider(entry, index, entries, setting, onSave) {
-
+async function deleteProvider(entry, entries, trigger) {
     const used = providersInUse(entries, state.settings);
-
     if (used.has(entry.id)) {
         setSectionError(`${entry.id} is used by ${used.get(entry.id).join(", ")}; point those layers elsewhere first.`);
         return;
     }
-
-    const sure = await confirmDialog(`Delete provider ${entry.id}?`, {
-        title: "Delete provider",
-        confirmLabel: "Delete",
-        confirmClass: "danger"
+    const panel = trigger?.closest(".modal, .s-sheet");
+    const snapshot = await apiRequest(providerPath(entry.id));
+    if (panel && !panel.isConnected) return;
+    const { provider, revision } = snapshot.payload || {};
+    if (!snapshot.ok || provider?.id !== entry.id || revision == null) {
+        setSectionError(mutationError(snapshot, "The server did not confirm this provider and its revision."));
+        return;
+    }
+    const sure = await confirmDialog(`Delete provider ${provider.id} (${provider.baseUrl})?`, {
+        title: "Delete provider", confirmLabel: "Delete", confirmClass: "danger"
     });
-
-    if (!sure) return;
-
-    sectionError = null;
-    onSave(setting, { value: JSON.stringify(entries.filter((_, position) => position !== index)) });
+    if (!sure || (panel && !panel.isConnected)) return;
+    const result = await mutateProvider(provider.id, "DELETE", { revision });
+    if (!result.ok || result.payload?.provider !== null) setSectionError(mutationError(result, "The server did not confirm the provider was deleted."));
 }
 
-
-export function ProvidersSection({ setting, term = "", onSave }) {
+export function ProvidersSection({ setting, term = "" }) {
 
     if (!setting) return null;
 
@@ -285,7 +303,7 @@ export function ProvidersSection({ setting, term = "", onSave }) {
             ${entries.length === 0 && !error
                 ? html`<p class="muted provider-empty">No named providers yet. Add one, then point a layer at it with an <code>id/model</code> reference.</p>`
                 : null}
-            ${entries.map((entry, index) => html`<div class=${`setting provider-entry${providerEnabled(entry) ? "" : " is-disabled"}`} key=${entry.id} data-provider=${entry.id} data-enabled=${providerEnabled(entry) ? "true" : "false"}>
+            ${entries.map(entry => html`<div class=${`setting provider-entry${providerEnabled(entry) ? "" : " is-disabled"}`} key=${entry.id} data-provider=${entry.id} data-enabled=${providerEnabled(entry) ? "true" : "false"}>
                 <div>
                     <div class="setting-title">
                         <span class="label" title=${entry.id}>${entry.id}</span>
@@ -319,8 +337,8 @@ export function ProvidersSection({ setting, term = "", onSave }) {
                         onClick=${() => setProviderEnabled(entry, !providerEnabled(entry))}
                     >${providerEnabled(entry) ? "Enabled" : "Disabled"}</button>
                     <button type="button" class="ghost" title="Ask this provider for its model list" onClick=${() => runTest(entry.id)}>Test</button>
-                    <button type="button" class="ghost" onClick=${() => openProviderDialog({ entry, entries, setting, onSave })}>Edit</button>
-                    <button type="button" class="ghost danger" onClick=${() => deleteProvider(entry, index, entries, setting, onSave)}>Delete</button>
+                    <button type="button" class="ghost" onClick=${event => editProvider(entry.id, entries, event.currentTarget)}>Edit</button>
+                    <button type="button" class="ghost danger" onClick=${event => deleteProvider(entry, entries, event.currentTarget)}>Delete</button>
                 </div>
             </div>`)}
             <div class="setting provider-add">
@@ -329,7 +347,7 @@ export function ProvidersSection({ setting, term = "", onSave }) {
                     <div class="hint">A named endpoint; its key is stored as a secret and only its name is ever shown.</div>
                 </div>
                 <div class="provider-actions">
-                    <button type="button" class="ghost" onClick=${() => openProviderDialog({ entry: null, entries, setting, onSave })}>Add</button>
+                    <button type="button" class="ghost" onClick=${() => openProviderDialog({ entry: null, entries })}>Add</button>
                 </div>
             </div>
         </div>

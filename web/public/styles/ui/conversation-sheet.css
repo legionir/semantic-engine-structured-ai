@@ -100,7 +100,12 @@
 
 .chat-sheet-item.is-swiping > .chat-sheet-swipe { opacity: 1; }
 
-.chat-sheet-rename { padding: var(--sp-1) 0; }
+.chat-sheet-rename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0;
+}
 
 .chat-sheet-rename-input {
   width: 100%;
@@ -114,6 +119,4 @@
   font-size: var(--fs-md);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .chat-sheet-item > .s-row { transition: none; }
-}
+html[data-effective-motion="reduced"] .chat-sheet-item > .s-row { transition: none; }

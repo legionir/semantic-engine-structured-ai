@@ -2,28 +2,10 @@ const http = require("http");
 const https = require("https");
 
 const protocol = require("../protocol");
-const { normalizeEndpoint } = require("./HttpTransport");
 const BestEffort = require("../../runtime/BestEffort");
 
 
-/*
-|--------------------------------------------------------------------------
-| HTTP + SSE Transport
-|--------------------------------------------------------------------------
-|
-| The transport that came before Streamable HTTP, and the one a good
-| number of deployed servers still speak. It uses two channels:
-|
-|   GET  /sse       a stream that stays open and delivers every message
-|                   the server sends, starting with an "endpoint" event
-|                   naming where the client must post
-|   POST <endpoint> one request per message, answered with 202
-|
-| The answer to a request therefore does not arrive on the POST, it
-| arrives later on the stream, which is why this transport keeps its own
-| table of calls that are still waiting.
-|--------------------------------------------------------------------------
-*/
+/* Legacy MCP pairs one GET event stream with message POSTs. */
 
 function agentFor(url) {
 
@@ -45,6 +27,22 @@ function maskedHeaders(headers) {
     if (keys.length === 0) return undefined;
 
     return Object.fromEntries(keys.map(key => [key, "****"]));
+}
+
+
+
+/* The stream may choose a route, but not a new destination for POSTs. */
+function checkPostUrl(streamUrl, postUrl) {
+
+    if (!postUrl || postUrl.username || postUrl.password || postUrl.hash) {
+        return "the SSE endpoint must be a URL without user info or a fragment";
+    }
+
+    if (postUrl.origin !== streamUrl.origin || !["http:", "https:"].includes(postUrl.protocol)) {
+        return "the SSE endpoint must use the configured stream origin";
+    }
+
+    return null;
 }
 
 
@@ -225,26 +223,22 @@ class SseTransport {
                     new protocol.EventStreamDecoder(
                         event => {
 
+                            if (!this.stream) return;
+
                             if (event.event === "endpoint") {
 
+                                if (this.postUrl) return;
+
                                 try {
-
-                                    this.postUrl =
-                                        new URL(event.data, this.streamUrl);
-
+                                    const postUrl = new URL(event.data, this.streamUrl);
+                                    if (checkPostUrl(this.streamUrl, postUrl)) throw new Error("invalid endpoint");
+                                    this.postUrl = postUrl;
                                     clearTimeout(timer);
-
                                     resolve(this);
-
-                                } catch (error) {
-
+                                } catch {
                                     clearTimeout(timer);
-
-                                    reject(
-                                        new Error(
-                                            `MCP server "${this.name}" sent an unusable endpoint "${event.data}": ${error.message}`
-                                        )
-                                    );
+                                    this.destroyStream();
+                                    reject(new Error(`MCP server "${this.name}" sent an unusable SSE endpoint.`));
                                 }
 
                                 return;
@@ -423,7 +417,11 @@ class SseTransport {
         const body =
             JSON.stringify(message);
 
-        return new Promise((resolve, reject) => {
+        let deadline;
+        const sent = new Promise((resolve, reject) => {
+
+            const refusal = checkPostUrl(this.streamUrl, this.postUrl);
+            if (refusal) return reject(new Error(`MCP server "${this.name}": ${refusal}`));
 
             const request =
                 agentFor(this.postUrl).request(
@@ -434,48 +432,22 @@ class SseTransport {
                         headers: this.headers(
                             { "content-length": Buffer.byteLength(body) },
                             { "content-type": "application/json" }
-                        ),
-
-                        timeout: timeoutMs
+                        )
                     },
                     response => {
 
-                        const chunks = [];
-
-                        response.on("data", chunk => chunks.push(chunk));
-
-                        response.on("end", () => {
-
-                            if (response.statusCode >= 400) {
-
-                                reject(
-                                    new Error(
-                                        `MCP server "${this.name}" answered ${
-                                            response.statusCode
-                                        } to a posted message: ${
-                                            Buffer.concat(chunks).toString("utf8").slice(0, 300)
-                                        }`
-                                    )
-                                );
-
-                                return;
-                            }
-
-                            resolve();
-                        });
+                        const status = response.statusCode;
+                        response.destroy();
+                        if (status >= 200 && status < 300) resolve();
+                        else reject(new Error(`MCP server "${this.name}" refused the message (HTTP ${status}).`));
                     }
                 );
 
-            request.on("timeout", () => {
-
+            deadline = setTimeout(() => {
+                reject(new Error(`MCP server "${this.name}" did not accept the message within ${timeoutMs}ms.`));
                 request.destroy();
-
-                reject(
-                    new Error(
-                        `MCP server "${this.name}" did not accept "${message.method}" within ${timeoutMs}ms.`
-                    )
-                );
-            });
+            }, timeoutMs);
+            deadline.unref?.();
 
             request.on("error", error => {
 
@@ -490,6 +462,7 @@ class SseTransport {
 
             request.end();
         });
+        return sent.finally(() => clearTimeout(deadline));
     }
 
 
@@ -599,5 +572,6 @@ class SseTransport {
 
 
 module.exports = {
-    SseTransport
+    SseTransport,
+    checkPostUrl
 };

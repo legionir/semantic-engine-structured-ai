@@ -40,7 +40,7 @@ function listAll(dir) {
 
 function node(script, env) {
     return spawnSync(process.execPath, ["-e", script], {
-        env: { ...process.env, AGENT_VERBOSE: "0", PROCESS_SANDBOX_MODE: "test", AGENT_APPROVAL: "auto", ...env },
+        env: { ...process.env, AGENT_VERBOSE: "0", ...env },
         cwd: env.WORKSPACE_ROOT,
         encoding: "utf8",
         timeout: 60000
@@ -63,20 +63,28 @@ async function main() {
         const workspace = temp("s5-default-ws-");
         const data = temp("s5-default-data-");
         const script = `
-            const runtime = require(${JSON.stringify(path.join(REPO, "agent", "agent.js"))});
-            const tools = require(${JSON.stringify(path.join(REPO, "agent", "tools"))});
-            (async () => {
-                await tools.executeTool("plan_update", { items: [{ id: "a", title: "step", status: "pending" }] }, { agent: "main" }).catch(() => {});
-                runtime.events.emit("run:start", { run_id: "r1", task: "t" });
-                await new Promise(resolve => setTimeout(resolve, 200));
-                console.log(require(${JSON.stringify(path.join(REPO, "agent", "persistence", "DataRoot"))}).currentRoot());
-            })();`;
-        const run = node(script, { WORKSPACE_ROOT: workspace, STRUCTURED_AI_DATA_HOME: data, EVENTSTORE_ENABLED: "1", SESSIONS_ENABLED: "1" });
+            const assert = require("assert");
+            const agents = ${JSON.stringify(path.join(REPO, "agent"))};
+            const sessions = require(agents + "/persistence/SessionRepository");
+            const plans = require(agents + "/tools/planning/PlanRepository");
+            const events = require(agents + "/persistence/EventStoreRepository");
+            const session = sessions.emptySession("s-fixture");
+            sessions.saveSession(session);
+            const plan = plans.loadPlan();
+            plans.savePlan({ ...plan, objective: "fixture objective" });
+            events.appendQueued({ type: "run:start", run_id: "r1", at: Date.UTC(2026, 0, 1) }).then(ok => {
+                assert.equal(ok, true);
+                console.log(require(agents + "/persistence/DataRoot").currentRoot());
+            }).catch(error => { console.error(error); process.exitCode = 1; });`;
+        const run = node(script, { WORKSPACE_ROOT: workspace, STRUCTURED_AI_DATA_HOME: data, EVENTSTORE_ENABLED: "true", SESSIONS_ENABLED: "true" });
         assert.equal(run.status, 0, run.stderr);
         const root = run.stdout.trim().split("\n").pop();
-        assert.ok(root.startsWith(path.join(data, "workspaces")), root);
+        assert.equal(path.dirname(root), path.join(data, "workspaces"));
+        const read = (...parts) => JSON.parse(fs.readFileSync(path.join(root, ...parts), "utf8").trim());
+        assert.equal(read("sessions", "s-fixture.json").id, "s-fixture");
+        assert.equal(read("plan.json").objective, "fixture objective");
+        assert.equal(read("eventstore", "2026-01-01.jsonl").run_id, "r1");
         assert.ok(!fs.existsSync(path.join(workspace, ".agent")), `the workspace got: ${listAll(workspace).join(", ")}`);
-        assert.ok(listAll(data).some(name => name.includes("eventstore")), listAll(data).join(", "));
     });
 
     await test("state an older version left in <workspace>/.agent is read after the upgrade", () => {

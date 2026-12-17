@@ -28,6 +28,7 @@
 
 const core = require("../../../agent");
 const RunCorrections = core.RunCorrections;
+const jobsFor = require("./project-jobs");
 const { runFlagOptions } = require("./run-flags");
 
 
@@ -39,6 +40,8 @@ module.exports = function createProjectQueue(shared) {
         state
     } = shared;
 
+
+    const jobs = jobsFor(shared);
 
     /* the conversation a queue belongs to: a project's, or the console's own */
     function holderOf(projectId) {
@@ -136,8 +139,10 @@ module.exports = function createProjectQueue(shared) {
         const item = {
             id: `q${++conv.queueSeq}-${now.toString(36)}`,
             text,
+            jobId: options.jobId || null,
             reasoningEffort: options.reasoningEffort || null,
             runFlags: options.runFlags && Object.keys(options.runFlags).length > 0 ? { ...options.runFlags } : null,
+            projectAccess: options.projectAccess || null,
             kind: options.kind || "message",
             createdAt: now,
             updatedAt: now
@@ -155,7 +160,7 @@ module.exports = function createProjectQueue(shared) {
     }
 
 
-    function edit(projectId, id, text) {
+    function edit(projectId, id, text, projectAccess) {
 
         const conv = holderOf(projectId);
         const item = conv ? conv.queue.find(entry => entry.id === id) : null;
@@ -165,6 +170,7 @@ module.exports = function createProjectQueue(shared) {
         }
 
         item.text = text;
+        item.projectAccess ||= projectAccess || null;
         item.updatedAt = Date.now();
 
         changed(conv);
@@ -182,7 +188,8 @@ module.exports = function createProjectQueue(shared) {
             return false;
         }
 
-        conv.queue.splice(index, 1);
+        const [removed] = conv.queue.splice(index, 1);
+        jobs.update(removed.jobId, "cancelled");
         changed(conv);
 
         return true;
@@ -199,6 +206,7 @@ module.exports = function createProjectQueue(shared) {
 
         const dropped = conv.queue.length;
 
+        for (const item of conv.queue) jobs.update(item.jobId, "cancelled");
         conv.queue = [];
         conv.queuePaused = false;
         changed(conv);
@@ -281,7 +289,7 @@ module.exports = function createProjectQueue(shared) {
 
 
     /* hands a correction to the running turn; null when nothing is running */
-    function offerCorrection(projectId, text) {
+    function offerCorrection(projectId, text, projectAccess) {
 
         const conv = conversations.get(projectId);
 
@@ -291,7 +299,7 @@ module.exports = function createProjectQueue(shared) {
 
         const context = runContextFor(conv);
 
-        if (!context) {
+        if (!context || (projectAccess && !context.projectAccess)) {
             return null;
         }
 
@@ -333,6 +341,7 @@ module.exports = function createProjectQueue(shared) {
                     id: correction.id || `c${++conv.queueSeq}-${now.toString(36)}`,
                     text: correction.text,
                     reasoningEffort: null,
+                    projectAccess: context.projectAccess,
                     kind: "correction",
                     createdAt: correction.at || now,
                     updatedAt: now

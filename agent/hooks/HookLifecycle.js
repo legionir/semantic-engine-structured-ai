@@ -136,8 +136,9 @@ class HookLifecycle {
 
     async runHooks(phase, context, mainAgentDefinition) {
 
-        const declarations =
-            this.registry.enabledHooks(phase);
+        const declarations = this.currentRun().planMode === true
+            ? []
+            : this.registry.enabledHooks(phase);
 
         if (
             declarations.length === 0 ||

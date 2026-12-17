@@ -682,19 +682,21 @@ module.exports = async function Conversation({ test, card, console_ }) {
         await settle();
 
         console_.send({ type: "run:snapshot", phase: "after", run_id: "run-ui-sent", turn_id: "turn-ui-sent", files: 2, added: 3, removed: 1 });
-        console_.reply("POST /api/rewind", { rewound: true, started: false });
+        console_.reply("POST /api/rewind", { __status: 409, body: { error: "restore stopped", restored_runs: [], restore_incomplete: true } });
         deleteOf("rewindable").dispatch("click");
         await settle();
 
         const option = confirmModal().querySelector(".message-restore-files");
         assert.ok(option, "the restore box is offered");
         assert.match(option.textContent, /Also restore the files these turns changed \(2\)/);
+        assert.match(confirmModal().textContent, /File restore is not atomic/);
         option.querySelector("input").checked = true;
         press("Delete");
         await settle();
 
         const sent = console_.posted.filter(item => item.url === "/api/rewind").at(-1);
         assert.deepStrictEqual(sent.body, { turn_id: "turn-ui-sent", restore_files: true });
+        assert.match(document.body.textContent, /may have changed files.*No run was confirmed fully restored/);
         state.status = status;
     });
 

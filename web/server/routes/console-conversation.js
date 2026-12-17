@@ -24,6 +24,7 @@
 | is not one of its routes.
 */
 
+const { RunProjectAccess } = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 
@@ -46,7 +47,7 @@ function messageText(body) {
 | body carries new words, runs them as the next turn. Shared with the
 | project route (POST /api/projects/:id/rewind).
 */
-async function rewindAndRun(shared, res, projectId, body) {
+async function rewindAndRun(shared, res, projectId, body, projectAccess) {
 
     const { conversationRewind, requestReasoningEffort, requestRunFlags, startTask } = shared;
 
@@ -72,10 +73,11 @@ async function rewindAndRun(shared, res, projectId, body) {
 
         result = { ...conversationRewind.rewind(projectId, body.turn_id), ...(files ? { files } : {}) };
     } catch (error) {
-        sendJson(res, error.status || (error.code === "NOT_A_REPOSITORY" ? 409 : 400), {
+        sendJson(res, error.status || (error.restore_incomplete || error.code === "NOT_A_REPOSITORY" ? 409 : 400), {
             error: error.message,
             ...(error.code ? { code: error.code } : {}),
-            ...(error.conflicts ? { conflicts: error.conflicts, restored_runs: error.restored_runs } : {}),
+            ...(error.conflicts ? { conflicts: error.conflicts } : {}),
+            ...(error.restored_runs ? { restored_runs: error.restored_runs, restore_incomplete: error.restore_incomplete } : {}),
             ...(projectId ? { project_id: projectId } : {})
         });
         return true;
@@ -86,7 +88,7 @@ async function rewindAndRun(shared, res, projectId, body) {
         return true;
     }
 
-    startTask(text, { ...(projectId ? { projectId } : {}), reasoningEffort, runFlags }).catch(error => {
+    startTask(text, { ...(projectId ? { projectId } : {}), reasoningEffort, runFlags, projectAccess }).catch(error => {
         shared.logs?.error("task", error?.message || "edited message failed to run", {
             ...(projectId ? { project_id: projectId } : {}),
             status: error?.status || 500
@@ -103,6 +105,7 @@ module.exports = async function ConsoleConversationRoutes(shared, request) {
     const { projectQueue, startTask, state } = shared;
 
     const { pathname, req, requireUnscoped, res } = request;
+    const projectAccess = RunProjectAccess.fromClaims(request.claims, null);
 
     const isQueue = pathname === "/api/queue" || pathname.startsWith("/api/queue/");
 
@@ -127,7 +130,7 @@ module.exports = async function ConsoleConversationRoutes(shared, request) {
             return true;
         }
 
-        return rewindAndRun(shared, res, null, body);
+        return rewindAndRun(shared, res, null, body, projectAccess);
     }
 
     if (pathname === "/api/queue" && req.method === "GET") {
@@ -165,7 +168,7 @@ module.exports = async function ConsoleConversationRoutes(shared, request) {
 
             if (next) {
                 started = true;
-                startTask(next.text, { reasoningEffort: next.reasoningEffort, runFlags: next.runFlags, kind: next.kind, fromQueue: true }).catch(error => {
+                startTask(next.text, { reasoningEffort: next.reasoningEffort, runFlags: next.runFlags, projectAccess: next.projectAccess || projectAccess, kind: next.kind, fromQueue: true }).catch(error => {
                     shared.logs?.error("task", error?.message || "queued task failed", { status: error?.status || 500 });
                 });
             }
@@ -208,7 +211,7 @@ module.exports = async function ConsoleConversationRoutes(shared, request) {
         return true;
     }
 
-    const edited = projectQueue.edit(null, itemId, text);
+    const edited = projectQueue.edit(null, itemId, text, projectAccess);
 
     if (!edited) {
         sendJson(res, 404, { error: `no queued message ${itemId}` });

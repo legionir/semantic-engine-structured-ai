@@ -25,11 +25,12 @@ const {
     resolvePathInRoot,
     toRelativeInRoot,
     realpath,
-    assertNotSecretStoreOrAncestor
+    assertNotSecretStoreOrAncestor,
+    projectPath
 } = core.WorkspaceBoundary;
 const { archiveKind, archiveStem, extractArchive } = require("./archive-extract");
 const BestEffort = core.BestEffort;
-
+const publishWindowsDirectory = require("./windows-directory-publish");
 
 
 function failure(status, message, extra = {}) {
@@ -54,17 +55,15 @@ function translate(error, relative) {
     }
     if (/^Path does not exist: /.test(error.message)) return failure(404, `Not found: ${name}`);
     if (/secret store/i.test(error.message)) return failure(403, error.message);
-    if (/outside workspace|escapes the workspace|Path is required/.test(error.message)) {
+    if (/outside workspace|escapes the workspace|Path is required|Symlink components/.test(error.message)) {
         return failure(400, error.message.replace("workspace", "file manager root"));
     }
     return error;
 }
 
-
 function posix(relative) {
     return relative.split(path.sep).join("/");
 }
-
 
 function looksBinary(buffer, probeBytes = 8192) {
     return buffer.subarray(0, Math.min(buffer.length, probeBytes)).includes(0);
@@ -113,7 +112,6 @@ class FileManager {
         };
     }
 
-
     async list(relative) {
         const target = this.resolve(relative, { mustExist: true });
         try {
@@ -161,7 +159,6 @@ class FileManager {
         }
     }
 
-
     async read(relative) {
         const target = this.resolve(relative, { mustExist: true });
         let handle = null;
@@ -199,7 +196,6 @@ class FileManager {
             }
         }
     }
-
 
     async write(relative, content, expectedMtime) {
         if (typeof content !== "string") throw failure(400, "content must be a string");
@@ -252,62 +248,77 @@ class FileManager {
     }
 
 
-    /*
-    | Store an uploaded file (any bytes, text or binary) at `relative`.
-    | The body is streamed into a temp file next to the target and renamed
-    | over it only when complete, so a cut connection or an oversized body
-    | leaves nothing behind. An existing file is replaced only with
-    | `overwrite`; a directory or a symlink is never replaced.
-    */
+    /* All temporary work belongs to this request. Check identity before cleanup. */
+    stage(parent) {
+        const dir = fs.mkdtempSync(path.join(parent, ".file-stage-"));
+        const { ino, dev } = fs.lstatSync(dir);
+        const assertOwned = () => {
+            const current = fs.lstatSync(projectPath(this.root, this.relative(dir)));
+            if (!current.isDirectory() || current.dev !== dev || current.ino !== ino) throw failure(409, "The staging directory changed.");
+        };
+        return {
+            path: path.join(dir, "payload"),
+            assertOwned,
+            clean: () => {
+                try {
+                    assertOwned();
+                    fs.rmSync(dir, { recursive: true, force: true });
+                } catch {
+                    return; /* moved, inaccessible or replaced staging: leave it alone */
+                }
+            }
+        };
+    }
     async upload(relative, source, { overwrite = false, maxBytes } = {}) {
         const limit = Number(maxBytes) > 0 ? Number(maxBytes) : this.maxBytes();
-        const target = this.resolve(relative, { noFollow: true });
-        if (target === this.root) throw failure(400, "Is a directory: .");
+        if (relative != null && typeof relative !== "string") throw failure(400, "path must be a string");
+        const input = !relative || relative === "/" ? "." : relative.replace(/^\/+/, "");
+        if (input.includes("\0")) throw failure(400, "path contains a NUL byte");
+        const resolveTarget = () => projectPath(this.root, input);
+        let staging;
         try {
-            const existing = await fs.promises.lstat(target).catch(error => {
-                if (error.code === "ENOENT") return null;
-                throw error;
-            });
-            if (existing) {
-                if (existing.isSymbolicLink()) throw failure(400, `Refusing to write to symlink: ${this.relative(target)}`);
-                if (existing.isDirectory()) throw failure(400, `Is a directory: ${this.relative(target)}`);
-                if (!overwrite) throw failure(409, `Already exists: ${this.relative(target)}`, { exists: true });
-            } else {
-                await fs.promises.mkdir(path.dirname(target), { recursive: true });
-            }
+            const target = resolveTarget();
+            if (target === this.root) throw failure(400, "Is a directory: .");
+            const existing = fs.lstatSync(target, { throwIfNoEntry: false });
+            if (existing && !existing.isFile()) throw failure(400, `Not a regular file: ${this.relative(target)}`);
+            if (existing && !overwrite) throw failure(409, `Already exists: ${this.relative(target)}`, { exists: true });
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            staging = this.stage(path.dirname(resolveTarget()));
             const mode = existing ? existing.mode & 0o777 : 0o644;
-            const temp = path.join(path.dirname(target), `.${path.basename(target)}.${crypto.randomBytes(4).toString("hex")}.upload`);
-            let handle = null;
             let size = 0;
+            const handle = await fs.promises.open(staging.path, "wx", mode);
             try {
-                handle = await fs.promises.open(temp, "wx", mode);
                 for await (const chunk of source) {
                     size += chunk.length;
-                    if (size > limit) {
-                        throw failure(413, `The upload is larger than CONSOLE_FILE_UPLOAD_MAX_BYTES (${limit} bytes).`);
-                    }
-                    await handle.write(chunk);
+                    if (size > limit) throw failure(413, `The upload is larger than CONSOLE_FILE_UPLOAD_MAX_BYTES (${limit} bytes).`);
+                    await handle.writeFile(chunk);
                 }
                 await handle.sync();
+            } finally {
                 await handle.close();
-                handle = null;
-                await BestEffort.settle(fs.promises.chmod(temp, mode));
-                await fs.promises.rename(temp, target);
-            } catch (error) {
-                if (handle) {
-                    await BestEffort.settle(handle.close());
-                }
-                await BestEffort.settle(fs.promises.rm(temp, { force: true }));
-                throw error;
             }
-            const stats = await fs.promises.lstat(target);
-            return { ...this.describe(target, stats), created: !existing };
+            const current = resolveTarget();
+            if (current !== target) throw failure(409, "The upload destination changed.");
+            staging.assertOwned();
+            const staged = projectPath(this.root, this.relative(staging.path));
+            const previous = fs.lstatSync(target, { throwIfNoEntry: false });
+            if (previous && !previous.isFile()) throw failure(400, `Not a regular file: ${this.relative(target)}`);
+            if (overwrite) fs.renameSync(staged, target);
+            else {
+                try {
+                    fs.linkSync(staged, target);
+                } catch (error) {
+                    if (error.code === "EEXIST") throw failure(409, `Already exists: ${this.relative(target)}`, { exists: true });
+                    throw error;
+                }
+            }
+            return { ...this.describe(target, fs.lstatSync(target)), created: !previous };
         } catch (error) {
             throw translate(error, relative);
+        } finally {
+            staging?.clean();
         }
     }
-
-
     async create(relative, type, content = "") {
         if (type !== "file" && type !== "directory") throw failure(400, "type must be \"file\" or \"directory\"");
         const target = this.resolve(relative, { noFollow: true });
@@ -326,7 +337,6 @@ class FileManager {
             throw translate(error, relative);
         }
     }
-
 
     async rename(from, to) {
         const source = this.resolve(from, { noFollow: true, mustExist: true });
@@ -395,22 +405,44 @@ class FileManager {
         const archive = this.resolve(relative, { mustExist: true });
         const kind = archiveKind(archive);
         if (!kind) throw failure(400, "Only .zip, .tar, .tar.gz, .tgz and .gz archives can be extracted.");
-        let destination = null;
+        let staging;
         try {
-            const stats = await fs.promises.stat(archive);
+            const stats = fs.lstatSync(archive);
             if (!stats.isFile()) throw failure(400, `Not a file: ${this.relative(archive)}`);
             const directory = path.dirname(archive);
-            destination = await this.freeName(directory, archiveStem(archive));
-            this.resolve(this.relative(destination), { noFollow: true });
-            if (kind !== "gz") await fs.promises.mkdir(destination);
-            const written = await extractArchive(archive, destination, { kind, maxBytes, maxEntries });
-            return { entry: this.describe(destination, await fs.promises.lstat(destination)), ...written };
+            staging = this.stage(projectPath(this.root, this.relative(directory)));
+            if (kind !== "gz") fs.mkdirSync(staging.path);
+            const written = await extractArchive(archive, staging.path, { kind, maxBytes, maxEntries });
+            const destination = projectPath(this.root, this.relative(await this.freeName(directory, archiveStem(archive))));
+            staging.assertOwned();
+            const staged = projectPath(this.root, this.relative(staging.path));
+            if (kind === "gz") fs.linkSync(staged, destination);
+            else if (process.platform === "win32") {
+                await publishWindowsDirectory(staged, destination);
+                staging.assertOwned();
+                projectPath(this.root, this.relative(destination));
+            } else {
+                /* Reserve the final name exclusively before publishing the populated tree. */
+                fs.mkdirSync(destination);
+                const reserved = fs.lstatSync(destination);
+                try {
+                    fs.renameSync(staged, destination);
+                } catch (error) {
+                    const same = fs.lstatSync(projectPath(this.root, this.relative(destination)), { throwIfNoEntry: false });
+                    if (same?.isDirectory() && same.ino === reserved.ino && same.dev === reserved.dev) {
+                        /* Never recursively remove anything in the published namespace. */
+                        BestEffort.removeEmptyDirectory(destination);
+                    }
+                    throw error;
+                }
+            }
+            return { entry: this.describe(destination, fs.lstatSync(destination)), ...written };
         } catch (error) {
-            if (destination) await BestEffort.settle(fs.promises.rm(destination, { recursive: true, force: true }));
             throw translate(error, relative);
+        } finally {
+            staging?.clean();
         }
     }
-
 
     async remove(relative, recursive = false) {
         const target = this.resolve(relative, { noFollow: true, mustExist: true });

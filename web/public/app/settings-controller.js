@@ -45,7 +45,7 @@ function loadModelCatalog({ refresh = false } = {}) {
     entry.promise = apiFetch(`/api/models${refresh ? "?refresh=1" : ""}`)
         .then(async response => {
             const payload = await response.json().catch(() => ({}));
-            if (Array.isArray(payload.roles)) {
+            if (state.modelCatalog === entry && Array.isArray(payload.roles)) {
                 state.modelRoles = payload.roles;
             }
             if (!response.ok) {
@@ -229,8 +229,11 @@ async function resetSetting(setting) {
 }
 
 
-export async function loadSettings() {
+let settingsRequest = 0;
 
+export async function loadSettings() {
+    const request = ++settingsRequest;
+    const revision = state.providerSettingsRevision;
     if (state.settings.length === 0) {
         state.settingsLoading = true;
         touch("settings");
@@ -240,13 +243,16 @@ export async function loadSettings() {
         const response = await apiFetch("/api/settings");
         if (!response.ok) return;
         const payload = await response.json();
-        if (!Array.isArray(payload.settings)) return;
-        state.settings = payload.settings;
+        if (request !== settingsRequest || !Array.isArray(payload.settings)) return;
+        const confirmedProvider = state.settings.find(item => item.key === "PROVIDERS");
+        state.settings = revision !== state.providerSettingsRevision && confirmedProvider
+            ? payload.settings.map(item => item.key === "PROVIDERS" ? confirmedProvider : item)
+            : payload.settings;
     } catch {
         /* the modal keeps the list it has; Reload tries again */
         return;
     } finally {
-        state.settingsLoading = false;
+        if (request === settingsRequest) state.settingsLoading = false;
     }
 
     touch("settings");
@@ -426,68 +432,62 @@ export function openLlmSettings() {
 }
 
 
-/*
-| The two runtime policy controls take effect on the server. The control
-| shows the new value at once and goes back to the previous one, with a
-| message, if the server does not accept it.
-*/
-async function saveRuntimePolicy({ url, body, apply, revert, label }) {
+/* Writes to the runtime policy are ordered, including after a transient error. */
+let runtimePolicyTail = Promise.resolve();
+const pendingRuntimePolicy = new Map();
 
-    apply();
+function saveRuntimePolicy({ field, url, body, value, label, snapshotField }) {
+    const pending = pendingRuntimePolicy.get(field);
+    if (value === (pending ? pending.value : state[field])) return;
+    const intent = { value };
+    pendingRuntimePolicy.set(field, intent);
     touch("header");
-
-    try {
-        const response = await apiFetch(url, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(body)
-        });
-        if (!response.ok) {
-            revert();
-            touch("header");
-            notify(await failureText(response, `${label} was not changed`));
+    runtimePolicyTail = runtimePolicyTail.then(async () => {
+        let published = false;
+        let errorText = "";
+        try {
+            const response = await apiFetch(url, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(body)
+            });
+            if (response.ok) {
+                state[field] = value;
+                published = true;
+            } else {
+                errorText = await failureText(response, `${label} was not changed`);
+            }
+        } catch (error) {
+            errorText = `${label} could not be confirmed: ${error.message || "network error"}`;
         }
-    } catch (error) {
-        revert();
-        touch("header");
-        notify(`${label} was not changed: ${error.message || "network error"}`, { retry: () => saveRuntimePolicy({ url, body, apply, revert, label }) });
-    }
+        if (!published) {
+            try {
+                const response = await apiFetch("/api/state");
+                const payload = response.ok ? await response.json() : null;
+                if (payload && typeof payload[snapshotField] === typeof value) state[field] = payload[snapshotField];
+                else errorText += " The current server value could not be verified.";
+            } catch {
+                errorText += " The current server value could not be verified.";
+            }
+            notify(errorText);
+        }
+        if (pendingRuntimePolicy.get(field) === intent) pendingRuntimePolicy.delete(field);
+        touch("header", "settings");
+    });
 }
-
 
 export function changeAutoContinue(value) {
-
-    const previous = Boolean(state.autoContinue);
     const next = Boolean(value);
-
-    if (next === previous) return;
-
-    saveRuntimePolicy({
-        url: "/api/settings",
-        body: { key: "AUTO_CONTINUE", value: next },
-        apply: () => { state.autoContinue = next; },
-        revert: () => { state.autoContinue = previous; },
-        label: "Auto-continue"
-    });
+    saveRuntimePolicy({ field: "autoContinue", snapshotField: "auto_continue", url: "/api/settings",
+        body: { key: "AUTO_CONTINUE", value: next }, value: next, label: "Auto-continue" });
 }
-
 
 export function changeApprovalMode(value) {
-
-    const previous = state.approvalMode;
     const next = String(value ?? "");
-
-    if (next === previous || !APPROVAL_MODES.includes(next)) return;
-
-    saveRuntimePolicy({
-        url: "/api/approval-mode",
-        body: { mode: next },
-        apply: () => { state.approvalMode = next; },
-        revert: () => { state.approvalMode = previous; },
-        label: "Approval mode"
-    });
+    if (!APPROVAL_MODES.includes(next)) return;
+    saveRuntimePolicy({ field: "approvalMode", snapshotField: "approval_mode", url: "/api/approval-mode",
+        body: { mode: next }, value: next, label: "Approval mode" });
 }
-
 
 /* the Options sheet draws a few of the same rows */
 export { loadModelCatalog, loadEffectiveModels, clearSetting, resetSetting, saveSetting };

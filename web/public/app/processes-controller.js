@@ -24,7 +24,7 @@ import { createProcessesState, ProcessHead, ProcessInput, ProcessList } from "./
 
 
 let screen = null;
-let timer = null;
+let polling = null;
 
 
 function view() {
@@ -55,10 +55,12 @@ function activeItem() {
 }
 
 
-export async function refreshProcesses() {
+export async function refreshProcesses(owner = polling) {
 
     const target = view();
-    const result = await apiRequest("/api/system/processes");
+    const revision = owner ? ++owner.revision : 0;
+    const result = await apiRequest("/api/system/processes", { signal: owner?.controller.signal });
+    if (owner && (owner !== polling || revision !== owner.revision)) return false;
 
     if (result.ok) {
         target.list = result.payload.processes || [];
@@ -345,6 +347,7 @@ export async function openProcesses(id = null) {
     layout.append(list, detail);
 
     const actions = actionsFor(layout, host);
+    const owner = { revision: 0, controller: new AbortController(), timer: null };
     const disposers = [];
 
     const handle = Modal.open({
@@ -353,8 +356,9 @@ export async function openProcesses(id = null) {
         size: "large",
         className: "processes-modal",
         onClose: () => {
-            clearInterval(timer);
-            timer = null;
+            if (polling === owner) polling = null;
+            owner.controller.abort();
+            clearTimeout(owner.timer);
             disposers.forEach(dispose => dispose());
             detach();
             target.activeId = null;
@@ -372,9 +376,12 @@ export async function openProcesses(id = null) {
         mount(input, () => ProcessInput({ view: view(), actions }), ["processes"])
     );
 
-    await refreshProcesses();
-    clearInterval(timer);
-    timer = setInterval(refreshProcesses, state.processesRefreshMs || 3000);
+    polling = owner;
+    const poll = async () => {
+        await refreshProcesses(owner);
+        if (polling === owner) owner.timer = setTimeout(poll, state.processesRefreshMs || 3000);
+    };
+    await poll();
 
     if (state.processesModal !== handle) return handle;
 

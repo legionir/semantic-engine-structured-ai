@@ -30,6 +30,18 @@ module.exports = async function UsageConversation({ test, backdrops, card, conso
         }
     };
 
+    await test("Usage CSV separates spreadsheet text, CSV escaping, and numeric cells", async () => {
+        const { usageCsv } = await import("../../../web/public/app/usage-csv.mjs");
+        const csv = usageCsv([{
+            at: 0, project_id: "project,one", run_id: "run-1", turn_id: "turn-1",
+            agent: 'Agent "A"', role: "\rrole", model: "  -preview", prompt_tokens: 50,
+            completion_tokens: "unknown", cached_tokens: 0, estimated: false,
+            duration_ms: 10, sections: { "@heading": 2 }
+        }]);
+        assert.equal(csv.split("\n")[1],
+            `1970-01-01T00:00:00.000Z,"project,one",run-1,turn-1,"Agent ""A""","'\rrole",'  -preview,50,,0,no,10,'@heading:2`);
+    });
+
     await test("Usage: This conversation asks for the turns on screen and counts cancelled apart from failed", async () => {
 
         const started = Date.now() - 5 * 60 * 1000;
@@ -60,7 +72,7 @@ module.exports = async function UsageConversation({ test, backdrops, card, conso
             assert.ok(since <= started && since > started - 5 * 60 * 1000, "from just before its first message");
 
             console_.reply(url, {
-                retention_days: 90, truncated: false,
+                retention_days: 90, truncated: false, scan_truncated: true,
                 records: [
                     { at: started + 3000, agent: "main_agent", model: "m-1", run_id: "run-conv", turn_id: "turn-c2", cancelled: true, outcome: "aborted", prompt_tokens: 0, completion_tokens: 0 },
                     { at: started + 2500, agent: "main_agent", model: "m-1", run_id: "run-conv", turn_id: "turn-c2", failed: true, outcome: "http 429", prompt_tokens: 0, completion_tokens: 0 },
@@ -73,6 +85,7 @@ module.exports = async function UsageConversation({ test, backdrops, card, conso
             button(modal(), "Refresh").dispatch("click");
 
             await waitFor(() => /Requests\s*3/.test(meters()), { label: "the conversation's totals" });
+            assert.match(modal().textContent, /Totals, tables, and CSV cover only the scanned subset/);
             assert.match(meters(), /1 failed \(429\/timeout\)/);
             assert.match(meters(), /1 cancelled/);
             assert.equal(button(modal(), "This conversation").getAttribute("aria-checked"), "true");

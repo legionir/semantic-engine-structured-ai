@@ -48,6 +48,10 @@ const { isInsideRoot } = require("../../context/WorkspaceBoundary");
 const { logs } = require("../../runtime/LogStore");
 const Boundary = require("../../context/WorkspaceBoundary");
 
+const { readBoundedText } = require("../../context/BoundedTextFile");
+const { assertPathSafeInRoot } = require("../../context/WorkspaceBoundary");
+const { runManager } = require("../../runtime/RunManager");
+
 const SKILL_FILE = "SKILL.md";
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
@@ -197,8 +201,9 @@ function readSkill(directory, origin) {
     let text;
 
     try {
-        if (!fs.statSync(file).isFile()) return null;
-        text = fs.readFileSync(file, "utf8");
+        const loaded = readBoundedText(directory, file, 256 * 1024);
+        if (!loaded || loaded.truncated) return null;
+        text = loaded.text;
     } catch {
         return null;
     }
@@ -290,15 +295,14 @@ function loadMarkdownSkills({ takenNames = new Set(), workspaceRoot } = {}) {
 
     for (const { dir, origin, boundary } of skillRoots(workspaceRoot)) {
 
-        let entries = [];
-
+        let entries, realBoundary;
         try {
+            realBoundary = boundary ? fs.realpathSync(boundary) : null;
+            if (realBoundary) assertPathSafeInRoot(realBoundary, path.join(realBoundary, path.relative(boundary, dir)), { rejectSymlinks: true });
             entries = fs.readdirSync(dir, { withFileTypes: true });
         } catch {
             continue;
         }
-
-        const realBoundary = boundary ? fs.realpathSync(boundary) : null;
 
         for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
 
@@ -380,6 +384,10 @@ async function renderCommands(skill, toolContext) {
     if (!COMMAND_TOKEN.test(text)) return text;
 
     COMMAND_TOKEN.lastIndex = 0;
+
+    if (runManager.current()?.planMode === true) {
+        return text.replace(COMMAND_TOKEN, "(command not run: plan mode)");
+    }
 
     const mode = settings.get("SKILL_COMMANDS");
     const trusted = skill.origin !== "project" || (() => {

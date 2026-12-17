@@ -81,30 +81,18 @@ async function main() {
 
     await test("query filters by run_id, scope and seq range", async () => {
 
-        eventstore.attach(events.bus);
-
-        events.setContext({ run_id: "run-q1", scope: "a", iteration: 1 });
-
-        try {
-
-            events.emit("agent:iteration", { agent: "main_agent", scope: "a" });
-            events.emit("tool:start", { agent: "main_agent", scope: "a", id: "x", name: "fs_read" });
-
-        } finally {
-
-            eventstore.detach(events.bus);
-            await eventstore.flush();
-            events.setContext({ run_id: null, scope: null, iteration: null });
+        const at = Date.UTC(2026, 0, 1);
+        const samples = [["run-q1", "a", 1], ["run-q1", "a", 2], ["run-q1", "b", 3],
+            ["run-q1", "a", 4], ["run-q1", "a", 5], ["run-q2", "a", 3]];
+        for (const [run_id, scope, seq] of samples) {
+            assert.equal(await eventstore.appendQueued({ type: "fixture", at, run_id, scope, seq }), true);
         }
-
-        const byRun = eventstore.query({ run_id: "run-q1" });
-        assert.ok(byRun.length >= 2, "finds the run's events");
-
-        const byScope = eventstore.query({ run_id: "run-q1", scope: "a" });
-        assert.equal(byScope.length, byRun.length);
-
-        const empty = eventstore.query({ run_id: "run-other" });
-        assert.equal(empty.length, 0);
+        const seqs = filter => eventstore.query({ date: new Date(at), ...filter }).map(event => event.seq);
+        assert.deepEqual(seqs({ run_id: "run-q1" }), [1, 2, 3, 4, 5]);
+        assert.deepEqual(seqs({ run_id: "run-q1", scope: "a" }), [1, 2, 4, 5]);
+        assert.deepEqual(seqs({ run_id: "run-q1", seq_from: 2, seq_to: 4 }), [2, 3, 4]);
+        assert.deepEqual(seqs({ run_ids: ["run-q1"], scope: "a", seq_from: 2, seq_to: 4 }), [2, 4]);
+        assert.deepEqual(seqs({ run_ids: [] }), []);
     });
 
     await test("query can read a historical day, not just today", async () => {

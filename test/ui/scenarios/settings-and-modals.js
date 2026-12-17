@@ -295,8 +295,9 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
         });
         console_.reply("/api/mcp/config", {
             text: '{\n  "mcpServers": {}\n}\n',
-            path: "/workspace/.agent/mcp.json"
+            path: "/workspace/.agent/mcp.json", target: "workspace", revision: "workspace-v1"
         });
+        console_.reply("PUT /api/mcp/config", { target: "workspace", revision: "workspace-v2" });
         document.getElementById("mcpButton").dispatch("click");
         await new Promise(resolve => setTimeout(resolve, 0));
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -318,9 +319,33 @@ module.exports = async function SettingsAndModals({ test, Modal, backdrops, card
             item.url === "/api/mcp/config" &&
             item.method === "PUT" &&
             item.body &&
-            item.body.text.includes('"local"')
+            item.body.text.includes('"local"') && item.body.target === "workspace" && item.body.revision === "workspace-v1"
         ));
+        console_.reply("PUT /api/mcp/config", { __status: 409, body: { error: "revision changed" } });
+        dialog.querySelector(".mcp-json-editor button").dispatch("click");
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.match(dialog.querySelector(".mcp-config-message").textContent, /Reload before saving/);
+        assert.equal(dialog.querySelector(".mcp-json-editor button").disabled, true);
+        assert.equal(console_.posted.filter(item => item.url === "/api/mcp/config" && item.method === "PUT").at(-1).body.revision, "workspace-v2");
         Modal.closeTop("test");
+    });
+
+
+    await test("MCP OAuth sign-out uses only the selected configured project", async () => {
+        const { createExtrasActions } = await import("../../../web/public/app/mcp-extras.js");
+        const local = { currentProjectId: "alpha", mcp: { rowErrors: new Map() } };
+        const actions = createExtrasActions({ state: local, touch() {}, refreshMcp: async () => {} });
+        const server = { name: "fixture", scope: "project", projects: ["alpha"] };
+        console_.reply("POST /api/mcp/fixture/oauth/signout", { ok: true });
+        const count = () => console_.posted.filter(item => item.url === "/api/mcp/fixture/oauth/signout");
+        const before = count().length;
+        await actions.signOut(server, null);
+        await actions.signOut(server, "beta");
+        assert.equal(count().length, before);
+        await actions.signOut(server, "alpha");
+        assert.deepEqual(count().at(-1).body, { project_id: "alpha" });
+        await actions.signOut({ name: "fixture", scope: "global" }, null);
+        assert.deepEqual(count().at(-1).body, {});
     });
 
 

@@ -185,6 +185,7 @@ export function createState() {
         /* projectState */
         projects: [],
         projectsLoading: false,
+        projectNavigation: 0,
         currentProjectId: null,
         taskScopeMode: "current",
         taskProjectIds: [],

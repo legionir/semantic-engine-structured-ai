@@ -29,6 +29,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const assetMemo = require("./asset-memo");
 
 const COMPRESSIBLE = new Set([".html", ".css", ".js", ".mjs", ".json", ".svg", ".txt", ".map"]);
 
@@ -133,7 +134,7 @@ function staticImports(source) {
 | Every module the entry imports statically, as URL paths, in breadth-first
 | order. Only paths inside the public folder are followed.
 */
-async function moduleGraph(publicDir, entryUrl) {
+async function buildModuleGraph(publicDir, entryUrl, incomplete = () => {}) {
 
     const seen = new Set();
     const queue = [entryUrl];
@@ -150,12 +151,14 @@ async function moduleGraph(publicDir, entryUrl) {
         try {
             entry = await load(target, await fs.promises.stat(target));
         } catch {
+            incomplete();
             continue;
         }
 
         seen.add(url);
 
-        for (const specifier of staticImports(entry.body.toString("utf8"))) {
+        entry.imports ||= staticImports(entry.body.toString("utf8"));
+        for (const specifier of entry.imports) {
             if (!/^\.{0,2}\//.test(specifier)) continue;
             queue.push(new URL(specifier, `http://x${url}`).pathname);
         }
@@ -163,6 +166,9 @@ async function moduleGraph(publicDir, entryUrl) {
 
     return [...seen];
 }
+
+
+const moduleGraph = assetMemo(buildModuleGraph);
 
 
 /* the page with modulepreload links for its entry's import graph */
@@ -201,7 +207,8 @@ async function withModulePreloads(publicDir, html) {
 | page is served with one link to the bundle in their place. The bundle is
 | the files in the same order (so the cascade is unchanged), each url()
 | rewritten relative to the bundle's folder (so a proxy sub-path still
-| works), rebuilt whenever the page or any of its files changes.
+| works). Development checks changes; in production the release process is
+| the generation boundary.
 */
 function bundlePath(name) {
 
@@ -234,7 +241,7 @@ function rebaseUrls(css, sourceUrl, bundleUrl) {
 
 
 /* the bundle for /styles/bundle/<name>.css, or null when it is not one */
-async function styleBundle(publicDir, pathname) {
+async function buildStyleBundle(publicDir, pathname) {
 
     const page = Object.entries(bundledPages()).find(([, name]) => bundlePath(name) === pathname);
     if (!page) return null;
@@ -250,21 +257,29 @@ async function styleBundle(publicDir, pathname) {
         if (!target.startsWith(publicDir + path.sep)) continue;
         const entry = await load(target, await fs.promises.stat(target));
         versions.push(entry.etag);
-        parts.push(`/* ${url} */\n${rebaseUrls(entry.body.toString("utf8"), url, pathname)}\n`);
+        parts.push({ url, entry });
     }
 
-    const key = `bundle:${pathname}`;
+    const key = `bundle:${publicDir}:${pathname}`;
     const version = versions.join(",");
     const cached = files.get(key);
 
     if (cached && cached.version === version) return cached;
 
-    const body = Buffer.from(parts.join("\n"), "utf8");
+    const body = Buffer.from(parts.map(({ url, entry }) =>
+        `/* ${url} */\n${rebaseUrls(entry.body.toString("utf8"), url, pathname)}\n`).join("\n"), "utf8");
     const entry = { target: key, version, sources, body, etag: `"${crypto.createHash("sha1").update(body).digest("base64url")}"`, encoded: new Map() };
 
     files.set(key, entry);
 
     return entry;
+}
+
+
+const cachedStyleBundle = assetMemo(buildStyleBundle);
+function styleBundle(publicDir, pathname, options) {
+    if (pathname !== bundlePath("console")) return null;
+    return cachedStyleBundle(publicDir, pathname, options);
 }
 
 

@@ -43,15 +43,16 @@ class McpManagerRegistry {
     }
 
 
-    forRoot(root) {
+    forRoot(root, projectId = null) {
 
-        const key = canonicalRoot(root);
+        const resolved = canonicalRoot(root);
+        const key = JSON.stringify([resolved, projectId]);
 
         let instance = this.instances.get(key);
 
         if (!instance) {
 
-            instance = new McpManager(key);
+            instance = new McpManager(resolved, projectId);
 
             this.instances.set(key, instance);
         }
@@ -62,7 +63,8 @@ class McpManagerRegistry {
 
     current() {
 
-        return this.forRoot(this.rootForActiveProject());
+        const project = currentProject();
+        return this.forRoot(this.rootForActiveProject(), project?.projectId ?? project?.id ?? null);
     }
 
 

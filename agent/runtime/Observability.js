@@ -23,7 +23,7 @@ function emptyProject() {
         project_failed_runs: 0,
         project_tool_calls_total: 0,
         project_last_activity: null,
-        project_memory_bytes: 0,
+        project_memory_bytes: null,
         project_process_count: 0,
         project_mcp_calls_total: 0,
         project_mcp_errors_total: 0,

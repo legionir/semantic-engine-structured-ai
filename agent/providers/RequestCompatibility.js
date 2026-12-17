@@ -42,7 +42,6 @@ const PARAMETERS = [
 /* the same parameters by their names in an OpenAI chat request */
 const WIRE_NAMES = {
     temperature: ["temperature"],
-    maxTokens: ["max_tokens", "max_completion_tokens"],
     parallelToolCalls: ["parallel_tool_calls"],
     toolChoice: ["tool_choice"],
     responseFormat: ["response_format"],
@@ -126,8 +125,7 @@ function applyLearned(provider, request) {
     }
 
     for (const key of entry.drop) {
-        if (key === "maxTokens") out.maxTokens = 0;
-        else if (key === "streamUsage") out.streamUsage = false;
+        if (key === "streamUsage") out.streamUsage = false;
         else out[key] = undefined;
     }
 
@@ -260,7 +258,7 @@ function adjustmentFor(error, request = {}) {
     const validation = fromValidationDetail(error.body);
 
     if (validation) {
-        return validation;
+        return validation.key === "maxTokens" ? null : validation;
     }
 
     const text = textOf(error);
@@ -295,12 +293,8 @@ function adjustmentFor(error, request = {}) {
         }
 
         if (REFUSAL.test(text)) {
-            return { kind: "drop", key: parameter.key };
-        }
-
-        /* a ceiling above what the model allows: its own default is the safe answer */
-        if (parameter.key === "maxTokens" && /too large|must be (less|at most|<=)|exceeds|at most|maximum/.test(text)) {
-            return { kind: "drop", key: "maxTokens" };
+            /* A known wire rename is safe; falling back to an unknown limit is not. */
+            return parameter.key === "maxTokens" ? null : { kind: "drop", key: parameter.key };
         }
     }
 
@@ -314,7 +308,7 @@ function learn(provider, request, adjustment) {
     const entry = entryFor(keyOf(provider, request));
 
     if (adjustment.kind === "drop") {
-        if (entry.drop.has(adjustment.key)) return false;
+        if (adjustment.key === "maxTokens" || entry.drop.has(adjustment.key)) return false;
         entry.drop.add(adjustment.key);
         return true;
     }

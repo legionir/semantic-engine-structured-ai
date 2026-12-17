@@ -11,7 +11,7 @@
 | more and it keeps holding memory and ports on a small server.
 |
 | Every running background process is written to
-| <data home>/processes.json and crossed out when it exits. On the next
+| <data home>/processes.json.d/ as a runtime-owned entry, removed on exit. On the next
 | start, sweep() stops what is still alive from that list. A pid can be
 | reused by an unrelated process, so on Linux a process is stopped only
 | when its start time (/proc/<pid>/stat) still matches the one recorded;
@@ -21,8 +21,10 @@
 
 const fs = require("fs");
 const path = require("path");
+const { randomUUID, createHash } = require("crypto");
 
 const AtomicFile = require("../../persistence/AtomicFile");
+const runtimeId = randomUUID();
 
 
 function ledgerFile() {
@@ -34,40 +36,54 @@ function ledgerFile() {
 }
 
 
-function read() {
+function directory() {
+    return `${ledgerFile()}.d`;
+}
 
+
+function entryFile(id) {
+    const key = createHash("sha256").update(String(id)).digest("hex");
+    return path.join(directory(), `${runtimeId}-${key}.json`);
+}
+
+
+function readJson(file) {
     try {
-
-        const data = JSON.parse(fs.readFileSync(ledgerFile(), "utf8"));
-
-        return data && typeof data.processes === "object" && data.processes
-            ? data.processes
-            : {};
-
+        return JSON.parse(fs.readFileSync(file, "utf8"));
     } catch {
-        return {};
+        return null;
     }
 }
 
 
-function write(processes) {
-
-    try {
-
-        const file = ledgerFile();
-
-        if (Object.keys(processes).length === 0) {
-            fs.rmSync(file, { force: true });
-            return;
-        }
-
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        AtomicFile.writeFile(file, `${JSON.stringify({ processes }, null, 2)}\n`, "utf8");
-
-    } catch (error) {
-        /* a data home that cannot be written must not stop a process */
-        require("../../runtime/LogStore").logs.warn("process", `the process ledger could not be written: ${error && error.message}`); /* plan D9 */
+function* entries() {
+    const prior = readJson(ledgerFile())?.processes;
+    if (prior && typeof prior === "object") {
+        for (const [key, entry] of Object.entries(prior)) yield { key, entry, file: null };
     }
+    let names;
+    try {
+        names = fs.readdirSync(directory());
+    } catch (error) {
+        if (error.code !== "ENOENT") report(error);
+        return;
+    }
+    for (const name of names) {
+        if (!/^[a-f0-9-]{36}-[a-f0-9]{64}\.json$/.test(name)) continue;
+        const file = path.join(directory(), name);
+        const entry = readJson(file);
+        if (entry && typeof entry === "object") yield { key: `${entry.owner_pid}:${entry.id}`, entry, file };
+    }
+}
+
+
+function read() {
+    return Object.fromEntries(Array.from(entries(), ({ key, entry }) => [key, entry]));
+}
+
+
+function report(error) {
+    require("../../runtime/LogStore").logs.warn("process", `the process ledger could not be updated: ${error.message}`);
 }
 
 
@@ -111,9 +127,7 @@ function record(session, options = {}) {
         return;
     }
 
-    const processes = read();
-
-    processes[`${process.pid}:${session.id}`] = {
+    const entry = {
         owner_pid: process.pid,
         id: session.id,
         pid: session.pid,
@@ -124,7 +138,12 @@ function record(session, options = {}) {
         started_at: new Date(session.started_at || Date.now()).toISOString()
     };
 
-    write(processes);
+    try {
+        fs.mkdirSync(directory(), { recursive: true, mode: 0o700 });
+        AtomicFile.writeFile(entryFile(session.id), `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+    } catch (error) {
+        report(error);
+    }
 }
 
 
@@ -134,12 +153,10 @@ function forget(session) {
         return;
     }
 
-    const processes = read();
-    const key = `${process.pid}:${session.id}`;
-
-    if (processes[key]) {
-        delete processes[key];
-        write(processes);
+    try {
+        fs.rmSync(entryFile(session.id), { force: true });
+    } catch (error) {
+        report(error);
     }
 }
 
@@ -151,20 +168,31 @@ function forget(session) {
 */
 function sweep(options = {}) {
 
-    const processes = read();
+    const priorRemoved = [];
     const killImpl = options.killImpl || ((pid, signal) => process.kill(pid, signal));
     const stopped = [];
     const skipped = [];
-    let changed = false;
 
-    for (const [key, entry] of Object.entries(processes)) {
 
-        if (entry.owner_pid === process.pid || (entry.owner_pid && alive(entry.owner_pid))) {
+    for (const { key, entry, file } of entries()) {
+
+        if (!entry || !Number.isSafeInteger(entry.owner_pid) || entry.owner_pid < 1 ||
+            !Number.isSafeInteger(entry.pid) || entry.pid < 1 || alive(entry.owner_pid)) {
             continue;
         }
 
-        delete processes[key];
-        changed = true;
+        if (file) {
+            /* Claim this orphan's immutable record exactly once. A concurrent
+               writer or sweep for another record cannot clobber this one. */
+            try {
+                fs.unlinkSync(file);
+            } catch (error) {
+                if (error.code !== "ENOENT") report(error);
+                continue;
+            }
+        } else {
+            priorRemoved.push(key);
+        }
 
         if (!alive(entry.pid)) {
             continue;
@@ -189,8 +217,18 @@ function sweep(options = {}) {
         }
     }
 
-    if (changed) {
-        write(processes);
+    if (priorRemoved.length > 0) {
+        /* Read-only compatibility for prior live owners. Never write new
+           records into the old shared JSON. */
+        const processes = readJson(ledgerFile())?.processes;
+        if (processes && typeof processes === "object") {
+            for (const key of priorRemoved) delete processes[key];
+            try {
+                AtomicFile.writeFile(ledgerFile(), `${JSON.stringify({ processes })}\n`, { mode: 0o600 });
+            } catch (error) {
+                report(error);
+            }
+        }
     }
 
     return { stopped, skipped };

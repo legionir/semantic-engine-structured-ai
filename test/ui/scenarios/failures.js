@@ -458,10 +458,14 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
 
         console_.reply("POST /api/mcp/catalog/github/deactivate", { ok: true, server: "github", removed: true, secrets_removed: ["GITHUB_PAT"] });
         console_.reply("/api/mcp/catalog", { categories: { code: "Code" }, servers: [github, playwright] });
-        [...cards()[0].querySelectorAll("button")].find(button => button.textContent.trim() === "Deactivate").dispatch("click");
+        [...cards()[0].querySelectorAll("button")].find(button => button.textContent.trim() === "Deactivate everywhere…").dispatch("click");
+        await settle();
+        const confirm = document.querySelector(".confirm-modal .modal-foot .danger");
+        assert.ok(confirm, "global removal asks explicitly");
+        confirm.dispatch("click");
         await settle();
         const deactivated = console_.posted.filter(item => item.url === "/api/mcp/catalog/github/deactivate").at(-1);
-        assert.equal(deactivated.body.forget_secrets, true);
+        assert.deepEqual(deactivated.body, { forget_secrets: true, all_projects: true });
         assert.equal(dialog.querySelector(".mcp-activated"), null, "the old result is gone with the server");
 
         console_.reply("/api/secrets", { secrets: [{ name: "BRAVE_API_KEY", used_by: ["brave-search"], updated_at: "2026-11-25T10:00:00.000Z", created_at: "2026-11-25T10:00:00.000Z", length: 12 }] });
@@ -687,33 +691,33 @@ module.exports = async function Failures({ test, console_, settle, byId, card, b
 
         const tasks = () => console_.posted.filter(item => /\/api\/projects\/[^/]+\/tasks$/.test(item.url));
         const before = tasks().length;
-        console_.reply("/api/projects/prj-b/state", { active_runs: [{ run_id: "r", status: "running" }] });
-
-        byId("task").value = "audit both";
-        byId("taskForm").dispatch("submit");
-        await settle();
-        assert.equal(tasks().length, before + 1);
-        assert.equal(tasks().at(-1).url, "/api/projects/prj-a/tasks", "the visible project runs first");
-
-        /* the visible stream reports the first run's end */
-        console_.send({ type: "run:status", status: "done", project_id: "prj-a" });
-        await settle();
-        assert.equal(tasks().at(-1).url, "/api/projects/prj-b/tasks", "the next project starts");
-        assert.equal(byId("runButton").textContent, "Stop", "the composer waits in Stop state");
-        assert.equal(byId("runButton").disabled, false);
-
-        /* prj-b is not on this stream: its end is learned by polling
-           (plan T5: wait for the poll itself, not for a time) */
+        const { state } = await import("../../../web/public/app/store.js");
+        const { stopProjectQueue } = await import("../../../web/public/app/queue-controller.js");
         const { waitFor } = require("../../helpers/wait-for");
-        const polls = () => console_.posted.filter(item => item.url === "/api/projects/prj-b/state").length;
-        const polled = polls();
-        await waitFor(() => polls() > polled, { label: "a state poll for prj-b" });
-        await settle();
-        assert.equal(byId("runButton").textContent, "Stop", "still running while prj-b has an active run");
-        console_.reply("/api/projects/prj-b/state", { active_runs: [] });
-        await waitFor(() => byId("runButton").textContent === "Run task", { label: "the composer to return to Run task" });
-        await settle();
-        assert.equal(byId("runButton").textContent, "Run task", "the composer returns to Run task once prj-b is done");
+        const gap = state.queuePollMs;
+        state.queuePollMs = 15;
+        const jobA = "/api/projects/prj-a/jobs/job-a";
+        const jobB = "/api/projects/prj-b/jobs/job-b";
+        console_.reply("POST /api/projects/prj-a/tasks", { job_id: "job-a", project_id: "prj-a", queued: false });
+        console_.reply("POST /api/projects/prj-b/tasks", { job_id: "job-b", project_id: "prj-b", queued: true });
+        console_.reply(jobA, { job_id: "job-a", project_id: "prj-a", status: "running" });
+        console_.reply(jobB, { job_id: "job-b", project_id: "prj-b", status: "queued" });
+        try {
+            byId("task").value = "audit both";
+            byId("taskForm").dispatch("submit");
+            await waitFor(() => tasks().length === before + 1, { label: "admission of the first job" });
+            assert.equal(tasks().at(-1).url, "/api/projects/prj-a/tasks", "the visible project runs first");
+            console_.reply(jobA, { job_id: "job-a", project_id: "prj-a", status: "done" });
+            await waitFor(() => tasks().length === before + 2, { label: "admission of the second job" });
+            assert.equal(tasks().at(-1).url, "/api/projects/prj-b/tasks");
+            await waitFor(() => console_.posted.some(item => item.url === jobB), { label: "poll for exact off-screen job" });
+            assert.equal(byId("runButton").textContent, "Stop sequence");
+            console_.reply(jobB, { job_id: "job-b", project_id: "prj-b", status: "done" });
+            await waitFor(() => byId("runButton").textContent === "Run task", { label: "the composer to return to Run task" });
+        } finally {
+            state.queuePollMs = gap;
+            stopProjectQueue();
+        }
         assert.equal(byId("runButton").disabled, true, "with an empty box Run waits for text");
         byId("task").value = "next";
         byId("task").dispatch("input");

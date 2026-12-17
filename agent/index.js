@@ -18,6 +18,8 @@
 
 const MODULES = {
     config: "./config",
+    ProcessEnvironment: "./config/ProcessEnvironment",
+    RunProjectAccess: "./runtime/RunProjectAccess",
     ConsoleAuth: "./config/ConsoleAuth",
     WorkspaceBoundary: "./context/WorkspaceBoundary",
     DirectChat: "./dashboard/DirectChat",
@@ -42,6 +44,7 @@ const MODULES = {
     ArchiveRepository: "./persistence/ArchiveRepository",
     AtomicFile: "./persistence/AtomicFile",
     Retention: "./persistence/Retention",
+    RunLock: "./persistence/RunLock",
     SessionResume: "./persistence/SessionResume",
     PathForms: "./policy/PathForms",
     policy: "./policy",

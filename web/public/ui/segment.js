@@ -10,6 +10,7 @@
 |--------------------------------------------------------------------------
 */
 
+import { prefersReducedMotion } from "./motion.js";
 let installed = null;
 
 export function installSegmentScroll(doc = globalThis.document) {
@@ -25,7 +26,7 @@ export function installSegmentScroll(doc = globalThis.document) {
             : null;
 
         if (segment && typeof segment.scrollIntoView === "function") {
-            segment.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+            segment.scrollIntoView({ inline: "center", block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
         }
     };
 

@@ -15,11 +15,9 @@ import { apiFetch } from "./auth-transport.js";
 import { clearStashedComposer, viewKey } from "./project-view-memory.js";
 import { lastRunPayloadFor, rememberRunPayload, resumeTaskText } from "./run-payload.js";
 
-
 /* one draft per project: what was typed in one is not offered in another */
 const TASK_DRAFT_KEY = "structured-ai.taskDraft";
 const draftKey = projectId => `${TASK_DRAFT_KEY}:${viewKey(projectId)}`;
-
 
 function draftStorage() {
 
@@ -33,7 +31,6 @@ function draftStorage() {
 
     return null;
 }
-
 
 export function readTaskDraft(projectId = state.currentProjectId) {
 
@@ -56,7 +53,6 @@ export function readTaskDraft(projectId = state.currentProjectId) {
     }
 }
 
-
 export function writeTaskDraft(text, projectId = state.currentProjectId) {
 
     const storage = draftStorage();
@@ -71,7 +67,6 @@ export function writeTaskDraft(text, projectId = state.currentProjectId) {
         /* storage quota or private mode */
     }
 }
-
 
 export function initTaskDraft() {
 
@@ -91,12 +86,10 @@ export function initTaskDraft() {
     touch("composer");
 }
 
-
 function selectedTaskScope() {
 
     return state.taskScopeMode || "current";
 }
-
 
 export function selectedTaskProjectIds() {
 
@@ -107,12 +100,10 @@ export function selectedTaskProjectIds() {
     return state.currentProjectId ? [state.currentProjectId] : [];
 }
 
-
 export function renderAttachments() {
 
     touch("attachments");
 }
-
 
 export function removeAttachment(index) {
 
@@ -120,7 +111,6 @@ export function removeAttachment(index) {
     state.attachmentError = null;
     touch("attachments");
 }
-
 
 async function uploadAttachmentsForProject(projectId, attachments = state.attachments) {
 
@@ -152,7 +142,6 @@ async function uploadAttachmentsForProject(projectId, attachments = state.attach
     return attachments.map(attachment => attachment.uploaded.get(key));
 }
 
-
 export function taskWithAttachments(task, files) {
 
     if (!files || files.length === 0) return task;
@@ -162,13 +151,11 @@ export function taskWithAttachments(task, files) {
         .join("\n")}\n\nTreat these as user-provided input files. Inspect or extract them as appropriate for the task; do not execute uploaded code unless the task explicitly requires it.`;
 }
 
-
 function setUploadingState(uploading) {
 
     state.uploading = Boolean(uploading);
     touch("composer");
 }
-
 
 function setSubmittingState(submitting) {
 
@@ -178,7 +165,6 @@ function setSubmittingState(submitting) {
     if (run && run.dataset.mode !== "stop") run.disabled = locked;
     touch("composer");
 }
-
 
 function startLabeledProjectQueue(task, projectIds, attachmentFilesByProject = new Map(), reasoningEffort = null, runFlags = {}) {
 
@@ -197,7 +183,6 @@ function startLabeledProjectQueue(task, projectIds, attachmentFilesByProject = n
     drainProjectTaskQueue();
 }
 
-
 /*
 | Plan first / dollar cap of the next task (roadmap P3-03, P3-05),
 | as the request fields the server reads. Empty fields send nothing.
@@ -213,14 +198,12 @@ export function selectedRunFlags() {
     return flags;
 }
 
-
 export function selectedReasoningEffort() {
 
     const selected = el("taskEffort")?.value || "inherit";
 
     return ["low", "medium", "high", "xhigh"].includes(selected) ? selected : null;
 }
-
 
 export function clearComposer() {
 
@@ -240,7 +223,6 @@ export function clearComposer() {
     state.attachmentError = null;
     touch("attachments");
 }
-
 
 /*
 | A sent message leaves the box at once, whatever happens next; only a
@@ -273,18 +255,22 @@ function takeComposerText() {
     };
 }
 
-
-/* the send was accepted: the box is emptied where it was sent from */
-function clearComposerOf(origin) {
-
+/* Accepted sends remove only their input, not a new draft. */
+function clearComposerOf(origin, submitted) {
     if ((state.currentProjectId || null) === origin) {
-        clearComposer();
+        if (state.attachments === submitted.attachments) {
+            state.attachments = state.attachments.filter(item => !submitted.attachmentIds.has(item.id));
+            if (!state.attachments.length) state.attachmentError = null;
+            touch("attachments");
+        }
+        if (state.composerPlanMode === submitted.planMode && submitted.planMode) {
+            state.composerPlanMode = false;
+            touch("header");
+        }
     } else {
-        clearStashedComposer(origin);
+        clearStashedComposer(origin, submitted);
     }
 }
-
-
 /* uploads the attachments for each target; false (and a chip error) on failure */
 export async function uploadFor(projectIds, filesByProject, attachments = state.attachments) {
 
@@ -308,7 +294,6 @@ export async function uploadFor(projectIds, filesByProject, attachments = state.
     }
 }
 
-
 /* "Correct now": the text reaches the running turn before its next step */
 export async function submitCorrection() {
 
@@ -322,10 +307,11 @@ export async function submitCorrection() {
     setSubmittingState(true);
     const origin = state.currentProjectId || null;
     const restore = takeComposerText();
+    const submitted = { attachments: state.attachments, attachmentIds: new Set(state.attachments.map(item => item.id)), planMode: state.composerPlanMode };
 
     try {
         if (await sendCorrection(text)) {
-            clearComposerOf(origin);
+            clearComposerOf(origin, submitted);
             return true;
         }
         restore();
@@ -335,10 +321,8 @@ export async function submitCorrection() {
     }
 }
 
-
 export async function submitTask(task, reasoningEffort, runFlags = selectedRunFlags(), originProjectId = undefined, { remember = true } = {}) {
-
-    if (state.submitting || state.uploading) {
+    if (state.submitting || state.uploading || (originProjectId === undefined && state.multiQueueActive && selectedTaskProjectIds().length > 1)) {
         return false;
     }
 
@@ -348,12 +332,14 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
        a Retry pins the project the failed run was started from (UI-2.4) */
     const replay = originProjectId !== undefined;
     const origin = replay ? originProjectId : (state.currentProjectId || null);
-    const attachments = replay ? [] : state.attachments;
+    const originalAttachments = state.attachments;
+    const attachments = replay ? [] : [...originalAttachments];
     const here = () => (state.currentProjectId || null) === origin;
     /* a Retry/Resume sends a stored payload: what the operator is typing
        in the box meanwhile is theirs and stays (review #10) */
     const restore = replay ? () => {} : takeComposerText();
-    const sent = () => { if (!replay) clearComposerOf(origin); };
+    const submitted = { attachments: originalAttachments, attachmentIds: new Set(attachments.map(item => item.id)), planMode: state.composerPlanMode };
+    const sent = () => { if (!replay) clearComposerOf(origin, submitted); };
 
     try {
         const goal = runFlags?.plan_mode && !runFlags.goal
@@ -451,7 +437,6 @@ export async function submitTask(task, reasoningEffort, runFlags = selectedRunFl
     }
 }
 
-
 /* UI-2.4: the outcome card's Retry sends the same payload again, to the
    project on screen (the one whose run failed) */
 export async function retryLastRun() {
@@ -469,7 +454,6 @@ export async function retryLastRun() {
         last.projectId
     );
 }
-
 
 /* review #11: Resume continues the stopped turn's conversation (its history
    holds what was done) instead of starting the task over; the payload it

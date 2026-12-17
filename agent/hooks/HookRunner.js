@@ -114,6 +114,7 @@ class HookRunner {
             repository: this.detectRepository(),
             files_changed:
                 await this.toolRuntime.telemetry.changedFiles(runId),
+            files_owned: this.toolRuntime.telemetry.ownedFiles?.(runId) || [],
             file_tracking_complete:
                 this.toolRuntime.telemetry.changeTrackingComplete(runId),
             plan,

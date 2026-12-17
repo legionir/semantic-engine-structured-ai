@@ -40,13 +40,14 @@ function conversation(counter) {
         { role: "assistant", content: "{\"action\":\"tool_call\"}" },
         { role: "user", runtime: true, content: JSON.stringify({ type: "runtime_notice", notice: "plan_incomplete" }) },
         { role: "assistant", content: "{\"action\":\"final\"}" },
+        { role: "user", runtime: true, content: JSON.stringify({ type: "sub_agent_results", results: ["fixture result"] }) },
         { role: "user", runtime: true, content: JSON.stringify({ type: "run_status", counter }) }
-    ].map(wireMessage);
+    ];
 }
 
 function bodyOf(Provider, method, counter) {
     const provider = new Provider({ baseUrl: "http://localhost:1", apiKey: "k", model: "m" });
-    const prepared = provider.prepare({ model: "m", messages: conversation(counter) });
+    const prepared = provider.prepare({ model: "m", messages: conversation(counter).map(wireMessage) });
     return provider[method](prepared);
 }
 
@@ -71,14 +72,16 @@ async function main() {
             assert.ok(!system.includes("runtime_notice") && !system.includes("run_status"), "no envelope in the system block");
             assert.equal(text(systemOf(first)), text(systemOf(second)), "the system prefix is byte-identical across turns");
 
-            const turns = turnsOf(first);
-            const last = turns[turns.length - 1];
-            assert.equal(roleOf(last), "user", "the request ends on a user turn");
-            assert.ok(text(last).includes("run_status"), "run_status is the last turn");
-
-            const all = text(turns);
-            assert.ok(all.indexOf("fix the bug") < all.indexOf("plan_incomplete"), "order kept");
-            assert.ok(all.indexOf("plan_incomplete") < all.indexOf("run_status"), "order kept");
+            const wireRole = role => name === "gemini" && role === "assistant" ? "model" : role;
+            const actual = body => turnsOf(body).map(m => [roleOf(m), (m.content || m.parts).map(part => part.text)]);
+            const expected = counter => {
+                const [user, call, notice, answer, results, status] = conversation(counter).slice(1);
+                return [["user", [user.content]], [wireRole("assistant"), [call.content]],
+                    ["user", [notice.content]], [wireRole("assistant"), [answer.content]],
+                    ["user", [results.content, status.content]]];
+            };
+            assert.deepStrictEqual(actual(first), expected(1));
+            assert.deepStrictEqual(actual(second), expected(2));
         });
     }
 

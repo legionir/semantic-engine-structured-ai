@@ -79,6 +79,37 @@ async function main() {
         assert.equal(restartedConfig().get("MAX_ITERATIONS"), 50, "and after another restart too");
     });
 
+    await test("failed writes leave live overrides, disk, and change listeners untouched", () => {
+        const settings = require(CONFIG);
+        settings.set("MAX_ITERATIONS", 12);
+        const original = fs.readFileSync(FILE, "utf8");
+        const seen = [];
+        const listener = event => seen.push(event);
+        settings.bus.on("change", listener);
+        const realRename = fs.renameSync;
+
+        try {
+            fs.renameSync = (from, to) => {
+                if (to === FILE) throw new Error("injected temporary settings failure");
+                return realRename(from, to);
+            };
+            const isFailure = error => error.code === "SETTINGS_PERSIST_FAILED" &&
+                error.status === 500 && !error.message.includes("injected");
+            assert.throws(() => settings.set("MAX_ITERATIONS", 13), isFailure);
+            assert.throws(() => settings.reset("MAX_ITERATIONS"), isFailure);
+            assert.equal(settings.get("MAX_ITERATIONS"), 12);
+            assert.equal(settings.sourceOf("MAX_ITERATIONS"), "override");
+            assert.equal(fs.readFileSync(FILE, "utf8"), original);
+            assert.deepEqual(fs.readdirSync(path.dirname(FILE)), [path.basename(FILE)]);
+            assert.deepEqual(seen, []);
+        } finally {
+            fs.renameSync = realRename;
+            settings.bus.off("change", listener);
+        }
+        assert.equal(restartedConfig().get("MAX_ITERATIONS"), 12);
+        require(CONFIG).reset("MAX_ITERATIONS");
+    });
+
     await test("an unreadable file means no overrides, and the next change repairs it", () => {
         fs.writeFileSync(FILE, "{not json");
         const settings = restartedConfig();

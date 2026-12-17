@@ -12,6 +12,8 @@
 
 const { host } = require("./engineContext"), AgentScope = require("./AgentScope"), DelegationPlanGuard = require("./DelegationPlanGuard");
 
+const { requireTarget } = require("./RunProjectAccess");
+
 function findingsFromReport(report) {
 
     const h = host();
@@ -262,11 +264,6 @@ async function executeDelegations(
     const maxParallel =
         h.settings.get("MAX_PARALLEL_AGENTS");
 
-    /*
-    | Delegation runs on the same scheduler as tools, so it has the same
-    | shape, and the console is told about it the same way.
-    */
-
     const graph =
         require("./ToolGraphExecutor").describeGraph(tasks, maxParallel);
 
@@ -325,10 +322,13 @@ async function executeDelegations(
                     h.currentRun().projectId ||
                     null;
 
+                const projectAccess = h.currentRun().projectAccess;
+                requireTarget(projectAccess, inheritedId);
                 let scopedProject = inherited;
 
                 if (switchEnabled && requested) {
 
+                    requireTarget(projectAccess, requested);
                     try {
 
                         scopedProject =
@@ -358,6 +358,7 @@ async function executeDelegations(
                     inheritedId;
 
                 if (switchEnabled) {
+                    requireTarget(projectAccess, scopedProjectId);
                     h.noteDelegationProject(h.currentRun(), scopedProjectId);
                 }
 
@@ -506,7 +507,7 @@ async function executeDelegations(
                             result.projectId ||
                             (result.result && result.result.projectId) ||
                             result.error?.projectId ||
-                            (h.delegationProjectSwitchEnabled()
+                            (h.delegationProjectSwitchEnabled() && !h.currentRun().projectAccess
                                 ? requested
                                 : null) ||
                             h.projectIdOf(h.effectiveProject(h.currentRun().project)) ||

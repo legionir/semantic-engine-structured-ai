@@ -401,7 +401,7 @@ async function main() {
     });
 
 
-    await test("all four transports are registered and Phase 9 project scope is preserved", async () => {
+    await test("all four transports are registered; project scope requires an explicit project", async () => {
 
         assert.deepEqual(
             [...clientMod.TRANSPORT_KINDS].sort(),
@@ -413,7 +413,7 @@ async function main() {
         assert.equal(trust.serverVisibleTo({ scope: "global" }, "prj-a"), true);
         assert.equal(trust.serverVisibleTo({ scope: "project", projects: ["prj-a"] }, "prj-a"), true);
         assert.equal(trust.serverVisibleTo({ scope: "project", projects: ["prj-a"] }, "prj-b"), false);
-        assert.equal(trust.serverVisibleTo({ scope: "project", projects: ["prj-a"] }, null), true);
+        assert.equal(trust.serverVisibleTo({ scope: "project", projects: ["prj-a"] }, null), false);
 
         assert.equal(config.serverVisibleTo, trust.serverVisibleTo);
 

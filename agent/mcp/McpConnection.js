@@ -101,9 +101,9 @@ function createTransport(config) {
 
 class McpClient {
 
-    constructor(config) {
-
+    constructor(config, projectId = null) {
         this.config = config;
+        this.projectId = projectId;
 
         this.name = config.name;
 
@@ -446,7 +446,7 @@ class McpClient {
 
             this.record("server asked for a completion (sampling)");
 
-            return require("./McpInteractions").sample(this.name, this.config, message.params || {});
+            return require("./McpInteractions").sample(this.name, this.config, message.params || {}, this.projectId);
         }
 
         this.record(
@@ -923,7 +923,7 @@ class McpClient {
             /* P4-08: whether a sign-in is needed, never the token */
             oauth:
                 this.config.oauth
-                    ? require("./McpOAuth").status(this.name)
+                    ? require("./McpOAuth").status(this.config)
                     : null
         };
     }

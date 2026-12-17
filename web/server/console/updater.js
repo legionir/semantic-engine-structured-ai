@@ -18,6 +18,7 @@
 const fs = require("fs");
 const path = require("path");
 const core = require("../../../agent");
+const jobsFor = require("./project-jobs");
 
 const INSTALL = path.resolve(__dirname, "..", "..", "..");
 
@@ -64,12 +65,13 @@ module.exports = function createUpdater(shared, { install = INSTALL } = {}) {
 
     const queuesFile = path.join(core.UpdateSwap.dirOf(install), "queues.json");
 
-    function saveQueues() {
+    async function saveQueues() {
 
+        await jobsFor(shared).flush();
         const saved = [];
         const take = (projectId, holder) => {
             if (holder && Array.isArray(holder.queue) && holder.queue.length > 0) {
-                saved.push({ project_id: projectId, items: holder.queue.map(item => ({ text: item.text, reasoningEffort: item.reasoningEffort, runFlags: item.runFlags, kind: item.kind })) });
+                saved.push({ project_id: projectId, items: holder.queue.map(item => ({ text: item.text, reasoningEffort: item.reasoningEffort, runFlags: item.runFlags, jobId: item.jobId, projectAccess: item.projectAccess, kind: item.kind })) });
             }
         };
 
@@ -79,11 +81,13 @@ module.exports = function createUpdater(shared, { install = INSTALL } = {}) {
             if (item.project_id) take(item.project_id, shared.conversations.get(item.project_id));
         }
 
-        if (saved.length > 0) fs.writeFileSync(queuesFile, JSON.stringify(saved));
+        if (saved.length > 0) core.AtomicFile.writeFile(queuesFile, JSON.stringify(saved), { mode: 0o600, syncDir: true });
     }
 
     function restoreQueues() {
 
+        const jobs = jobsFor(shared);
+        const restored = new Set();
         let saved;
 
         try {
@@ -91,17 +95,28 @@ module.exports = function createUpdater(shared, { install = INSTALL } = {}) {
             fs.rmSync(queuesFile, { force: true });
         } catch {
             /* nothing was waiting */
+            jobs.finishRecovery(restored);
             return;
         }
 
         for (const group of Array.isArray(saved) ? saved : []) {
             try {
-                for (const item of group.items || []) shared.projectQueue.add(group.project_id || null, item.text, item);
+                for (const item of group.items || []) {
+                    const projectId = group.project_id || null;
+                    const job = item.jobId ? jobs.get(projectId, item.jobId) : null;
+                    if (item.jobId && (job?.status !== "queued" || restored.has(item.jobId))) continue;
+                    shared.projectQueue.add(projectId, item.text, {
+                        ...item,
+                        projectAccess: Object.hasOwn(item, "projectAccess") ? item.projectAccess : core.RunProjectAccess.restrict(projectId)
+                    });
+                    if (job) restored.add(job.job_id);
+                }
                 shared.projectQueue.setPaused(group.project_id || null, true);
             } catch (error) {
                 core.LogStore.logs.warn("update", `queued messages of ${group.project_id || "the console"} were not restored: ${error.message}`);
             }
         }
+        jobs.finishRecovery(restored);
     }
 
     restoreQueues();

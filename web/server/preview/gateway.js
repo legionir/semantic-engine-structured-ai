@@ -197,7 +197,7 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
     }
 
     /* the loopback server a tunnel publishes */
-    function startGateway(scope, port) {
+    function startGateway(scope, port, signal) {
 
         const sockets = new Set();
         const server = http.createServer((req, res) => {
@@ -213,7 +213,10 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
         return new Promise((resolve, reject) => {
 
             server.once("error", reject);
-            server.listen(0, "127.0.0.1", () => {
+            const closedEarly = () => reject(signal?.reason || new Error("tunnel gateway closed during startup"));
+            server.once("close", closedEarly);
+            server.listen({ port: 0, host: "127.0.0.1", signal }, () => {
+                server.off("close", closedEarly);
 
                 const gateway = {
                     port: server.address().port,
@@ -353,13 +356,13 @@ function createPreview({ settings, consolePort, trusted = () => false, logs = nu
             throw Object.assign(new Error("kind must be path, subdomain or tunnel"), { status: 400 });
         },
 
-        async startTunnel(port, provider) {
+        async startTunnel(port, provider, options) {
 
             const check = allowed(port);
 
             if (!check.ok) throw Object.assign(new Error(check.error), { status: 403 });
 
-            return tunnels.start(check.port, provider || setting("PREVIEW_TUNNEL_PROVIDER") || "cloudflared");
+            return tunnels.start(check.port, provider || setting("PREVIEW_TUNNEL_PROVIDER") || "cloudflared", options);
         },
 
         stopTunnel: id => tunnels.stop(id),

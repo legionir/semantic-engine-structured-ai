@@ -13,7 +13,6 @@ import { reduce } from "./runtime-state.js";
 import { applySnapshot as reduceSnapshot } from "./snapshot-state.js";
 import { refreshSession } from "./history-controller.js";
 import { loadSettings } from "./settings-controller.js";
-import { projectRunSettled } from "./queue-controller.js";
 import { refreshSystemWarnings, updateChanged } from "./system-view.js";
 import { refreshInterrupted } from "./interrupted-controller.js";
 import { onMcpEvent } from "./mcp-controller.js";
@@ -56,9 +55,7 @@ function runEffects(effects) {
 
     for (const effect of effects) {
 
-        if (effect.type === "runSettled") {
-            projectRunSettled(effect.projectId);
-        } else if (effect.type === "loadSettings") {
+        if (effect.type === "loadSettings") {
             loadSettings();
         } else if (effect.type === "refreshSession") {
             refreshSession(effect.id);

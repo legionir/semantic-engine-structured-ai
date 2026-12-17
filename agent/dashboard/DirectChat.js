@@ -277,14 +277,15 @@ async function writeOwnFields(chat, dataHome) {
 
 async function remove(id, options = {}) {
 
-    if (pending.has(id)) throw fail(409, "the chat is waiting for an answer");
-
-    try {
-        await fs.promises.unlink(fileFor(id, options.dataHome));
-    } catch (error) {
-        if (error.code === "ENOENT") throw fail(404, "unknown chat");
-        throw error;
-    }
+    return withChatLock(id, async () => {
+        if (pending.has(id)) throw fail(409, "the chat is waiting for an answer");
+        try {
+            await fs.promises.unlink(fileFor(id, options.dataHome));
+        } catch (error) {
+            if (error.code === "ENOENT") throw fail(404, "unknown chat");
+            throw error;
+        }
+    });
 }
 
 
@@ -340,27 +341,27 @@ async function send(id, input, deps) {
 
     const maxBytes = Number(settings?.get?.("CHAT_MAX_ATTACHMENT_BYTES")) || 5000000;
     const attachments = files.map(file => attachment(file, maxBytes));
-    let chat = await read(id, dataHome);
-    const now = new Date().toISOString();
-
-    chat.messages.push({
-        id: `m-${crypto.randomBytes(4).toString("hex")}`,
-        role: "user",
-        content,
-        attachments,
-        at: now
-    });
-
-    if (chat.title === "New chat") {
-        const first = content || attachments[0].name;
-        chat.title = first.replace(/\s+/g, " ").slice(0, 60);
-    }
-
-    chat.updated_at = now;
+    // Reserve the turn synchronously, before taking a snapshot of history.
     const stopper = new AbortController();
     pending.set(id, stopper);
+    let chat;
 
     try {
+        chat = await withChatLock(id, () => read(id, dataHome));
+        const now = new Date().toISOString();
+        chat.messages.push({
+            id: `m-${crypto.randomBytes(4).toString("hex")}`,
+            role: "user",
+            content,
+            attachments,
+            at: now
+        });
+
+        if (chat.title === "New chat") {
+            const first = content || attachments[0].name;
+            chat.title = first.replace(/\s+/g, " ").slice(0, 60);
+        }
+        chat.updated_at = now;
 
         chat = await writeOwnFields(chat, dataHome);
 
@@ -382,7 +383,9 @@ async function send(id, input, deps) {
         try {
 
             /* HC-4: Stop drops the wait; a late answer is discarded */
-            const stopped = new Promise((resolve, reject) => stopper.signal.addEventListener("abort", () => reject(Object.assign(new Error("stopped"), { stopped: true }))));
+            const stoppedError = () => Object.assign(new Error("stopped"), { stopped: true });
+            if (stopper.signal.aborted) throw stoppedError();
+            const stopped = new Promise((resolve, reject) => stopper.signal.addEventListener("abort", () => reject(stoppedError()), { once: true }));
             const response = await Promise.race([stopped, callAI({
                 messages: [
                     { role: "system", content: SYSTEM_PROMPT },

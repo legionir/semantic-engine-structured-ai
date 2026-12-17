@@ -13,8 +13,10 @@
 | is not one of its routes, so the next group gets it.
 */
 
+const { RunProjectAccess } = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
+const jobsFor = require("../console/project-jobs");
 
 
 module.exports = async function ProjectRunsRoutes(shared, request, project) {
@@ -43,6 +45,18 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         requireRecord,
         suffix
     } = project;
+
+    const projectAccess = RunProjectAccess.fromClaims(request.claims, projectId);
+    const jobs = jobsFor(shared);
+    const jobMatch = /^\/jobs\/([a-f0-9-]{36})$/.exec(suffix);
+    if (jobMatch && req.method === "GET") {
+        requireAccess(projectId, "project:read");
+        requireRecord(projectId);
+        await jobs.flush();
+        const job = jobs.get(projectId, jobMatch[1]);
+        sendJson(res, job ? 200 : 404, job || { error: "Unknown job." });
+        return true;
+    }
 
     if (suffix === "/cancel" && req.method === "POST") {
 
@@ -147,45 +161,50 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         | (P1-04); `queue: false` (or PROJECT_QUEUE_MAX=0) keeps the
         | historical 409.
         */
+        const record = requireRecord(projectId);
+        const canQueue = body.queue !== false && projectQueue.enabled();
+        const busyResponse = () => sendJson(res, 409, {
+            error: `project ${projectId} already has a run in progress`, project_id: projectId
+        });
+        if (!canQueue && projectSlotBusy(projectId)) {
+            busyResponse();
+            return true;
+        }
+
+        const jobId = await jobs.create(projectId, "queued");
+        if (shared.updater?.refuses?.({})) {
+            await jobs.discard(jobId);
+            sendJson(res, 503, { error: "the server is restarting for an update: try again in a minute", code: "UPDATING" });
+            return true;
+        }
+        /* Re-evaluate after durability: another request may have started
+           or the prior turn may have ended while this write was pending. */
         if (projectSlotBusy(projectId)) {
-
-            requireRecord(projectId);
-
-            if (body.queue === false || !projectQueue.enabled()) {
-
-                sendJson(res, 409, {
-                    error: `project ${projectId} already has a run in progress`,
-                    project_id: projectId
-                });
+            if (!canQueue) {
+                await jobs.discard(jobId);
+                busyResponse();
                 return true;
             }
-
             try {
-
-                const item =
-                    projectQueue.add(projectId, task, { reasoningEffort, runFlags });
-
+                const item = projectQueue.add(projectId, task, { reasoningEffort, runFlags, projectAccess, jobId });
                 sendJson(res, 202, {
                     accepted: true,
                     project_id: projectId,
                     queued: true,
+                    job_id: jobId,
                     queued_message: item,
                     queue_length: projectQueue.view(projectId).items.length
                 });
-
             } catch (error) {
-
+                await jobs.discard(jobId);
                 sendJson(res, error.status || 400, {
                     error: error.message,
                     project_id: projectId,
                     ...(error.status === 429 ? { code: "PROJECT_QUEUE_FULL" } : {})
                 });
             }
-
             return true;
         }
-
-        const record = requireRecord(projectId);
 
         const admission =
             runtime.runScheduler &&
@@ -194,6 +213,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
                 : { decision: "start", ticket: null };
 
         if (admission.decision === "reject") {
+            await jobs.discard(jobId);
 
             sendJson(res, 429, {
                 error: "run queue is full",
@@ -209,8 +229,12 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
             projectId: record.id,
             reasoningEffort,
             runFlags,
-            schedulerTicket: admission.ticket
-        }).catch(error => {
+            jobId,
+            schedulerTicket: admission.ticket,
+            projectAccess
+        }).catch(async error => {
+            await jobs.update(jobId, "failed");
+            runtime.runScheduler?.releaseAdmission?.(record.id, admission.ticket);
             shared.logs?.error("task", error?.message || "project task failed", {
                 project_id: record.id,
                 status: error?.status || 500
@@ -220,6 +244,7 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         sendJson(res, 202, {
             accepted: true,
             project_id: record.id,
+            job_id: jobId,
             queued: admission.decision === "queue"
         });
         return true;
@@ -239,12 +264,16 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
         requireAccess(projectId, "project:read");
         requireRecord(projectId);
 
+        const scheduler = runtime.runScheduler.snapshot();
+        const onlyProject = counts => Object.hasOwn(counts, projectId) ? { [projectId]: counts[projectId] } : {};
         sendJson(res, 200, {
             project_id: projectId,
-            metrics:
-                runtime.observability.projectSnapshot(projectId),
-            scheduler:
-                runtime.runScheduler.snapshot()
+            metrics: runtime.observability.projectSnapshot(projectId),
+            scheduler: {
+                enabled: scheduler.enabled,
+                inflight: onlyProject(scheduler.inflight),
+                queues: onlyProject(scheduler.queues)
+            }
         });
         return true;
     }

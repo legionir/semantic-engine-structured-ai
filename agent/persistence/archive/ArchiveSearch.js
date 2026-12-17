@@ -18,9 +18,14 @@ const { archiveDirectory, loadIndex, segmentPath } = require("./ArchiveStore");
 function tokenise(text) {
 
     return String(text || "")
+        .normalize("NFKC")
         .toLowerCase()
-        .split(/[^a-z0-9_.-]+/)
-        .filter(token => token.length > 1);
+        // Match Arabic keyboard variants in Persian text and unify decimal glyphs.
+        .replace(/[يى]/gu, "ی")
+        .replace(/ك/gu, "ک")
+        .replace(/[٠-٩۰-۹]/gu, digit => String(digit.codePointAt(0) & 0xf))
+        .replace(/[\u0640\u064b-\u065f\u0670]/gu, "")
+        .match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:[_.-][\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu) || [];
 }
 
 
@@ -37,7 +42,10 @@ function searchArchive(query, options = {}) {
     const index =
         options.index || loadIndex(options.root);
 
-    const terms = tokenise(query);
+    const terms = [...new Set(tokenise(query))];
+    if (!terms.length && String(query || "").trim()) {
+        return { query, searched: index.records.length, matches: 0, results: [] };
+    }
 
     const limit =
         Math.max(

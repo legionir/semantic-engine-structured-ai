@@ -16,6 +16,8 @@
 | not one of its routes.
 */
 
+const { RunProjectAccess } = require("../../../agent");
+const jobsFor = require("../console/project-jobs");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const { rewindAndRun } = require("./console-conversation");
@@ -61,6 +63,8 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
         suffix
     } = project;
 
+    const projectAccess = RunProjectAccess.fromClaims(request.claims, projectId);
+
     const fail = (status, error) => {
         sendJson(res, status, { error, project_id: projectId });
         return true;
@@ -83,11 +87,14 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
 
         startTask(next.text, {
             projectId,
+            jobId: next.jobId,
             reasoningEffort: next.reasoningEffort,
             runFlags: next.runFlags,
+            projectAccess: next.projectAccess || projectAccess,
             kind: next.kind,
             fromQueue: true
         }).catch(error => {
+            jobsFor(shared).update(next.jobId, "failed");
             shared.logs?.error("task", error?.message || "queued project task failed", {
                 project_id: projectId,
                 status: error?.status || 500
@@ -130,7 +137,7 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
 
         try {
 
-            const item = projectQueue.add(projectId, text, { reasoningEffort, runFlags });
+            const item = projectQueue.add(projectId, text, { reasoningEffort, runFlags, projectAccess });
 
             const started = drain();
 
@@ -203,7 +210,7 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
             return fail(400, "text is required");
         }
 
-        const edited = projectQueue.edit(projectId, itemId, text);
+        const edited = projectQueue.edit(projectId, itemId, text, projectAccess);
 
         if (!edited) {
             return fail(404, `no queued message ${itemId}`);
@@ -228,7 +235,7 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
             return fail(400, "text is required");
         }
 
-        const offered = projectQueue.offerCorrection(record.id, text);
+        const offered = projectQueue.offerCorrection(record.id, text, projectAccess);
 
         if (!offered && conversations.busy(record.id)) {
 
@@ -236,7 +243,7 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
             try {
 
                 const queued =
-                    projectQueue.add(record.id, text, { kind: "correction", front: true });
+                    projectQueue.add(record.id, text, { kind: "correction", front: true, projectAccess });
 
                 sendJson(res, 202, { accepted: true, project_id: record.id, injected: false, queued: true, item: queued });
 
@@ -250,7 +257,7 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
 
         if (!offered) {
 
-            startTask(text, { projectId: record.id, kind: "correction" }).catch(error => {
+            startTask(text, { projectId: record.id, kind: "correction", projectAccess }).catch(error => {
                 shared.logs?.error("task", error?.message || "correction task failed", {
                     project_id: record.id,
                     status: error?.status || 500
@@ -294,7 +301,7 @@ module.exports = async function ProjectConversationRoutes(shared, request, proje
             return true;
         }
 
-        return rewindAndRun(shared, res, record.id, body);
+        return rewindAndRun(shared, res, record.id, body, projectAccess);
     }
 
     /* "New conversation" on a project */

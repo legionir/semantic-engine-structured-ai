@@ -106,7 +106,7 @@ module.exports = [
         "type": "number",
         "default": 0,
         "min": 0,
-        "description": "Bytes of recorded per-project memory after which new runs are refused. 0 disables the cap; the value is always exposed on /api/metrics."
+        "description": "Reserved. The built-in server cannot measure per-project memory in its shared process and does not enforce this setting."
     },
     {
         "key": "PROJECT_CPU_LIMIT",
@@ -188,7 +188,7 @@ module.exports = [
         "default": 86400000,
         "min": 60000,
         "max": 2592000000,
-        "description": "How long one password sign-in stays valid when AGENT_CONSOLE_PASSWORD_REQUIRED is on, in milliseconds. Each sign-in gets its own session; a restart ends all of them."
+        "description": "How long a browser session stays valid after token or password sign-in, in milliseconds. Restart ends all sessions."
     },
     {
         "key": "CONSOLE_PASSWORD_SESSIONS_MAX",
@@ -197,7 +197,7 @@ module.exports = [
         "default": 500,
         "min": 1,
         "max": 100000,
-        "description": "Most password sign-in sessions kept at once. Expired sessions go first, then the oldest is dropped to make room for a new sign-in."
+        "description": "Most browser sign-in sessions kept at once. Expired sessions go first, then the oldest is dropped to make room for a new sign-in."
     },
     {
         "key": "CONSOLE_TERMINAL_ENABLED",
@@ -403,7 +403,14 @@ module.exports = [
         "type": "string",
         "default": "",
         "secret": true,
-        "description": "Access token for cloning private repositories over https when no secret is named in the clone form. Read from the environment; prefer a secret in the secret store (GITHUB_PAT for github.com, GITLAB_TOKEN for gitlab.com are used automatically)."
+        "description": "Access token for admin clones over HTTPS. Select GIT_CLONE_TOKEN explicitly and approve the HTTPS origin in GIT_CLONE_CREDENTIAL_ORIGINS."
+    },
+    {
+        "key": "GIT_CLONE_CREDENTIAL_ORIGINS",
+        "group": "workspace",
+        "type": "string",
+        "default": "",
+        "description": "JSON object mapping each exact HTTPS origin to one approved clone secret name or GIT_CLONE_TOKEN. github.com and gitlab.com have built-in matches for GITHUB_PAT and GITLAB_TOKEN. Credentials are never auto-selected."
     },
     {
         "key": "GIT_CLONE_TIMEOUT_MS",

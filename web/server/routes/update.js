@@ -8,7 +8,7 @@
 |   GET  /api/update            the running and the latest version, what
 |                               blocks an update, the one in progress
 |   POST /api/update/check      look for a new version now
-|   POST /api/update/apply      {stop_running}: install the latest and restart
+|   POST /api/update/apply      {expected_commit, stop_running}: install the approved commit and restart
 |   POST /api/update/rollback   {stop_running}: back to the version before
 |   POST /api/update/restart    {stop_running}: restart without a change
 |   POST /api/update/cancel     stop an update before it restarts
@@ -85,9 +85,12 @@ module.exports = async function UpdateRoutes(ctx, request) {
     }
 
     try {
-        const view = updater.begin(action === "apply" ? "update" : action, { stopRunning: body.stop_running === true });
-        const latest = updater.info?.latest;
-        audit(ctx, action, action === "apply" && latest ? `to ${latest.ref} (${latest.short})${body.stop_running === true ? ", stopping the running tasks" : ""}` : action, claims);
+        const view = updater.begin(action === "apply" ? "update" : action, {
+            stopRunning: body.stop_running === true,
+            expectedCommit: body.expected_commit
+        });
+        const job = view.job;
+        audit(ctx, action, action === "apply" ? `job ${job.id}, approved commit ${job.selected_commit}${job.stop_running ? ", stopping the running tasks" : ""}` : action, claims);
         sendJson(res, 202, view);
     } catch (error) {
         sendJson(res, error.status || 500, { error: error.message });

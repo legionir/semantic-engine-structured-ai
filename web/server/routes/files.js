@@ -28,6 +28,8 @@
 */
 
 const fs = require("fs");
+const path = require("path");
+const { pipeline } = require("stream/promises");
 
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
@@ -232,22 +234,30 @@ module.exports = async function FileRoutes(shared, request) {
 
             /* a folder as a zip: the walk (and its refusals) ends before the first byte */
             if (query.get("archive") === "1") {
-                const folder = await files.openFolderForDownload(query.get("path"));
-                const zip = await createZip(folder.target);
-                res.writeHead(200, {
-                    "content-type": "application/zip",
-                    "content-disposition": contentDisposition(`${folder.name}.zip`),
-                    "cache-control": "no-store",
-                    "x-content-type-options": "nosniff"
-                });
-                await new Promise(resolve => {
-                    zip.on("error", () => {
-                        res.destroy();
-                        resolve();
+                const abort = new AbortController();
+                const closed = () => { if (!res.writableFinished) abort.abort(); };
+                res.once("close", closed);
+                try {
+                    if (res.destroyed) return true;
+                    const folder = await files.openFolderForDownload(query.get("path"));
+                    const exclude = [path.join(files.root, ".agent")]; /* legacy private state */
+                    const projectId = query.get("projectId");
+                    const record = projectId ? shared.runtime.projects.registry().get(projectId) : null;
+                    if (record?.dataRoot) exclude.push(record.dataRoot);
+                    const zip = await createZip(folder.target, { signal: abort.signal, exclude });
+                    res.writeHead(200, {
+                        "content-type": "application/zip",
+                        "content-disposition": contentDisposition(`${folder.name}.zip`),
+                        "cache-control": "no-store",
+                        "x-content-type-options": "nosniff"
                     });
-                    zip.on("end", resolve);
-                    zip.pipe(res);
-                });
+                    await pipeline(zip, res, { signal: abort.signal });
+                } catch (error) {
+                    if (!abort.signal.aborted && !res.headersSent) throw error;
+                    res.destroy();
+                } finally {
+                    res.off("close", closed);
+                }
                 return true;
             }
 

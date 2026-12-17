@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "Dockerfile"
+      - ".dockerignore"
       - "deploy/**"
       - "agent/tools/process/**"
       - ".github/workflows/docker-commands.yml"
@@ -35,17 +36,20 @@ jobs:
         # into an ::error annotation, readable even when the log is not.
         run: |
           fail() { echo "::error title=$1::$(tail -c 3500 "$2" | tr '\n\r' '  ')"; exit 1; }
-          docker compose -f deploy/docker-compose.bwrap.yml run --rm -T --user root --entrypoint sh structured-ai -c 'mkdir -p /data/main/projects/default/files && chown -R structured:structured /data' > chown.log 2>&1 || fail "chown /data" chown.log
+          docker compose -f deploy/docker-compose.bwrap.yml run --rm -T --user root --entrypoint sh structured-ai -c 'mkdir -p /data/main/projects/default/files /data/ci-sandbox-control && chown -R structured:structured /data' > chown.log 2>&1 || fail "chown /data" chown.log
           cat chown.log
-          docker compose -f deploy/docker-compose.bwrap.yml run --rm -T -e AGENT_APPROVAL=auto --workdir /data/main/projects/default/files --entrypoint node structured-ai -e '
+          docker compose -f deploy/docker-compose.bwrap.yml run --rm -T -e AGENT_APPROVAL=auto -e WORKSPACE_ROOT=/data/main/projects/default/files --workdir /data/main/projects/default/files --entrypoint node structured-ai -e '
+            const fs = require("node:fs");
             const tools = require("/app/agent/tools");
+            const outsideFile = "/data/ci-sandbox-control/marker.txt";
             (async () => {
+              // Positive control: same uid can write outside the workspace without bwrap.
+              fs.writeFileSync(outsideFile, "untouched");
               const ok = await tools.executeTool("terminal_exec", { command: "echo sandboxed-$((6*7)) && touch inside.txt" }, { agent: "smoke" });
               console.log(JSON.stringify(ok));
-              if (!String(ok.stdout).includes("sandboxed-42")) throw new Error("the command did not run");
-              const outside = await tools.executeTool("terminal_exec", { command: "touch /app/agent/escape.txt" }, { agent: "smoke" }).catch(error => ({ exit_code: 1, stderr: error.message }));
+              if (ok.exit_code !== 0 || !String(ok.stdout).includes("sandboxed-42") || !fs.existsSync("inside.txt")) throw new Error("the sandbox did not write inside the workspace");
+              const outside = await tools.executeTool("terminal_exec", { command: "printf changed > /data/ci-sandbox-control/marker.txt" }, { agent: "smoke" });
               console.log(JSON.stringify(outside));
-              if (outside.exit_code === 0) throw new Error("the sandbox let a command write to /app");
-              tools.shutdown();
-            })().catch(error => { console.error(error); process.exit(1); });' > smoke.log 2>&1 || { cat smoke.log; fail "sandboxed terminal_exec" smoke.log; }
+              if (!Number.isInteger(outside.exit_code) || outside.exit_code === 0 || fs.readFileSync(outsideFile, "utf8") !== "untouched") throw new Error("the sandbox allowed a write outside the workspace");
+            })().finally(() => tools.shutdown()).catch(error => { console.error(error); process.exitCode = 1; });' > smoke.log 2>&1 || { cat smoke.log; fail "sandboxed terminal_exec" smoke.log; }
           cat smoke.log
