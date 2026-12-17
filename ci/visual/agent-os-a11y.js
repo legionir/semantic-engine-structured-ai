@@ -15,7 +15,7 @@ async function prepare(page, base, theme, width) {
     await page.setViewport({ width, height: 820, isMobile: width < 640, hasTouch: width < 640, deviceScaleFactor: 1 });
     await page.goto(`${base}/desktop.html?token=${token}`, { waitUntil: "load" });
     await page.waitForSelector("#os-cards button");
-    await page.waitForSelector("#os-projects button");
+    await page.waitForSelector("#os-projects .os-project-open");
     assert.equal(await page.$eval("html", node => node.dataset.theme), theme);
     await page.click("#os-space-tools summary");
     await page.click("#os-apps button:nth-child(5)");

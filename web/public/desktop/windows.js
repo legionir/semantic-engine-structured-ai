@@ -245,6 +245,16 @@ function togglePin(app, trigger, { addOnly = false } = {}) {
     refresh();
 }
 
+export function addShortcut(app, trigger) {
+    if (pins.has(app.id)) {
+        shortcutStatus.textContent = `${app.title} is already pinned.`;
+        return;
+    }
+    togglePin(app, trigger, { addOnly: true });
+    pinStatus.textContent = "";
+    shortcutStatus.textContent = `Pinned ${app.title}.`;
+}
+
 selector.addEventListener("change", () => {
     if (!spaces.has(selector.value)) return;
     selected = selector.value;

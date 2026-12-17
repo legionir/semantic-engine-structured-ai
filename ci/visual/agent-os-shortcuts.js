@@ -39,12 +39,12 @@ async function checkShortcuts(browser, base, store, token, out) {
         await page.setRequestInterception(false);
         page.off("request", gate);
         async function pin(launcher, name) {
-            const item = await page.waitForFunction((selector, title) => [...document.querySelectorAll(`${selector} button`)].find(node => node.textContent === title), {}, launcher, name);
+            const item = await page.waitForFunction((selector, title) => [...document.querySelectorAll(selector)].find(node => node.textContent === title), {}, launcher, name);
             await item.asElement().click();
             await page.click(".os-window.is-active .os-pin-control");
             await page.click(`[aria-label="Close ${name}"]`);
         }
-        await pin("#os-cards", card.name);
+        await pin("#os-cards button", card.name);
         await page.click(`[aria-label="Open pinned ${card.name}"]`);
         await page.waitForSelector(`[aria-label="Close ${card.name}"]`);
         await page.click(`[aria-label="Close ${card.name}"]`);
@@ -53,7 +53,7 @@ async function checkShortcuts(browser, base, store, token, out) {
         await page.waitForFunction(() => document.getElementById("os-shortcut-status")?.textContent.startsWith("Temporary Card is no longer available"));
         assert.equal(await page.$(`[aria-label="Close ${card.name}"]`), null);
         assert.equal(await page.$$eval("#os-cards button", nodes => nodes.some(node => node.textContent === "Temporary Card")), false);
-        await pin("#os-projects", "Temporary Project");
+        await pin("#os-projects .os-project-open", "Temporary Project");
         assert.equal((await fetch(`${base}/api/projects/${projectId}`, { method: "DELETE", headers: auth })).status, 200);
         await page.click('[aria-label="Open pinned Temporary Project"]');
         await page.waitForFunction(() => document.getElementById("os-shortcut-status")?.textContent.startsWith("Temporary Project is no longer available"));

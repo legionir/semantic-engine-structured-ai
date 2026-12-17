@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
 const catalog = require("../../agent/os/Catalog");
+const { checkProjectPinRestart } = require("./agent-os-project-pin");
 const example = require("../../docs/agent-os/example-card.json");
 const token = "agent-os-owner-browser-fixture";
 const password = "owner-desktop-browser-fixture-password";
@@ -82,8 +83,8 @@ async function main([out]) {
         try {
             const page = await initialContext.newPage();
             await login(page, app.base);
-            await page.waitForSelector("#os-projects button");
-            await page.click("#os-projects button");
+            await page.waitForSelector("#os-projects .os-project-open");
+            await page.click("#os-projects .os-project-open");
             await page.click(".os-window.is-active .os-pin-control");
             await page.focus(".os-window.is-active .os-title");
             await page.keyboard.press("ArrowRight");
@@ -139,6 +140,8 @@ async function main([out]) {
             assert.equal(await page.$eval("#os-restore-owner-at-sign-in", node => node.checked), true);
             assert.equal(await page.$eval("#os-space", node => node.value), "space-2");
         } finally { await optedIn.close(); }
+        await checkProjectPinRestart(browser, out);
+        console.log("Project shortcut: direct pin, removable independently of project, restored after a Core restart, and stale target safely refused.");
         if (process.env.AGENT_OS_OWNER_A11Y === "1") await ownerAccessibility(browser, app.base, out);
         console.log("Owner-only Desktop: password session, private save, existing draft retained, fresh browser restored exact geometry and ordered current/stale pins.");
     } finally {

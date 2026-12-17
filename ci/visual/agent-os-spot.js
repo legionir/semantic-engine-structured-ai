@@ -83,8 +83,9 @@ async function desktop(browser, base, width, height, image) {
     await page.waitForSelector("#consoleLogin:not([hidden])");
     assert.equal(await page.$("#os-apps button"), null);
     await page.goto(`${desktopUrl}?token=${limited}`, { waitUntil: "load" });
-    await page.waitForSelector("#os-projects button");
-    assert.deepEqual(await page.$$eval("#os-projects button", nodes => nodes.map(node => node.textContent)), ["Logbook"]);
+    await page.waitForSelector("#os-projects .os-project-open");
+    assert.deepEqual(await page.$$eval("#os-projects .os-project-open", nodes => nodes.map(node => node.textContent)), ["Logbook"]);
+    assert.deepEqual(await page.$$eval("#os-projects .os-project-pin", nodes => nodes.map(node => node.getAttribute("aria-label"))), ["Pin project Logbook"]);
     assert.equal(new URL(page.url()).searchParams.has("token"), false);
     assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets", "Notifications", "System", "Terminal"]);
     await page.click("#os-apps button:nth-child(4)");
@@ -128,7 +129,7 @@ async function desktop(browser, base, width, height, image) {
     assert.notEqual(await page.$eval("#os-theme", node => node.getAttribute("aria-label")), initialTheme);
     await page.type("#os-search", "Logbook");
     assert.equal(await page.$("#os-apps button"), null);
-    await page.click("#os-projects button");
+    await page.click("#os-projects .os-project-open");
     assert.equal(await page.$eval(".os-pane a", node => node.getAttribute("href")), "/console?project=prj-logbook");
     await page.click(".os-project-files summary");
     await page.waitForFunction(() => document.querySelector(".os-project-files p")?.textContent.includes("Files are unavailable"));
@@ -252,7 +253,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         const checked = [];
         const active = ".os-window.is-active";
         for (const [index, id] of [ids[1], ids[0]].entries()) {
-            await page.click(`#os-projects button:nth-child(${index + 1})`);
+            await page.click(`#os-projects .os-project-row:nth-child(${index + 1}) .os-project-open`);
             const expected = `${base}/api/projects/${id}/desktop-summary`;
             const response = page.waitForResponse(res => res.url() === expected);
             await page.click(`${active} .os-project-activity summary`);
@@ -295,7 +296,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             await page.waitForFunction((selector, expected) => document.querySelector(`${selector} pre`)?.textContent === expected, {}, files,
                 id === ids[0] ? "Logbook fixture text" : "Calendar fixture text");
             if (id === ids[0]) await checkEditor(context, base, id, ids[1], await page.$eval(`${files} .os-file-content a`, link => link.getAttribute("href")), fileImage && path.dirname(fileImage));
-            const audioUrl = await checkAudio({ page, files, clickFile, fileImage, isLogbook: id === ids[0], reopen: () => page.click(`#os-projects button:nth-child(${index + 1})`) });
+            const audioUrl = await checkAudio({ page, files, clickFile, fileImage, isLogbook: id === ids[0], reopen: () => page.click(`#os-projects .os-project-row:nth-child(${index + 1}) .os-project-open`) });
             await clickFile("unavailable.png");
             assert.equal(await page.evaluate(url => window.revokedPreviewUrls.includes(url), audioUrl), true);
             await page.waitForFunction(selector => document.querySelector(`${selector} .os-file-content`)?.textContent.startsWith("Image unavailable"), {}, files);

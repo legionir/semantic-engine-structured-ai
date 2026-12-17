@@ -1,5 +1,5 @@
 import { apiFetch } from "../app/auth-transport.js";
-import { openWindow, restoreWindows, ownerSnapshot, applyOwnerSnapshot } from "./windows.js";
+import { openWindow, restoreWindows, ownerSnapshot, applyOwnerSnapshot, addShortcut } from "./windows.js";
 import { installOwnerDesktop } from "./owner-desktop.js";
 import { OS } from "./sdk.js";
 import { projectPane } from "./project.js";
@@ -11,6 +11,8 @@ import { terminalPane } from "./terminal.js";
 
 const byId = id => document.getElementById(id);
 const status = byId("os-status");
+const shortcutStatus = byId("os-shortcut-status");
+const pendingProjectPins = new Set();
 const query = byId("os-search");
 const builtIns = [
     { id: "built-in:welcome", title: "Getting started", description: "The desktop previews a new way to open more than one workspace. Start with a project or open the existing console.", link: "/", action: "Back to Home" },
@@ -106,6 +108,44 @@ function contents(app, pane) {
     pane.append(link);
 }
 
+function projectButtons(app, launch) {
+    const row = document.createElement("div");
+    row.className = "os-project-row";
+    launch.classList.add("os-project-open");
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = "os-project-pin";
+    pin.textContent = "Pin";
+    pin.setAttribute("aria-label", `Pin project ${app.title}`);
+    pin.dataset.projectPin = app.id;
+    pin.setAttribute("aria-disabled", String(pendingProjectPins.has(app.id)));
+    pin.addEventListener("click", async () => {
+        if (pendingProjectPins.has(app.id)) return;
+        pendingProjectPins.add(app.id);
+        pin.setAttribute("aria-disabled", "true");
+        shortcutStatus.textContent = "Checking project…";
+        const entry = windowEntry(app);
+        try {
+            const fresh = await entry.lookup();
+            if (!fresh) {
+                const focused = document.activeElement === pin;
+                entry.unavailable();
+                if (focused) query.focus();
+                shortcutStatus.textContent = "This project is no longer available in this session. Nothing was pinned.";
+            } else addShortcut(fresh, launch);
+        } catch {
+            shortcutStatus.textContent = "Couldn’t verify this project. Try again.";
+        } finally {
+            pendingProjectPins.delete(app.id);
+            for (const current of byId("os-projects").querySelectorAll(".os-project-pin")) {
+                if (current.dataset.projectPin === app.id) current.setAttribute("aria-disabled", "false");
+            }
+        }
+    });
+    row.append(launch, pin);
+    return row;
+}
+
 function render() {
     const filter = query.value.trim().toLowerCase();
     for (const [target, apps] of [[byId("os-apps"), notesEnabled ? [...builtIns, { id: "built-in:notes", title: "Notes" }] : builtIns], [byId("os-cards"), cards], [byId("os-projects"), projects]]) {
@@ -115,7 +155,7 @@ function render() {
             entry.textContent = app.reason ? `${app.title} (${app.reason})` : app.title;
             entry.disabled = app.disabled === true;
             entry.addEventListener("click", () => openWindow(windowEntry(app), entry));
-            return entry;
+            return app.projectId ? projectButtons(app, entry) : entry;
         });
         target.replaceChildren(...buttons);
     }
