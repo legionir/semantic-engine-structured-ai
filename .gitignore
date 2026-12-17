@@ -1,46 +1,16 @@
+# v0 sandbox internal files
+__v0_runtime_loader.js
+__v0_devtools.tsx
+__v0_jsx-dev-runtime.ts
+.snowflake/
+.design-cache/
+.v0-trash/
+.vercel/
 
-# Runtime state of any demo/test workspace, never source
-**/.agent/
+# Environment variables
+.env*.local
 
-# Legacy local deployment state and settings
-/structured-temp/
-/deploy/structured-temp/
-/deploy/workspace/
-**/.system/
-
-# User-provided chat uploads are temporary runtime input, never source
-**/upload_tmp/
-
-# Node dependencies and generated coverage are restored/recomputed locally.
-**/node_modules/
-**/coverage/
-
-# Ruflo local secrets and runtime data
-.env
-.env.*
-!.env.example
-.claude-flow/data/
-.claude-flow/logs/
-.claude-flow/sessions/
-
-# ruflo/claude-flow tool state
-**/.claude-flow/
-# Runtime state of a workspace, never source
-/.agent/
-
-# The event store is derived state, regenerable from sessions via
-# `npm run backfill:eventstore`; it is never committed.
-**/.agent/eventstore/
-
-# scratch: pristine HEAD copies and throwaway repros used by the audit
-# workflow (see FIX-PLAN-REVIEW-FINDINGS.md, section 10) - never commit
-/tmp-baseline/
-
-# Google AI Studio session artifacts (plans, screenshots); never source
-/.aistudio/
-
-# Self-update: the staged version, the previous dependencies and the state (agent/update)
-/.update/
-
-# Local MCP probe artifact (connection handshake dump); never source
-/probe-init.json
+# Common ignores
+node_modules
+.next/
+.DS_Store

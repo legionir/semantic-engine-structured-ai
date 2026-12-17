@@ -419,7 +419,7 @@ function createServer(runtime, options = {}) {
             if (authenticated && queryToken && req.method === "GET" && !isApiRequest &&
                 !pathname.startsWith("/auth/") && !pathname.startsWith("/hooks/") &&
                 !preview.PATH_PREFIX.test(pathname) && (pathname === "/" || pathname === "/projects" ||
-                    pathname.startsWith("/projects/") || pathname === "/console" || pathname === "/console/" || pathname === "/home.html")) {
+                    pathname.startsWith("/projects/") || pathname === "/console" || pathname === "/console/" || pathname === "/home.html" || pathname === "/desktop" || pathname === "/desktop/" || pathname === "/desktop.html")) {
                 const sessionToken = issueTokenSession(queryToken);
                 setConsoleCookie(res, CONSOLE_COOKIE, sessionToken, req, { trustForwarded: trustedProxy });
                 res.setHeader("cache-control", "no-store");
@@ -518,7 +518,7 @@ function createServer(runtime, options = {}) {
 
                     /* Phase 11: the console owns /projects/:id so a
                        dashboard deep-link loads the same page. */
-                    await serveStatic(req, res, "/");
+                    await serveStatic(req, res, "/", { allowSameOriginFrame: url.searchParams.get("desktop") === "1" });
                     return;
                 }
 
@@ -526,19 +526,19 @@ function createServer(runtime, options = {}) {
                    (an old /?project= link still opens the console) */
                 if (isStaticRead && (pathname === "/console" || pathname === "/console/")) {
 
-                    await serveStatic(req, res, "/");
+                    await serveStatic(req, res, "/", { allowSameOriginFrame: url.searchParams.get("desktop") === "1" });
                     return;
                 }
 
                 if (isStaticRead && pathname === "/" && !url.searchParams.has("project")) {
 
-                    await serveStatic(req, res, "/home.html");
+                    await serveStatic(req, res, "/home.html", { allowSameOriginFrame: url.searchParams.get("desktop") === "1" });
                     return;
                 }
 
                 if (isStaticRead) {
 
-                    await serveStatic(req, res, pathname);
+                    await serveStatic(req, res, pathname, { allowSameOriginFrame: url.searchParams.get("desktop") === "1" });
 
                     return;
                 }

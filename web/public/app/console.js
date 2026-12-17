@@ -475,7 +475,7 @@ connect();
 
 loadSettings();
 
-initProjects();
+void initProjects().then(() => { if (new URLSearchParams(window.location.search).get("app") === "files") void openFiles(); });
 
 startLogBadge();
 

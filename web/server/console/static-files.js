@@ -62,7 +62,9 @@ function inlineScriptHashes(html) {
 }
 
 
-function contentSecurityPolicy(html) {
+/* The desktop shell opts trusted first-party windows into self-only framing
+   per response; ordinary pages keep the configured anti-framing policy. */
+function contentSecurityPolicy(html, { allowSameOriginFrame = false } = {}) {
 
     return [
         "default-src 'self'",
@@ -74,7 +76,7 @@ function contentSecurityPolicy(html) {
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'self'",
-        `frame-ancestors ${frameAncestors()}`
+        `frame-ancestors ${allowSameOriginFrame ? "'self'" : frameAncestors()}`
     ].join("; ");
 }
 
@@ -105,7 +107,7 @@ function wellEncodedPath(pathname) {
     }
 }
 
-async function serveStatic(req, res, pathname) {
+async function serveStatic(req, res, pathname, options = {}) {
 
     let decoded;
 
@@ -170,7 +172,7 @@ async function serveStatic(req, res, pathname) {
     /* under a proxy sub-path the page links back through it (BasePath.js) */
     const source = withStyleBundle(relative, entry.body.toString("utf8"));
     const page = BasePath.rewriteHtml(await withModulePreloads(PUBLIC_DIR, source), BasePath.of(req));
-    headers["content-security-policy"] = contentSecurityPolicy(page);
+    headers["content-security-policy"] = contentSecurityPolicy(page, options);
 
     send(req, res, entry, Buffer.from(page, "utf8"), headers);
 }

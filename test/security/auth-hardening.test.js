@@ -68,10 +68,14 @@ async function main() {
         assert.equal(read.status, 200, read.text);
     });
 
-    await test("pages carry frame-ancestors 'none'", async () => {
+    await test("pages carry frame-ancestors 'none' unless desktop requests same-origin framing", async () => {
         for (const url of ["/", "/console"]) {
             const page = await request(port, "GET", url);
             assert.match(String(page.headers["content-security-policy"]), /frame-ancestors 'none'/, url);
+        }
+        for (const url of ["/?desktop=1", "/console?desktop=1"]) {
+            const page = await request(port, "GET", url);
+            assert.match(String(page.headers["content-security-policy"]), /frame-ancestors 'self'/, url);
         }
         try {
             runtime.settings.set("CONSOLE_FRAME_ANCESTORS", "https://portal.example.com");
