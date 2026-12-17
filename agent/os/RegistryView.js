@@ -1,6 +1,7 @@
 "use strict";
 
 const { read, manifestKey } = require("./PlatformStore");
+const { serviceCheckName } = require("./EventCatalog");
 const { ContractError } = require("./Contracts");
 
 const scopes = ["system", "user", "project"];
@@ -38,7 +39,9 @@ function registry(root, options) {
         const history = histories.get(manifestKey({ id: event.payload.packageId, scope: event.scope }));
         if (!history) continue;
         if (history.events.length >= historyLimit) { history.truncated = true; continue; }
-        history.events.push({ id: event.id, name: event.name, at: event.at, version: event.payload.version });
+        const { version, policyVersion, capability, decision, reason } = event.payload;
+        history.events.push({ id: event.id, name: event.name, at: event.at, version,
+            ...(event.name === serviceCheckName ? { policyVersion, capability, decision, reason } : {}) });
     }
     return {
         schemaVersion: 1, storage: "catalog.json", total: matching.length,

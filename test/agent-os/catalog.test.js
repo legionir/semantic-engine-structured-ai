@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const { spawnSync } = require("child_process");
-const { packageEventNames } = require("../../agent/os/EventCatalog");
+const { packageEventNames, serviceCheckName } = require("../../agent/os/EventCatalog");
 const { validate, packageEvent } = require("../../agent/os/Contracts");
 const store = require("../../agent/os/PlatformStore");
 const catalog = require("../../agent/os/Catalog");
@@ -127,6 +127,82 @@ test("only explicit installed consumer/service grants become durable and audited
     catalog.remove(root, provider, meta);
     catalog.register(root, provider, meta);
     assert.equal(catalog.status(root).find(row => row.id === consumer.id).serviceGrant, null);
+}));
+
+test("versioned capability policy requires both installed revisions and rejects unknown names", () => {
+    const { catalog: policy, SERVICE_READ, lookup } = require("../../agent/os/CapabilityCatalog");
+    const { checkCapability, makeGrant } = require("../../agent/os/CapabilityService");
+    assert.equal(policy.schemaVersion, 1);
+    assert.deepEqual(lookup(SERVICE_READ), { name: SERVICE_READ, scope: "system", risk: "low", defaultDecision: "deny",
+        approval: "local-operator", effect: "read-installed-static-text" });
+    const app = { active: consumer, serviceGrant: makeGrant(consumer, provider) };
+    const service = { active: provider };
+    const check = (name, requester, target) => checkCapability(name, requester, target).decision;
+    assert.ok(Object.isFrozen(lookup(SERVICE_READ)));
+    for (const unknown of ["storage.read", "constructor", "__proto__", undefined]) {
+        assert.equal(lookup(unknown), null);
+        assert.equal(check(unknown, app, service), "deny");
+    }
+    assert.equal(check(SERVICE_READ, app, service), "allow");
+    assert.equal(check(SERVICE_READ, { ...app, enabled: false }, service), "deny");
+    assert.equal(check(SERVICE_READ, app, { ...service, enabled: false }), "deny");
+    assert.equal(check(SERVICE_READ, app, { active: { ...provider, id: "different.service" } }), "deny");
+    assert.equal(check(SERVICE_READ, app, { active: { ...provider, scope: { kind: "project", id: "other" } } }), "deny");
+    assert.equal(check(SERVICE_READ, { ...app, active: { ...consumer, scope: { kind: "user", id: "other" } } }, service), "deny");
+    assert.equal(check(SERVICE_READ, { ...app, active: { ...consumer, version: "2.0.0" } }, service), "approval");
+    assert.equal(check(SERVICE_READ, app, { active: { ...provider, version: "2.0.0" } }), "approval");
+});
+
+test("explicit capability decisions survive reload without granting authority or exposing data in the record", () => scratch(root => {
+    const sibling = { ...consumer, scope: { kind: "project", id: "other" } };
+    const scopeOnlyProvider = { ...provider, scope: sibling.scope };
+    catalog.register(root, scopeOnlyProvider, meta);
+    catalog.register(root, sibling, meta);
+    catalog.register(root, consumer, meta);
+    const assertCheck = (manifest, decision, reason) => {
+        const check = catalog.checkService(root, manifest, meta);
+        assert.deepEqual(check, { policyVersion: 1, capability: "os.service.text.read", decision, reason });
+        const event = store.read(root).events.at(-1);
+        assert.equal(event.name, serviceCheckName);
+        assert.equal(event.correlationId, meta.correlationId);
+        assert.deepEqual(event.payload, { ...check, packageId: manifest.id, version: consumer.version });
+        assert.deepEqual(event.scope, manifest.scope);
+        return event;
+    };
+    assertCheck(consumer, "deny", "service-unavailable");
+    assertCheck(sibling, "deny", "unsupported-request");
+    catalog.register(root, provider, meta);
+    const pending = assertCheck(consumer, "approval", "exact-grant-required");
+    assert.equal(catalog.status(root).find(row => row.id === consumer.id && row.scope.kind === "system").serviceGrant, null);
+    for (const record of [{ ...pending, scope: sibling.scope }, { ...pending, payload: { ...pending.payload, decision: "allow" } },
+        { ...pending, payload: { ...pending.payload, policyVersion: 2 } }, { ...pending, payload: { ...pending.payload, body: "private" } }]) {
+        assert.throws(() => validate("event", record), { code: "OS_INVALID_CONTRACT" });
+    }
+    assert.throws(() => catalog.serviceAccess(root, sibling, true, meta), { code: "OS_SERVICE_CONSUMER" });
+    catalog.serviceAccess(root, consumer, true, meta);
+    assertCheck(consumer, "allow", "exact-grant");
+    assertCheck({ ...consumer, version: "2.0.0", name: "Caller supplied" }, "deny", "manifest-mismatch");
+    catalog.serviceAccess(root, consumer, false, meta);
+    assertCheck(consumer, "approval", "exact-grant-required");
+    catalog.setEnabled(root, consumer, false, meta);
+    assertCheck(consumer, "deny", "consumer-inactive");
+    const file = path.join(root, "catalog.json");
+    const before = fs.readFileSync(file, "utf8");
+    assert.throws(() => catalog.checkService(root, { ...consumer, id: "uninstalled" }, meta), { code: "OS_SERVICE_CONSUMER" });
+    assert.throws(() => catalog.checkService(root, consumer, { actor: "invalid actor" }), { code: "OS_INVALID_CONTRACT" });
+    assert.equal(fs.readFileSync(file, "utf8"), before);
+    assert.ok(!before.includes("Caller supplied"));
+    const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
+    const manifest = path.resolve(__dirname, "../../docs/agent-os/example-service-card.json");
+    const run = (...args) => {
+        const output = spawnSync(process.execPath, [cli, root, ...args], { encoding: "utf8", timeout: 8000 });
+        assert.equal(output.status, 0, output.stderr || String(output.error));
+        return JSON.parse(output.stdout);
+    };
+    assert.equal(run("check-service", manifest).decision, "deny");
+    const [entry] = run("registry", "--scope", "system", "--q", consumer.id).packages;
+    assert.equal(entry.history.events[0].decision, "deny");
+    assert.equal(entry.history.events[0].reason, "consumer-inactive");
 }));
 
 test("versioned import preserves old manifests, failed writes preserve original bytes", () => scratch(root => {

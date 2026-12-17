@@ -1,6 +1,7 @@
 "use strict";
 
 const { readForDisplay } = require("./PlatformStore");
+const { serviceCheckName } = require("./EventCatalog");
 const { isProducer, displayCard } = require("./CapabilityService");
 
 async function cards(root, offset, limit, query = "") {
@@ -27,7 +28,7 @@ async function packageHistory(root) {
     const rows = [];
     for (let index = events.length - 1; index >= 0; index--) {
         const event = events[index];
-        if (event.scope.kind !== "system" || event.at > 8640000000000000 || seen.has(event.id)) continue;
+        if (event.name === serviceCheckName || event.scope.kind !== "system" || event.at > 8640000000000000 || seen.has(event.id)) continue;
         seen.add(event.id);
         const { id, name, at, actor, payload } = event;
         rows.push({ id, name, at, actor, source: "catalog", packageId: payload.packageId, version: payload.version,

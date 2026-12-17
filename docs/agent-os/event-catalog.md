@@ -2,7 +2,7 @@
 
 ## Package audit v1
 
-[EventCatalog.js](../../agent/os/EventCatalog.js) owns the names used by the [producer and store validator](../../agent/os/Contracts.js) and [HTTP contract](../../agent/os/HttpContract.js). State transitions and authorization remain with the existing catalog and static-service broker.
+[EventCatalog.js](../../agent/os/EventCatalog.js) owns the names used by the [producer and store validator](../../agent/os/Contracts.js) and [HTTP lifecycle projection contract](../../agent/os/HttpContract.js). State transitions and authorization remain with the existing catalog and static-service broker.
 
 | Name | Meaning |
 | --- | --- |
@@ -12,14 +12,15 @@
 | `os.package.rolled-back.v1` | Activated the retained prior manifest. |
 | `os.package.enabled.v1` | Re-enabled the installed metadata. |
 | `os.package.disabled.v1` | Disabled the installed metadata. Invalidated applicable static-service grants. |
+| `os.package.service-checked.v1` | Explicit local capability check with an allow, deny or approval-required decision. |
 | `os.package.service-granted.v1` | An authorized local operator granted the exact installed pair static text access. |
 | `os.package.service-revoked.v1` | The operator removed the consumer's static-service grant. |
 
-The envelope is `{schemaVersion: 1, id, name, at, correlationId, actor, scope, payload}`. The event ID is generated once at creation, and `at` is Unix milliseconds. `correlationId` and `actor` are bounded opaque labels; the local CLI uses an operation correlation ID. `scope` is system, user or exact project. `payload` contains `packageId` and `version`; service decisions may also carry `serviceId`. The contract rejects unknown version, name, or extra fields rather than treating them as valid v1 data. The admin package-history view projects system events only and omits the private correlation ID and payload.
+The envelope is `{schemaVersion: 1, id, name, at, correlationId, actor, scope, payload}`. The event ID is generated once at creation, and `at` is Unix milliseconds. `correlationId` and `actor` are bounded opaque labels; the local CLI uses an operation correlation ID. `scope` is system, user or exact project. `payload` contains `packageId` and `version`; grant and revoke records may also carry `serviceId`. A service check instead carries its policy version, capability, decision and bounded reason, with no text or digest. The contract rejects unknown version, name, or extra fields rather than treating them as valid v1 data. The admin package-history view projects system lifecycle events only and omits the private correlation ID and payload. Explicit checks are in the offline registry history.
 
 ### Persistence and retry
 
-These audit records are critical to their corresponding catalog mutation. The record and state are validated and published together in one atomic private snapshot. Invalid or future records make the store fail closed; there is no partial success that updates the package without its audit. There is no automatic retry of a command, late bus broadcast, or external event delivery. If a write outcome is uncertain, inspect the existing catalog `status` and `registry` before retrying. Same-manifest registration and no-op state/grant commands do not duplicate events; a stale rollback or incompatible expected version is refused. If the writer died with a lock, follow the existing safe recovery procedure before retrying. See the [persistence gate](persistence-gate.md) for interrupted publication evidence.
+These audit records are critical to their corresponding catalog mutation. The record and state are validated and published together in one atomic private snapshot. Invalid or future records make the store fail closed; there is no partial success that updates the package without its audit. There is no automatic retry of a command, late bus broadcast, or external event delivery. If a write outcome is uncertain, inspect the existing catalog `status` and `registry` before retrying. Same-manifest registration and no-op state/grant commands do not duplicate events. An explicit capability check records each invocation; a stale rollback or incompatible expected version is refused. If the writer died with a lock, follow the existing safe recovery procedure before retrying. See the [persistence gate](persistence-gate.md) for interrupted publication evidence.
 
 ## Existing Core event delivery
 

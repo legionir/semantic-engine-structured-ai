@@ -2,9 +2,9 @@
 
 const { createHash } = require("crypto");
 
-const SERVICE_READ = "os.service.text.read";
+const { catalog, lookup, SERVICE_READ } = require("./CapabilityCatalog");
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const isSystem = item => item.scope.kind === "system";
+const isSystem = item => item?.scope?.kind === "system";
 const noRequests = item => item.capabilities.length === 0 && item.dependencies.length === 0;
 
 function isProducer(item) {
@@ -29,13 +29,35 @@ function isTextWidget(item) {
 function validGrant(manifest, grant) {
     if (grant === undefined || grant === null) return true;
     return isConsumer(manifest) && typeof grant === "object" && Object.keys(grant).length === 3 &&
-        grant.serviceId === manifest.view.serviceId && grant.consumerDigest === digest(manifest) &&
+        ["serviceId", "consumerDigest", "serviceDigest"].every(key => Object.hasOwn(grant, key)) && grant.serviceId === manifest.view.serviceId && grant.consumerDigest === digest(manifest) &&
         typeof grant.serviceDigest === "string" && /^[a-f0-9]{64}$/.test(grant.serviceDigest);
 }
 
 function makeGrant(consumer, producer) {
     if (!isConsumer(consumer) || !isProducer(producer) || consumer.view.serviceId !== producer.id) return null;
     return { serviceId: producer.id, consumerDigest: digest(consumer), serviceDigest: digest(producer) };
+}
+
+function result(decision, reason, capability = SERVICE_READ) {
+    return { policyVersion: catalog.schemaVersion, capability, decision, reason };
+}
+
+// Rows are validated catalog snapshots. Project/session settings and UI input
+// cannot override these checks or supply a grant. Approval never yields text.
+function checkCapability(name, consumer, producer) {
+    const policy = lookup(name);
+    if (!policy || policy.name !== SERVICE_READ || !isConsumer(consumer?.active)) {
+        return result("deny", "unsupported-request", policy?.name ?? null);
+    }
+    if (consumer.enabled === false) return result("deny", "consumer-inactive");
+    if (!isProducer(producer?.active) || producer.enabled === false || producer.active.id !== consumer.active.view.serviceId) {
+        return result("deny", "service-unavailable");
+    }
+    const active = consumer.serviceGrant;
+    if (!active || !validGrant(consumer.active, active) || active.serviceDigest !== digest(producer.active)) {
+        return result("approval", "exact-grant-required");
+    }
+    return result("allow", "exact-grant");
 }
 
 function displayCard(row, producers) {
@@ -46,10 +68,9 @@ function displayCard(row, producers) {
     if (row.enabled === false) return { ...base, status: "disabled" };
     if (isStaticCard(item) || isTextWidget(item)) return { ...base, body: item.view.body, status: "installed" };
     const producer = producers.get(item.view.serviceId);
-    if (!producer || producer.enabled === false) return { ...base, status: "service-unavailable" };
-    const active = row.serviceGrant;
-    if (!active || active.serviceDigest !== digest(producer.active)) return { ...base, status: "access-required" };
-    return { ...base, body: producer.active.view.body, status: "installed" };
+    const { decision } = checkCapability(SERVICE_READ, row, producer);
+    if (decision === "allow") return { ...base, body: producer.active.view.body, status: "installed" };
+    return { ...base, status: decision === "approval" ? "access-required" : "service-unavailable" };
 }
 
-module.exports = { isProducer, isConsumer, validGrant, makeGrant, displayCard };
+module.exports = { isProducer, isConsumer, validGrant, makeGrant, displayCard, checkCapability, result };

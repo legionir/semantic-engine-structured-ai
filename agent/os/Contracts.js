@@ -5,7 +5,17 @@ const { randomUUID } = require("crypto");
 
 const { domainSchemas, lifecycleNext, id, opaqueId, version, object, oneOf, timestamp, scope } = require("./DomainSchemas");
 
-const { packageEventNames } = require("./EventCatalog");
+const { packageEventNames, serviceCheckName } = require("./EventCatalog");
+const { catalog: capabilityCatalog, SERVICE_READ, serviceDecisions } = require("./CapabilityCatalog");
+const decisionFields = {
+    policyVersion: { const: capabilityCatalog.schemaVersion }, capability: { const: SERVICE_READ }
+};
+const decisionPayload = {
+    oneOf: Object.entries(serviceDecisions).map(([decision, reasons]) => object({
+        packageId: id, version, ...decisionFields, decision: { const: decision }, reason: oneOf(...reasons)
+    }))
+};
+const eventPayload = object({ packageId: id, version, serviceId: id }, ["packageId", "version"]);
 
 const workerMetrics = object({ validationMicros: timestamp, cpuMicros: timestamp, rssBytes: { ...timestamp, minimum: 1 } });
 const schemas = {
@@ -21,9 +31,16 @@ const schemas = {
     }, ["schemaVersion", "taskId", "attemptId", "worker", "attempt", "valid", "digest"]),
     event: object({
         schemaVersion: { const: 1 }, id: opaqueId, name: oneOf(...packageEventNames),
-        at: timestamp, correlationId: opaqueId, actor: opaqueId, scope, payload: object({ packageId: id, version, serviceId: id }, ["packageId", "version"])
+        at: timestamp, correlationId: opaqueId, actor: opaqueId, scope, payload: { type: "object" }
     })
 };
+schemas.event.if = { properties: { name: { const: serviceCheckName } } };
+schemas.event.then = {
+    properties: { payload: decisionPayload },
+    if: { properties: { payload: { type: "object", properties: { decision: oneOf("allow", "approval") } } } },
+    then: { properties: { scope: object({ kind: { const: "system" } }) } }
+};
+schemas.event.else = { properties: { payload: eventPayload } };
 const validator = new Ajv({ strict: true, ownProperties: true });
 const checks = new Map(Object.entries(schemas).map(([key, schema]) => [key, validator.compile(schema)]));
 
@@ -67,10 +84,10 @@ function transitionLifecycle(snapshot, transition) {
     return { schemaVersion: 1, id: snapshot.id, status: transition.to };
 }
 
-function packageEvent(name, manifest, { actor, correlationId, serviceId, at = Date.now() }) {
+function packageEvent(name, manifest, { actor, correlationId, serviceId, check, at = Date.now() }) {
     return validate("event", {
         schemaVersion: 1, id: randomUUID(), name: `os.package.${name}.v1`, at, correlationId, actor,
-        scope: manifest.scope, payload: { packageId: manifest.id, version: manifest.version, ...(serviceId ? { serviceId } : {}) }
+        scope: manifest.scope, payload: { ...(check ?? {}), packageId: manifest.id, version: manifest.version, ...(serviceId ? { serviceId } : {}) }
     });
 }
 

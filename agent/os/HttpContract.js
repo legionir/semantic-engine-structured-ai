@@ -3,7 +3,7 @@
 // Data-only, JSON Schema draft-07. This registry describes the shipped
 // preview; it is not a router, authorizer or grant. See docs/agent-os/api.md.
 const { id, opaqueId, object, oneOf, version, timestamp } = require("./DomainSchemas");
-const { packageEventNames } = require("./EventCatalog");
+const { packageHistoryNames } = require("./EventCatalog");
 const bool = { type: "boolean" };
 const integer = (minimum, maximum) => ({ type: "integer", minimum, ...(maximum === undefined ? {} : { maximum }) });
 const text = (maxLength, minLength = 0) => ({ type: "string", minLength, ...(maxLength === undefined ? {} : { maxLength }) });
@@ -77,7 +77,7 @@ const routes = {
         versionedErrors({ ...catalog, 400: "OS_INVALID_PAGE OS_INVALID_SEARCH" }),
         object({ offset: { ...integer(0, 999999), default: 0 }, limit: { ...integer(1, 50), default: 20 }, q: { ...text(100), ...pattern("^[^\\x00-\\x1f\\x7f]*$") } }, [])),
     history: read(operatorPath("package-history"), admin, versioned({ events: array(object({ id: opaqueId,
-        name: oneOf(...packageEventNames),
+        name: oneOf(...packageHistoryNames),
         at: timestamp, actor: opaqueId, source: { const: "catalog" }, packageId: id, version, findInLauncher: bool }), 20), truncated: bool }), versionedErrors(catalog)),
     system: read(operatorPath("system"), admin, versioned({ settings: array(object({ key: oneOf("MAX_ITERATIONS", "MAX_RUN_MS", "RUN_HISTORY_LIMIT"),
         value: { type: "number" }, source: globalSource }), 3), core: object(values(["rssBytes", "heapUsedBytes", "uptimeSeconds"])) }), versionedErrors({ 403: "OS_SYSTEM_FORBIDDEN" })),

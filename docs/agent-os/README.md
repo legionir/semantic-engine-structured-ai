@@ -59,10 +59,11 @@ The static service contract supports exactly `os.service.text.read`. A system-sc
 ```sh
 node bin/agent-os-catalog.js "$store" register docs/agent-os/example-service.json
 node bin/agent-os-catalog.js "$store" register docs/agent-os/example-service-card.json
+node bin/agent-os-catalog.js "$store" check-service docs/agent-os/example-service-card.json
 node bin/agent-os-catalog.js "$store" grant-service docs/agent-os/example-service-card.json
 ```
 
-Reload Desktop as a Console admin. The browser receives projected card text, not the raw service record, and it cannot choose another service, change scopes, execute any provider, or make a network/host call through the broker. The grant is bound to the exact installed manifests and persisted/audited; removing, disabling or updating either party drops it, and rollback does not revive it. `revoke-service` can revoke it explicitly. This feature does not provide general service/extension execution or host capabilities.
+Reload Desktop as a Console admin. The browser receives projected card text, not the raw service record, and it cannot choose another service, change scopes, execute any provider, or make a network/host call through the broker. The grant is bound to the exact installed manifests and persisted/audited; removing, disabling or updating either party drops it, and rollback does not revive it. `revoke-service` can revoke it explicitly. See the [versioned capability policy and operator checks](capabilities.md). This feature does not provide general service/extension execution or host capabilities.
 
 ### API and events
 

@@ -3,7 +3,8 @@
 const { isDeepStrictEqual } = require("util");
 const { ContractError, validate, packageEvent } = require("./Contracts");
 const { manifestKey, read, transaction } = require("./PlatformStore");
-const { isProducer, isConsumer, makeGrant } = require("./CapabilityService");
+const { isProducer, isConsumer, makeGrant, checkCapability, result } = require("./CapabilityService");
+const { SERVICE_READ } = require("./CapabilityCatalog");
 
 function compare(a, b) {
     const aa = a.split(".").map(Number);
@@ -83,6 +84,26 @@ function clearServiceGrants(state, row) {
     }
 }
 
+function installedService(state, serviceId) {
+    return state.packages.find(candidate => candidate.active.id === serviceId && isProducer(candidate.active));
+}
+
+// Explicit local operator check. It writes only a bounded decision record,
+// never a grant, package change or service result. HTTP views use the same
+// policy on their read-only snapshots but do not append on each browse.
+function checkService(root, input, meta) {
+    const manifest = structuredClone(validate("manifest", input));
+    return transaction(root, state => {
+        const row = state.packages.find(item => manifestKey(item.active) === manifestKey(manifest));
+        if (!row) throw new ContractError("OS_SERVICE_CONSUMER", "No installed manifest at that scope and identity.");
+        const check = isDeepStrictEqual(row.active, manifest)
+            ? checkCapability(SERVICE_READ, row, installedService(state, row.active.view?.serviceId))
+            : result("deny", "manifest-mismatch");
+        state.events.push(packageEvent("service-checked", row.active, { ...meta, check }));
+        return check;
+    });
+}
+
 function serviceAccess(root, input, approve, meta) {
     const manifest = validate("manifest", input);
     if (typeof approve !== "boolean") throw new ContractError("OS_SERVICE_CONSUMER", "An explicit approval decision is required.");
@@ -98,7 +119,7 @@ function serviceAccess(root, input, approve, meta) {
             state.events.push(packageEvent("service-revoked", row.active, { ...meta, serviceId }));
             return "revoked";
         }
-        const producer = state.packages.find(candidate => candidate.active.id === serviceId && isProducer(candidate.active));
+        const producer = installedService(state, serviceId);
         const grant = producer && producer.enabled !== false ? makeGrant(row.active, producer.active) : null;
         if (!grant || row.enabled === false) throw new ContractError("OS_SERVICE_UNAVAILABLE", "Enable both installed packages before granting access.");
         if (isDeepStrictEqual(row.serviceGrant, grant)) return "unchanged";
@@ -117,4 +138,4 @@ function list(root) {
     return read(root).packages.map(row => row.active);
 }
 
-module.exports = { register, remove, rollback, serviceAccess, setEnabled, status, list };
+module.exports = { register, remove, rollback, serviceAccess, checkService, setEnabled, status, list };

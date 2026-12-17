@@ -10,8 +10,12 @@ const catalogActions = Object.freeze({
     enabled: "Enable an installed package",
     disabled: "Disable an installed package",
     "service-granted": "Allow the exact installed pair to use the static text capability",
-    "service-revoked": "Revoke the static text capability for the installed consumer"
+    "service-revoked": "Revoke the static text capability for the installed consumer",
+    "service-checked": "Record an explicit local decision check for an installed manifest"
 });
+const serviceCheckName = "os.package.service-checked.v1";
 const packageEventNames = Object.freeze(Object.keys(catalogActions).map(action => `os.package.${action}.v1`));
 
-module.exports = { catalogActions, packageEventNames };
+const packageHistoryNames = Object.freeze(packageEventNames.filter(name => name !== serviceCheckName));
+
+module.exports = { catalogActions, packageEventNames, packageHistoryNames, serviceCheckName };
