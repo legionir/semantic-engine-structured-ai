@@ -2,6 +2,7 @@
 
 const assert = require("assert/strict");
 const path = require("path");
+const fs = require("fs");
 const { bootApp } = require("../../ci/visual/harness");
 const admin = "agent-os-desktop-summary-admin-fixture";
 const scoped = "agent-os-desktop-summary-scope-fixture";
@@ -11,11 +12,16 @@ async function main() {
     process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({ [scoped]: { allowedProjects: [first], permissions: ["project:read"] } });
     const app = await bootApp(admin, { seedDataHome(home) { process.env.PROJECTS_ROOT = path.join(home, "fixture-projects"); } });
     try {
-        const get = (id, credential) => fetch(`${app.base}/api/projects/${id}/desktop-summary`, { headers: credential ? { authorization: `Bearer ${credential}` } : {} });
+        const get = (id, credential, view = "desktop-summary") => fetch(`${app.base}/api/projects/${id}/${view}`, { headers: credential ? { authorization: `Bearer ${credential}` } : {} });
         for (const id of [first, second]) {
             const record = await fetch(`${app.base}/api/projects`, { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" },
                 body: JSON.stringify({ id, name: id, folder: id, createIfMissing: true, autoStart: false }) });
-            assert.equal(record.status, 201, await record.text());
+            assert.equal(record.status, 201);
+            const { project } = await record.json();
+            const agents = path.join(project.rootPath, ".agent", "agents");
+            const name = id === first ? "only-first-agent" : "only-second-agent";
+            fs.mkdirSync(agents, { recursive: true });
+            fs.writeFileSync(path.join(agents, `${name}.md`), `---\nname: ${name}\ndescription: Private fixture description\ntools: []\n---\nPrivate fixture instructions.\n`);
         }
         const runtime = require("../../agent/agent");
         runtime.events.emit("approval:request", { project_id: first, agent: "fixture-agent", run_id: "fixture-run", tool: "fixture-tool", arguments: { info: "fixture not displayed" } });
@@ -23,9 +29,25 @@ async function main() {
         for (let i = 0; i < 25; i++) runtime.events.emit("approval:request", { project_id: second, agent: "busy-other-agent" });
         const last = runtime.events.emit("approval:request", { project_id: first, agent: "latest-agent", arguments: { info: "more fixture text" } });
         runtime.events.emit("approval:request", { project_id: null, agent: "unscoped-agent" });
-        assert.equal((await get(first)).status, 401);
-        assert.equal((await get(second, scoped)).status, 403);
-        assert.equal((await get("prj-missing-summary", admin)).status, 404);
+        for (const view of ["desktop-summary", "agents"]) {
+            for (const [id, credential, status] of [[first, undefined, 401], [second, scoped, 403], ["prj-missing-summary", admin, 404]]) {
+                const response = await get(id, credential, view);
+                assert.equal(response.status, status);
+                const denial = await response.json();
+                assert.equal(typeof denial.error, "string");
+                assert.equal(Object.hasOwn(denial, "agents"), false);
+                assert.equal(Object.hasOwn(denial, "events"), false);
+            }
+        }
+        const ownAgents = await get(first, scoped, "agents");
+        assert.equal(ownAgents.status, 200);
+        assert.equal(ownAgents.headers.get("cache-control"), "no-store");
+        const directory = { schemaVersion: 1, project_id: first, agents: [{ name: "only-first-agent" }] };
+        assert.deepEqual(await ownAgents.json(), directory);
+        assert.deepEqual(await (await get(first, scoped, "agents")).json(), directory);
+        assert.deepEqual(await (await get(second, admin, "agents")).json(), {
+            schemaVersion: 1, project_id: second, agents: [{ name: "only-second-agent" }]
+        });
         const result = await get(first, scoped);
         assert.equal(result.status, 200);
         assert.equal(result.headers.get("cache-control"), "no-store");

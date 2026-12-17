@@ -44,7 +44,9 @@ async function main() {
             counts: { goals: 1, decisions: 0, files: 0, requirements: 0, constraints: 0, facts: 2, open_tasks: 0, done: 0 } });
         assert.equal(JSON.stringify(data).includes("private"), false);
         fs.writeFileSync(file, Buffer.alloc(1024 * 1024 + 1));
-        assert.equal((await get(token)).status, 503);
+        const failed = await get(token);
+        assert.equal(failed.status, 503);
+        assert.deepEqual(await failed.json(), { schemaVersion: 1, code: "OS_MEMORY_UNAVAILABLE", error: "The project memory summary is unavailable." });
         console.log("1/1 passed");
     } finally {
         if (app) await app.close();

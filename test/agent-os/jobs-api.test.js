@@ -25,9 +25,13 @@ async function main() {
                 body: JSON.stringify({ id, name: id, folder: id, createIfMissing: true, autoStart: false }) });
             assert.equal(record.status, 201, await record.text());
         }
-        assert.equal((await get(first)).status, 401);
-        assert.equal((await get(second, limited)).status, 403);
-        assert.equal((await get("prj-not-present", admin)).status, 404);
+        for (const [id, credential, status] of [[first, undefined, 401], [second, limited, 403], ["prj-not-present", admin, 404]]) {
+            const refused = await get(id, credential);
+            assert.equal(refused.status, status);
+            const error = await refused.json();
+            assert.equal(typeof error.error, "string");
+            assert.equal(Object.hasOwn(error, "jobs"), false);
+        }
         const own = await get(first, limited);
         assert.equal(own.status, 200);
         assert.equal(own.headers.get("cache-control"), "no-store");

@@ -24,29 +24,50 @@ async function main() {
         assert.equal((await call(token)).status, 404, "only the prior literal 1 opts in");
         process.env.AGENT_OS_ENABLE_NOTES = "1";
         assert.equal((await call()).status, 401);
-        assert.equal((await call(scoped)).status, 403);
-        assert.equal((await call(scoped, { revision: 0, text: "Not authorized" })).status, 403);
+        assert.equal((await call(undefined, { revision: 0, text: "Not authorized" })).status, 401);
+        for (const body of [undefined, { revision: 0, text: "Not authorized" }]) {
+            const forbidden = await call(scoped, body);
+            assert.equal(forbidden.status, 403);
+            assert.deepEqual(await forbidden.json(), { schemaVersion: 1, code: "OS_NOTES_FORBIDDEN", error: "An admin console session is required." });
+        }
         assert.equal(fs.existsSync(path.join(dir, "notes.json")), false);
         const first = await call(token);
         assert.equal(first.status, 200);
         assert.equal(first.headers.get("cache-control"), "no-store");
         assert.deepEqual(await first.json(), { schemaVersion: 1, revision: 0, text: "", updatedAt: null });
-        assert.equal((await call(token, "{}", "PUT", "text/plain")).status, 415);
-        assert.equal((await call(token, "invalid JSON")).status, 400);
-        assert.equal((await call(token, { revision: 0, text: "é".repeat(9000) })).status, 400);
+        for (const [request, status, code] of [
+            [() => call(token, "{}", "PUT", "text/plain"), 415, "OS_NOTES_UNSUPPORTED_MEDIA"],
+            [() => call(token, "invalid JSON"), 400, "OS_NOTES_INVALID"],
+            [() => call(token, { revision: 0, text: "é".repeat(9000) }), 400, "OS_NOTES_INVALID"],
+            [() => call(token, { revision: 0, text: "a".repeat(103_000) }), 413, "OS_NOTES_TOO_LARGE"]
+        ]) {
+            const response = await request();
+            assert.equal(response.status, status);
+            const error = await response.json();
+            assert.deepEqual(Object.keys(error).sort(), ["code", "error", "schemaVersion"]);
+            assert.equal(error.schemaVersion, 1);
+            assert.equal(error.code, code);
+        }
         assert.equal(fs.existsSync(path.join(dir, "notes.json")), false);
-        const saved = await call(token, { revision: 0, text: "Hello café\r\nsecond line" });
+        const submission = { revision: 0, text: "Hello café\r\nsecond line" };
+        const saved = await call(token, submission);
         assert.equal(saved.status, 200);
         const note = await saved.json();
         assert.equal(note.revision, 1);
         assert.equal(note.text, "Hello café\nsecond line");
+        const stateFile = path.join(dir, "notes.json");
+        const bytes = fs.readFileSync(stateFile);
+        const duplicate = await call(token, submission);
+        assert.equal(duplicate.status, 409);
+        assert.equal((await duplicate.json()).code, "OS_NOTES_CONFLICT");
         const conflict = await call(token, { revision: 0, text: "Stale draft" });
         assert.equal(conflict.status, 409);
         assert.equal((await conflict.json()).code, "OS_NOTES_CONFLICT");
         const same = await call(token, { revision: 1, text: note.text });
         assert.deepEqual(await same.json(), note);
         assert.deepEqual(await (await call(token)).json(), note);
-        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "notes.json"), "utf8")), note);
+        assert.deepEqual(fs.readFileSync(stateFile), bytes);
+        assert.deepEqual(JSON.parse(bytes), note);
         console.log("1/1 passed");
     } finally {
         await app.close();

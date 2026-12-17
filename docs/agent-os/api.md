@@ -15,7 +15,7 @@ The paths below start with `/api/agent-os/v1/` and require the existing Console 
 | `GET notes` | `revision`, `text`, `updatedAt` for the optional shared operator note. The initial note is empty, revision 0. |
 | `PUT notes` | Request is JSON `{revision, text}`, no file path or other scope. Text is capped at 16 KiB of UTF-8 and normalized to LF. A compare-and-save returns the new note. Repeating the unchanged text against its current revision is a no-op; a stale revision gets 409 and preserves both the stored note and unsaved client draft. |
 
-The preview route errors use `{schemaVersion: 1, code, error}`. Cards reject invalid paging or search with `OS_INVALID_PAGE` or `OS_INVALID_SEARCH` (HTTP 400). Disabled Store/Notes return 404. Invalid, busy or stale Notes writes use the documented 400/409/413/415 errors (`OS_NOTES_INVALID`, `OS_NOTES_BUSY`, `OS_NOTES_CONFLICT`, `OS_NOTES_TOO_LARGE`, `OS_NOTES_UNSUPPORTED_MEDIA`). Unreadable or partially restored preview data fails closed; the read route returns a generic 503 without the host path or original contents. Project routes retain the Console's error envelopes for existing permission/absence checks.
+The preview handlers use `{schemaVersion: 1, code, error}` for their errors. An unauthenticated request can be refused with the existing Console authentication envelope before it reaches a handler. Cards reject invalid paging or search with `OS_INVALID_PAGE` or `OS_INVALID_SEARCH` (HTTP 400). Disabled Store/Notes return 404. Invalid, busy or stale Notes writes use the documented 400/409/413/415 errors (`OS_NOTES_INVALID`, `OS_NOTES_BUSY`, `OS_NOTES_CONFLICT`, `OS_NOTES_TOO_LARGE`, `OS_NOTES_UNSUPPORTED_MEDIA`). Unreadable or partially restored preview data fails closed; the read route returns a generic 503 without the host path or original contents. Project routes retain the Console's error envelopes for existing permission/absence checks.
 
 ## Single-owner Desktop
 
@@ -47,3 +47,23 @@ With `AGENT_OS_LEGACY_WIDGET_ADAPTER=0`, the tagged listing returns `enabled: fa
 ## Offline operator registry query
 
 `node bin/agent-os-catalog.js DIRECTORY registry [--q QUERY --scope KIND --scope-id ID --offset N --limit N]` reads the existing private catalog without mutating it. It returns `{schemaVersion, storage, total, packages, nextOffset}`. `storage` names the relative `catalog.json` file. `packages` contains ID, name, type, scope, active/previous version, installation status, and `{events, truncated}` for the latest 20 matching audit records. It does not return manifests, capability grants, service digests or absolute paths. Filter by a scope kind or its exact ID; a system scope cannot have an ID. The query matches ID or case-insensitive name before paging. Scope filters are query filters for an already trusted local operator, not authorization. There is no new HTTP route; the Desktop cards API keeps its existing restricted projection.
+
+
+## QA-002: contract gate on the shipped API surface
+
+The Agent OS plan adds 12 HTTP method/path pairs. `test/web/routes.test.js` checks the exact route inventory, including the routes that predate Agent OS. Contract fixtures exercise the actual HTTP server with isolated local data, not only UI visibility:
+
+| Surface | Exact fixture under `test/agent-os/` |
+| --- | --- |
+| `GET cards`, `GET package-history` | `cards-api.test.js` |
+| `GET system` | `system-api.test.js` |
+| `GET validation-status` | `validation-api.test.js` |
+| `GET notes`, `PUT notes` | `notes-api.test.js` |
+| `GET owner-desktop`, `PUT owner-desktop` | `owner-desktop-api.test.js` |
+| `GET desktop-summary`, `GET agents` (exact project) | `project-summary-api.test.js` |
+| `GET jobs` (exact project) | `jobs-api.test.js` |
+| `GET memory-summary` (exact project, admin) | `memory-api.test.js` |
+
+Fixtures check the projected shapes, authentication and scoped authorization, and defined absence, validation or unavailable responses. The two new writes use compare-and-save rather than an idempotency key: a replay of the original successful request with its old revision returns 409 without rewriting bytes; a resubmission of the same state at the current revision returns the existing result without advancing it. A lost response can be reconciled with a fresh GET before resubmitting. Other new methods are reads and cannot mutate state.
+
+`ci/visual/agent-os-spot.js` also exercises the tagged changes on earlier widget and file endpoints. Untagged Home values and legacy file decoding stay compatible. The inventory and fixtures should be extended for later APIs, including an explicit version or migration path for any incompatible change. They do not certify future production Runtime, Storage Broker or Workspace mutation endpoints.

@@ -87,11 +87,14 @@ async function main() {
         assert.equal((await normal(consumer)).status, "access-required");
         catalog.register(dir, { ...card, scope: { kind: "user", id: "fixture-private" }, name: "Private fixture" }, meta);
         assert.equal((await audit()).status, 401);
-        assert.equal((await audit(scoped)).status, 403);
+        const forbiddenHistory = await audit(scoped);
+        assert.equal(forbiddenHistory.status, 403);
+        assert.equal((await forbiddenHistory.json()).code, "OS_CATALOG_FORBIDDEN");
         const auditResponse = await audit(token);
         assert.equal(auditResponse.status, 200);
         assert.equal(auditResponse.headers.get("cache-control"), "no-store");
         const history = await auditResponse.json();
+        assert.deepEqual(Object.keys(history).sort(), ["events", "schemaVersion", "truncated"]);
         assert.equal(history.schemaVersion, 1);
         assert.ok(history.events.length > 2 && history.events.length <= 20);
         assert.deepEqual(history.events[0], { id: history.events[0].id, name: "os.package.enabled.v1", at: 0, actor: "fixture", source: "catalog",
@@ -102,7 +105,9 @@ async function main() {
         fs.writeFileSync(path.join(dir, "catalog.json"), "not a valid catalogue");
         const down = await get(token);
         assert.equal(down.status, 503);
-        assert.equal((await audit(token)).status, 503);
+        const historyDown = await audit(token);
+        assert.equal(historyDown.status, 503);
+        assert.deepEqual(await historyDown.json(), { schemaVersion: 1, code: "OS_PACKAGE_HISTORY_UNAVAILABLE", error: "The package history could not be opened." });
         const message = await down.json();
         assert.equal(message.code, "OS_CATALOG_UNAVAILABLE");
         assert.ok(!message.error.includes(dir));

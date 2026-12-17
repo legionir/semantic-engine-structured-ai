@@ -17,7 +17,9 @@ async function main() {
         const endpoint = `${app.base}/api/agent-os/v1/system`;
         const auth = { authorization: `Bearer ${token}` };
         assert.equal((await fetch(endpoint)).status, 401);
-        assert.equal((await fetch(endpoint, { headers: { authorization: `Bearer ${scoped}` } })).status, 403);
+        const refusedScope = await fetch(endpoint, { headers: { authorization: `Bearer ${scoped}` } });
+        assert.equal(refusedScope.status, 403);
+        assert.deepEqual(await refusedScope.json(), { schemaVersion: 1, code: "OS_SYSTEM_FORBIDDEN", error: "An admin console session is required." });
         const response = await fetch(`${endpoint}?key=AGENT_API_KEY`, { headers: auth });
         assert.equal(response.status, 200);
         assert.equal(response.headers.get("cache-control"), "no-store");

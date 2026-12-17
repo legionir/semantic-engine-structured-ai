@@ -94,26 +94,47 @@ async function main() {
             assert.equal(fs.existsSync(stateFile), false);
             assert.equal((await fetch(`${base}/api/projects`, { method: "POST", headers: { origin: base, cookie: firstCookie, "content-type": "application/json" },
                 body: JSON.stringify({ id: projectId, name: "Private fixture", folder: "sample", createIfMissing: true, autoStart: false }) })).status, 201);
-            const put = (cookie, input, addition = {}) => fetch(base + target, { method: "PUT", headers: { origin: base, cookie, "content-type": "application/json", ...addition }, body: JSON.stringify({ restoreOnSignIn: false, ...input }) });
-            assert.equal((await put(firstCookie, { revision: 0, layout: { ...layout, draft: "fixture text" } })).status, 400);
+            const put = (cookie, input, addition = {}) => fetch(base + target, { method: "PUT", headers: { origin: base, ...(cookie ? { cookie } : {}), "content-type": "application/json", ...addition }, body: JSON.stringify({ restoreOnSignIn: false, ...input }) });
+            const submission = { revision: 0, layout, restoreOnSignIn: true };
+            assert.equal((await put(undefined, submission)).status, 401);
+            for (const token of [master, scoped]) {
+                const forbidden = await put(undefined, submission, { authorization: `Bearer ${token}` });
+                assert.equal(forbidden.status, 403);
+                assert.equal((await forbidden.json()).code, "OS_OWNER_DESKTOP_FORBIDDEN");
+            }
+            const wrongType = await put(firstCookie, submission, { "content-type": "text/plain" });
+            assert.equal(wrongType.status, 415);
+            assert.equal((await wrongType.json()).code, "OS_OWNER_DESKTOP_UNSUPPORTED_MEDIA");
+            const withDraft = await put(firstCookie, { revision: 0, layout: { ...layout, draft: "fixture text" } });
+            assert.equal(withDraft.status, 400);
+            assert.equal((await withDraft.json()).code, "OS_OWNER_DESKTOP_INVALID");
+            const oversized = await put(firstCookie, { ...submission, invalid: "x".repeat(17_000) });
+            assert.equal(oversized.status, 413);
+            assert.equal((await oversized.json()).code, "OS_OWNER_DESKTOP_TOO_LARGE");
             for (const target of ["built-in:notes", `resource:other:${projectId}`, `resource:project-activity:../${projectId}`,
                 `resource:project-activity:${projectId}?tab=other`, "https://example.invalid"]) {
                 assert.equal((await put(firstCookie, { revision: 0, layout: { ...layout, pins: [target] } })).status, 400);
             }
             assert.equal((await put(firstCookie, { revision: 0, layout }, { origin: "http://example.invalid" })).status, 403);
             assert.equal(fs.existsSync(stateFile), false);
-            const saved = await put(firstCookie, { revision: 0, layout, restoreOnSignIn: true });
+            const saved = await put(firstCookie, submission);
             assert.equal(saved.status, 200);
             const snapshot = await saved.json();
+            assert.equal(snapshot.schemaVersion, 1);
             assert.equal(snapshot.revision, 1);
             assert.equal(snapshot.restoreOnSignIn, true);
             assert.deepEqual(snapshot.layout, layout);
             const scopedLayout = await get({ authorization: `Bearer ${scoped}` });
             assert.equal(scopedLayout.status, 403);
             assert.equal((await scopedLayout.text()).includes(projectId), false);
+            const bytes = fs.readFileSync(stateFile);
+            const duplicate = await put(firstCookie, submission);
+            assert.equal(duplicate.status, 409);
+            assert.equal((await duplicate.json()).code, "OS_OWNER_DESKTOP_CONFLICT");
             assert.equal((await put(secondCookie, { revision: 0, layout: { ...layout, pins: [] } })).status, 409);
             assert.deepEqual(await (await put(secondCookie, { revision: 1, layout, restoreOnSignIn: true })).json(), snapshot);
             assert.deepEqual((await (await get({ cookie: secondCookie })).json()).targets.projects, [{ id: projectId, name: "Private fixture" }]);
+            assert.deepEqual(fs.readFileSync(stateFile), bytes);
         });
         assert.ok(fs.existsSync(stateFile));
         if (process.platform !== "win32") assert.equal(fs.statSync(stateFile).mode & 0o077, 0);
