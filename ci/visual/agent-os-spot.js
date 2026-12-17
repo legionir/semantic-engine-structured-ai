@@ -232,11 +232,11 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.waitForSelector("#os-cards button");
         assert.deepEqual(await page.$$eval("#os-cards button", nodes => nodes.map(node => node.textContent)), ["Imported Widget", "Disabled Card (disabled)", "Service Card", "Welcome Card"]);
         assert.equal(await page.$eval("#os-cards button:nth-child(2)", node => node.disabled), true);
-        await page.click("#os-cards button:first-child");
+        await page.click("#os-cards button:first-child"); await page.waitForSelector('[aria-label="Close Imported Widget"]');
         assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), "Fixture from the static widget import");
         if (widgetImage) await page.screenshot({ path: widgetImage, fullPage: true });
         await page.click('[aria-label="Close Imported Widget"]');
-        await page.click("#os-cards button:nth-child(3)");
+        await page.click("#os-cards button:nth-child(3)"); await page.waitForSelector('[aria-label="Close Service Card"]');
         assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), provider.view.body);
         await page.click('[aria-label="Close Service Card"]');
         await page.click("#os-apps button:nth-child(5)");
@@ -246,7 +246,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         if (image) await page.screenshot({ path: path.join(path.dirname(image), "agent-os-system.png"), fullPage: true });
         await checkValidation(page, image && path.dirname(image));
         await page.click('[aria-label="Close System"]');
-        await page.click("#os-cards button:last-child");
+        await page.click("#os-cards button:last-child"); await page.waitForSelector('[aria-label="Close Welcome Card"]');
         assert.equal(await page.$eval(".os-window .os-pane p", node => node.textContent), card.view.body);
         assert.equal(await page.$(".os-window .os-pane a"), null);
         if (image) await page.screenshot({ path: image, fullPage: true });

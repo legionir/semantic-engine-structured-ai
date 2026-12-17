@@ -95,6 +95,7 @@ async function main([out]) {
             await page.select("#os-move", "space-2");
             await page.select("#os-space", "space-2");
             await page.click("#os-cards button");
+            await page.waitForSelector('[aria-label="Close Owner fixture card"]');
             await page.click(".os-window.is-active .os-pin-control");
             await page.click("#os-apps button:last-child");
             const draft = ".os-notes textarea:not([disabled])";

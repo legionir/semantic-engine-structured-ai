@@ -13,6 +13,7 @@ const byId = id => document.getElementById(id);
 const status = byId("os-status");
 const shortcutStatus = byId("os-shortcut-status");
 const pendingProjectPins = new Set();
+const pendingCards = new Set();
 const query = byId("os-search");
 const builtIns = [
     { id: "built-in:welcome", title: "Getting started", description: "The desktop previews a new way to open more than one workspace. Start with a project or open the existing console.", link: "/", action: "Back to Home" },
@@ -44,9 +45,22 @@ function projectEntry(project) {
         branch: typeof project.branch === "string" ? project.branch.slice(0, 100) : null };
 }
 
-function cardEntry({ id, name, body, status, kind, section }) {
-    return { id: `card:${id}`, title: name, description: body, section: kind === "widget" ? section : null, disabled: status !== "installed", reason:
-        ({ disabled: "disabled", "access-required": "access required", "service-unavailable": "service unavailable" })[status] };
+const cardReasons = new Map([["disabled", "disabled"], ["access-required", "access required"],
+    ["service-unavailable", "service unavailable"]]);
+
+function cardEntry(row) {
+    if (!row || typeof row.id !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(row.id) || row.id.length > 100 ||
+        typeof row.name !== "string" || row.name.length > 240) return null;
+    const { id, name, body, status, kind, section } = row;
+    const ready = status === "installed" && (kind === undefined || kind === "widget") && typeof body === "string" && body.length <= 4000;
+    return { id: `card:${id}`, title: name.trim() ? name : id, description: ready ? body : null,
+        section: ready && kind === "widget" && typeof section === "string" ? section : null,
+        disabled: !ready, reason: ready ? null : (cardReasons.get(status) || "incompatible with Desktop") };
+}
+
+async function currentCard(id) {
+    const { cards } = await OS.app.cards(0, id);
+    return cardEntry(cards.find(row => row?.id === id));
 }
 
 function windowEntry(entry) {
@@ -60,8 +74,8 @@ function windowEntry(entry) {
         const { project } = await response.json();
         return project?.id === entry.projectId ? windowEntry(projectEntry(project)) : null;
     } : cardId ? async () => {
-        const current = (await OS.app.cards(0, cardId)).cards.find(row => row.id === cardId);
-        return current?.status === "installed" ? windowEntry(cardEntry(current)) : null;
+        const current = await currentCard(cardId);
+        return current && !current.disabled ? windowEntry(current) : null;
     } : null;
     function unavailable() {
         if (entry.projectId) projects = projects.filter(row => row.id !== entry.id);
@@ -146,15 +160,54 @@ function projectButtons(app, launch) {
     return row;
 }
 
+async function launchCard(app, trigger) {
+    if (pendingCards.has(app.id) || app.disabled) return;
+    const startedQuery = cardQuery;
+    const notice = byId("os-card-status");
+    pendingCards.add(app.id);
+    trigger.setAttribute("aria-disabled", "true");
+    notice.textContent = "Checking this card…";
+    try {
+        const fresh = await currentCard(app.id.slice(5));
+        if (cardQuery !== startedQuery) return;
+        if (!fresh || fresh.disabled) {
+            const focused = document.activeElement === trigger;
+            cards = fresh ? cards.map(item => item.id === app.id ? fresh : item) : cards.filter(item => item.id !== app.id);
+            notice.textContent = fresh ? `This card cannot open: ${fresh.reason}.` : "This card is no longer available to this session.";
+            render();
+            if (focused) query.focus();
+            return;
+        }
+        notice.textContent = "";
+        openWindow(windowEntry(fresh), trigger);
+    } catch {
+        if (cardQuery === startedQuery) notice.textContent = "Couldn’t verify this card. Try again.";
+    } finally {
+        pendingCards.delete(app.id);
+        for (const button of byId("os-cards").querySelectorAll("[data-card-id]")) {
+            if (button.dataset.cardId === app.id) button.removeAttribute("aria-disabled");
+        }
+    }
+}
+
+function matchesLauncher(entry, filter) {
+    const id = entry.id.toLowerCase();
+    return entry.title.toLowerCase().includes(filter) || (filter.includes(":") ? id : id.split(":").at(-1)).includes(filter);
+}
+
 function render() {
     const filter = query.value.trim().toLowerCase();
     for (const [target, apps] of [[byId("os-apps"), notesEnabled ? [...builtIns, { id: "built-in:notes", title: "Notes" }] : builtIns], [byId("os-cards"), cards], [byId("os-projects"), projects]]) {
-        const buttons = apps.filter(app => target === byId("os-cards") || app.title.toLowerCase().includes(filter)).map(app => {
+        const buttons = apps.filter(app => target === byId("os-cards") || matchesLauncher(app, filter)).map(app => {
             const entry = document.createElement("button");
             entry.type = "button";
             entry.textContent = app.reason ? `${app.title} (${app.reason})` : app.title;
             entry.disabled = app.disabled === true;
-            entry.addEventListener("click", () => openWindow(windowEntry(app), entry));
+            if (target === byId("os-cards")) {
+                entry.dataset.cardId = app.id;
+                if (pendingCards.has(app.id)) entry.setAttribute("aria-disabled", "true");
+                entry.addEventListener("click", () => launchCard(app, entry));
+            } else entry.addEventListener("click", () => openWindow(windowEntry(app), entry));
             return app.projectId ? projectButtons(app, entry) : entry;
         });
         target.replaceChildren(...buttons);
@@ -175,7 +228,7 @@ async function loadCards() {
         const entries = new Map(cards.map(item => [item.id, item]));
         for (const row of page.cards) {
             const entry = cardEntry(row);
-            entries.set(entry.id, entry);
+            if (entry) entries.set(entry.id, entry);
         }
         cards = [...entries.values()];
         nextOffset = page.nextOffset;
@@ -221,7 +274,7 @@ restoreWindows(builtIns.map(windowEntry));
 installOwnerDesktop({
     readLayout: ownerSnapshot,
     restoreLayout(layout, targets) {
-        const valid = [...builtIns, ...targets.projects.map(projectEntry), ...targets.cards.map(cardEntry)];
+        const valid = [...builtIns, ...targets.projects.map(projectEntry), ...targets.cards.map(cardEntry).filter(card => card && !card.disabled)];
         return applyOwnerSnapshot(layout, new Map(valid.map(entry => [entry.id, windowEntry(entry)])), id => {
             if (id.startsWith("project:")) return windowEntry({ id, projectId: id.slice(8), title: `Unavailable project (${id.slice(8)})` });
             if (id.startsWith("card:")) return windowEntry({ id, title: `Unavailable card (${id.slice(5)})` });

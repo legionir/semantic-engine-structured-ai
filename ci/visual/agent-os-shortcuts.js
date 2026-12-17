@@ -6,6 +6,7 @@ const catalog = require("../../agent/os/Catalog");
 const example = require("../../docs/agent-os/example-card.json");
 const { checkLegacyWidgets } = require("./agent-os-widgets");
 const { checkProjectWorkspace } = require("./agent-os-project-workspace");
+const { checkLauncher } = require("./agent-os-launcher");
 
 async function checkShortcuts(browser, base, store, token, out, workspace) {
     const card = { ...example, id: "sample.stale-card", name: "Temporary Card" };
@@ -43,6 +44,7 @@ async function checkShortcuts(browser, base, store, token, out, workspace) {
         async function pin(launcher, name) {
             const item = await page.waitForFunction((selector, title) => [...document.querySelectorAll(selector)].find(node => node.textContent === title), {}, launcher, name);
             await item.asElement().click();
+            await page.waitForSelector(`[aria-label="Close ${name}"]`);
             await page.click(".os-window.is-active .os-pin-control");
             await page.click(`[aria-label="Close ${name}"]`);
         }
@@ -72,6 +74,7 @@ async function checkShortcuts(browser, base, store, token, out, workspace) {
     } finally { await context.close(); }
     await checkLegacyWidgets(browser, base, token, out);
     await checkProjectWorkspace(browser, base, token, out, workspace);
+    await checkLauncher(browser, base, store, token, out, workspace.limited);
 }
 
 module.exports = { checkShortcuts };
