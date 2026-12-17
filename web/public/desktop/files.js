@@ -21,13 +21,13 @@ export function projectFiles(parent, projectId) {
     filter.placeholder = "Filter current folder";
     const up = create(details, "button", "Parent folder");
     up.type = "button";
-    const entries = create(details, "ul");
     const preview = create(details, "div");
     preview.className = "os-file-content";
     preview.hidden = true;
     preview.tabIndex = -1;
     preview.setAttribute("role", "region");
     preview.setAttribute("aria-label", "File preview");
+    const entries = create(details, "ul");
     let current = null;
     let operation = 0;
 

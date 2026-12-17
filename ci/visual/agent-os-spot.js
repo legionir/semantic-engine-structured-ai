@@ -194,7 +194,8 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         assert.deepEqual(checked, [ids[1], ids[0]]);
         if (fileImage) {
             await page.click('[aria-label="Maximize Logbook"]');
-            await page.$eval('.os-window.is-active .os-pane', pane => { pane.scrollTop = pane.scrollHeight; });
+            await page.click('.os-window.is-active .os-project-activity summary');
+            await page.$eval('.os-window.is-active .os-pane', pane => { pane.scrollTop = 0; });
             await page.waitForFunction(() => {
                 const pane = document.querySelector('.os-window.is-active .os-pane').getBoundingClientRect();
                 const image = document.querySelector('.os-window.is-active .os-file-content img').getBoundingClientRect();
