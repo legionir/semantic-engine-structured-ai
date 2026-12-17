@@ -50,6 +50,11 @@ async function checkShortcuts(browser, base, store, token, out, workspace) {
         await page.click(`[aria-label="Open pinned ${card.name}"]`);
         await page.waitForSelector(`[aria-label="Close ${card.name}"]`);
         await page.click(`[aria-label="Close ${card.name}"]`);
+        if (await page.$("#os-pin-manager:not([open]) summary")) await page.click("#os-pin-manager summary");
+        await page.click(`[aria-label="Remove shortcut for ${card.name}"]`);
+        assert.ok(catalog.list(store).some(row => row.id === card.id), "unpin never removes the Registry entry");
+        assert.equal(await page.$(`[aria-label="Open pinned ${card.name}"]`), null);
+        await pin("#os-cards button", card.name);
         catalog.remove(store, card, meta);
         await page.click(`[aria-label="Open pinned ${card.name}"]`);
         await page.waitForFunction(() => document.getElementById("os-shortcut-status")?.textContent.startsWith("Temporary Card is no longer available"));
@@ -61,7 +66,7 @@ async function checkShortcuts(browser, base, store, token, out, workspace) {
         await page.waitForFunction(() => document.getElementById("os-shortcut-status")?.textContent.startsWith("Temporary Project is no longer available"));
         assert.equal(await page.$('[aria-label="Close Temporary Project"]'), null);
         if (out) await page.screenshot({ path: path.join(out, "agent-os-stale-shortcut.png"), captureBeyondViewport: false });
-        await page.click("#os-pin-manager summary");
+        if (await page.$("#os-pin-manager:not([open]) summary")) await page.click("#os-pin-manager summary");
         await page.click('[aria-label="Remove shortcut for Temporary Project"]');
         assert.equal(await page.$('[aria-label="Open pinned Temporary Project"]'), null);
     } finally { await context.close(); }

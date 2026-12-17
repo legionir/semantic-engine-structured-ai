@@ -152,6 +152,62 @@ test("text-widget import keeps its original source and uses a stable scoped pack
     assert.equal(catalog.status(root)[0].previousVersion, "1.0.0");
 }));
 
+test("offline registry lists version, status and history by exact scope across fresh processes", () => scratch(root => {
+    const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
+    const one = { ...sample, scope: { kind: "project", id: "project-one" }, name: "Reading One" };
+    const two = { ...sample, scope: { kind: "project", id: "project-two" }, name: "Reading Two" };
+    const system = { ...sample, scope: { kind: "system" }, name: "System Reading" };
+    const run = (...args) => spawnSync(process.execPath, [cli, root, "registry", ...args], { encoding: "utf8", timeout: 8000 });
+    const inspect = (...args) => {
+        const result = run(...args);
+        assert.equal(result.status, 0, result.stderr);
+        return JSON.parse(result.stdout);
+    };
+    catalog.register(root, one, { ...meta, at: 11 });
+    assert.throws(() => catalog.register(root, { ...one, name: "Same version collision" }, meta), { code: "OS_PACKAGE_CONFLICT" });
+    assert.equal(catalog.register(root, one, meta), "unchanged");
+    catalog.register(root, two, { ...meta, at: 12 });
+    catalog.register(root, system, { ...meta, at: 13 });
+    catalog.register(root, sample, { ...meta, at: 14 });
+    const next = { ...one, version: "2.0.0" };
+    catalog.register(root, next, { ...meta, at: 20 });
+    catalog.setEnabled(root, next, false, { ...meta, at: 22 });
+    const before = fs.readFileSync(path.join(root, "catalog.json"));
+    const exact = inspect("--scope", "project", "--scope-id", "project-one", "--q", "reading one");
+    assert.equal(exact.storage, "catalog.json");
+    assert.equal(exact.total, 1);
+    const [entry] = exact.packages;
+    assert.equal(entry.version, "2.0.0");
+    assert.equal(entry.previousVersion, "1.0.0");
+    assert.equal(entry.status, "disabled");
+    assert.deepEqual(entry.history.events.map(({ name, at }) => [name, at]), [
+        ["os.package.disabled.v1", 22], ["os.package.updated.v1", 20], ["os.package.registered.v1", 11]
+    ]);
+    assert.equal(entry.history.truncated, false);
+    assert.doesNotMatch(JSON.stringify(exact), /project-two|System Reading|capabilities|runtime|consumerDigest/);
+    const list1 = inspect("--scope", "project", "--limit", "1", "--q", sample.id);
+    assert.equal(list1.total, 2);
+    assert.equal(list1.nextOffset, 1);
+    assert.equal(list1.packages[0].scope.id, "project-one");
+    const list2 = inspect("--scope", "project", "--limit", "1", "--offset", "1");
+    assert.equal(list2.packages[0].scope.id, "project-two");
+    assert.equal(list2.nextOffset, null);
+    assert.equal(inspect("--scope", "user", "--scope-id", sample.scope.id).packages[0].name, sample.name);
+    assert.deepEqual(inspect("--scope", "project", "--scope-id", "other").packages, []);
+    const wrong = run("--scope", "system", "--scope-id", "project-two");
+    assert.equal(wrong.status, 1);
+    assert.match(wrong.stderr, /OS_REGISTRY_QUERY_INVALID/);
+    assert.equal(run("--limit", "51").status, 1);
+    assert.equal(run("--scope", "project", "--scope", "system").status, 1);
+    assert.deepEqual(fs.readFileSync(path.join(root, "catalog.json")), before, "registry inspection does not rewrite the store");
+    for (let i = 0; i < 24; i++) catalog.setEnabled(root, next, i % 2 === 0, { ...meta, at: 100 + i });
+    const again = inspect("--scope", "project", "--scope-id", "project-one").packages[0];
+    assert.equal(again.history.events.length, 20);
+    assert.equal(again.history.truncated, true);
+    assert.equal(again.history.events[0].at, 123);
+    assert.equal(store.read(root).events.filter(event => event.scope.id === "project-one").length, 27, "paging the view leaves old audit events intact");
+}));
+
 for (const [name, run] of cases) {
     try {
         run();
