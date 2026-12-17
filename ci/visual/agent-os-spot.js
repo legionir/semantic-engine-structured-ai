@@ -88,9 +88,9 @@ async function desktop(browser, base, width, height, image) {
     await page.click(".os-notice-center button");
     await page.waitForFunction(() => document.querySelector(".os-notice-center [role='status']")?.textContent === "No recent notifications for this project.");
     const populateNoticeFixture = request => {
-        if (request.url() !== `${base}/api/projects/${ids[0]}/state`) return request.continue();
-        const notice = { type: "run:end", at: 1797525792000, project_id: ids[0], seq: 1 };
-        return request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ project: { id: ids[0] }, events: [
+        if (request.url() !== `${base}/api/projects/${ids[0]}/desktop-summary`) return request.continue();
+        const notice = { type: "run:end", at: 1797525792000, project_id: ids[0], ordinal: 0, actor: null, source: "console-project" };
+        return request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ schemaVersion: 1, project_id: ids[0], events: [
             notice, notice, { ...notice, type: "approval:request", project_id: ids[1], seq: 2 }
         ] }) });
     };
@@ -256,7 +256,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         const active = ".os-window.is-active";
         for (const [index, id] of [ids[1], ids[0]].entries()) {
             await page.click(`#os-projects button:nth-child(${index + 1})`);
-            const expected = `${base}/api/projects/${id}/state`;
+            const expected = `${base}/api/projects/${id}/desktop-summary`;
             const response = page.waitForResponse(res => res.url() === expected);
             await page.click(`${active} .os-project-activity summary`);
             assert.equal((await response).status(), 200);

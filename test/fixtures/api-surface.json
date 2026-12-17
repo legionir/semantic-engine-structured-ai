@@ -95,6 +95,7 @@
     "PATCH /api/projects/:projectId",
     "DELETE /api/projects/:projectId",
     "GET /api/projects/:projectId/state",
+    "GET /api/projects/:projectId/desktop-summary",
     "GET /api/projects/:projectId/sessions",
     "GET /api/projects/:projectId/memory-summary",
     "GET /api/projects/:projectId/events",
@@ -222,6 +223,7 @@
   "response_contracts": {
     "agent_os_package_history": { "status": 200, "required": ["schemaVersion", "events", "truncated"] },
     "agent_os_system": { "status": 200, "required": ["schemaVersion", "settings", "core"] },
+    "project_desktop_summary": { "status": 200, "required": ["schemaVersion", "project_id", "status", "events"] },
     "project_tracked_jobs": { "status": 200, "required": ["project_id", "jobs", "truncated"] },
     "project_memory_summary": { "status": 200, "required": ["schemaVersion", "project_id", "present", "updatedAt", "counts"] },
     "project_agent_names": { "status": 200, "required": ["project_id", "agents"] },

@@ -46,22 +46,23 @@ export function notificationsPane(pane, projects, findPackage) {
         list.replaceChildren();
         status.textContent = "Loading notifications…";
         try {
-            const res = await apiFetch(`/api/projects/${encodeURIComponent(id)}/state`, {
+            const res = await apiFetch(`/api/projects/${encodeURIComponent(id)}/desktop-summary`, {
                 cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([pending.signal, AbortSignal.timeout(8000)])
             });
             if (!res.ok) throw new Error("Unavailable");
             const data = await res.json();
             if (request !== counter) return;
-            if (data?.project?.id !== id) throw new Error("Unavailable");
+            if (data?.schemaVersion !== 1 || data.project_id !== id) throw new Error("Unavailable");
             const seen = new Set();
-            for (const item of (Array.isArray(data.events) ? data.events : []).slice(-200).reverse()) {
-                if (item?.project_id !== id || !labels.has(item.type) || !Number.isSafeInteger(item.at)) continue;
+            for (const item of (Array.isArray(data.events) ? data.events : []).slice(0, 20)) {
+                if (item?.project_id !== id || !labels.has(item.type) || item.source !== "console-project" || !Number.isSafeInteger(item.ordinal) || !Number.isSafeInteger(item.at)) continue;
                 const at = new Date(item.at);
                 if (Number.isNaN(at.valueOf())) continue;
-                const key = `${item.type}:${item.seq ?? item.at}`;
+                const key = item.ordinal;
                 if (seen.has(key)) continue;
                 seen.add(key);
-                const row = add(list, "li", `${labels.get(item.type)} · ${at.toLocaleString()} `);
+                const actor = item.actor ? ` · Actor: ${item.actor}` : "";
+                const row = add(list, "li", `${labels.get(item.type)} · ${at.toLocaleString()}${actor} · Console project activity `);
                 const link = add(row, "a", "Open project");
                 link.href = `/console?project=${encodeURIComponent(id)}`;
                 if (seen.size >= 20) break;

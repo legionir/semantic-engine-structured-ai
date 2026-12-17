@@ -296,7 +296,7 @@ function createServer(runtime, options = {}) {
         issueTokenSession,
         projectQueue: shared.projectQueue,
         projectSlotBusy,
-        projectSnapshot: shared.projectSnapshot,
+        projectSnapshot: shared.projectSnapshot, projectEventsFor: shared.projectEventsFor,
         requestReasoningEffort,
         requestRunFlags,
         resolveApproval,

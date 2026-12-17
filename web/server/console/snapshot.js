@@ -409,6 +409,7 @@ module.exports = function createSnapshot(shared) {
         conversationsFor,
         eventForClient,
         projectSnapshot,
+        projectEventsFor: (id, claims) => projectEvents(conversations.get(id), { projectId: id, claims }),
         snapshotFor
     };
 };

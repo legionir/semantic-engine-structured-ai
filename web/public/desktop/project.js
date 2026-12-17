@@ -3,7 +3,7 @@ import { projectFiles } from "./files.js";
 import { projectDirectory } from "./project-directory.js";
 import { projectMemory } from "./project-memory.js";
 
-const statuses = { idle: "Idle", running: "Running", complete: "Complete", completed: "Complete", error: "Error", paused: "Paused" };
+const statuses = { idle: "Idle", running: "Running", complete: "Complete", completed: "Complete", done: "Complete", error: "Error", failed: "Failed", paused: "Paused", planned: "Planned", cancelled: "Canceled" };
 const activity = new Map([
     ["run:queued", "Run queued"], ["run:start", "Run started"], ["run:end", "Run ended"],
     ["run:error", "Run stopped with an error"], ["queue:changed", "Queue changed"],
@@ -18,16 +18,16 @@ function add(parent, tag, text) {
     return element;
 }
 
-function count(rows) { return Array.isArray(rows) ? rows.length : 0; }
+function count(value) { return Number.isSafeInteger(value) && value >= 0 ? value : 0; }
 
 function renderActivity(target, payload, projectId) {
     target.replaceChildren();
     const status = Object.hasOwn(statuses, payload.status) ? statuses[payload.status] : "Unknown";
-    const queued = Number.isSafeInteger(payload.queue_length) && payload.queue_length >= 0 ? payload.queue_length : 0;
-    add(target, "p", `${status} · ${queued} queued · ${count(payload.active_runs)} active · ${count(payload.pending_approvals)} approvals`);
+    const queued = count(payload.queue_length);
+    add(target, "p", `${status} · ${queued} queued · ${count(payload.active_count)} active · ${count(payload.approval_count)} approvals`);
     const events = (Array.isArray(payload.events) ? payload.events : [])
         .filter(item => item && item.project_id === projectId && activity.has(item.type))
-        .slice(-5).reverse();
+        .slice(0, 5);
     if (!events.length) {
         add(target, "p", "No recent project activity in this view.");
         return;
@@ -62,12 +62,12 @@ export function projectPane(pane, app) {
         reload.disabled = true;
         results.textContent = "Loading project activity…";
         try {
-            const response = await apiFetch(`/api/projects/${encodeURIComponent(id)}/state`, {
+            const response = await apiFetch(`/api/projects/${encodeURIComponent(id)}/desktop-summary`, {
                 credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8_000)
             });
             if (!response.ok) throw new Error("Unavailable");
             const payload = await response.json();
-            if (payload?.project?.id !== id) throw new Error("Unknown project");
+            if (payload?.schemaVersion !== 1 || payload.project_id !== id) throw new Error("Unknown project");
             renderActivity(results, payload, id);
             loaded = true;
         } catch {

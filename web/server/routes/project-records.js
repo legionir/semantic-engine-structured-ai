@@ -16,6 +16,7 @@
 const core = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
+const desktopProject = require("../console/desktop-project");
 
 
 module.exports = async function ProjectRecordsRoutes(shared, request, project) {
@@ -213,6 +214,13 @@ module.exports = async function ProjectRecordsRoutes(shared, request, project) {
             id: state.discussion?.id || null,
             project_id: record.id
         });
+        return true;
+    }
+
+    if (suffix === "/desktop-summary" && req.method === "GET") {
+        requireAccess(projectId, "project:read");
+        requireRecord(projectId);
+        sendJson(res, 200, desktopProject.summary(shared, projectId, claims));
         return true;
     }
 
