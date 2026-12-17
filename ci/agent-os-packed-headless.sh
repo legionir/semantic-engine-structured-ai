@@ -8,6 +8,10 @@ fixture=$(mktemp -d "${TMPDIR:-/tmp}/agent os packed headless.XXXXXXXX")
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir "$fixture/archive" "$fixture/extract"
 npm pack . --offline --ignore-scripts --pack-destination "$fixture/archive" --json > "$fixture/manifest.json"
+if ! node ci/agent-os-pack-review.js "$fixture/manifest.json" --verify-preview > "$fixture/pack-review.json"; then
+    cat "$fixture/pack-review.json"
+    exit 1
+fi
 archive_name=$(node -e 'const m = require(process.argv[1]); const f = m[0]?.filename; if (m.length !== 1 || !/^[a-z0-9][a-z0-9._-]+\.tgz$/.test(f)) process.exit(1); process.stdout.write(f)' "$fixture/manifest.json")
 tar -xzf "$fixture/archive/$archive_name" -C "$fixture/extract"
 extracted="$fixture/extract/package"
