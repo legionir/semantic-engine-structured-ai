@@ -27,6 +27,8 @@ const domainSchemas = {
         schemaVersion: { const: 1 }, id, name: text(120), version, type: oneOf("application", "widget", "extension", "service"), scope,
         sdkVersion: { const: 1 }, runtime: object(runtimeEntry),
         capabilities: unique(id, 32), dependencies: unique(id, 32),
+        resources: object({ maxViewBytes: { type: "integer", minimum: 0, maximum: 8192 } }),
+        lifecycle: object({ mode: { const: "operator-managed" }, autoStart: { const: false } }),
         view: { oneOf: [
             object({ kind: { const: "text-card" }, body: text(1200) }),
             object({ kind: { const: "text-service" }, body: text(1200) }),

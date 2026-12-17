@@ -43,6 +43,11 @@ function validate(kind, value) {
         throw new ContractError("OS_INVALID_CONTRACT", `Invalid ${kind} at ${path}: ${first.keyword}.`,
             { kind, path, rule: first.keyword });
     }
+    if (kind === "manifest" && value.resources && typeof value.view?.body === "string" &&
+        Buffer.byteLength(value.view.body, "utf8") > value.resources.maxViewBytes) {
+        throw new ContractError("OS_INVALID_CONTRACT", "Invalid manifest at /view/body: declared-view-budget.",
+            { kind, path: "/view/body", rule: "declared-view-budget" });
+    }
     return value;
 }
 

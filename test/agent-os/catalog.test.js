@@ -43,6 +43,28 @@ test("separate versioned contracts for window, application, shortcut, workspace,
     assert.throws(() => validate("event", { schemaVersion: 1 }), { code: "OS_INVALID_CONTRACT" });
 });
 
+test("documented manifest v1 examples declare only bounded data and operator lifecycle", () => scratch(root => {
+    const examples = require("../../docs/agent-os/package-manifest-v1-examples.json");
+    assert.deepEqual(new Set(examples.map(row => row.type)), new Set(["application", "widget", "extension", "service"]));
+    for (const row of examples) {
+        assert.equal(validate("manifest", row), row);
+        assert.equal(catalog.register(root, row, meta), "registered");
+    }
+    const before = fs.readFileSync(path.join(root, "catalog.json"));
+    const invalid = [
+        { ...examples[0], capabilities: undefined },
+        { ...examples[0], sdkVersion: 2 },
+        { ...examples[0], runtime: { kind: "process", entry: "unsupported" } },
+        { ...examples[0], lifecycle: { mode: "operator-managed", autoStart: true } },
+        { ...examples[0], lifecycle: { ...examples[0].lifecycle, onStart: "unsupported" } },
+        { ...examples[0], resources: { maxViewBytes: 8193 } },
+        { ...examples[0], resources: { maxViewBytes: 3 }, view: { kind: "text-card", body: "🙂" } }
+    ];
+    for (const row of invalid) assert.throws(() => catalog.register(root, row, meta), { code: "OS_INVALID_CONTRACT" });
+    assert.deepEqual(fs.readFileSync(path.join(root, "catalog.json")), before);
+    assert.equal(validate("manifest", sample), sample, "legacy v1 manifests are still accepted");
+}));
+
 test("persistent scope, idempotence, update, rollback, removal and audited state", () => scratch(root => {
     const sibling = { ...sample, scope: { kind: "project", id: "prj-1" } };
     assert.deepEqual(catalog.list(root), []);

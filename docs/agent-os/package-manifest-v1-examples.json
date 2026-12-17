@@ -1,0 +1,113 @@
+[
+  {
+    "schemaVersion": 1,
+    "id": "sample.welcome-card",
+    "name": "Welcome Card",
+    "version": "1.0.0",
+    "type": "application",
+    "scope": {
+      "kind": "system"
+    },
+    "sdkVersion": 1,
+    "runtime": {
+      "kind": "declarative",
+      "entry": "text-card"
+    },
+    "view": {
+      "kind": "text-card",
+      "body": "This declarative app displays text. It cannot run code, open files, or contact another service."
+    },
+    "capabilities": [],
+    "dependencies": [],
+    "resources": {
+      "maxViewBytes": 256
+    },
+    "lifecycle": {
+      "mode": "operator-managed",
+      "autoStart": false
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "sample.text-service",
+    "name": "Sample text service",
+    "version": "1.0.0",
+    "type": "service",
+    "scope": {
+      "kind": "system"
+    },
+    "sdkVersion": 1,
+    "runtime": {
+      "kind": "declarative",
+      "entry": "text-service"
+    },
+    "view": {
+      "kind": "text-service",
+      "body": "This text came from an explicitly approved static service."
+    },
+    "capabilities": [],
+    "dependencies": [],
+    "resources": {
+      "maxViewBytes": 256
+    },
+    "lifecycle": {
+      "mode": "operator-managed",
+      "autoStart": false
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "version": "1.0.0",
+    "scope": {
+      "kind": "system"
+    },
+    "sdkVersion": 1,
+    "capabilities": [],
+    "dependencies": [],
+    "lifecycle": {
+      "mode": "operator-managed",
+      "autoStart": false
+    },
+    "id": "sample.archive-widget",
+    "name": "Archive Widget",
+    "type": "widget",
+    "runtime": {
+      "kind": "declarative",
+      "entry": "text-widget"
+    },
+    "view": {
+      "kind": "text-widget",
+      "body": "One local example.",
+      "section": "Examples",
+      "sourceId": "archive",
+      "order": 10
+    },
+    "resources": {
+      "maxViewBytes": 128
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "version": "1.0.0",
+    "scope": {
+      "kind": "system"
+    },
+    "sdkVersion": 1,
+    "capabilities": [],
+    "dependencies": [],
+    "lifecycle": {
+      "mode": "operator-managed",
+      "autoStart": false
+    },
+    "id": "sample.extension-record",
+    "name": "Extension Metadata",
+    "type": "extension",
+    "runtime": {
+      "kind": "declarative",
+      "entry": "metadata-only"
+    },
+    "resources": {
+      "maxViewBytes": 0
+    }
+  }
+]

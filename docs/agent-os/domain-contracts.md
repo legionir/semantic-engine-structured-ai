@@ -8,7 +8,7 @@ Every standalone record has `schemaVersion: 1` and its own stable `id`. Version 
 
 | Validator | Fields beyond `schemaVersion` and `id` | Meaning |
 | --- | --- | --- |
-| `manifest` | `name`, `version`, `type`, `scope`, `sdkVersion`, `runtime`, `capabilities`, `dependencies`, optional `view` | Declarative package definition. Types: `application`, `widget`, `extension`, `service`. The embedded runtime only names a declarative entry. |
+| `manifest` | `name`, `version`, `type`, `scope`, `sdkVersion`, `runtime`, `capabilities`, `dependencies`, optional `view`, `resources`, `lifecycle` | [Declarative package definition](package-manifest-v1.md). Types: `application`, `widget`, `extension`, `service`. The embedded runtime only names a declarative entry. |
 | `application` | `packageId`, `scope`, `name` | App identity separate from its package and from every shortcut that references it. |
 | `shortcut` | `targetKind`, `targetId`, `label` | The shortcut owns its identity and labels. It points to an `application`, `project` or `resource`; removing the shortcut does not remove a target. |
 | `workspace` | `scope`, `name` | Named scope for window references, not an access grant. |
