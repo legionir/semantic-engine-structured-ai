@@ -7,7 +7,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | BASE-001 | Implemented | [Exact baseline and command evidence](baseline.md). Local target Linux/Node 22 only. |
 | BASE-002 | Implemented | Static request, authorization, existing asynchronous HTTP and inline delegation flows documented in baseline. |
 | BASE-003 | Partial | Persistence inventory and restart/lock evidence; no full-service restart or restore run. |
-| BASE-004 | Partial | Historical exact-base CI and targeted baseline; no full new run of each matrix, Docker, or live provider workflow. |
+| BASE-004 | Implemented | [Test and CI baseline](test-baseline.md) inventories all seven workflows, records full CI on the unchanged reference plus a clean local repeat of key tests, distinguishes the fixed candidate regressions, and lists unverified critical paths. This is not new-branch or deployment evidence. |
 | BASE-005 | Implemented | Accepted for preview vs proposed production decisions recorded. |
 | CORE-101 | Implemented | [V1 domain contracts](domain-contracts.md) cover independent stable identities, all four package types and three scopes, permission and runtime descriptors, structured validation, and an exhaustively tested lifecycle transition graph. No executable runtime, policy changes or state writes. |
 | CORE-102 | Implemented | [Private preview migration runner](store-migration.md) initializes empty stores and upgrades catalog v0 to v1 and queue v1 to v2 with existing adapters. Tests verify dry-run, idempotence, exact legacy bytes retained, and recovery after interruption before and after atomic publish. No product store migration or new database. |
