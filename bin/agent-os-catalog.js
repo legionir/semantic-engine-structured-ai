@@ -9,9 +9,10 @@ const { validate } = require("../agent/os/Contracts");
 const queue = require("../agent/os/TaskStore");
 const runner = require("../agent/os/TaskRunner");
 const backup = require("../agent/os/Backup");
+const { diagnostic } = require("../agent/os/Doctor");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|tasks|work-once; DIRECTORY validate|register|rollback|remove|queue-validation MANIFEST.json; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|tasks|work-once|doctor; DIRECTORY validate|register|rollback|remove|queue-validation MANIFEST.json; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -26,12 +27,13 @@ async function loadManifest(file) {
 }
 
 async function main([directory, operation, input, ...rest]) {
-    const noArgument = ["list", "tasks", "work-once"];
+    const noArgument = ["list", "tasks", "work-once", "doctor"];
     const controls = ["pause", "resume", "cancel"];
     const withManifest = ["validate", "register", "rollback", "remove", "queue-validation"];
     if (!directory || rest.length || ![...noArgument, ...withManifest, ...controls, "backup", "restore"].includes(operation) || noArgument.includes(operation) === Boolean(input)) throw new Error(usage);
     const root = path.resolve(directory);
     if (operation === "list") return catalog.list(root);
+    if (operation === "doctor") return diagnostic(root);
     if (operation === "tasks") return queue.list(root);
     if (operation === "work-once") return runner.workOnce(root);
     if (operation === "backup") return backup.exportBackup(root, path.resolve(input));

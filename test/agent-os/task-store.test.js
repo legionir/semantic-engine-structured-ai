@@ -82,6 +82,9 @@ test("independent CLI and worker processes publish the validated result after re
         assert.equal(child.status, 0, child.stderr || String(child.error));
         return JSON.parse(child.stdout);
     };
+    const before = run(["doctor"]);
+    assert.equal(before.queue.entries, 0);
+    assert.equal(before.worker, "one-shot-manifest-validation");
     const { taskId } = run(["queue-validation", manifestPath]);
     assert.deepEqual(run(["work-once"]), { taskId, accepted: true });
     assert.equal(run(["work-once"]), null);
@@ -90,6 +93,7 @@ test("independent CLI and worker processes publish the validated result after re
     assert.equal(entry.result, "manifest-valid");
     assert.equal(entry.attempt, 1);
     assert.equal(Object.hasOwn(entry, "lease"), false);
+    assert.equal(run(["doctor"]).queue.entries, 1);
 }));
 
 test("backup and restore preserve the catalog and tasks without replacing existing data", () => scratch(root => {

@@ -67,9 +67,32 @@ async function desktop(browser, base, width, height, image) {
     await page.click('#os-taskbar [aria-label="Getting started"]');
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.click(`${current} .os-pin-control`);
+    assert.ok(await page.$('#os-pins [aria-label="Open pinned Getting started"]'));
     if (image) await page.screenshot({ path: image, fullPage: true });
     await page.click('[aria-label="Close Getting started"]');
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 1);
+    await page.click('#os-pins [aria-label="Open pinned Getting started"]');
+    if (width < 700) await page.click("#os-space-tools summary");
+    await page.click("#os-add-space");
+    assert.equal(await page.$eval("#os-space", node => node.value), "space-2");
+    assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 0);
+    await page.select("#os-space", "space-1");
+    await page.click('#os-taskbar [aria-label="Getting started"]');
+    await page.click('#os-taskbar [aria-label="Getting started"]');
+    await page.select("#os-move", "space-2");
+    assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 1);
+    await page.select("#os-space", "space-2");
+    assert.equal(await page.$eval(".os-window.is-active h2", node => node.textContent), "Getting started");
+    assert.equal(await page.evaluate(() => window.sessionStorage.getItem("structured-ai:desktop-preview:v1").includes("prj-logbook")), false);
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector('.os-window.is-active');
+    assert.equal(await page.$eval("#os-space", node => node.value), "space-2");
+    assert.equal(await page.$eval(".os-window.is-active h2", node => node.textContent), "Getting started");
+    if (width < 700) await page.click("#os-space-tools summary");
+    await page.click("#os-remove-space");
+    assert.equal(await page.$eval("#os-space", node => node.value), "space-1");
+    assert.equal(await page.$eval(".os-window.is-active h2", node => node.textContent), "Getting started");
     assert.deepEqual(errors, []);
     await page.close();
 }
@@ -86,6 +109,19 @@ async function installedCard(browser, base, image) {
         assert.equal(await page.$eval(".os-window .os-pane p", node => node.textContent), card.view.body);
         assert.equal(await page.$(".os-window .os-pane a"), null);
         if (image) await page.screenshot({ path: image, fullPage: true });
+        const checked = [];
+        const active = ".os-window.is-active";
+        for (const [index, id] of [ids[1], ids[0]].entries()) {
+            await page.click(`#os-projects button:nth-child(${index + 1})`);
+            const expected = `${base}/api/projects/${id}/state`;
+            const response = page.waitForResponse(res => res.url() === expected);
+            await page.click(`${active} .os-project-activity summary`);
+            assert.equal((await response).status(), 200);
+            const panel = `${active} .os-project-activity [role="status"]`;
+            await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes("0 queued"), {}, panel);
+            checked.push(id);
+        }
+        assert.deepEqual(checked, [ids[1], ids[0]]);
     } finally {
         await context.close();
     }
@@ -111,7 +147,7 @@ async function main([out]) {
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, search, windows, keyboard and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, search, cards, windows, pins, spaces, reload, keyboard and phone layout passed.");
     } finally {
         await app.close();
         fs.rmSync(store, { recursive: true, force: true });

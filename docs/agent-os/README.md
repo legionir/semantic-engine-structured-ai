@@ -4,7 +4,9 @@ This branch is an incremental preview, not a production Agent OS release. The ex
 
 ## Desktop and a sample package
 
-Open **Home > Menu > Desktop preview** after signing in, or navigate to `/desktop.html` on the existing console. Search the launcher, open projects in separate desktop overview windows, and use the taskbar to restore them. The project-window link opens that project's full Console. On wide screens use drag or arrow keys on the focused title to move, and drag or arrow keys on the resize control to resize. Shift uses larger steps. On phones windows stack and resize/maximize controls are hidden. Window state is page-local. Theme uses the existing browser preference.
+Open **Home > Menu > Desktop preview** after signing in, or navigate to `/desktop.html` on the existing console. Search the launcher, open projects in separate desktop overview windows, and use the taskbar to restore them. The project-window link opens that project's full Console. On wide screens use drag or arrow keys on the focused title to move, and drag or arrow keys on the resize control to resize. Shift uses larger steps. On phones windows stack and resize/maximize controls are hidden. The taskbar shows windows in the selected desktop. In a window, use **Pin to taskbar** to keep its shortcut after the window closes. Under **Virtual desktops**, add, switch, or move the active window. Removing a non-primary desktop moves its windows to Desktop 1. Built-in window layouts, pins and desktop choices survive reload in the same browser tab only. Project and installed-card identifiers, notes, windows and pins are not written to browser storage. Theme uses the existing browser preference.
+
+Open **Recent activity** in a project window to load that project's authorized snapshot, including counts for queued items, active runs and pending approvals. It lists only labels and timestamps for a few known event types, not task text, messages, or tool arguments. It does not install a new aggregation service or make any project changes.
 
 For a local development preview, install with `npm ci --ignore-scripts`, then set aside a new private directory outside any project or shared workspace. The directory is an operator-owned data root, not an app-controlled path, and the server user needs read access. For example, in a POSIX shell:
 
@@ -32,6 +34,8 @@ The opt-in offline catalog uses `os.package.registered.v1`, `os.package.updated.
 
 For operator-only preview operations run `node bin/agent-os-catalog.js DIRECTORY COMMAND [ARG]`. `register` records validated metadata and accepts new versions for an existing package of the same type/scope. Registering the identical current manifest is idempotent. `rollback` and `remove` take a manifest identifying the expected current version; rollback retains one prior version; removal preserves the audit and does not remove other user data. The catalog caps the complete store at 4 MiB including audit. The version 0 import shape is `{"schemaVersion":0,"manifests":[...]}` for a preview catalog only. An ordinary successful mutation writes v1; legacy product stores are not imported, renamed, or deleted. Invalid or future data halts updates without overwriting the file.
 
+`doctor` checks whether the preview stores can be read and reports schema versions, a lock indicator and counts without opening a network connection or showing manifest contents. It is not a whole-service readiness check.
+
 The trusted Worker preview only validates a package manifest. It **does not** dispatch arbitrary agent/provider/tool work, run a package, run a script, or manage the production scheduler. `work-once` claims at most one due item, validates over versioned IPC with a child that receives no root, catalog credentials, shell command or normal parent environment, and checks the reply plus clean exit before recording completion. A child process is not a sandbox. There is no installed daemon, generic wake subscription, or new external service.
 
 ```sh
@@ -56,4 +60,4 @@ bash ci/test-network.sh node ci/run-tests.js --only agent-os/
 AGENT_ENV_FILE=none node ci/visual/agent-os-spot.js
 ```
 
-The candidate uses temporary fixtures, with no project/account data or report credentials. The production service, full CI, signed Webhook timestamp/delivery changes, and Windows resource isolation remain separate work.
+The candidate uses temporary fixtures, with no project/account data or report credentials. The local headless smoke starts the real CLI on loopback twice and verifies the existing health route and persisted card data. The production service manager, full CI, signed Webhook timestamp/delivery changes, and Windows resource isolation remain separate work.

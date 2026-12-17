@@ -1,8 +1,21 @@
+import { loadSession, saveSession } from "./session.js";
+
 const area = document.getElementById("os-windows");
 const taskbar = document.getElementById("os-taskbar");
 const blank = document.getElementById("os-blank");
+const pinsBar = document.getElementById("os-pins");
+const selector = document.getElementById("os-space");
+const mover = document.getElementById("os-move");
+const addSpace = document.getElementById("os-add-space");
+const removeSpace = document.getElementById("os-remove-space");
 const rows = new Map();
+const pins = new Map();
+const saved = loadSession();
+const spaces = new Set(saved?.spaces || ["space-1"]);
+let selected = saved?.selected || "space-1";
+let restoring = false;
 const narrow = matchMedia("(max-width: 700px)");
+document.getElementById("os-space-tools").open = !narrow.matches;
 let serial = 0;
 let active = null;
 
@@ -34,20 +47,52 @@ function layout(row) {
     return shown;
 }
 
+function persist() {
+    if (restoring) return;
+    saveSession({ spaces: [...spaces], selected, pins: [...pins.keys()], windows: [...rows.values()].map(row => ({
+        id: row.id, space: row.space, bounds: row.bounds, maximized: row.node.classList.contains("is-max"), minimized: row.minimized
+    })) });
+}
+
+function options() {
+    return [...spaces].map(id => new Option(`Desktop ${id.slice(6)}`, id));
+}
+
+function refreshSpaces() {
+    selector.replaceChildren(...options());
+    selector.value = selected;
+    mover.replaceChildren(new Option("Choose a desktop", ""), ...options().filter(option => option.value !== selected));
+    mover.disabled = !active || spaces.size <= 1;
+    addSpace.disabled = spaces.size >= 6;
+    removeSpace.disabled = selected === "space-1";
+    blank.querySelector(".os-kicker").textContent = `DESKTOP ${selected.slice(6).padStart(2, "0")}`;
+}
+
 function refresh() {
-    const visible = [...rows.values()].filter(row => !row.node.hidden);
+    const visible = [];
+    for (const row of rows.values()) {
+        row.node.hidden = row.minimized || row.space !== selected;
+        row.task.hidden = row.space !== selected;
+        if (!row.node.hidden) visible.push(row);
+    }
     if (!visible.includes(active)) active = visible.at(-1) || null;
     blank.hidden = visible.length > 0;
     taskbar.querySelector("p")?.remove();
-    if (!rows.size) taskbar.append(element("p", "", "No open windows"));
+    if (![...rows.values()].some(row => row.space === selected)) taskbar.append(element("p", "", "No open windows"));
     for (const row of rows.values()) {
         row.node.classList.toggle("is-active", row === active);
         row.task.setAttribute("aria-pressed", String(row === active && !row.node.hidden));
+        row.pin.setAttribute("aria-pressed", String(pins.has(row.id)));
+        row.pin.textContent = pins.has(row.id) ? "Unpin from taskbar" : "Pin to taskbar";
     }
+    refreshSpaces();
+    pinsBar.hidden = pins.size === 0;
+    persist();
 }
 
 function activate(row, focus = false) {
-    row.node.hidden = false;
+    row.minimized = false;
+    selected = row.space;
     active = row;
     // Map order tracks recency for choosing the next active window, not taskbar order.
     rows.delete(row.id);
@@ -59,7 +104,7 @@ function activate(row, focus = false) {
 }
 
 function minimize(row) {
-    row.node.hidden = true;
+    row.minimized = true;
     refresh();
     row.task.focus();
 }
@@ -69,9 +114,49 @@ function close(row) {
     row.node.remove();
     row.task.remove();
     refresh();
-    if (row.trigger.isConnected) row.trigger.focus();
+    if (row.trigger?.isConnected) row.trigger.focus();
     else document.getElementById("os-search").focus();
 }
+
+function togglePin(app, trigger, { addOnly = false } = {}) {
+    if (pins.has(app.id) && !addOnly) {
+        pins.get(app.id).remove();
+        pins.delete(app.id);
+    } else if (!pins.has(app.id)) {
+        const button = control(`Open pinned ${app.title}`, app.title, () => openWindow(app, trigger));
+        pins.set(app.id, button);
+        pinsBar.append(button);
+    }
+    refresh();
+}
+
+selector.addEventListener("change", () => {
+    if (!spaces.has(selector.value)) return;
+    selected = selector.value;
+    refresh();
+});
+addSpace.addEventListener("click", () => {
+    if (spaces.size >= 6) return;
+    let index = 2;
+    while (spaces.has(`space-${index}`)) index++;
+    selected = `space-${index}`;
+    spaces.add(selected);
+    refresh();
+    selector.focus();
+});
+removeSpace.addEventListener("click", () => {
+    if (selected === "space-1") return;
+    for (const row of rows.values()) if (row.space === selected) row.space = "space-1";
+    spaces.delete(selected);
+    selected = "space-1";
+    refresh();
+    selector.focus();
+});
+mover.addEventListener("change", () => {
+    if (!active || !spaces.has(mover.value)) return;
+    active.space = mover.value;
+    refresh();
+});
 
 function pointerAction(handle, row, resize) {
     handle.addEventListener("pointerdown", event => {
@@ -88,7 +173,10 @@ function pointerAction(handle, row, resize) {
             row.bounds = layout(row);
         };
         handle.addEventListener("pointermove", move);
-        handle.addEventListener("lostpointercapture", () => handle.removeEventListener("pointermove", move), { once: true });
+        handle.addEventListener("lostpointercapture", () => {
+            handle.removeEventListener("pointermove", move);
+            persist();
+        }, { once: true });
         handle.setPointerCapture(event.pointerId);
     });
     handle.addEventListener("keydown", event => {
@@ -102,10 +190,11 @@ function pointerAction(handle, row, resize) {
             ? { ...start, w: Math.min(area.clientWidth - start.x, start.w + dx), h: Math.min(area.clientHeight - start.y, start.h + dy) }
             : { ...start, x: start.x + dx, y: start.y + dy };
         row.bounds = layout(row);
+        persist();
     });
 }
 
-export function openWindow(app, trigger) {
+export function openWindow(app, trigger, restored) {
     if (rows.has(app.id)) {
         activate(rows.get(app.id), true);
         return;
@@ -119,17 +208,29 @@ export function openWindow(app, trigger) {
     title.tabIndex = 0;
     title.title = "Move with the arrow keys or drag";
     const offset = 22 + (rows.size % 8) * 32;
-    const row = { id: app.id, node, trigger, bounds: { x: offset, y: offset, w: 470, h: 260 }, task: null };
+    const row = { id: app.id, node, trigger, space: restored?.space || selected, minimized: restored?.minimized || false,
+        bounds: restored?.bounds || { x: offset, y: offset, w: 470, h: 260 }, task: null, pin: null };
     const closeButton = control(`Close ${app.title}`, "×", () => close(row));
-    const maxButton = control(`Maximize ${app.title}`, "□", () => {
-        const maximized = node.classList.toggle("is-max");
+    const changeMaxLabel = maximized => {
         maxButton.title = `${maximized ? "Restore" : "Maximize"} ${app.title}`;
         maxButton.setAttribute("aria-label", maxButton.title);
+    };
+    const maxButton = control(`Maximize ${app.title}`, "□", () => {
+        const maximized = node.classList.toggle("is-max");
+        changeMaxLabel(maximized);
         activate(row);
     }, "os-max");
+    if (restored?.maximized) {
+        node.classList.add("is-max");
+        changeMaxLabel(true);
+    }
     title.append(heading, control(`Minimize ${app.title}`, "−", () => minimize(row)), maxButton, closeButton);
     const pane = element("div", "os-pane");
     app.render(pane);
+    row.pin = element("button", "os-pin-control");
+    row.pin.type = "button";
+    row.pin.addEventListener("click", () => togglePin(app, trigger));
+    pane.append(row.pin);
     const resize = control(`Resize ${app.title} with arrow keys or drag`, "↘", null, "os-resize");
     pointerAction(title, row, false);
     pointerAction(resize, row, true);
@@ -142,8 +243,26 @@ export function openWindow(app, trigger) {
     });
     area.append(node);
     taskbar.append(row.task);
-    activate(row, true);
+    if (restored) {
+        rows.set(row.id, row);
+        row.node.style.setProperty("--os-z", rows.size);
+        layout(row);
+        refresh();
+    } else activate(row, true);
+}
+
+export function restoreWindows(builtIns) {
+    if (!saved) { refresh(); return; }
+    const known = new Map(builtIns.map(app => [app.id, app]));
+    restoring = true;
+    try {
+        for (const id of saved.pins) if (known.has(id)) togglePin(known.get(id), null, { addOnly: true });
+        for (const row of saved.windows) if (known.has(row.id)) openWindow(known.get(row.id), null, row);
+    } finally {
+        restoring = false;
+        refresh();
+    }
 }
 
 new ResizeObserver(() => { for (const row of rows.values()) layout(row); }).observe(area);
-refresh();
+// Defer the first write until any saved built-in windows have been restored.

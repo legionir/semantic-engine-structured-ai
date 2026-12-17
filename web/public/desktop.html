@@ -35,6 +35,17 @@
     <h2>Projects</h2>
     <div id="os-projects" class="os-apps" aria-label="Projects"></div>
     <p id="os-status" role="status">Loading projects…</p>
+    <details class="os-spaces" id="os-space-tools">
+      <summary>Virtual desktops</summary>
+      <label for="os-space">Desktop</label>
+      <select id="os-space"></select>
+      <div class="os-space-actions">
+        <button id="os-add-space" type="button">Add</button>
+        <button id="os-remove-space" type="button">Remove</button>
+      </div>
+      <label for="os-move">Move active window</label>
+      <select id="os-move"><option value="">Choose a desktop</option></select>
+    </details>
   </aside>
   <section class="os-workspace" aria-label="Workspace">
     <div class="os-windows" id="os-windows">
@@ -44,7 +55,10 @@
         <p>Open an app or project from the launcher. Your existing console stays available.</p>
       </div>
     </div>
-    <nav class="os-taskbar" id="os-taskbar" aria-label="Open windows"></nav>
+    <div class="os-dock">
+      <nav class="os-pins" id="os-pins" aria-label="Pinned apps" hidden></nav>
+      <nav class="os-taskbar" id="os-taskbar" aria-label="Open windows"></nav>
+    </div>
   </section>
 </main>
 <section id="consoleLogin" class="console-login" hidden>

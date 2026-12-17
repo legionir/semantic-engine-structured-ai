@@ -12,8 +12,14 @@
 .os-launcher h2 { margin: var(--sp-6) 0 var(--sp-2); font-size: var(--fs-sm); }
 .os-launcher label { display: block; color: var(--s-text-muted); font-size: var(--fs-sm); }
 .os-launcher input { box-sizing: border-box; color: var(--s-text); background: var(--s-bg); width: 100%; padding: 0 var(--sp-2); margin: var(--sp-1) 0 var(--sp-3); border-radius: var(--r-sm); border: 1px solid var(--s-line-strong); min-height: 44px; }
+.os-spaces { padding: var(--sp-2); border: 1px solid var(--s-line); border-radius: var(--r-sm); margin-top: var(--sp-5); }
+.os-spaces select, .os-spaces button { color: var(--s-text); min-height: 44px; background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); }
+.os-spaces select { width: 100%; margin: 4px 0; padding: 4px; }
+.os-space-actions { display: flex; gap: 4px; margin: var(--sp-1) 0 var(--sp-2); }
+.os-space-actions button { flex: 1; }
+.os-spaces :disabled { opacity: .62; }
 .os-apps { display: grid; gap: var(--sp-2); }
-.os-apps button, .os-more-cards, .os-taskbar button, .os-window button { min-height: 44px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); cursor: pointer; }
+.os-apps button, .os-more-cards, .os-taskbar button, .os-pins button, .os-window button { min-height: 44px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); cursor: pointer; }
 .os-apps button { text-align: start; padding: var(--sp-2); overflow-wrap: anywhere; }
 .os-apps button:hover, .os-taskbar button:hover, .os-window button:hover { background: var(--s-surface-3); }
 .os-more-cards { margin-top: var(--sp-2); padding-inline: var(--sp-2); }
@@ -35,15 +41,23 @@
 .os-pane p { max-width: 46ch; color: var(--s-text-muted); overflow-wrap: anywhere; white-space: pre-line; }
 .os-window .os-resize { position: absolute; bottom: 0; right: 0; min-width: 44px; cursor: nwse-resize; touch-action: none; }
 .os-window.is-max .os-resize { display: none; }
-.os-taskbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); background: var(--s-surface); min-height: 60px; padding: var(--sp-2); border-top: 1px solid var(--s-line); }
-.os-taskbar button { padding-inline: 10px; max-width: 36ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.os-project-activity { margin-top: var(--sp-2); }
+.os-project-activity summary { cursor: pointer; width: max-content; min-height: 32px; }
+.os-project-activity ul { padding-inline-start: var(--sp-5); }
+.os-project-activity button { padding-inline: var(--sp-2); }
+.os-pin-control { margin-top: var(--sp-2); padding-inline: var(--sp-2); display: block; }
+.os-dock { background: var(--s-surface); border-top: 1px solid var(--s-line); }
+.os-pins, .os-taskbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); background: var(--s-surface); min-height: 60px; padding: var(--sp-2); border-top: 1px solid var(--s-line); }
+.os-pins { min-height: auto; border-top: none; }
+.os-pins::before { content: "Pinned"; padding: 0 var(--sp-1); color: var(--s-text-muted); font-size: var(--fs-sm); }
+.os-pins button, .os-taskbar button { padding-inline: 10px; max-width: 36ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .os-taskbar button[aria-pressed=true] { border-color: var(--s-accent-text); background: var(--s-accent-soft); }
 .os-taskbar p { margin: 0 var(--sp-2); color: var(--s-text-muted); }
 @media (max-width: 700px) {
   .os-top { gap: var(--sp-2); padding: 6px var(--sp-3); }
   .os-preview { display: none; }
   .os-main { grid-template-columns: 1fr; min-height: 0; }
-  .os-launcher { max-height: 44dvh; }
+  .os-launcher { max-height: none; }
   .os-workspace { grid-template-rows: auto auto; }
   .os-windows { display: grid; gap: 10px; padding: var(--sp-2); min-height: 240px; }
   .os-window, .os-window.is-max { position: relative; inset: auto; width: 100%; height: auto; min-height: 176px; }

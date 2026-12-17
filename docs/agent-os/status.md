@@ -34,11 +34,11 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | APP-309 | Open | No dynamic extension/service discovery or runtime dependency resolution. |
 | DESK-401 | Implemented | Existing Home/Console plus new authenticated desktop route, wide and phone smoke, first app launch. |
 | DESK-402 | Implemented for preview | Window geometry, drag/resize/focus/minimize/maximize/restore/close, keyboard control and mobile stacking; Chrome evidence. |
-| DESK-403 | Open | Shortcut contract only; no editable/persisted Shortcut Manager. |
-| DESK-404 | Partial | Open windows listed, each can focus/minimize/restore/close; pinning still open. |
+| DESK-403 | Partial | Window pin shortcuts can be added and removed independently of app closing; no dedicated sorted desktop icons or account-level shortcut repository. |
+| DESK-404 | Partial | Open windows can focus/minimize/restore/close; pins are independent and built-in pins survive same-tab reload. |
 | DESK-405 | Partial | Authorized project/built-in/card launcher search; broader registry, categories and disabled/version states missing. Card results are loaded a page at a time. |
 | DESK-406 | Partial | Quick theme setting via existing browser preference; no Notification Center. |
-| DESK-407 | Open | No virtual desktop or durable window state. |
+| DESK-407 | Partial | Up to six virtual desktops, moving windows and returning windows from deleted desktops. Same-tab reload preserves built-in layouts only; no user-backed remote store. |
 | WIDGET-501 | Open | Existing widgets left untouched in Home; no Desktop adapter/migration. |
 | WIDGET-502 | Open | Widget manifest type exists, not conversion of live widgets/data sources. |
 | SYS-501 | Open | Existing project file panel preserved and reachable through Console; no standard File Manager package. |
@@ -46,14 +46,14 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | SYS-503 | Open | No Editor or Notes with mediated storage. |
 | SYS-504 | Open | No media/document viewers with mediated storage. |
 | SYS-505 | Partial | Quick theme only; no independent settings or cross-runtime resource monitor. |
-| PRJ-601 | Partial | Projects from the existing authorized list open desktop windows; no persisted shortcuts or deleted shortcut handling. |
-| PRJ-602 | Partial | Independent per-project overview windows link to the preserved Console; Workspace tabs and complete cross-project evidence missing. |
+| PRJ-601 | Partial | Projects from the authorized list open desktop windows, with in-memory pins only; no persisted project shortcuts or deleted shortcut handling. |
+| PRJ-602 | Partial | Independent per-project windows link to the preserved Console and load their own Recent activity; full Workspace tabs do not exist. |
 | PRJ-603 | Open | No layered system/global/project/session settings resolver or new secret policy. |
-| PRJ-604 | Open | No new scoped aggregation of existing project activity, memory and agent tasks. |
+| PRJ-604 | Partial | Read-only per-project counts and activity labels from the current authorized project state. No separate memory/task record view. |
 | DEV-601 | Open | Existing Developer tools retained; no Developer packages. |
-| OPS-701 | Partial | Existing headless service assets preserved, preview exercised in a local Linux console; no clean deployment/service restart or complete health wiring tested. |
+| OPS-701 | Partial | Existing headless service assets preserved. Linux real CLI start, stop, start, health and card data were fixture-tested. No real service-manager reboot, clean Linux distribution matrix or production health for the Worker. |
 | OPS-702 | Open | Earlier exact-base Windows coverage is not branch or Windows deployment evidence. |
-| OPS-703 | Open | Operator preview command only; existing CLI remains; no package ownership claim, rename, global installer or publication. |
+| OPS-703 | Open | Operator preview command with `doctor`; existing CLI remains. No package ownership claim, rename, global installer or publication. |
 | OPS-704 | Partial | Checksummed non-overwriting private backup and fresh restore for preview stores, fixture-tested; not product settings/projects or encrypted backup. |
 | OPS-705 | Partial | Preview caps and timeout; no VPS workload benchmark or cross-platform CPU/memory enforcement. |
 | OPS-706 | Partial | Strict input and scoped admin API denials, no new executable app authority or capabilities; production security gates not represented as passed. |
