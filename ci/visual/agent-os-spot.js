@@ -15,6 +15,7 @@ const { wavFixture, checkAudio, checkVideo } = require("./agent-os-media");
 const { checkShortcuts } = require("./agent-os-shortcuts");
 const { checkEditor } = require("./agent-os-editor");
 const { seedValidation, checkValidation } = require("./agent-os-worker");
+const { terminalFixture, checkTerminalHandoff } = require("./agent-os-terminal");
 
 const primary = "test-agent-os-fixture-primary-long";
 const limited = "test-agent-os-fixture-scoped-long";
@@ -242,16 +243,6 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         if (image) await page.screenshot({ path: path.join(path.dirname(image), "agent-os-system.png"), fullPage: true });
         await checkValidation(page, image && path.dirname(image));
         await page.click('[aria-label="Close System"]');
-        const terminalPosts = [];
-        page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname.startsWith("/api/terminal")) terminalPosts.push(request.url()); });
-        await page.waitForSelector("#os-projects button");
-        await page.click("#os-apps button:nth-child(6)");
-        await page.waitForSelector(".os-terminal-link select:not([hidden])");
-        await page.select(".os-terminal-link select", ids[1]);
-        assert.equal(await page.$eval('.os-terminal-link a', node => node.getAttribute("href")), "/console?project=prj-calendar&open=terminal");
-        assert.deepEqual(terminalPosts, []);
-        if (image) await page.screenshot({ path: path.join(path.dirname(image), "agent-os-terminal.png"), fullPage: true });
-        await page.click('[aria-label="Close Terminal"]');
         await page.click("#os-cards button:last-child");
         assert.equal(await page.$eval(".os-window .os-pane p", node => node.textContent), card.view.body);
         assert.equal(await page.$(".os-window .os-pane a"), null);
@@ -451,6 +442,7 @@ async function main([out]) {
     process.env.CONSOLE_TERMINAL_ENABLED = "true";
     process.env.DASHBOARD_PRIVATE_SOURCES = "true"; // Only for the isolated loopback fixture.
     const widgetRequests = { count: 0 };
+    const terminal = terminalFixture();
     const source = http.createServer((_req, res) => {
         widgetRequests.count++;
         res.setHeader("content-type", "application/json");
@@ -459,7 +451,7 @@ async function main([out]) {
     await new Promise(resolve => source.listen(0, "127.0.0.1", resolve));
     let app;
     try {
-        app = await bootApp(primary, { seedDataHome(home) {
+        app = await bootApp(primary, { terminal: terminal.options, seedDataHome(home) {
             fs.writeFileSync(path.join(home, "console-jobs.json"), JSON.stringify({ version: 1,
                 records: fixtureJobs.map(record => ({ ...record, finished_at: 1797525792000 })) }));
         } });
@@ -486,11 +478,13 @@ async function main([out]) {
                     await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
                     await checkShortcuts(browser, app.base, store, primary, out);
                     await catalogueSearch(browser, app.base, store, out);
+                    await checkTerminalHandoff(browser, app.base, { token: primary, projects: ids,
+                        roots: ids.map((_, index) => path.resolve(process.env.PROJECTS_ROOT, `sample-${index}`, "files")), fixture: terminal, out });
                 }
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text, image, audio and video previews, windows, pins, spaces, reload, keyboard and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text, image, audio and video previews, windows, pins, spaces, reload, keyboard, exact-project Console Terminal handoff (fake PTY) and phone layout passed.");
     } finally {
         if (app) await app.close();
         await new Promise(resolve => source.close(resolve));

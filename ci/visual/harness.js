@@ -65,7 +65,7 @@ function loadModule(names) {
     return null;
 }
 
-async function bootApp(token, { seedDataHome } = {}) {
+async function bootApp(token, { seedDataHome, terminal } = {}) {
 
     const WS = fs.mkdtempSync(path.join(os.tmpdir(), "ui-gate-ws-"));
     const DH = fs.mkdtempSync(path.join(os.tmpdir(), "ui-gate-data-"));
@@ -85,7 +85,7 @@ async function bootApp(token, { seedDataHome } = {}) {
 
     const runtime = require(path.join(REPO, "agent", "agent.js"));
     const { createServer } = require(path.join(REPO, "web", "server.js"));
-    const web = createServer(runtime, { token, apiRateLimit: 100000 });
+    const web = createServer(runtime, { token, apiRateLimit: 100000, ...(terminal ? { terminal } : {}) });
     const addr = await web.listen(0, "127.0.0.1");
 
     return {
