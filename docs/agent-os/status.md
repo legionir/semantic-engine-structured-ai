@@ -47,10 +47,10 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | SYS-504 | Partial | Read-only PNG/JPEG viewer and zoom under existing file authorization, with stream and dimension limits. No Audio/Video/PDF player or dedicated external app runtime. |
 | SYS-505 | Partial | Quick theme and a first-party read-only console health summary using existing scoped status. No project settings editor or per-Worker resource monitor. |
 | PRJ-601 | Partial | Projects from the authorized list open desktop windows, with in-memory pins only; no persisted private project shortcuts or deleted shortcut handling. Existing auth has no stable user identity for private server-side storage. |
-| PRJ-602 | Partial | Independent per-project windows link to the preserved Console and load their own Recent activity and Files preview; full Workspace tabs do not exist. |
+| PRJ-602 | Partial | Independent per-project windows link to the preserved Console and load their own Recent activity, Files preview, agent directory and saved sessions. No full Workspace app or write controls. |
 | PRJ-603 | Open | No layered system/global/project/session settings resolver or new secret policy. |
-| PRJ-604 | Partial | Read-only per-project counts and activity labels from the current authorized project state. No separate memory/task record view. |
-| DEV-601 | Open | Existing Developer tools retained; no Developer packages. |
+| PRJ-604 | Partial | Read-only per-project activity labels, queue/run counts, agent names and saved sessions. No separate project memory/task record view. |
+| DEV-601 | Partial | Existing Developer tools retained; read-only per-project branch and agent listings. No individual Git/API/Database/Tests/Docs packages. |
 | OPS-701 | Partial | Existing headless service assets preserved. Linux real CLI start, stop, start, health and card data were fixture-tested. No real service-manager reboot, clean Linux distribution matrix or production health for the Worker. |
 | OPS-702 | Open | Earlier exact-base Windows coverage is not branch or Windows deployment evidence. |
 | OPS-703 | Open | Operator preview command with `doctor`; existing CLI remains. No package ownership claim, rename, global installer or publication. |

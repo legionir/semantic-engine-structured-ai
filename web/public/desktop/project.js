@@ -1,5 +1,6 @@
 import { apiFetch } from "../app/auth-transport.js";
 import { projectFiles } from "./files.js";
+import { projectDirectory } from "./project-directory.js";
 
 const statuses = { idle: "Idle", running: "Running", complete: "Complete", completed: "Complete", error: "Error", paused: "Paused" };
 const activity = new Map([
@@ -43,6 +44,7 @@ export function projectPane(pane, app) {
     add(pane, "p", "Open this project in the console for files, tasks, terminal, and settings.");
     const link = add(pane, "a", "Open project console");
     link.href = `/console?project=${encodeURIComponent(id)}`;
+    if (app.branch) add(pane, "p", `Branch: ${app.branch}`);
     const activityPanel = document.createElement("details");
     activityPanel.className = "os-project-activity";
     pane.append(activityPanel);
@@ -77,4 +79,5 @@ export function projectPane(pane, app) {
     activityPanel.addEventListener("toggle", () => { if (activityPanel.open && !loaded) update(); });
     reload.addEventListener("click", update);
     projectFiles(pane, id);
+    projectDirectory(pane, id);
 }

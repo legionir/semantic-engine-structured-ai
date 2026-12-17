@@ -38,6 +38,10 @@ async function fixtures(base, widgetSource) {
             fs.copyFileSync(path.resolve(__dirname, "../../test/agent-os/fixtures", filename), path.join(folder, filename));
         }
         fs.writeFileSync(path.join(folder, "unavailable.png"), "This fixture is text, not an image.");
+        const agentDir = path.join(payload.project.rootPath, ".agent", "agents");
+        fs.mkdirSync(agentDir, { recursive: true });
+        const agentName = name.toLowerCase() + "-fixture";
+        fs.writeFileSync(path.join(agentDir, `${agentName}.md`), `---\nname: ${agentName}\ndescription: A local browser fixture\ntools: []\n---\nReturn a short summary when manually asked.\n`);
     }
 }
 
@@ -95,6 +99,13 @@ async function desktop(browser, base, width, height, image) {
     await page.click(".os-project-files summary");
     await page.waitForFunction(() => document.querySelector(".os-project-files p")?.textContent.includes("Files are unavailable"));
     await page.click(".os-project-files summary");
+    await page.click(".os-project-agents summary");
+    await page.waitForFunction(() => document.querySelector(".os-project-agents li")?.textContent === "logbook-fixture");
+    assert.deepEqual(await page.$$eval(".os-project-agents li", rows => rows.map(row => row.textContent)), ["logbook-fixture"]);
+    await page.click(".os-project-agents summary");
+    await page.click(".os-project-sessions summary");
+    await page.waitForFunction(() => document.querySelector(".os-project-sessions [role='status']")?.textContent === "No saved sessions for this project.");
+    await page.click(".os-project-sessions summary");
     await page.$eval("#os-search", input => { input.value = ""; input.dispatchEvent(new InputEvent("input", { bubbles: true })); });
     await page.click("#os-apps button:first-child");
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 2);

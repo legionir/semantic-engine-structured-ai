@@ -102,7 +102,7 @@ try {
     if (!response.ok) throw new Error("Project list unavailable");
     const payload = await response.json();
     projects = payload.projects.map(project => ({
-        id: `project:${project.id}`, title: project.name || project.id, projectId: project.id
+        id: `project:${project.id}`, title: project.name || project.id, projectId: project.id, branch: typeof project.branch === "string" ? project.branch.slice(0, 100) : null
     }));
     status.textContent = projects.length ? "" : "No projects are available for this session.";
     render();

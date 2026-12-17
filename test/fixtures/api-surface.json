@@ -187,6 +187,7 @@
     "GET /api/agents/:name",
     "PUT /api/agents/:name",
     "DELETE /api/agents/:name",
+    "GET /api/projects/:projectId/agents",
     "POST /api/projects/:projectId/agents",
     "PUT /api/projects/:projectId/agents/:name",
     "DELETE /api/projects/:projectId/agents/:name",
@@ -215,6 +216,7 @@
     "GET /projects/:projectId"
   ],
   "response_contracts": {
+    "project_agent_names": { "status": 200, "required": ["project_id", "agents"] },
     "agent_os_notes": { "status": 200, "required": ["schemaVersion", "revision", "text", "updatedAt"] },
     "agent_os_cards": { "status": 200, "required": ["schemaVersion", "cards", "nextOffset", "notesEnabled"] },
     "model_catalog": {

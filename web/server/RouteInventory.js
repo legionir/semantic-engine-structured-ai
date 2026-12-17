@@ -144,6 +144,7 @@ const ROUTES = Object.freeze([
     ["GET", "/api/agents/:name"],
     ["PUT", "/api/agents/:name"],
     ["DELETE", "/api/agents/:name"],
+    ["GET", "/api/projects/:projectId/agents"],
     ["POST", "/api/projects/:projectId/agents"],
     ["PUT", "/api/projects/:projectId/agents/:name"],
     ["DELETE", "/api/projects/:projectId/agents/:name"],
