@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "sample.text-service",
+  "name": "Sample text service",
+  "version": "1.0.0",
+  "type": "service",
+  "scope": { "kind": "system" },
+  "sdkVersion": 1,
+  "runtime": { "kind": "declarative", "entry": "text-service" },
+  "view": { "kind": "text-service", "body": "This text came from an explicitly approved static service." },
+  "capabilities": [],
+  "dependencies": []
+}

@@ -13,7 +13,7 @@ const backup = require("../agent/os/Backup");
 const { diagnostic } = require("../agent/os/Doctor");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID]; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY wake TASK_ID EVENT_ID";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID]; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY wake TASK_ID EVENT_ID";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -52,7 +52,7 @@ async function main([directory, operation, input, ...rest]) {
     }
     const noArgument = ["list", "status", "tasks", "work-once", "worker", "doctor"];
     const controls = ["pause", "resume", "cancel"];
-    const withManifest = ["validate", "register", "rollback", "remove", "enable", "disable"];
+    const withManifest = ["validate", "register", "rollback", "remove", "enable", "disable", "grant-service", "revoke-service"];
     if (!directory || rest.length || ![...noArgument, ...withManifest, ...controls, "backup", "restore"].includes(operation) || noArgument.includes(operation) === Boolean(input)) throw new Error(usage);
     const root = path.resolve(directory);
     if (operation === "list") return catalog.list(root);
@@ -80,6 +80,7 @@ async function main([directory, operation, input, ...rest]) {
     const manifest = await loadManifest(input);
     if (operation === "validate") return { valid: Boolean(validate("manifest", manifest)) };
     const meta = { actor: "local-operator", correlationId: randomUUID() };
+    if (operation === "grant-service" || operation === "revoke-service") return { result: catalog.serviceAccess(root, manifest, operation === "grant-service", meta) };
     if (operation === "enable" || operation === "disable") return { result: catalog.setEnabled(root, manifest, operation === "enable", meta) };
     return { result: catalog[operation](root, manifest, meta) };
 }

@@ -3,6 +3,7 @@
 const { isDeepStrictEqual } = require("util");
 const { ContractError, validate, packageEvent } = require("./Contracts");
 const { manifestKey, read, transaction } = require("./PlatformStore");
+const { isProducer, isConsumer, makeGrant } = require("./CapabilityService");
 
 function compare(a, b) {
     const aa = a.split(".").map(Number);
@@ -20,6 +21,7 @@ function register(root, input, meta) {
             throw new ContractError("OS_PACKAGE_CONFLICT", "A change needs a newer version of the same package type.");
         }
         if (row) {
+            clearServiceGrants(state, row);
             row.previous = row.active;
             row.active = manifest;
         } else {
@@ -37,6 +39,7 @@ function rollback(root, input, meta) {
         if (!row || row.active.version !== manifest.version || row.previous === null) {
             throw new ContractError("OS_PACKAGE_CONFLICT", "The expected version or its rollback target is unavailable.");
         }
+        clearServiceGrants(state, row);
         row.active = row.previous;
         row.previous = null;
         state.events.push(packageEvent("rolled-back", row.active, meta));
@@ -51,6 +54,7 @@ function remove(root, input, meta) {
         if (index < 0) return false;
         if (state.packages[index].active.version !== manifest.version) throw new ContractError("OS_PACKAGE_CONFLICT", "The expected version changed.");
         const [row] = state.packages.splice(index, 1);
+        clearServiceGrants(state, row);
         state.events.push(packageEvent("removed", row.active, meta));
         return true;
     });
@@ -63,19 +67,54 @@ function setEnabled(root, input, enabled, meta) {
         const row = state.packages.find(item => manifestKey(item.active) === manifestKey(manifest));
         if (!row || row.active.version !== manifest.version) throw new ContractError("OS_PACKAGE_CONFLICT", "The expected installed version is unavailable.");
         if ((row.enabled !== false) === enabled) return "unchanged";
+        if (!enabled) clearServiceGrants(state, row);
         row.enabled = enabled;
         state.events.push(packageEvent(enabled ? "enabled" : "disabled", row.active, meta));
         return enabled ? "enabled" : "disabled";
     });
 }
 
+function clearServiceGrants(state, row) {
+    if (row.serviceGrant) delete row.serviceGrant;
+    if (isProducer(row.active)) {
+        for (const candidate of state.packages) {
+            if (candidate.serviceGrant?.serviceId === row.active.id) delete candidate.serviceGrant;
+        }
+    }
+}
+
+function serviceAccess(root, input, approve, meta) {
+    const manifest = validate("manifest", input);
+    if (typeof approve !== "boolean") throw new ContractError("OS_SERVICE_CONSUMER", "An explicit approval decision is required.");
+    return transaction(root, state => {
+        const row = state.packages.find(item => manifestKey(item.active) === manifestKey(manifest));
+        if (!row || !isDeepStrictEqual(row.active, manifest) || !isConsumer(row.active)) {
+            throw new ContractError("OS_SERVICE_CONSUMER", "Use the exact installed system service-card manifest.");
+        }
+        const serviceId = row.active.view.serviceId;
+        if (!approve) {
+            if (!row.serviceGrant) return "unchanged";
+            delete row.serviceGrant;
+            state.events.push(packageEvent("service-revoked", row.active, { ...meta, serviceId }));
+            return "revoked";
+        }
+        const producer = state.packages.find(candidate => candidate.active.id === serviceId && isProducer(candidate.active));
+        const grant = producer && producer.enabled !== false ? makeGrant(row.active, producer.active) : null;
+        if (!grant || row.enabled === false) throw new ContractError("OS_SERVICE_UNAVAILABLE", "Enable both installed packages before granting access.");
+        if (isDeepStrictEqual(row.serviceGrant, grant)) return "unchanged";
+        row.serviceGrant = grant;
+        state.events.push(packageEvent("service-granted", row.active, { ...meta, serviceId }));
+        return "granted";
+    });
+}
+
 function status(root) {
-    return read(root).packages.map(({ active, previous, enabled }) => ({ id: active.id, scope: active.scope, version: active.version,
-        type: active.type, previousVersion: previous?.version ?? null, status: enabled === false ? "disabled" : "installed" }));
+    return read(root).packages.map(({ active, previous, enabled, serviceGrant }) => ({ id: active.id, scope: active.scope, version: active.version,
+        type: active.type, previousVersion: previous?.version ?? null, serviceGrant: serviceGrant?.serviceId ?? null, status: enabled === false ? "disabled" : "installed" }));
 }
 
 function list(root) {
     return read(root).packages.map(row => row.active);
 }
 
-module.exports = { register, remove, rollback, setEnabled, status, list };
+module.exports = { register, remove, rollback, serviceAccess, setEnabled, status, list };

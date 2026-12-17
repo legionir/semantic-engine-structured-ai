@@ -1,18 +1,15 @@
 "use strict";
 
 const { readForDisplay } = require("./PlatformStore");
+const { isProducer, displayCard } = require("./CapabilityService");
 
 async function cards(root, offset, limit) {
-    // The console may only launch data-only system cards. Grants, arbitrary URLs,
-    // dependencies and non-system manifests do not enter the browser preview.
+    // Admin-only caller already checked by the route. Only pure system views.
     const { packages } = await readForDisplay(root);
-    const eligible = packages.filter(({ active: item }) => item.scope.kind === "system" && item.type === "application" &&
-        item.runtime.entry === "text-card" && item.view?.kind === "text-card" &&
-        item.dependencies.length === 0 && item.capabilities.length === 0);
-    eligible.sort((a, b) => a.active.id.localeCompare(b.active.id, "en-US"));
-    const items = eligible.slice(offset, offset + limit).map(({ active: { id, name, version, view }, enabled }) => ({
-        id, name, version, body: enabled === false ? null : view.body, status: enabled === false ? "disabled" : "installed"
-    }));
+    const producers = new Map(packages.filter(row => isProducer(row.active)).map(row => [row.active.id, row]));
+    const eligible = packages.map(row => displayCard(row, producers)).filter(Boolean);
+    eligible.sort((a, b) => a.id.localeCompare(b.id, "en-US"));
+    const items = eligible.slice(offset, offset + limit);
     return { schemaVersion: 1, cards: items, nextOffset: offset + items.length < eligible.length ? offset + items.length : null };
 }
 

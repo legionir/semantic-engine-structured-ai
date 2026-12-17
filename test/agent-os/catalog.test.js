@@ -9,6 +9,8 @@ const { validate } = require("../../agent/os/Contracts");
 const store = require("../../agent/os/PlatformStore");
 const catalog = require("../../agent/os/Catalog");
 const sample = require("../../docs/agent-os/example-manifest.json");
+const provider = require("../../docs/agent-os/example-service.json");
+const consumer = require("../../docs/agent-os/example-service-card.json");
 const meta = { actor: "test", correlationId: "fixture-1", at: 10 };
 let passed = 0;
 const cases = [];
@@ -73,6 +75,20 @@ test("disable, update, rollback, and enable preserve package data and audit", ()
     assert.equal(catalog.setEnabled(root, sample, true, meta), "enabled");
     assert.deepEqual(catalog.list(root), [sample]);
     assert.deepEqual(store.read(root).events.map(event => event.name), ["registered", "disabled", "updated", "rolled-back", "enabled"].map(name => `os.package.${name}.v1`));
+}));
+
+test("only explicit installed consumer/service grants become durable and audited", () => scratch(root => {
+    catalog.register(root, provider, meta);
+    catalog.register(root, consumer, meta);
+    assert.throws(() => catalog.serviceAccess(root, { ...consumer, version: "2.0.0" }, true, meta), { code: "OS_SERVICE_CONSUMER" });
+    assert.equal(catalog.serviceAccess(root, consumer, true, meta), "granted");
+    assert.equal(catalog.status(root).find(row => row.id === consumer.id).serviceGrant, provider.id);
+    const last = store.read(root).events.at(-1);
+    assert.equal(last.name, "os.package.service-granted.v1");
+    assert.deepEqual(last.payload, { packageId: consumer.id, version: consumer.version, serviceId: provider.id });
+    catalog.remove(root, provider, meta);
+    catalog.register(root, provider, meta);
+    assert.equal(catalog.status(root).find(row => row.id === consumer.id).serviceGrant, null);
 }));
 
 test("versioned import preserves old manifests, failed writes preserve original bytes", () => scratch(root => {

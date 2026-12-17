@@ -20,7 +20,7 @@ AGENT_OS_DECLARATIVE_CATALOG="$store" npm run serve
 
 Sign in as a Console admin. Open **Welcome Card** in the launcher's Installed cards section. Unset `AGENT_OS_DECLARATIVE_CATALOG` and restart to disable the optional web catalog without deleting data. Configure the equivalent environment variable in the service launcher on other systems; the new branch has not been validated on Windows.
 
-The card's body is plain text. Neither `runtime.entry` nor text is a URL, command, module, HTML or host path. Only system-scoped `application` packages of the supported `text-card` view with no capability requests or dependency requirements appear in this launcher. Other manifests remain offline metadata. The cards route is GET-only and uses the existing Console admin authority; it does not add any new grant or register an app from the browser.
+A card's body is plain text. Neither `runtime.entry` nor text is a URL, command, module, HTML or host path. The launcher supports a zero-capability system `text-card` and a system `service-card` granted access to a matching static service. Other manifests remain offline metadata. The cards route is GET-only and uses the existing Console admin authority; it does not add any new grant or register an app from the browser.
 
 The **Widgets** window adapts the existing dashboard store without moving or editing any widget. Text widgets display directly; request data explicitly with **Load values**. It calls the existing same-origin Dashboard API, preserving its source policy and filtering. The window does not subscribe, poll, or fetch sources automatically; widget management stays on Home.
 
@@ -28,13 +28,25 @@ The **Notifications** window reads recent events for one selected accessible pro
 
 The **System** window shows a read-only console health summary for the current session's visible projects. It does not show internal paths, tokens, or configuration values, or change system settings.
 
+### A bounded, reusable text service
+
+The static service contract supports exactly `os.service.text.read`. A system-scoped, data-only `text-service` provider declares its bounded text. A system-scoped `service-card` requesting that one capability and naming that one provider starts with no grant. Install both example manifests, then explicitly grant the consumer:
+
+```sh
+node bin/agent-os-catalog.js "$store" register docs/agent-os/example-service.json
+node bin/agent-os-catalog.js "$store" register docs/agent-os/example-service-card.json
+node bin/agent-os-catalog.js "$store" grant-service docs/agent-os/example-service-card.json
+```
+
+Reload Desktop as a Console admin. The browser receives projected card text, not the raw service record, and it cannot choose another service, change scopes, execute any provider, or make a network/host call through the broker. The grant is bound to the exact installed manifests and persisted/audited; removing, disabling or updating either party drops it, and rollback does not revive it. `revoke-service` can revoke it explicitly. This feature does not provide general service/extension execution or host capabilities.
+
 ### API and events
 
 `GET /api/agent-os/v1/cards?offset=0&limit=20` is available when the server process is configured above. The default limit is 20, maximum 50. A success returns `{schemaVersion: 1, cards: [{id, name, version, body, status}], nextOffset, notesEnabled}`, where `nextOffset` is null at the end. The browser SDK module `web/public/desktop/sdk.js` exposes `OS.app.cards(offset)` through the existing authenticated transport. This contract is read-only, uses `Cache-Control: no-store`, and does not provide runtime storage or general internal API access.
 
 The existing console returns 401 when there is no authenticated session. This route adds structured `{schemaVersion, code, error}` responses for `403 OS_CATALOG_FORBIDDEN`, `404 OS_CATALOG_DISABLED`, `400 OS_INVALID_PAGE`, and `503 OS_CATALOG_UNAVAILABLE`. The error text does not include paths or underlying data. Offset pagination is a view of the current catalog, not a snapshot across changes.
 
-The opt-in offline catalog uses `os.package.registered.v1`, `os.package.updated.v1`, `os.package.rolled-back.v1`, `os.package.enabled.v1`, `os.package.disabled.v1`, and `os.package.removed.v1`. Each has version, unique event ID, actor label, timestamp, correlation ID, scope, and package ID/version payload. Events and state commit in the same file. They are not automatically published to the existing EventBus or routed to external services. Audit records for catalog data should be treated as private. Authorization for reads stays with the Console; registering or editing the offline root requires the operator's normal OS permissions. Disabled cards have a label but no body in launcher responses. Reload Desktop after changing catalog state.
+The opt-in offline catalog uses `os.package.registered.v1`, `os.package.updated.v1`, `os.package.rolled-back.v1`, `os.package.enabled.v1`, `os.package.disabled.v1`, `os.package.service-granted.v1`, `os.package.service-revoked.v1`, and `os.package.removed.v1`. Each has version, unique event ID, actor label, timestamp, correlation ID, scope, and package ID/version payload. Events and state commit in the same file. They are not automatically published to the existing EventBus or routed to external services. Audit records for catalog data should be treated as private. Authorization for reads stays with the Console; registering or editing the offline root requires the operator's normal OS permissions. Disabled cards have a label but no body in launcher responses. Reload Desktop after changing catalog state.
 
 ### Optional operator Notes
 

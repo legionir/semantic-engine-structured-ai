@@ -12,7 +12,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | CORE-101 | Partial | Versioned manifest, scope, window, shortcut, workspace, grant and lifecycle shapes; no general transition or runtime API. |
 | CORE-102 | Partial | Private preview snapshot migration v0 to v1, tested nondestructively; no product store migration or new centralized DB. |
 | CORE-103 | Partial | Versioned validated durable package events with correlation ID; not yet end-to-end worker/Supervisor event propagation and retry. |
-| CORE-104 | Partial | Versioned grant declaration and existing backend admin enforcement for text cards; no generic capability policy or audit for all access decisions. |
+| CORE-104 | Partial | Versioned declarations, existing admin auth, explicit default-deny static-service grant and audited grant/revoke. No generic capability catalog/approval or end-to-end decision audit. |
 | CORE-105 | Partial | A fixed operator-only Notes store with no client-supplied paths. General permissioned app/project file operations remain open. |
 | CORE-106 | Partial | Versioned cards/Notes routes, pagination, error contract, and optimistic Notes write/fixtures; no complete runtime or workspace API. |
 | AGT-201 | Partial | Private v2 validation Task with scope, timestamp, priority, durable attempt histories and leases. v1 migration tested; generic Agent/Run linkage and production schema remain open. |
@@ -27,11 +27,11 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | APP-302 | Partial | Scoped persistent offline catalog, system card list in admin web; no general registry/web search or complete per-install history service. |
 | APP-303 | Partial | Audited registration/version/enable/disable/rollback/remove for the metadata catalog; no server start/stop/suspend of executable apps. |
 | APP-304 | Partial | Offline validate/register/remove and a static card launch; no archives, app artifacts, generalized package manager or execution lifecycle. |
-| APP-305 | Partial | Zero-capability card allowlist, admin-only backend authorization and bounded fixed Notes storage; no general host-operation broker, app grants or approvals. |
+| APP-305 | Partial | Catalog-only static-service read broker with exact grant validation, revocation and denied projection, plus admin-only Notes. No generic app/host operations or general approval broker. |
 | APP-306 | Partial | Text-only renderer, no external scripts or host operations; Linux/Windows generated-code isolation and resource controls remain open. |
 | APP-307 | Partial | `OS.app.cards` and trusted shell `OS.notes`, installable Welcome Card; no third-party app SDK/types or general broker services. |
 | APP-308 | Partial | Catalog version ordering and one prior metadata version, rollback tested; no app data migrations or executable rollout transaction. |
-| APP-309 | Open | No dynamic extension/service discovery or runtime dependency resolution. |
+| APP-309 | Partial | Reusable installed, data-only static text provider and one explicit consumer capability. No dynamic extension execution or hosted services. |
 | DESK-401 | Implemented | Existing Home/Console plus new authenticated desktop route, wide and phone smoke, first app launch. |
 | DESK-402 | Implemented for preview | Window geometry, drag/resize/focus/minimize/maximize/restore/close, keyboard control and mobile stacking; Chrome evidence. |
 | DESK-403 | Partial | Pin shortcuts can be created, reordered and removed independently of app closing. Known built-in pin order survives same-tab reload; no project/account store or missing-target handling across sessions. |
@@ -75,4 +75,4 @@ This is the per-item status for the local preview branch. **Implemented** refers
 
 ## Remaining release decisions
 
-A production Supervisor cutover depends on preserving current grants, approval and run semantics, and on an agreed durable backend/recovery model. The preview has not moved the existing Supervisor or granted any new tool authority. External callbacks, cloud services, and package publication were not enabled. Executable apps need an explicit platform isolation design and separate Linux/Windows proof; making desktop data available through a child process or a privileged console session does not supply that boundary. The installed sample card has no executable code. Decide the intended identity model before connecting project/user applications to app data or broader capabilities. New Windows, Docker, full CI, coverage, browser performance, and release claims require execution on the exact later branch, not on the previously merged base.
+A production Supervisor cutover depends on preserving current grants, approval and run semantics, and on an agreed durable backend/recovery model. The preview has not moved the existing Supervisor or granted any new tool authority. External callbacks, cloud services, and package publication were not enabled. Executable apps need an explicit platform isolation design and separate Linux/Windows proof; making desktop data available through a child process or a privileged console session does not supply that boundary. The installed sample cards and service have no executable code. Decide the intended identity model before connecting project/user applications to app data or broader capabilities. New Windows, Docker, full CI, coverage, browser performance, and release claims require execution on the exact later branch, not on the previously merged base.

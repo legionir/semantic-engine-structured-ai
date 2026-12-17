@@ -7,6 +7,8 @@ const os = require("os");
 const http = require("http");
 const catalog = require("../../agent/os/Catalog");
 const card = require("../../docs/agent-os/example-card.json");
+const provider = require("../../docs/agent-os/example-service.json");
+const consumer = require("../../docs/agent-os/example-service-card.json");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
 
 const primary = "test-agent-os-fixture-primary-long";
@@ -166,8 +168,11 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.setViewport({ width: 1280, height: 820, deviceScaleFactor: 1 });
         await page.goto(`${base}/desktop.html?token=${primary}`, { waitUntil: "load" });
         await page.waitForSelector("#os-cards button");
-        assert.deepEqual(await page.$$eval("#os-cards button", nodes => nodes.map(node => node.textContent)), ["Disabled Card (disabled)", "Welcome Card"]);
+        assert.deepEqual(await page.$$eval("#os-cards button", nodes => nodes.map(node => node.textContent)), ["Disabled Card (disabled)", "Service Card", "Welcome Card"]);
         assert.equal(await page.$eval("#os-cards button:first-child", node => node.disabled), true);
+        await page.click("#os-cards button:nth-child(2)");
+        assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), provider.view.body);
+        await page.click('[aria-label="Close Service Card"]');
         await page.click("#os-cards button:last-child");
         assert.equal(await page.$eval(".os-window .os-pane p", node => node.textContent), card.view.body);
         assert.equal(await page.$(".os-window .os-pane a"), null);
@@ -281,6 +286,9 @@ async function main([out]) {
         const disabled = { ...card, id: "sample.disabled-card", name: "Disabled Card" };
         catalog.register(store, disabled, meta);
         catalog.setEnabled(store, disabled, false, meta);
+        catalog.register(store, consumer, meta);
+        catalog.register(store, provider, meta);
+        catalog.serviceAccess(store, consumer, true, meta);
         await fixtures(app.base, `http://127.0.0.1:${source.address().port}/widget`);
         // A fresh context per size also checks the unauthenticated entry point.
         for (const [name, width, height] of [["wide", 1280, 820], ["phone", 390, 844]]) {

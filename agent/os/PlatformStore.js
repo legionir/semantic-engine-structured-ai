@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
+const { validGrant } = require("./CapabilityService");
 const { ContractError, validate } = require("./Contracts");
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -23,6 +24,7 @@ function checked(state) {
     for (const row of state.packages) {
         if (!row || !Object.hasOwn(row, "active") || !Object.hasOwn(row, "previous") || (row.enabled !== undefined && typeof row.enabled !== "boolean")) throw corrupt();
         validate("manifest", row.active);
+        if (!validGrant(row.active, row.serviceGrant)) throw corrupt();
         const key = manifestKey(row.active);
         if (keys.has(key)) throw corrupt();
         keys.add(key);

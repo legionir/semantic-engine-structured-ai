@@ -18,7 +18,11 @@ const schemas = {
         schemaVersion: { const: 1 }, id, name: text(120), version, type: oneOf("application", "widget", "extension", "service"), scope,
         sdkVersion: { const: 1 }, runtime: object({ kind: oneOf("declarative"), entry: id }),
         capabilities: unique(id, 32), dependencies: unique(id, 32),
-        view: object({ kind: { const: "text-card" }, body: text(1200) })
+        view: { oneOf: [
+            object({ kind: { const: "text-card" }, body: text(1200) }),
+            object({ kind: { const: "text-service" }, body: text(1200) }),
+            object({ kind: { const: "service-card" }, serviceId: id })
+        ] }
     }, ["schemaVersion", "id", "name", "version", "type", "scope", "sdkVersion", "runtime", "capabilities", "dependencies"]),
     application: object({ schemaVersion: { const: 1 }, id, packageId: id, scope, name: text(120) }),
     shortcut: object({ schemaVersion: { const: 1 }, id, targetKind: oneOf("application", "project", "resource"), targetId: opaqueId, label: text(120) }),
@@ -38,8 +42,8 @@ const schemas = {
         attempt: { type: "integer", minimum: 1, maximum: 4 }, valid: { type: "boolean" }, digest: { type: "string", pattern: "^[a-f0-9]{64}$" }
     }),
     event: object({
-        schemaVersion: { const: 1 }, id: opaqueId, name: oneOf("os.package.registered.v1", "os.package.removed.v1", "os.package.updated.v1", "os.package.rolled-back.v1", "os.package.enabled.v1", "os.package.disabled.v1"),
-        at: timestamp, correlationId: opaqueId, actor: opaqueId, scope, payload: object({ packageId: id, version })
+        schemaVersion: { const: 1 }, id: opaqueId, name: oneOf("os.package.registered.v1", "os.package.removed.v1", "os.package.updated.v1", "os.package.rolled-back.v1", "os.package.enabled.v1", "os.package.disabled.v1", "os.package.service-granted.v1", "os.package.service-revoked.v1"),
+        at: timestamp, correlationId: opaqueId, actor: opaqueId, scope, payload: object({ packageId: id, version, serviceId: id }, ["packageId", "version"])
     })
 };
 const validator = new Ajv({ strict: true, ownProperties: true });
@@ -63,10 +67,10 @@ function validate(kind, value) {
     return value;
 }
 
-function packageEvent(name, manifest, { actor, correlationId, at = Date.now() }) {
+function packageEvent(name, manifest, { actor, correlationId, serviceId, at = Date.now() }) {
     return validate("event", {
         schemaVersion: 1, id: randomUUID(), name: `os.package.${name}.v1`, at, correlationId, actor,
-        scope: manifest.scope, payload: { packageId: manifest.id, version: manifest.version }
+        scope: manifest.scope, payload: { packageId: manifest.id, version: manifest.version, ...(serviceId ? { serviceId } : {}) }
     });
 }
 
