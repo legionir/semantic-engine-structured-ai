@@ -22,6 +22,7 @@ const MODULES = {
     RunProjectAccess: "./runtime/RunProjectAccess",
     ConsoleAuth: "./config/ConsoleAuth",
     AgentOsCatalog: "./os/CatalogView",
+    AgentOsNotes: "./os/Notes",
     WorkspaceBoundary: "./context/WorkspaceBoundary",
     DirectChat: "./dashboard/DirectChat",
     WidgetSource: "./dashboard/WidgetSource",

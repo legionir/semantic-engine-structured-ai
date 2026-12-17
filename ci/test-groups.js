@@ -26,6 +26,7 @@ const GROUPS = [
             "test/agent-os/task-store.test.js",
             "test/agent-os/cards-api.test.js",
             "test/agent-os/headless.test.js",
+            "test/agent-os/notes-api.test.js",
             "test/contracts/actions.contract.test.js",
             "test/contracts/events.contract.test.js",
             "test/contracts/commands.contract.test.js",

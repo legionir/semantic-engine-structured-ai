@@ -34,6 +34,7 @@ async function desktop(browser, base, width, height, image) {
     await page.waitForSelector("#os-projects button");
     assert.deepEqual(await page.$$eval("#os-projects button", nodes => nodes.map(node => node.textContent)), ["Logbook"]);
     assert.equal(new URL(page.url()).searchParams.has("token"), false);
+    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console"]);
     const initialTheme = await page.$eval("#os-theme", node => node.getAttribute("aria-label"));
     await page.click("#os-theme");
     assert.notEqual(await page.$eval("#os-theme", node => node.getAttribute("aria-label")), initialTheme);
@@ -97,7 +98,7 @@ async function desktop(browser, base, width, height, image) {
     await page.close();
 }
 
-async function installedCard(browser, base, image) {
+async function installedCard(browser, base, image, noteImage) {
     const context = await browser.createBrowserContext();
     try {
         const page = await context.newPage();
@@ -122,6 +123,25 @@ async function installedCard(browser, base, image) {
             checked.push(id);
         }
         assert.deepEqual(checked, [ids[1], ids[0]]);
+        await page.click("#os-apps button:last-child");
+        const textarea = ".os-notes textarea:not([disabled])";
+        await page.waitForSelector(textarea);
+        await page.type(textarea, "Sample note");
+        await page.waitForFunction(() => document.querySelector(".os-notes [role='status']")?.textContent === "Unsaved changes");
+        await page.click(".os-note-actions button:first-child");
+        await page.waitForFunction(() => document.querySelector(".os-notes [role='status']")?.textContent === "Saved.");
+        await page.click('[aria-label="Close Notes"]');
+        await page.click("#os-apps button:last-child");
+        await page.waitForSelector(textarea);
+        assert.equal(await page.$eval(textarea, node => node.value), "Sample note");
+        if (noteImage) {
+            await page.click('[aria-label="Maximize Notes"]');
+            await page.screenshot({ path: noteImage, fullPage: true });
+        }
+        await page.type(textarea, " with draft");
+        page.once("dialog", dialog => dialog.dismiss());
+        await page.click('[aria-label="Close Notes"]');
+        await page.waitForFunction(() => document.querySelector(".os-notes textarea")?.value.endsWith(" with draft"));
     } finally {
         await context.close();
     }
@@ -136,6 +156,7 @@ async function main([out]) {
     const store = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-browser-cards-"));
     try {
         process.env.AGENT_OS_DECLARATIVE_CATALOG = store;
+        process.env.AGENT_OS_ENABLE_NOTES = "1";
         catalog.register(store, card, { actor: "fixture", correlationId: "browser-card" });
         await fixtures(app.base);
         // A fresh context per size also checks the unauthenticated entry point.
@@ -143,11 +164,11 @@ async function main([out]) {
             const browser = await launch(puppeteer, executable);
             try {
                 await desktop(browser, app.base, width, height, out && path.join(out, `agent-os-${name}.png`));
-                if (name === "wide") await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"));
+                if (name === "wide") await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"));
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, search, cards, windows, pins, spaces, reload, keyboard and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, search, cards, private Notes, project activity, windows, pins, spaces, reload, keyboard and phone layout passed.");
     } finally {
         await app.close();
         fs.rmSync(store, { recursive: true, force: true });

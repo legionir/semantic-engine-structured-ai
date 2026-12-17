@@ -45,6 +45,13 @@
 .os-project-activity summary { cursor: pointer; width: max-content; min-height: 32px; }
 .os-project-activity ul { padding-inline-start: var(--sp-5); }
 .os-project-activity button { padding-inline: var(--sp-2); }
+.os-notes { display: grid; gap: var(--sp-2); }
+.os-notes label { font-size: var(--fs-sm); }
+.os-notes textarea { min-height: 105px; min-width: 0; width: 100%; color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); padding: var(--sp-2); resize: vertical; }
+.os-notes .os-note-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.os-note-actions button { padding-inline: var(--sp-2); }
+.os-notes button:disabled { opacity: .62; }
+.os-notes p { margin: 0; }
 .os-pin-control { margin-top: var(--sp-2); padding-inline: var(--sp-2); display: block; }
 .os-dock { background: var(--s-surface); border-top: 1px solid var(--s-line); }
 .os-pins, .os-taskbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); background: var(--s-surface); min-height: 60px; padding: var(--sp-2); border-top: 1px solid var(--s-line); }

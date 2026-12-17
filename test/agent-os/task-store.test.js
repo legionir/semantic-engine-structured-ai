@@ -5,10 +5,12 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const { fork, spawnSync } = require("child_process");
+const { once } = require("events");
 const queue = require("../../agent/os/TaskStore");
 const { workOnce } = require("../../agent/os/TaskRunner");
 const backup = require("../../agent/os/Backup");
 const catalog = require("../../agent/os/Catalog");
+const notes = require("../../agent/os/Notes");
 const manifest = require("../../docs/agent-os/example-manifest.json");
 const worker = "worker-test";
 const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
@@ -50,6 +52,30 @@ test("pause and cancel fence outdated worker results, and terminal rows stay ter
     assert.equal(queue.finish(root, id, next.lease.token, true, 26), false);
     assert.equal(queue.control(root, id, "resume", 27), false);
     assert.equal(queue.list(root)[0].status, "cancelled");
+}));
+
+test("competing processes cannot claim the same task and an aborted owner is fenced", () => scratch(async root => {
+    const script = path.join(__dirname, "fixtures", "claim.js");
+    const id = queue.enqueue(root, manifest, { at: 10 });
+    const entries = ["worker-first", "worker-second"].map(label => {
+        const child = fork(script, [root, label], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
+        return { child, done: once(child, "close"), answer: once(child, "message", { signal: AbortSignal.timeout(8000) }) };
+    });
+    try {
+        for (const { child } of entries) child.send({ at: 20 });
+        const replies = await Promise.all(entries.map(entry => entry.answer));
+        assert.equal(replies.filter(([result]) => result.claimed === id).length, 1);
+        assert.equal(queue.list(root)[0].status, "running");
+    } finally {
+        for (const { child } of entries) child.kill("SIGKILL");
+        await Promise.all(entries.map(entry => entry.done));
+    }
+    assert.equal(queue.claim(root, { worker, at: 119 }), null);
+    assert.equal(queue.claim(root, { worker, at: 120 }), null);
+    assert.equal(queue.list(root)[0].result, "interrupted");
+    const recovered = queue.claim(root, { worker, at: 620 });
+    assert.equal(recovered.id, id);
+    assert.equal(recovered.attempt, 2);
 }));
 
 test("worker errors back off and stop permanently at the attempt limit", () => scratch(root => {
@@ -101,6 +127,7 @@ test("backup and restore preserve the catalog and tasks without replacing existi
     const file = path.join(root, "seed.agent-os-backup.json");
     catalog.register(db, manifest, { actor: "tester", correlationId: "snapshot", at: 10 });
     const id = queue.enqueue(db, manifest, { at: 15 });
+    notes.save(db, { revision: 0, text: "Backup test note" });
     const { checksum } = backup.exportBackup(db, file);
     assert.throws(() => backup.exportBackup(db, file), { code: "EEXIST" });
     queue.control(db, id, "cancel", 20);
@@ -108,6 +135,7 @@ test("backup and restore preserve the catalog and tasks without replacing existi
     assert.equal(restored.checksum, checksum);
     assert.notEqual(restored.root, db);
     assert.deepEqual(catalog.list(restored.root), [manifest]);
+    assert.deepEqual(notes.read(restored.root), notes.read(db));
     assert.equal(queue.list(restored.root)[0].status, "queued");
     assert.equal(queue.list(db)[0].status, "cancelled");
     const contents = fs.readFileSync(file, "utf8");

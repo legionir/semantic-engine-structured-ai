@@ -8,8 +8,9 @@ const RunLock = require("../persistence/RunLock");
 const AtomicFile = require("../persistence/AtomicFile");
 const catalog = require("./PlatformStore");
 const queue = require("./TaskStore");
+const notes = require("./Notes");
 
-const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024 + notes.MAX_FILE_BYTES + 1024;
 const MAX_FILE_BYTES = MAX_PAYLOAD_BYTES + 512;
 const sha256 = text => createHash("sha256").update(text).digest("hex");
 
@@ -42,7 +43,7 @@ function exportBackup(root, target) {
         const tasks = queue.read(root);
         const packages = catalog.read(root);
         noActiveTasks(tasks);
-        payload = { bundleVersion: 1, packages, tasks };
+        payload = { bundleVersion: 1, packages, tasks, notes: notes.read(root) };
     } finally {
         release();
     }
@@ -76,7 +77,8 @@ function readBackup(file) {
     const taskLine = `${JSON.stringify(tasks)}\n`;
     if (Buffer.byteLength(catalogLine) > 4 * 1024 * 1024 || Buffer.byteLength(taskLine) > 1024 * 1024) throw invalid();
     noActiveTasks(tasks);
-    return { catalogLine, taskLine, checksum: outer.sha256 };
+    const noteLine = outer.payload.notes === undefined ? null : `${JSON.stringify(notes.checked(outer.payload.notes))}\n`;
+    return { catalogLine, taskLine, noteLine, checksum: outer.sha256 };
 }
 
 function restoreBackup(parent, file) {
@@ -89,6 +91,10 @@ function restoreBackup(parent, file) {
         AtomicFile.writeFile(path.join(root, "tasks.json"), snapshot.taskLine, mode);
         catalog.read(root);
         queue.read(root);
+        if (snapshot.noteLine !== null) {
+            AtomicFile.writeFile(path.join(root, "notes.json"), snapshot.noteLine, mode);
+            notes.read(root);
+        }
         return { root, checksum: snapshot.checksum };
     } catch (error) {
         fs.rmSync(root, { recursive: true, force: true });

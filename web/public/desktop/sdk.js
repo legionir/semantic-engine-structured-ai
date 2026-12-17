@@ -3,11 +3,23 @@ import { apiFetch } from "../app/auth-transport.js";
 async function cards(offset = 0) {
     const query = new URLSearchParams({ offset: String(offset), limit: "50" });
     const response = await apiFetch(`/api/agent-os/v1/cards?${query}`, { cache: "no-store", credentials: "same-origin" });
-    if (response.status === 403 || response.status === 404) return { schemaVersion: 1, cards: [], nextOffset: null };
+    if (response.status === 403 || response.status === 404) return { schemaVersion: 1, cards: [], nextOffset: null, notesEnabled: false };
     if (!response.ok) throw new Error("Agent OS cards unavailable");
     const payload = await response.json();
     if (payload.schemaVersion !== 1 || !Array.isArray(payload.cards)) throw new Error("Unsupported Agent OS cards contract");
     return payload;
 }
 
-export const OS = Object.freeze({ schemaVersion: 1, app: Object.freeze({ cards }) });
+async function note(input) {
+    const request = { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000) };
+    if (input !== undefined) Object.assign(request, { method: "PUT", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
+    const response = await apiFetch("/api/agent-os/v1/notes", request);
+    const data = await response.json();
+    if (!response.ok) throw Object.assign(new Error("Notes request failed"), { code: data.code });
+    if (data.schemaVersion !== 1 || !Number.isSafeInteger(data.revision) || typeof data.text !== "string") throw new Error("Unexpected Notes response");
+    return data;
+}
+
+export const OS = Object.freeze({ schemaVersion: 1, app: Object.freeze({ cards }), notes: Object.freeze({
+    read: () => note(), save: (revision, text) => note({ revision, text })
+}) });

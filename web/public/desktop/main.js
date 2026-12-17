@@ -2,6 +2,7 @@ import { apiFetch } from "../app/auth-transport.js";
 import { openWindow, restoreWindows } from "./windows.js";
 import { OS } from "./sdk.js";
 import { projectPane } from "./project.js";
+import { notesPane } from "./notes.js";
 
 const byId = id => document.getElementById(id);
 const status = byId("os-status");
@@ -11,6 +12,7 @@ const builtIns = [
     { id: "built-in:console", title: "Console", description: "Chat, files, terminal, and settings remain in the existing console. This preview does not change permissions or start any process.", link: "/console", action: "Open console" }
 ];
 let projects = [];
+let notesEnabled = false;
 let cards = [];
 let nextOffset = 0;
 const moreCards = byId("os-more-cards");
@@ -23,6 +25,7 @@ if (theme) {
 } else quickTheme.hidden = true;
 
 function contents(app, pane) {
+    if (app.id === "built-in:notes") return notesPane(pane);
     if (app.projectId) { projectPane(pane, app); return; }
     const description = document.createElement("p");
     description.textContent = app.description;
@@ -36,7 +39,7 @@ function contents(app, pane) {
 
 function render() {
     const filter = query.value.trim().toLowerCase();
-    for (const [target, apps] of [[byId("os-apps"), builtIns], [byId("os-cards"), cards], [byId("os-projects"), projects]]) {
+    for (const [target, apps] of [[byId("os-apps"), notesEnabled ? [...builtIns, { id: "built-in:notes", title: "Notes" }] : builtIns], [byId("os-cards"), cards], [byId("os-projects"), projects]]) {
         const buttons = apps.filter(app => app.title.toLowerCase().includes(filter)).map(app => {
             const entry = document.createElement("button");
             entry.type = "button";
@@ -54,6 +57,7 @@ async function loadCards() {
     const cardStatus = byId("os-card-status");
     try {
         const page = await OS.app.cards(nextOffset);
+        notesEnabled = page.notesEnabled === true;
         const entries = new Map(cards.map(item => [item.id, item]));
         for (const { id, name, body } of page.cards) entries.set(`card:${id}`, { id: `card:${id}`, title: name, description: body });
         cards = [...entries.values()];

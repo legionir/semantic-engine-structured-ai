@@ -56,6 +56,8 @@
     "GET /api/events",
     "GET /api/state",
     "GET /api/agent-os/v1/cards",
+    "GET /api/agent-os/v1/notes",
+    "PUT /api/agent-os/v1/notes",
     "GET /api/mcp",
     "POST /api/mcp",
     "DELETE /api/mcp/:name",
@@ -213,7 +215,8 @@
     "GET /projects/:projectId"
   ],
   "response_contracts": {
-    "agent_os_cards": { "status": 200, "required": ["schemaVersion", "cards", "nextOffset"] },
+    "agent_os_notes": { "status": 200, "required": ["schemaVersion", "revision", "text", "updatedAt"] },
+    "agent_os_cards": { "status": 200, "required": ["schemaVersion", "cards", "nextOffset", "notesEnabled"] },
     "model_catalog": {
       "status": 200,
       "required": [

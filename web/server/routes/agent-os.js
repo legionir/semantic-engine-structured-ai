@@ -3,6 +3,8 @@
 const path = require("path");
 const core = require("../../../agent");
 const { sendJson } = require("../Response");
+const { readBytes } = require("../RequestBody");
+const maxNotesRequest = 100 * 1024;
 
 function pageNumber(params, key, fallback, min, max) {
     const values = params.getAll(key);
@@ -12,19 +14,55 @@ function pageNumber(params, key, fallback, min, max) {
     return number >= min && number <= max ? number : null;
 }
 
+async function notesResponse(root, req, res, reply) {
+    if (process.env.AGENT_OS_ENABLE_NOTES !== "1") {
+        reply(404, "OS_NOTES_DISABLED", "Agent OS Notes is disabled.");
+        return;
+    }
+    try {
+        if (req.method === "GET") sendJson(res, 200, core.AgentOsNotes.read(root));
+        else {
+            if (Number(req.headers["content-length"]) > maxNotesRequest) {
+                reply(413, "OS_NOTES_TOO_LARGE", "The request is too large.");
+                return;
+            }
+            if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) {
+                reply(415, "OS_NOTES_UNSUPPORTED_MEDIA", "Use application/json.");
+                return;
+            }
+            const bytes = await readBytes(req, { maxBytes: maxNotesRequest, tooLargeStatus: 413 });
+            const input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+            sendJson(res, 200, core.AgentOsNotes.save(root, input));
+        }
+    } catch (error) {
+        if (error.code === "OS_NOTES_INVALID" || error.status === 400 || error instanceof SyntaxError || error.code === "ERR_ENCODING_INVALID_ENCODED_DATA") {
+            reply(400, "OS_NOTES_INVALID", "Supply an expected revision and a note no larger than 16 KiB.");
+        } else if (error.code === "OS_NOTES_CONFLICT") reply(409, error.code, "The note changed; reload before saving.");
+        else if (error.code === "RUN_LOCKED") reply(409, "OS_NOTES_BUSY", "The Notes store is busy; try again.");
+        else if (error.status === 413) reply(413, "OS_NOTES_TOO_LARGE", "The request is too large.");
+        else {
+            core.LogStore.logs.warn("agent-os", `Could not access Notes (${error.code || error.name}).`);
+            reply(503, "OS_NOTES_UNAVAILABLE", "The Notes store could not be opened.");
+        }
+    }
+}
+
 module.exports = async function agentOsRoutes(_ctx, request) {
     const { pathname, req, res, claims, url } = request;
-    if (pathname !== "/api/agent-os/v1/cards" || req.method !== "GET") return false;
+    const isNotes = pathname === "/api/agent-os/v1/notes" && ["GET", "PUT"].includes(req.method);
+    const isCards = pathname === "/api/agent-os/v1/cards" && req.method === "GET";
+    if (!isCards && !isNotes) return false;
     const reply = (status, code, error) => sendJson(res, status, { schemaVersion: 1, code, error });
     if (!core.ConsoleAuth.authorizeAdmin(claims).ok) {
-        reply(403, "OS_CATALOG_FORBIDDEN", "An admin console session is required for Agent OS cards.");
+        reply(403, isNotes ? "OS_NOTES_FORBIDDEN" : "OS_CATALOG_FORBIDDEN", "An admin console session is required.");
         return true;
     }
     const root = process.env.AGENT_OS_DECLARATIVE_CATALOG;
     if (!root || !path.isAbsolute(root)) {
-        reply(404, "OS_CATALOG_DISABLED", "Agent OS cards are disabled.");
+        reply(404, isNotes ? "OS_NOTES_DISABLED" : "OS_CATALOG_DISABLED", "This Agent OS feature is disabled.");
         return true;
     }
+    if (isNotes) { await notesResponse(root, req, res, reply); return true; }
     const offset = pageNumber(url.searchParams, "offset", 0, 0, 999999);
     const limit = pageNumber(url.searchParams, "limit", 20, 1, 50);
     if (offset === null || limit === null) {
@@ -32,7 +70,8 @@ module.exports = async function agentOsRoutes(_ctx, request) {
         return true;
     }
     try {
-        sendJson(res, 200, await core.AgentOsCatalog.cards(root, offset, limit));
+        const result = await core.AgentOsCatalog.cards(root, offset, limit);
+        sendJson(res, 200, { ...result, notesEnabled: process.env.AGENT_OS_ENABLE_NOTES === "1" });
     } catch (error) {
         core.LogStore.logs.warn("agent-os", `Could not read declarative catalog (${error.code || error.name}).`);
         reply(503, "OS_CATALOG_UNAVAILABLE", "The Agent OS cards catalog could not be opened.");

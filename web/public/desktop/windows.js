@@ -110,6 +110,8 @@ function minimize(row) {
 }
 
 function close(row) {
+    if (row.controller?.canClose && !row.controller.canClose()) return;
+    row.controller?.dispose?.();
     rows.delete(row.id);
     row.node.remove();
     row.task.remove();
@@ -226,7 +228,7 @@ export function openWindow(app, trigger, restored) {
     }
     title.append(heading, control(`Minimize ${app.title}`, "−", () => minimize(row)), maxButton, closeButton);
     const pane = element("div", "os-pane");
-    app.render(pane);
+    row.controller = app.render(pane);
     row.pin = element("button", "os-pin-control");
     row.pin.type = "button";
     row.pin.addEventListener("click", () => togglePin(app, trigger));
