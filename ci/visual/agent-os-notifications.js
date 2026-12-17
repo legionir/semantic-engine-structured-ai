@@ -16,7 +16,8 @@ async function checkScopedNotifications(page, base, ids, out) {
     assert.deepEqual(await page.$$eval(`${projects} option`, nodes => nodes.map(node => node.textContent)), ["Choose project", "Logbook"]);
     await page.select(projects, ids[0]);
     await page.click(load);
-    await page.waitForFunction(selector => document.querySelector(`${selector} [role='status']`)?.textContent === "No recent notifications for this project.", {}, center);
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes("Approval decision: Approved"), {}, notices);
+    assert.doesNotMatch(await page.$eval(notices, node => node.textContent), /Denied|private-visual-approval-fixture/);
     const at = 1797525792000;
     const writes = [];
     let reads = 0;
@@ -27,8 +28,10 @@ async function checkScopedNotifications(page, base, ids, out) {
         const newest = { type: "run:end", at, project_id: ids[0], ordinal: 0, actor: null, source: "console-project" };
         const earlier = { ...newest, at: at - 10_000, ordinal: 1 };
         const named = { ...newest, type: "approval:request", at: at - 20_000, ordinal: 2, actor: "fixture-agent" };
+        const approved = { ...newest, type: "approval:resolved", at: at - 25_000, ordinal: 4, decision: "approved" };
+        const denied = { ...approved, at: at - 30_000, ordinal: 5, decision: "denied" };
         return request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ schemaVersion: 1, project_id: ids[0], events: [
-            earlier, newest, newest, named, { ...named, ordinal: 3, project_id: ids[1], actor: "forbidden-other-project" }
+            earlier, newest, newest, named, approved, denied, { ...named, ordinal: 3, project_id: ids[1], actor: "forbidden-other-project" }
         ] }) });
     };
     await page.setRequestInterception(true);
@@ -36,17 +39,20 @@ async function checkScopedNotifications(page, base, ids, out) {
     try {
         await page.click(load);
         await page.waitForSelector(`${notices} time`);
-        assert.equal(await page.$$eval(notices, rows => rows.length), 2);
+        assert.equal(await page.$$eval(notices, rows => rows.length), 4);
         assert.match(await page.$eval(notices, row => row.textContent), /Run finished \(2 notices\).*Actor: Not recorded.*Console project activity/);
-        assert.match(await page.$eval(`${notices}:last-child`, row => row.textContent), /Approval requested.*Actor: fixture-agent/);
+        const rendered = await page.$$eval(notices, rows => rows.map(row => row.textContent));
+        assert.match(rendered[1], /Approval requested.*Actor: fixture-agent/);
+        assert.match(rendered[2], /Approval decision: Approved/);
+        assert.match(rendered[3], /Approval decision: Denied/);
         assert.equal(await page.$eval(`${notices} time`, node => node.dateTime), new Date(at).toISOString());
         assert.deepEqual(await page.$$eval(`${notices} a`, links => links.map(link => link.getAttribute("href"))), [
-            `/console?project=${ids[0]}`, `/console?project=${ids[0]}`
+            ...Array(4).fill(`/console?project=${ids[0]}`)
         ]);
         await page.click(".os-notice-settings summary");
         await page.focus(group);
         await page.keyboard.press("Space");
-        assert.equal(await page.$$eval(notices, rows => rows.length), 3, "show individual valid events, not duplicate or out-of-scope records");
+        assert.equal(await page.$$eval(notices, rows => rows.length), 5, "show individual valid events, not duplicate or out-of-scope records");
         const previous = await page.$eval(theme, node => node.value);
         const choice = previous === "dark" ? "light" : "dark";
         await page.select(theme, choice);
@@ -64,7 +70,7 @@ async function checkScopedNotifications(page, base, ids, out) {
         await page.select(projects, ids[0]);
         await page.click(load);
         await page.waitForSelector(`${notices} time`);
-        assert.equal(await page.$$eval(notices, rows => rows.length), 2);
+        assert.equal(await page.$$eval(notices, rows => rows.length), 4);
         if (out) {
             await page.click('[aria-label="Maximize Notifications"]');
             await page.screenshot({ path: path.join(out, "agent-os-notification-center.png"), captureBeyondViewport: false });

@@ -9,6 +9,7 @@ const SchemaVersion = require("./SchemaVersion");
 const EventRedactor = require("../events/EventRedactor");
 const AppendQueue = require("./AppendQueue");
 const replayRuns = require("./EventReplayIndex");
+const { recentProjectEvents } = require("./EventStoreTail");
 const { StringDecoder } = require("string_decoder");
 
 
@@ -314,6 +315,11 @@ function listDays(root) {
 }
 
 
+function readProjectActivityTail(root) {
+    return recentProjectEvents(storeRoot(root));
+}
+
+
 function queryReplay({ run_ids, root = null }) {
     return replayRuns(storeRoot(root), run_ids);
 }
@@ -355,6 +361,7 @@ module.exports = {
     eachEvent,
     query,
     queryReplay,
+    readProjectActivityTail,
     listDays,
     attach,
     detach

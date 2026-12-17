@@ -87,7 +87,18 @@ async function main() {
                     assert.equal(savedNote.text, "Headless note fixture\nSecond line");
                     const created = await fetch(`${base}/api/projects`, { method: "POST", headers: { ...headers, "content-type": "application/json" },
                         body: JSON.stringify(project), signal: AbortSignal.timeout(5000) });
-                    assert.equal(created.status, 201, await created.text());
+                    const createdText = await created.text();
+                    assert.equal(created.status, 201, createdText);
+                    const location = JSON.parse(createdText).project.rootPath;
+                    assert.equal(path.resolve(location), path.resolve(root, "projects", project.folder, "files"));
+                    const events = path.join(path.dirname(location), "agent", "eventstore");
+                    fs.mkdirSync(events, { recursive: true });
+                    const at = Date.now() - 5 * 60 * 1000;
+                    const day = new Date(at).toISOString().slice(0, 10);
+                    // Old data: no live bus producer emits this fixture in either Core.
+                    fs.writeFileSync(path.join(events, `${day}.jsonl`), JSON.stringify({
+                        project_id: project.id, type: "approval:resolved", at, approved: true, id: "private-headless-decision-fixture"
+                    }) + "\n");
                 } else {
                     const restartedNote = await fetch(notes, { headers, signal: AbortSignal.timeout(5000) });
                     assert.equal(restartedNote.status, 200);
@@ -99,6 +110,11 @@ async function main() {
                     const restored = await fetch(`${base}/api/projects/${project.id}`, { headers, signal: AbortSignal.timeout(5000) });
                     assert.equal(restored.status, 200);
                     assert.equal((await restored.json()).project.name, project.name);
+                    const activity = await fetch(`${base}/api/projects/${project.id}/desktop-summary`, { headers, signal: AbortSignal.timeout(5000) });
+                    assert.equal(activity.status, 200);
+                    const recent = await activity.text();
+                    assert.doesNotMatch(recent, /private-headless-decision-fixture/);
+                    assert.ok(JSON.parse(recent).events.some(row => row.type === "approval:resolved" && row.decision === "approved"));
                 }
             } finally {
                 proc.kill();
@@ -115,7 +131,7 @@ async function main() {
         assert.equal(rows[0].status, "completed");
         assert.equal(rows[0].result, "manifest-valid");
         assert.equal(rows[0].attempts.length, 1);
-        console.log("1/1 headless restart, note, project and manifest validation passed");
+        console.log("1/1 headless restart, note, project activity and manifest validation passed");
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }

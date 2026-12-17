@@ -6,6 +6,7 @@ import { projectSettings } from "./project-settings.js";
 
 const statuses = { idle: "Idle", running: "Running", complete: "Complete", completed: "Complete", done: "Complete", error: "Error", failed: "Failed", paused: "Paused", planned: "Planned", cancelled: "Canceled" };
 const activity = new Map([
+    ["approval:request", "Approval requested"], ["approval:resolved", "Approval decision recorded"],
     ["run:queued", "Run queued"], ["run:start", "Run started"], ["run:end", "Run ended"],
     ["run:error", "Run stopped with an error"], ["queue:changed", "Queue changed"],
     ["plan:step_synced", "Plan updated"], ["delegation:start", "Delegation started"],
@@ -28,7 +29,7 @@ function renderActivity(target, payload, projectId) {
     add(target, "p", `${status} · ${queued} queued · ${count(payload.active_count)} active · ${count(payload.approval_count)} approvals`);
     const events = (Array.isArray(payload.events) ? payload.events : [])
         .filter(item => item && item.project_id === projectId && activity.has(item.type))
-        .slice(0, 5);
+        .slice(0, 12);
     if (!events.length) {
         add(target, "p", "No recent project activity in this view.");
         return;
@@ -37,7 +38,9 @@ function renderActivity(target, payload, projectId) {
     for (const item of events) {
         const date = Number.isSafeInteger(item.at) ? new Date(item.at) : null;
         const time = date && !Number.isNaN(date.valueOf()) ? ` · ${date.toLocaleString()}` : "";
-        add(list, "li", activity.get(item.type) + time);
+        const outcome = item.type === "approval:resolved" && item.decision === "approved" ? "Approved" :
+            item.type === "approval:resolved" && item.decision === "denied" ? "Denied" : null;
+        add(list, "li", (outcome ? `Approval decision: ${outcome}` : activity.get(item.type)) + time);
     }
 }
 

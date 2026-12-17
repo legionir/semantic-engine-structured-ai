@@ -42,6 +42,9 @@ async function checkProjectWorkspace(browser, base, token, out, { limited, ids }
         const calendar = await openProject(page, "Calendar");
         await page.click(`${calendar} .os-project-agents summary`);
         await page.waitForFunction(selector => document.querySelector(`${selector} .os-project-agents li`)?.textContent === "calendar-fixture", {}, calendar);
+        await page.click(`${calendar} .os-project-activity summary`);
+        await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} .os-project-activity li`)].some(row => row.textContent.startsWith("Approval decision: Denied")), {}, calendar);
+        await page.click(`${calendar} .os-project-activity summary`);
         await page.click(`${calendar} .os-project-settings summary`);
         await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} .os-project-setting-values li`)].some(li => li.textContent === "Max iterations: 44 (Project)"), {}, calendar);
         await page.click(`${calendar} .os-project-settings summary`);
@@ -56,6 +59,17 @@ async function checkProjectWorkspace(browser, base, token, out, { limited, ids }
         await page.click(`${logbook} .os-project-agents summary`);
         await page.click(`${logbook} .os-project-git summary`);
         assert.match(await page.$eval(`${logbook} .os-project-git p`, node => node.textContent), /logbook-fixture/);
+        await page.click(`${logbook} .os-project-activity summary`);
+        await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} .os-project-activity li`)].some(row => row.textContent.startsWith("Approval decision: Approved")), {}, logbook);
+        assert.doesNotMatch(await page.$eval(`${logbook} .os-project-activity`, node => node.textContent), /Denied|private-visual-approval-fixture/);
+        if (out) {
+            await page.click('[aria-label="Maximize Logbook"]');
+            await page.waitForSelector('[aria-label="Restore Logbook"]');
+            await page.$eval(`${logbook} .os-project-activity li`, node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+            await page.screenshot({ path: path.join(out, "agent-os-project-decision.png"), captureBeyondViewport: false });
+            await page.click('[aria-label="Restore Logbook"]');
+        }
+        await page.click(`${logbook} .os-project-activity summary`);
         await page.click(`${logbook} .os-project-settings summary`);
         await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} .os-project-setting-values li`)].some(li => li.textContent === "Max iterations: 28 (Project)"), {}, logbook);
         assert.doesNotMatch(await page.$eval(`${logbook} .os-project-settings`, node => node.textContent), /private-visual-config-fixture|AGENT_API_KEY/);

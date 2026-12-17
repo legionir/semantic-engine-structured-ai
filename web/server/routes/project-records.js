@@ -238,8 +238,8 @@ module.exports = async function ProjectRecordsRoutes(shared, request, project) {
 
     if (suffix === "/desktop-summary" && req.method === "GET") {
         requireAccess(projectId, "project:read");
-        requireRecord(projectId);
-        sendJson(res, 200, desktopProject.summary(shared, projectId, claims));
+        const record = requireRecord(projectId);
+        sendJson(res, 200, desktopProject.summary(shared, record, claims));
         return true;
     }
 

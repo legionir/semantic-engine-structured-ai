@@ -142,12 +142,14 @@ export function notificationsPane(pane, projectsReady, { findPackage, openSystem
         const groups = new Map();
         for (const item of notices) {
             const actor = typeof item.actor === "string" && item.actor ? item.actor : "Not recorded";
-            const key = settings.grouping.checked ? JSON.stringify([item.type, actor]) : item.ordinal;
+            const outcome = item.type === "approval:resolved" && item.decision === "approved" ? "Approved" :
+                item.type === "approval:resolved" && item.decision === "denied" ? "Denied" : null;
+            const key = settings.grouping.checked ? JSON.stringify([item.type, actor, outcome]) : item.ordinal;
             if (groups.has(key)) groups.get(key).count++;
-            else groups.set(key, { item, actor, count: 1 });
+            else groups.set(key, { item, actor, outcome, count: 1 });
         }
-        for (const { item, actor, count } of groups.values()) {
-            const action = labels.get(item.type);
+        for (const { item, actor, outcome, count } of groups.values()) {
+            const action = outcome ? `Approval decision: ${outcome}` : labels.get(item.type);
             const row = add(list, "li", `${action}${count > 1 ? ` (${count} notices)` : ""} · ${count > 1 ? "Latest: " : ""}`);
             time(row, item.at);
             row.append(` · Actor: ${actor} · Console project activity · `);

@@ -44,6 +44,10 @@ async function fixtures(base, widgetSource) {
         const payload = await result.json();
         assert.equal(result.status, 201, JSON.stringify(payload));
         assert.equal(path.resolve(payload.project.rootPath), path.resolve(process.env.PROJECTS_ROOT, `sample-${i}`, "files"));
+        const runtime = require("../../agent/agent");
+        const { dataRoot } = runtime.projects.createProjectContext(payload.project);
+        await runtime.eventstore.appendToRoot({ project_id: ids[i], type: "approval:resolved", at: Date.now() - 10000,
+            id: `fixture-approval-${ids[i]}`, approved: i === 0, tool: "private-visual-approval-fixture" }, dataRoot);
         const folder = path.join(payload.project.rootPath, "preview-fixture");
         fs.mkdirSync(folder);
         fs.writeFileSync(path.join(folder, "sample.txt"), `${name} fixture text`);
