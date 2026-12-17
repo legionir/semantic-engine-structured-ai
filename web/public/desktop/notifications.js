@@ -1,4 +1,5 @@
 import { apiFetch } from "../app/auth-transport.js";
+import { packageHistory } from "./package-history.js";
 
 const labels = new Map([
     ["approval:request", "Approval requested"], ["approval:resolved", "Approval resolved"],
@@ -13,7 +14,7 @@ function add(parent, tag, value) {
     return node;
 }
 
-export function notificationsPane(pane, projects) {
+export function notificationsPane(pane, projects, findPackage) {
     const shell = add(pane, "section");
     shell.className = "os-notice-center";
     add(shell, "p", "Read recent notifications for a project you can access. This view does not change approvals or tasks.");
@@ -27,8 +28,11 @@ export function notificationsPane(pane, projects) {
     status.setAttribute("role", "status");
     const list = add(shell, "ol");
     let counter = 0;
+    let pending;
+    const resetHistory = packageHistory(shell, findPackage);
     select.onchange = () => {
         counter++;
+        pending?.abort();
         list.replaceChildren();
         refresh.disabled = !select.value;
         status.textContent = select.value ? "Select Load notifications." : "Choose a project to see recent notifications.";
@@ -37,12 +41,13 @@ export function notificationsPane(pane, projects) {
         const id = select.value;
         if (!projects.some(item => item.projectId === id)) return;
         const request = ++counter;
+        pending = new AbortController();
         refresh.disabled = true;
         list.replaceChildren();
         status.textContent = "Loading notifications…";
         try {
             const res = await apiFetch(`/api/projects/${encodeURIComponent(id)}/state`, {
-                cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000)
+                cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([pending.signal, AbortSignal.timeout(8000)])
             });
             if (!res.ok) throw new Error("Unavailable");
             const data = await res.json();
@@ -68,4 +73,5 @@ export function notificationsPane(pane, projects) {
             if (request === counter) refresh.disabled = false;
         }
     };
+    return { dispose: () => { counter++; pending?.abort(); resetHistory(); } };
 }

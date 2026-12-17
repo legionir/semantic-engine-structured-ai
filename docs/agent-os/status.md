@@ -11,7 +11,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | BASE-005 | Implemented | Accepted for preview vs proposed production decisions recorded. |
 | CORE-101 | Partial | Versioned manifest, scope, window, shortcut, workspace, grant and lifecycle shapes; no general transition or runtime API. |
 | CORE-102 | Partial | Private preview snapshot migration v0 to v1, tested nondestructively; no product store migration or new centralized DB. |
-| CORE-103 | Partial | Versioned validated durable package events with correlation ID; not yet end-to-end worker/Supervisor event propagation and retry. |
+| CORE-103 | Partial | Versioned durable package events with correlation ID, validated and projected to an admin-only system package history. No end-to-end Worker/Supervisor correlations or listener retry. |
 | CORE-104 | Partial | Versioned declarations, existing admin auth, explicit default-deny static-service grant and audited grant/revoke. No generic capability catalog/approval or end-to-end decision audit. |
 | CORE-105 | Partial | A fixed operator-only Notes store with no client-supplied paths. General permissioned app/project file operations remain open. |
 | CORE-106 | Partial | Versioned cards/Notes routes, pagination, error contract, and optimistic Notes write/fixtures; no complete runtime or workspace API. |
@@ -37,7 +37,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | DESK-403 | Partial | Pin shortcuts can be created, reordered and removed independently of app closing. Known built-in pin order survives same-tab reload; no project/account store or missing-target handling across sessions. |
 | DESK-404 | Partial | Open windows can focus/minimize/restore/close; pins are independent and built-in pins survive same-tab reload. |
 | DESK-405 | Partial | Authorized project/built-in/card search and disabled card state; server-side search spans all admin-visible card/widget rows by title or ID before pagination. General runtime compatibility and registry categories remain open. |
-| DESK-406 | Partial | Quick theme and a scoped, read-only recent project Notification view with deduplication, timestamps and project links. No cross-project live alerts or durable history. |
+| DESK-406 | Partial | Quick theme, scoped recent project notices and admin-only persisted system package history with source, actor, date and launcher handoff. No cross-project live alerts, general Worker events, or personal history. |
 | DESK-407 | Partial | Up to six virtual desktops, moving windows and returning windows from deleted desktops. Same-tab reload preserves built-in layouts only. Existing Console auth returns master/scoped permission claims, not a stable person identifier, so private server-side user persistence is blocked; no shared substitute. |
 | WIDGET-501 | Partial | Read-only adapter for existing widget definitions, text, and explicit value loading under the original source policy; no live polling, edits or migration. |
 | WIDGET-502 | Partial | Explicit non-destructive text widget conversion to a versioned package, with dynamic and linked widgets left on Home. No permissioned data-source migration. |

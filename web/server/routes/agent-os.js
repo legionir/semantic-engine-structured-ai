@@ -64,8 +64,9 @@ module.exports = async function agentOsRoutes(ctx, request) {
     const { pathname, req, res, claims, url } = request;
     const isNotes = pathname === "/api/agent-os/v1/notes" && ["GET", "PUT"].includes(req.method);
     const isCards = pathname === "/api/agent-os/v1/cards" && req.method === "GET";
+    const isHistory = pathname === "/api/agent-os/v1/package-history" && req.method === "GET";
     const isSystem = pathname === "/api/agent-os/v1/system" && req.method === "GET";
-    if (!isCards && !isNotes && !isSystem) return false;
+    if (!isCards && !isNotes && !isSystem && !isHistory) return false;
     const reply = (status, code, error) => sendJson(res, status, { schemaVersion: 1, code, error });
     if (!core.ConsoleAuth.authorizeAdmin(claims).ok) {
         const code = isSystem ? "OS_SYSTEM_FORBIDDEN" : isNotes ? "OS_NOTES_FORBIDDEN" : "OS_CATALOG_FORBIDDEN";
@@ -79,6 +80,15 @@ module.exports = async function agentOsRoutes(ctx, request) {
         return true;
     }
     if (isNotes) { await notesResponse(root, req, res, reply); return true; }
+    if (isHistory) {
+        try {
+            sendJson(res, 200, await core.AgentOsCatalog.packageHistory(root));
+        } catch (error) {
+            core.LogStore.logs.warn("agent-os", `Could not read package history (${error.code || error.name}).`);
+            reply(503, "OS_PACKAGE_HISTORY_UNAVAILABLE", "The package history could not be opened.");
+        }
+        return true;
+    }
     const offset = pageNumber(url.searchParams, "offset", 0, 0, 999999);
     const limit = pageNumber(url.searchParams, "limit", 20, 1, 50);
     const filters = url.searchParams.getAll("q");

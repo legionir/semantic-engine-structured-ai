@@ -39,7 +39,7 @@ if (theme) {
 function contents(app, pane) {
     if (app.id === "built-in:terminal") return terminalPane(pane, projects);
     if (app.id === "built-in:system") return systemPane(pane);
-    if (app.id === "built-in:notifications") return notificationsPane(pane, projects);
+    if (app.id === "built-in:notifications") return notificationsPane(pane, projects, packageId => { query.value = packageId; filterLauncher(); query.focus(); });
     if (app.id === "built-in:widgets") return widgetsPane(pane);
     if (app.id === "built-in:notes") return notesPane(pane);
     if (app.projectId) return projectPane(pane, app);

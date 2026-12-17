@@ -20,7 +20,11 @@ async function main() {
     const get = (credential, query = "") => fetch(`${app.base}/api/agent-os/v1/cards${query}`, {
         headers: credential ? { authorization: `Bearer ${credential}` } : {}
     });
+    const audit = credential => fetch(`${app.base}/api/agent-os/v1/package-history`, {
+        headers: credential ? { authorization: `Bearer ${credential}` } : {}
+    });
     try {
+        assert.equal((await audit(token)).status, 404);
         const disabled = await get(token);
         assert.equal(disabled.status, 404);
         assert.equal((await disabled.json()).code, "OS_CATALOG_DISABLED");
@@ -81,9 +85,24 @@ async function main() {
         assert.equal((await normal(consumer)).status, "service-unavailable");
         catalog.setEnabled(dir, provider, true, meta);
         assert.equal((await normal(consumer)).status, "access-required");
+        catalog.register(dir, { ...card, scope: { kind: "user", id: "fixture-private" }, name: "Private fixture" }, meta);
+        assert.equal((await audit()).status, 401);
+        assert.equal((await audit(scoped)).status, 403);
+        const auditResponse = await audit(token);
+        assert.equal(auditResponse.status, 200);
+        assert.equal(auditResponse.headers.get("cache-control"), "no-store");
+        const history = await auditResponse.json();
+        assert.equal(history.schemaVersion, 1);
+        assert.ok(history.events.length > 2 && history.events.length <= 20);
+        assert.deepEqual(history.events[0], { id: history.events[0].id, name: "os.package.enabled.v1", at: 0, actor: "fixture", source: "catalog",
+            packageId: provider.id, version: provider.version, findInLauncher: false });
+        assert.equal(history.events.filter(row => row.packageId === card.id && row.name === "os.package.registered.v1").length, 1);
+        assert.equal(history.events.find(row => row.packageId === "other.card")?.findInLauncher, true);
+        assert.ok(!JSON.stringify(history).includes("fixture-private"));
         fs.writeFileSync(path.join(dir, "catalog.json"), "not a valid catalogue");
         const down = await get(token);
         assert.equal(down.status, 503);
+        assert.equal((await audit(token)).status, 503);
         const message = await down.json();
         assert.equal(message.code, "OS_CATALOG_UNAVAILABLE");
         assert.ok(!message.error.includes(dir));

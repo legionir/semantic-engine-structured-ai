@@ -103,6 +103,9 @@ async function desktop(browser, base, width, height, image) {
     if (image && width >= 700) await page.screenshot({ path: path.join(path.dirname(image), "agent-os-notifications.png"), fullPage: true });
     await page.setRequestInterception(false);
     page.off("request", populateNoticeFixture);
+    await page.click(".os-package-history summary");
+    await page.waitForFunction(() => document.querySelector(".os-package-history [role='status']")?.textContent.includes("requires an admin session"));
+    assert.equal(await page.$(".os-package-history li"), null);
     await page.click('[aria-label="Close Notifications"]');
     await page.click("#os-apps button:nth-child(5)");
     await page.waitForFunction(() => document.querySelector(".os-window.is-active [role='status']")?.textContent.startsWith("Health:"));
@@ -397,6 +400,18 @@ async function catalogueSearch(browser, base, store, out) {
             current.value = query;
             current.dispatchEvent(new InputEvent("input", { bubbles: true }));
         }, text);
+        await page.click("#os-apps button:nth-child(4)");
+        await page.click(".os-package-history summary");
+        await page.waitForFunction(() => document.querySelector(".os-package-history li")?.textContent.includes("Installed: zz.search-key"));
+        assert.match(await page.$eval(".os-package-history li", node => node.textContent), /Actor: fixture.*Package catalog/);
+        if (out) {
+            await page.click('[aria-label="Maximize Notifications"]');
+            await page.screenshot({ path: path.join(out, "agent-os-package-history.png"), captureBeyondViewport: false });
+        }
+        await page.click('[aria-label="Find zz.search-key in launcher"]');
+        await page.waitForFunction(() => document.querySelector("#os-cards button")?.textContent === "Beyond page one");
+        assert.equal(await page.$eval("#os-search", input => input.value), "zz.search-key");
+        await page.click('[aria-label="Close Notifications"]');
         await search("Beyond page one");
         await page.waitForFunction(() => document.querySelector("#os-cards button")?.textContent === "Beyond page one");
         assert.deepEqual(await list(), ["Beyond page one"]);
