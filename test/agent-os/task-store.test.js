@@ -273,6 +273,37 @@ test("a controller interruption after a checkpoint recovers without another vali
     assert.equal(queue.finish(root, id, first.lease.token, true, 111), false);
 }));
 
+test("versioned proof is bound to its task and attempt, and prior proof remains readable", () => scratch(root => {
+    const id = queue.enqueue(root, manifest, { at: 10 });
+    const sibling = queue.enqueue(root, manifest, { at: 10 });
+    const work = queue.claim(root, { worker, at: 10 });
+    const second = queue.claim(root, { worker, at: 10 });
+    assert.equal(work.id, id);
+    assert.equal(second.id, sibling);
+    const attemptId = activeAttempt(work).id;
+    const digest = digestManifest(manifest);
+    assert.equal(queue.checkpoint(root, id, work.lease.token, { attemptId, digest }, 20), true);
+    const snapshot = queue.read(root);
+    const proof = snapshot.tasks[0].attempts[0].checkpoint;
+    assert.deepEqual(proof, { evidenceVersion: 1, taskId: id, attemptId, digest, at: 20 });
+    const transplant = structuredClone(snapshot);
+    transplant.tasks[1].attempts[0].checkpoint = structuredClone(proof);
+    assert.throws(() => queue.verify(transplant), { code: "OS_TASK_STORE_INVALID" });
+    for (const wrong of [{ evidenceVersion: 2 }, { attemptId: activeAttempt(second).id }, { taskId: sibling }, { taskId: undefined }]) {
+        const mutated = structuredClone(snapshot);
+        Object.assign(mutated.tasks[0].attempts[0].checkpoint, wrong);
+        assert.throws(() => queue.verify(mutated), { code: "OS_TASK_STORE_INVALID" });
+    }
+    snapshot.tasks[0].attempts[0].checkpoint = { digest, at: 20 };
+    const file = path.join(root, "tasks.json");
+    fs.writeFileSync(file, JSON.stringify(snapshot));
+    assert.equal(queue.claim(root, { worker, at: 10010 }), null);
+    const row = queue.list(root).find(item => item.id === id);
+    assert.equal(row.status, "completed");
+    assert.equal(row.attempts[0].outcome, "recovered");
+    assert.deepEqual(row.attempts[0].checkpoint, { digest, at: 20 });
+}));
+
 test("a killed controller leaves a verified checkpoint available to a fresh process", () => scratch(async root => {
     const script = path.join(__dirname, "fixtures", "claim.js");
     const id = queue.enqueue(root, manifest, { at: 10 });

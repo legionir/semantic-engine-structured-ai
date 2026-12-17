@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { once } = require("node:events");
-const { fork, spawn } = require("node:child_process");
+const { fork, spawn, spawnSync } = require("node:child_process");
 const { test } = require("node:test");
 const { bootApp } = require("../../ci/visual/harness");
 const { waitFor } = require("../helpers/wait-for");
@@ -154,3 +154,55 @@ test("a scheduled validation survives Worker restart without a file watcher", ()
     assert.equal(find().attempt, 1);
     assert.ok(find().attempts[0].startedAt >= find().requestedReadyAt);
 }));
+
+for (const [phase, maxAttempts] of [["after-claim", 2], ["after-checkpoint", 1], ["after-claim", 1]]) {
+    test(`fresh Worker recovers from a killed controller ${phase} with attempt cap ${maxAttempts}`, () => scratch(async root => {
+        const id = queue.enqueue(root, manifest, { at: 100, retryPolicy: { baseMs: 100, maxAttempts } });
+        const deadline = 10_100;
+        const before = spawn(process.execPath, [path.join(__dirname, "fixtures", "crash-validation-controller.js"), root, phase],
+            { stdio: ["ignore", "pipe", "inherit"] });
+        const closed = once(before, "close");
+        try {
+            const [marker] = await once(before.stdout, "data", { signal: AbortSignal.timeout(8000) });
+            assert.equal(String(marker).trim(), phase);
+            const [row] = queue.list(root);
+            assert.equal(row.status, "running");
+            assert.equal(row.leaseUntil, deadline);
+            assert.equal(Boolean(row.attempts[0].checkpoint), phase === "after-checkpoint");
+        } finally {
+            before.kill("SIGKILL");
+            await closed;
+        }
+        const at = (time) => {
+            fs.writeFileSync(path.join(root, "test-clock"), String(time));
+            const run = spawnSync(process.execPath, [...withoutWatcher, cli, root, "work-once"], { encoding: "utf8", timeout: 8000 });
+            assert.equal(run.status, 0, run.stderr || String(run.error));
+            return JSON.parse(run.stdout);
+        };
+        assert.equal(at(deadline - 1), null);
+        assert.equal(queue.list(root)[0].status, "running");
+        assert.equal(at(deadline), null);
+        if (phase === "after-claim" && maxAttempts === 1) {
+            const [failed] = queue.list(root);
+            assert.equal(failed.id, id);
+            assert.equal(failed.status, "failed");
+            assert.equal(failed.result, "max-attempts");
+            assert.deepEqual(failed.attempts.map(attempt => attempt.outcome), ["interrupted"]);
+            assert.equal(at(deadline + 1000), null);
+            return;
+        }
+        if (phase === "after-claim") {
+            const [retry] = queue.list(root);
+            assert.equal(retry.status, "queued");
+            assert.equal(retry.result, "interrupted");
+            assert.equal(retry.readyAt, deadline + 100);
+            assert.equal(at(deadline + 99), null);
+            assert.deepEqual(at(deadline + 100), { taskId: id, accepted: true });
+        }
+        const [entry] = queue.list(root);
+        assert.equal(entry.id, id);
+        assert.equal(entry.status, "completed");
+        assert.deepEqual(entry.attempts.map(attempt => attempt.outcome), phase === "after-claim" ? ["interrupted", "completed"] : ["recovered"]);
+        assert.equal(at(deadline + 1000), null);
+    }));
+}

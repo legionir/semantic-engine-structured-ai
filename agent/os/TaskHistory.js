@@ -7,6 +7,7 @@ const digestPattern = /^[a-f0-9]{64}$/;
 const attemptPattern = /^attempt-[a-f0-9-]{36,64}$/;
 const workerPattern = /^[a-z][a-z0-9-]{0,63}$/;
 const requestPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+const EVIDENCE_VERSION = 1;
 const outcomes = new Set(["running", "completed", "recovered", "interrupted", "worker-failed", "paused", "cancelled"]);
 
 function digestManifest(manifest) {
@@ -49,6 +50,20 @@ function validMetrics(metrics) {
     catch (error) { if (error.code !== "OS_INVALID_CONTRACT") throw error; return false; }
 }
 
+function checkpointMatches(proof, row, attempt) {
+    const binding = ["evidenceVersion", "taskId", "attemptId"];
+    // Prior v3 (and migrated v2) snapshots stored only nested digest evidence.
+    // Keep those records readable without inventing a version or binding.
+    if (!binding.some(key => Object.hasOwn(proof, key))) return true;
+    return binding.every(key => Object.hasOwn(proof, key)) && proof.evidenceVersion === EVIDENCE_VERSION &&
+        proof.taskId === row.id && proof.attemptId === attempt.id;
+}
+
+function evidenceFor(row, attempt, proof, at) {
+    return { evidenceVersion: EVIDENCE_VERSION, taskId: row.id, attemptId: attempt.id,
+        digest: proof.digest, at, ...(proof.metrics ? { metrics: { ...proof.metrics } } : {}) };
+}
+
 function validHistory(row) {
     if (!validReview(row)) return false;
     const { attempts, priorAttemptCount: prior } = row;
@@ -73,6 +88,7 @@ function validHistory(row) {
             expectedDigest ??= digestManifest(row.manifest);
             const proof = attempt.checkpoint;
             if (!proof || typeof proof.digest !== "string" || !digestPattern.test(proof.digest) || proof.digest !== expectedDigest || !validTime(proof.at) ||
+                ["interrupted", "worker-failed"].includes(attempt.outcome) || !checkpointMatches(proof, row, attempt) ||
                 (proof.metrics !== undefined && !validMetrics(proof.metrics))) return false;
         }
     }
@@ -95,4 +111,4 @@ function closeAttempt(row, at, outcome) {
     }
 }
 
-module.exports = { requestPattern, digestManifest, validTime, migrateRow, activeAttempt, validHistory, validMetrics, createAttempt, closeAttempt };
+module.exports = { requestPattern, digestManifest, validTime, migrateRow, activeAttempt, validHistory, validMetrics, evidenceFor, createAttempt, closeAttempt };

@@ -239,7 +239,7 @@ function checkpoint(root, id, token, proof, at) {
             throw error("OS_TASK_EVIDENCE_INVALID", "Worker evidence does not match the active task attempt.");
         }
         if (proof.metrics !== undefined && !history.validMetrics(proof.metrics)) throw error("OS_TASK_EVIDENCE_INVALID", "Worker measurements do not match the evidence contract.");
-        active.checkpoint ??= { digest: proof.digest, at: time, ...(proof.metrics ? { metrics: { ...proof.metrics } } : {}) };
+        active.checkpoint ??= history.evidenceFor(row, active, proof, time);
     });
 }
 
