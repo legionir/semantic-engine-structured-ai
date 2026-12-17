@@ -254,9 +254,17 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             const zoom = await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} button`)].find(button => button.textContent === "Zoom image"), {}, files);
             await zoom.asElement().click();
             assert.equal(await page.$eval(`${files} img`, image => image.style.width), "264px");
+            assert.equal(await page.$eval(`${files} a`, link => link.getAttribute("href")), `/console?project=${id}&open=files`);
             checked.push(id);
         }
         assert.deepEqual(checked, [ids[1], ids[0]]);
+        const handoff = await context.newPage();
+        try {
+            const address = '/console?project=prj-logbook&open=files';
+            await handoff.goto(base + address, { waitUntil: "load" });
+            await handoff.waitForSelector(".files-modal");
+            assert.equal(new URL(handoff.url()).searchParams.get("project"), ids[0]);
+        } finally { await handoff.close(); }
         if (fileImage) {
             await page.click('[aria-label="Maximize Logbook"]');
             await page.click('.os-window.is-active .os-project-activity summary');

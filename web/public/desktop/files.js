@@ -14,6 +14,9 @@ export function projectFiles(parent, projectId) {
     create(details, "summary", "Files preview");
     const status = create(details, "p", "Open to browse files for this project.");
     status.setAttribute("role", "status");
+    const fullFiles = create(details, "a", "Open full Files manager in Console");
+    fullFiles.href = `/console?${new URLSearchParams({ project: projectId, open: "files" })}`;
+    fullFiles.hidden = true;
     const filter = create(details, "input");
     filter.type = "search";
     filter.maxLength = 100;
@@ -68,9 +71,13 @@ export function projectFiles(parent, projectId) {
             if (request !== operation) return;
             if (typeof next.path !== "string" || !Array.isArray(next.entries)) throw new Error("Unavailable");
             current = next;
+            fullFiles.hidden = false;
             draw();
         } catch {
-            if (request === operation) status.textContent = "Files are unavailable here. Use the project's console if your session has file access.";
+            if (request === operation) {
+                fullFiles.hidden = true;
+                status.textContent = "Files are unavailable here. Use the project's console if your session has file access.";
+            }
         }
     }
 

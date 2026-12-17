@@ -117,6 +117,7 @@ module.exports = async function RunReplay({ test, console_ }) {
     await test("/console?open=… acts once and leaves the other parameters (review #21)", () => {
 
         assert.strictEqual(deepLink.deepLinkOf("?open=terminal"), "terminal");
+        assert.strictEqual(deepLink.deepLinkOf("?project=prj-a&open=files"), "files");
         assert.strictEqual(deepLink.deepLinkOf("?open=new-project"), "new-project");
         assert.strictEqual(deepLink.deepLinkOf("?open=new-task"), "new-task");
         assert.strictEqual(deepLink.deepLinkOf("?open=llm-settings"), "llm-settings", "Home's Connect a model (F1-2)");

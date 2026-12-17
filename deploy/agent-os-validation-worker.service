@@ -1,0 +1,31 @@
+# Optional Linux unit for the data-only Agent OS manifest validator.
+# Create /srv/structured-ai/agent-os as a private structured-ai-owned
+# directory first, and adapt the paths below to your installation.
+# This unit does not load the console's credential environment file.
+[Unit]
+Description=Agent OS manifest validation worker
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=structured-ai
+Group=structured-ai
+WorkingDirectory=/opt/structured-ai
+ExecStart=/usr/bin/node bin/agent-os-catalog.js /srv/structured-ai/agent-os worker
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=10
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/structured-ai/agent-os
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
