@@ -27,6 +27,8 @@ Browser -> console auth/routing -> POST /api/tasks or /api/projects/:id/tasks
 
 ## Persistence, restart, upgrade
 
+See the [persistence baseline](data-baseline.md) for the detailed collection map and restart, migration, backup and restore evidence.
+
 | Logical records | Existing persistence / source of truth |
 | --- | --- |
 | Project registry and project profile | Central workspace registry (`ProjectStore`, `Layout`) and per-project profile; project folders and runtime data roots are distinct. The registry is JSON and replaced atomically. |
