@@ -65,11 +65,12 @@ function loadModule(names) {
     return null;
 }
 
-async function bootApp(token) {
+async function bootApp(token, { seedDataHome } = {}) {
 
     const WS = fs.mkdtempSync(path.join(os.tmpdir(), "ui-gate-ws-"));
     const DH = fs.mkdtempSync(path.join(os.tmpdir(), "ui-gate-data-"));
     Object.assign(process.env, { TZ: "UTC", WORKSPACE_ROOT: WS, STRUCTURED_AI_DATA_HOME: DH, AGENT_VERBOSE: "0", AGENT_PRINT_FINAL: "0", AGENT_APPROVAL: "auto", RUN_SNAPSHOTS: "false" });
+    seedDataHome?.(DH);
     useTestModels();
 
     const model = http.createServer((req, res) => {

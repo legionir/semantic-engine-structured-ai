@@ -16,6 +16,8 @@ const { wavFixture, checkAudio, checkVideo } = require("./agent-os-media");
 const primary = "test-agent-os-fixture-primary-long";
 const limited = "test-agent-os-fixture-scoped-long";
 const ids = ["prj-logbook", "prj-calendar"];
+const fixtureJobs = [{ job_id: "a0000000-0000-4000-8000-000000000012", project_id: ids[0], status: "done" },
+    { job_id: "b0000000-0000-4000-8000-000000000034", project_id: ids[1], status: "planned" }];
 
 async function fixtures(base, widgetSource) {
     const widget = await fetch(`${base}/api/dashboard/widgets/example-note`, { method: "PUT", headers: {
@@ -126,6 +128,10 @@ async function desktop(browser, base, width, height, image) {
     await page.waitForFunction(() => document.querySelector(".os-project-agents li")?.textContent === "logbook-fixture");
     assert.deepEqual(await page.$$eval(".os-project-agents li", rows => rows.map(row => row.textContent)), ["logbook-fixture"]);
     await page.click(".os-project-agents summary");
+    await page.click(".os-project-jobs summary");
+    await page.waitForFunction(id => document.querySelector(".os-project-jobs li")?.textContent === `Done · ${id}`, {}, fixtureJobs[0].job_id);
+    assert.deepEqual(await page.$$eval(".os-project-jobs li", rows => rows.map(row => row.textContent)), [`Done · ${fixtureJobs[0].job_id}`]);
+    await page.click(".os-project-jobs summary");
     await page.click(".os-project-sessions summary");
     await page.waitForFunction(() => document.querySelector(".os-project-sessions [role='status']")?.textContent === "No saved sessions for this project.");
     await page.click(".os-project-sessions summary");
@@ -253,6 +259,18 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             assert.equal((await response).status(), 200);
             const panel = `${active} .os-project-activity [role="status"]`;
             await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes("0 queued"), {}, panel);
+            const jobs = `${active} .os-project-jobs`;
+            await page.click(`${jobs} summary`);
+            const expectedJob = fixtureJobs.find(row => row.project_id === id);
+            await page.waitForFunction((selector, job) => document.querySelector(`${selector} li`)?.textContent.endsWith(job), {}, jobs, expectedJob.job_id);
+            assert.equal(await page.$$eval(`${jobs} li`, rows => rows.length), 1);
+            if (fileImage && id === ids[0]) {
+                await page.click('[aria-label="Maximize Logbook"]');
+                await page.$eval(jobs, panel => panel.scrollIntoView({ block: "center" }));
+                await page.screenshot({ path: path.join(path.dirname(fileImage), "agent-os-jobs.png"), captureBeyondViewport: false });
+                await page.click('[aria-label="Restore Logbook"]');
+            }
+            await page.click(`${jobs} summary`);
             const memory = `${active} .os-project-memory`;
             await page.click(`${memory} summary`);
             await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes("Facts: 1"), {}, memory);
@@ -378,7 +396,10 @@ async function main([out]) {
     await new Promise(resolve => source.listen(0, "127.0.0.1", resolve));
     let app;
     try {
-        app = await bootApp(primary);
+        app = await bootApp(primary, { seedDataHome(home) {
+            fs.writeFileSync(path.join(home, "console-jobs.json"), JSON.stringify({ version: 1,
+                records: fixtureJobs.map(record => ({ ...record, finished_at: 1797525792000 })) }));
+        } });
         process.env.AGENT_OS_DECLARATIVE_CATALOG = store;
         process.env.AGENT_OS_ENABLE_NOTES = "1";
         const meta = { actor: "fixture", correlationId: "browser-card" };

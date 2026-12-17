@@ -49,6 +49,14 @@ module.exports = async function ProjectRunsRoutes(shared, request, project) {
     const projectAccess = RunProjectAccess.fromClaims(request.claims, projectId);
     const jobs = jobsFor(shared);
     const jobMatch = /^\/jobs\/([a-f0-9-]{36})$/.exec(suffix);
+    if (suffix === "/jobs" && req.method === "GET") {
+        requireAccess(projectId, "project:read");
+        requireRecord(projectId);
+        await jobs.flush();
+        sendJson(res, 200, jobs.view(projectId));
+        return true;
+    }
+
     if (jobMatch && req.method === "GET") {
         requireAccess(projectId, "project:read");
         requireRecord(projectId);

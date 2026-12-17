@@ -50,6 +50,7 @@
 .os-window.is-max .os-resize { display: none; }
 .os-project-activity, .os-project-files, .os-project-directory { margin-top: var(--sp-2); }
 .os-project-activity summary, .os-project-files summary, .os-project-directory summary { cursor: pointer; width: max-content; min-height: 32px; }
+.os-project-jobs li { overflow-wrap: anywhere; }
 .os-project-activity ul, .os-project-files ul { padding-inline-start: var(--sp-5); }
 .os-project-activity button, .os-project-files button, .os-project-directory button { padding-inline: var(--sp-2); }
 .os-project-files > a { display: block; margin-block: var(--sp-2); }

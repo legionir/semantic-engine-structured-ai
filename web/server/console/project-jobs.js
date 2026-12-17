@@ -8,6 +8,8 @@ const core = require("../../../agent");
 const MAX_TRACKED = 4096;
 const MAX_PENDING_ADMISSIONS = 64;
 const terminal = new Set(["done", "failed", "cancelled", "planned"]);
+const displayStatuses = new Set([...terminal, "queued", "running"]);
+const viewLimit = 20;
 const stores = new WeakMap();
 
 function jobFile(shared) {
@@ -113,6 +115,16 @@ function jobsFor(shared) {
             if (!job || job.project_id !== projectId) return null;
             const { finished_at, ...view } = job;
             return view;
+        },
+        view(projectId) {
+            const rows = [];
+            const matching = [...records.values()].reverse();
+            for (const job of matching) {
+                if (job.project_id !== projectId || !displayStatuses.has(job.status) || typeof job.job_id !== "string" || !/^[a-f0-9-]{36}$/.test(job.job_id)) continue;
+                rows.push({ project_id: projectId, job_id: job.job_id, status: job.status });
+                if (rows.length > viewLimit) break;
+            }
+            return { project_id: projectId, jobs: rows.slice(0, viewLimit), truncated: rows.length > viewLimit };
         },
         finishRecovery(restored) {
             const next = new Map(records);

@@ -58,6 +58,7 @@ const ROUTES = Object.freeze([
     ["POST", "/api/projects/:projectId/chat"],
     ["POST", "/api/projects/:projectId/tasks"],
     ["GET", "/api/projects/:projectId/jobs/:jobId"],
+    ["GET", "/api/projects/:projectId/jobs"],
     ["GET", "/api/projects/:projectId/metrics"],
     ["GET", "/api/projects/:projectId/usage"],
     ["GET", "/api/projects/:projectId/health"],

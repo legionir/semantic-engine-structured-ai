@@ -85,6 +85,7 @@ async function checkVideo({ page, files, clickFile, fileImage }) {
     }, {}, video);
     if (fileImage) {
         await page.click('[aria-label="Maximize Logbook"]');
+        await page.$eval(".os-window.is-active .os-project-activity", panel => { panel.open = false; });
         await page.$eval(video, node => {
             const pane = node.closest(".os-pane");
             pane.scrollTop += node.getBoundingClientRect().top - pane.getBoundingClientRect().top - 70;
@@ -95,8 +96,9 @@ async function checkVideo({ page, files, clickFile, fileImage }) {
             const pane = el.closest(".os-pane").getBoundingClientRect();
             return video.top >= pane.top && video.bottom <= pane.bottom;
         }, {}, video);
-        await page.screenshot({ path: path.join(path.dirname(fileImage), "agent-os-video.png"), fullPage: true });
+        await page.screenshot({ path: path.join(path.dirname(fileImage), "agent-os-video.png"), captureBeyondViewport: false });
         await page.click('[aria-label="Restore Logbook"]');
+        await page.$eval(".os-window.is-active .os-project-activity", panel => { panel.open = true; });
     }
     await clickFile("preview.jpg");
     assert.equal(await page.evaluate(url => window.revokedPreviewUrls.includes(url), before.src), true);
