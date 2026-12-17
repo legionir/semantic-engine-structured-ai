@@ -13,6 +13,7 @@ const consumer = require("../../docs/agent-os/example-service-card.json");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
 const { wavFixture, checkAudio, checkVideo } = require("./agent-os-media");
 const { checkShortcuts } = require("./agent-os-shortcuts");
+const { checkEditor } = require("./agent-os-editor");
 
 const primary = "test-agent-os-fixture-primary-long";
 const limited = "test-agent-os-fixture-scoped-long";
@@ -298,6 +299,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             await clickFile("sample.txt");
             await page.waitForFunction((selector, expected) => document.querySelector(`${selector} pre`)?.textContent === expected, {}, files,
                 id === ids[0] ? "Logbook fixture text" : "Calendar fixture text");
+            if (id === ids[0]) await checkEditor(context, base, id, ids[1], await page.$eval(`${files} .os-file-content a`, link => link.getAttribute("href")), fileImage && path.dirname(fileImage));
             const audioUrl = await checkAudio({ page, files, clickFile, fileImage, isLogbook: id === ids[0], reopen: () => page.click(`#os-projects button:nth-child(${index + 1})`) });
             await clickFile("unavailable.png");
             assert.equal(await page.evaluate(url => window.revokedPreviewUrls.includes(url), audioUrl), true);

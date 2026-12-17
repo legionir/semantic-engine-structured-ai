@@ -147,6 +147,12 @@ export function projectFiles(parent, projectId) {
             output.textContent = typeof data.content === "string"
                 ? `${data.content.slice(0, 24000)}${data.content.length > 24000 ? "\n[Preview clipped]" : ""}`
                 : "This file does not have a text preview here.";
+            if (typeof data.content === "string" && data.path === row.path && !data.binary && !data.too_large) {
+                const editor = create(preview, "a", "Open this file in the Console editor");
+                editor.href = `/console?${new URLSearchParams({ project: projectId, open: "project-text", file: row.path })}`;
+                editor.target = "_blank";
+                editor.rel = "noopener";
+            }
             showPreview();
         } catch {
             if (request === operation) { preview.textContent = "Text preview unavailable."; showPreview(); }
