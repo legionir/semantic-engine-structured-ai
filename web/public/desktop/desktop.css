@@ -135,3 +135,5 @@
   .os-title { cursor: auto; touch-action: auto; }
   .os-blank { margin: var(--sp-5); }
 }
+
+.os-project-setting-values { overflow-wrap: anywhere; }

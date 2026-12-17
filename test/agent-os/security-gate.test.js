@@ -39,7 +39,7 @@ async function expect(response, status) {
 test("a project reader cannot read another project or operator-only projections", async ({ call }) => {
     const own = await expect(call(`/api/projects/${first}/desktop-summary`, { token: limited }), 200);
     assert.equal(own.project_id, first);
-    for (const route of ["desktop-summary", "jobs", "agents", "memory-summary"]) {
+    for (const route of ["desktop-summary", "configuration-summary", "jobs", "agents", "memory-summary"]) {
         const blocked = await expect(call(`/api/projects/${second}/${route}`, { token: limited }), 403);
         assert.doesNotMatch(JSON.stringify(blocked), /private-sibling-fixture-marker/);
     }

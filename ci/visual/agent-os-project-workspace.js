@@ -16,6 +16,15 @@ async function checkProjectWorkspace(browser, base, token, out, { limited, ids }
         return (await response.json()).project;
     };
     const originalB = await read(b);
+    const runtime = require("../../agent/agent");
+    for (const [id, iterations] of [[a, 28], [b, 44]]) {
+        const record = await read(id);
+        const { dataRoot } = runtime.projects.createProjectContext(record);
+        fs.mkdirSync(dataRoot, { recursive: true });
+        fs.writeFileSync(path.join(dataRoot, "project.json"), JSON.stringify({ version: "1", settings: {
+            MAX_ITERATIONS: iterations, AGENT_API_KEY: "private-visual-config-fixture"
+        } }));
+    }
     const context = await browser.createBrowserContext();
     const scoped = await browser.createBrowserContext();
     try {
@@ -33,6 +42,9 @@ async function checkProjectWorkspace(browser, base, token, out, { limited, ids }
         const calendar = await openProject(page, "Calendar");
         await page.click(`${calendar} .os-project-agents summary`);
         await page.waitForFunction(selector => document.querySelector(`${selector} .os-project-agents li`)?.textContent === "calendar-fixture", {}, calendar);
+        await page.click(`${calendar} .os-project-settings summary`);
+        await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} .os-project-setting-values li`)].some(li => li.textContent === "Max iterations: 44 (Project)"), {}, calendar);
+        await page.click(`${calendar} .os-project-settings summary`);
         const logbook = await openProject(page, "Logbook");
         assert.equal(await page.$$(".os-project-workspace").then(nodes => nodes.length), 2);
         assert.deepEqual(await page.$$eval(`${logbook} summary`, nodes => nodes.map(node => node.textContent)), ["Files preview", "Project agents", "Tasks and tracked Console jobs", "Saved sessions", "Git", "Recent activity", "Project memory summary", "Settings"]);
@@ -45,6 +57,8 @@ async function checkProjectWorkspace(browser, base, token, out, { limited, ids }
         await page.click(`${logbook} .os-project-git summary`);
         assert.match(await page.$eval(`${logbook} .os-project-git p`, node => node.textContent), /logbook-fixture/);
         await page.click(`${logbook} .os-project-settings summary`);
+        await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} .os-project-setting-values li`)].some(li => li.textContent === "Max iterations: 28 (Project)"), {}, logbook);
+        assert.doesNotMatch(await page.$eval(`${logbook} .os-project-settings`, node => node.textContent), /private-visual-config-fixture|AGENT_API_KEY/);
 
         const href = (selector, target = logbook) => page.$eval(`${target} ${selector}`, link => link.getAttribute("href"));
         assert.equal(await href("header a:nth-of-type(1)"), `/console?project=${a}`);
@@ -60,6 +74,8 @@ async function checkProjectWorkspace(browser, base, token, out, { limited, ids }
             await page.click('[aria-label="Maximize Logbook"]');
             await page.$eval(`${logbook} header`, node => node.scrollIntoView({ block: "start" }));
             await page.screenshot({ path: path.join(out, "agent-os-project-workspace.png"), captureBeyondViewport: false });
+            await page.$eval(`${logbook} .os-project-settings`, node => node.scrollIntoView({ block: "center" }));
+            await page.screenshot({ path: path.join(out, "agent-os-project-tuning.png"), captureBeyondViewport: false });
         }
 
         // Put the other project in Console's remembered state first. Use the
@@ -89,6 +105,8 @@ async function checkProjectWorkspace(browser, base, token, out, { limited, ids }
         const scopeSelector = await openProject(restricted, "Logbook fixture renamed");
         assert.deepEqual(await restricted.$$eval("#os-projects .os-project-open", nodes => nodes.map(node => node.textContent)), ["Logbook fixture renamed"]);
         await restricted.click(`${scopeSelector} .os-project-settings summary`);
+        await restricted.waitForFunction(selector => document.querySelector(`${selector} .os-project-settings [role=status]`)?.textContent.includes("admin console session"), {}, scopeSelector);
+        assert.equal(await restricted.$$eval(`${scopeSelector} .os-project-setting-values li`, rows => rows.length), 0);
         assert.equal(await restricted.$eval(`${scopeSelector} .os-project-settings a`, link => link.getAttribute("href")), `/projects/${a}?tab=settings`);
         const restrictedAuth = { authorization: `Bearer ${limited}`, "content-type": "application/json" };
         assert.equal((await fetch(`${base}/api/projects/${b}`, { headers: restrictedAuth })).status, 403);

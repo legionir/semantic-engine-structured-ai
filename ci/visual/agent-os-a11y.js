@@ -42,7 +42,7 @@ async function main([out]) {
         browser = await harness.launch(puppeteer, executable);
         for (const theme of ["light", "dark"]) {
             for (const width of [360, 1280]) {
-                for (const surface of ["System", "Notifications"]) {
+                for (const surface of ["System", "Notifications", "Project tuning"]) {
                     const context = await browser.createBrowserContext();
                     try {
                         const page = await context.newPage();
@@ -54,12 +54,22 @@ async function main([out]) {
                             await page.click(".os-notice-health summary");
                             await page.waitForSelector(".os-notice-health time");
                         }
+                        if (surface === "Project tuning") {
+                            await page.click('[aria-label="Close System"]');
+                            await page.click("#os-projects .os-project-open");
+                            await page.click(".os-project-settings summary");
+                            await page.waitForSelector(".os-project-setting-values li");
+                        }
                         await page.evaluate(source);
                         const axe = await page.evaluate(async () => {
                             const report = await window.axe.run(document, { resultTypes: ["violations"] });
                             return report.violations.map(item => ({ id: item.id, impact: item.impact, targets: item.nodes.map(node => node.target.join(" ")) }));
                         });
                         let zoom;
+                        if (out && width === 360 && surface === "Project tuning" && theme === "light") {
+                            await page.$eval(".os-project-settings", node => node.scrollIntoView({ block: "center" }));
+                            await page.screenshot({ path: path.join(path.dirname(out), "agent-os-project-tuning-360.png"), captureBeyondViewport: false });
+                        }
                         if (width === 360) {
                             await page.evaluate(scaleText, 2);
                             await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -76,8 +86,8 @@ async function main([out]) {
         fs.rmSync(root, { recursive: true, force: true });
     }
     for (const caseResult of results) console.log(JSON.stringify(caseResult));
-    if (out) fs.writeFileSync(out, JSON.stringify({ scope: "Desktop launcher, virtual desktop controls, System and Notifications windows", results }, null, 2) + "\n");
-    assert.equal(results.length, 8);
+    if (out) fs.writeFileSync(out, JSON.stringify({ scope: "Desktop launcher, virtual desktop controls, System, Notifications and Project tuning", results }, null, 2) + "\n");
+    assert.equal(results.length, 12);
     for (const { axe, zoom } of results) {
         assert.equal(axe.filter(item => ["serious", "critical"].includes(item.impact)).length, 0);
         if (zoom) assert.equal((zoom.hOverflow ? 1 : 0) + zoom.offRight.length + zoom.clipped.length, 0);

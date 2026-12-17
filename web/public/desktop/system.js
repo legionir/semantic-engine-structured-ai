@@ -68,7 +68,7 @@ export function systemPane(pane) {
     refresh.type = "button";
     refresh.textContent = "Refresh health";
     const settings = document.createElement("p");
-    settings.textContent = "Change theme from the Desktop bar. To edit settings, use the existing Console.";
+    settings.textContent = "This view shows Global settings only. For an effective project value, open that workspace's Settings. Use the Console to edit Global settings.";
     const link = document.createElement("a");
     link.href = "/console";
     link.textContent = "Open console";

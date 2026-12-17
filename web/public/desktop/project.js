@@ -2,6 +2,7 @@ import { apiFetch } from "../app/auth-transport.js";
 import { projectFiles } from "./files.js";
 import { projectDirectory } from "./project-directory.js";
 import { projectMemory } from "./project-memory.js";
+import { projectSettings } from "./project-settings.js";
 
 const statuses = { idle: "Idle", running: "Running", complete: "Complete", completed: "Complete", done: "Complete", error: "Error", failed: "Failed", paused: "Paused", planned: "Planned", cancelled: "Canceled" };
 const activity = new Map([
@@ -132,5 +133,6 @@ export function projectPane(pane, app, pinActivity) {
     const settings = section(workspace, "settings", "Settings");
     add(settings, "p", "The Console applies your existing project permissions to settings.");
     handoff(settings, "Open project settings in Console", dashboard("settings"));
+    projectSettings(settings, id, signal);
     return { hide: files.hide, dispose: () => { controller.abort(); files.dispose(); } };
 }

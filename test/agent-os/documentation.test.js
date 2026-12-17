@@ -19,7 +19,7 @@ function routeKeys(routes) {
 }
 
 test("every new Agent OS route is indexed and has a documented contract", () => {
-    const projectSurface = new Set(["desktop-summary", "agents", "jobs", "memory-summary"]);
+    const projectSurface = new Set(["desktop-summary", "agents", "jobs", "memory-summary", "configuration-summary"]);
     const shipped = ROUTES.map(({ method, path: route }) => [method, route]).filter(([method, route]) => route.startsWith("/api/agent-os/v1/") || (
         method === "GET" && route.startsWith("/api/projects/:projectId/") && projectSurface.has(route.split("/").at(-1))
     ));

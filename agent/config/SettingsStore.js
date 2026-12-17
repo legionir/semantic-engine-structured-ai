@@ -143,14 +143,11 @@ function useInvocation(values) {
 
 const resolutionLayer = { default: "system", environment: "global", override: "global", project: "project", session: "session" };
 
-function explainConfiguration(project, session) {
-    loadOverrides();
-    const layers = { project: toDiagnosticProject(project), session: toSession(session) };
+function explain(read) {
     return diagnosticKeys.map(key => {
         try {
-            const { value, source } = resolve(key, overrides, process.env, layers);
+            const { value, source, definition } = read(key);
             // Persisted legacy Global overrides are not necessarily typed.
-            const definition = definitionOf(key);
             if (typeof value !== definition.type || scopedValue(key, value) === undefined) {
                 return { key, source, invalid: true };
             }
@@ -159,6 +156,16 @@ function explainConfiguration(project, session) {
             return { key, invalid: true }; // No raw invalid environment value.
         }
     });
+}
+
+function explainConfiguration(project, session) {
+    loadOverrides();
+    const layers = { project: toDiagnosticProject(project), session: toSession(session) };
+    return explain(key => resolve(key, overrides, process.env, layers));
+}
+
+function explainActiveConfiguration() {
+    return explain(activeSetting);
 }
 
 
@@ -323,6 +330,7 @@ module.exports = {
     withProjectSettings,
     useInvocation,
     explainConfiguration,
+    explainActiveConfiguration,
     definitionOf,
     definitions: DEFINITIONS,
     maskSecret

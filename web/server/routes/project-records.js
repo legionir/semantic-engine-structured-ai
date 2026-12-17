@@ -217,6 +217,25 @@ module.exports = async function ProjectRecordsRoutes(shared, request, project) {
         return true;
     }
 
+    if (suffix === "/configuration-summary" && req.method === "GET") {
+        if (request.requireAdmin()) return true;
+        requireAccess(projectId, "project:read");
+        const record = requireRecord(projectId);
+        if (request.url.search) {
+            sendJson(res, 400, { schemaVersion: 1, code: "OS_CONFIGURATION_QUERY", error: "This route does not take a query string." });
+            return true;
+        }
+        try {
+            const context = runtime.projects.createProjectContext(record);
+            const settings = runtime.runWithProject(context, () => runtime.settings.explainActiveConfiguration());
+            sendJson(res, 200, { schemaVersion: 1, project_id: record.id, settings });
+        } catch {
+            shared.logs?.warn("agent-os", "The project configuration summary is unavailable.");
+            sendJson(res, 503, { schemaVersion: 1, code: "OS_CONFIGURATION_UNAVAILABLE", error: "The project configuration summary is unavailable." });
+        }
+        return true;
+    }
+
     if (suffix === "/desktop-summary" && req.method === "GET") {
         requireAccess(projectId, "project:read");
         requireRecord(projectId);

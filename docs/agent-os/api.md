@@ -31,6 +31,7 @@ All paths below start with `/api/projects/:projectId/`. There is no all-project 
 
 | Read | Required access | Fields |
 | --- | --- | --- |
+| `configuration-summary` | Console admin and exact registered project | `{schemaVersion: 1, project_id, settings}`. Five allowlisted tuning rows with `key`, typed `value`, effective `source` and precedence `layer`, or `key`, `invalid: true` and optional source. No paths, raw invalid input, other projects or secrets. GET only; query strings return `400 OS_CONFIGURATION_QUERY`. |
 | `desktop-summary` | Exact `project:read` | Current status, queued/active/approval counts and up to 20 recent allowed event rows, each from that project only. Rows have type, time, source and a response-local ordinal. Actor is optional and only comes from a named approval requester; task text, arguments and original events are not sent. |
 | `agents` | Exact `project:read` | Agent names only. No profile, prompt, tools or write surface in this view. |
 | `jobs` | Exact `project:read` | Up to 20 tracked Console jobs, newest admitted first, with ID/status and a truncation indicator. Does not show prompts, errors, raw run IDs or the separate preview Worker. |
@@ -51,7 +52,7 @@ With `AGENT_OS_LEGACY_WIDGET_ADAPTER=0`, the tagged listing returns `enabled: fa
 
 ## QA-002: contract gate on the shipped API surface
 
-The Agent OS plan adds 12 HTTP method/path pairs. `test/web/routes.test.js` checks the exact route inventory, including the routes that predate Agent OS. Contract fixtures exercise the actual HTTP server with isolated local data, not only UI visibility:
+The Agent OS plan adds 13 HTTP method/path pairs. `test/web/routes.test.js` checks the exact route inventory, including the routes that predate Agent OS. Contract fixtures exercise the actual HTTP server with isolated local data, not only UI visibility:
 
 | Surface | Exact fixture under `test/agent-os/` |
 | --- | --- |
@@ -61,6 +62,7 @@ The Agent OS plan adds 12 HTTP method/path pairs. `test/web/routes.test.js` chec
 | `GET notes`, `PUT notes` | `notes-api.test.js` |
 | `GET owner-desktop`, `PUT owner-desktop` | `owner-desktop-api.test.js` |
 | `GET desktop-summary`, `GET agents` (exact project) | `project-summary-api.test.js` |
+| `GET configuration-summary` (exact project, admin) | `project-configuration-api.test.js` |
 | `GET jobs` (exact project) | `jobs-api.test.js` |
 | `GET memory-summary` (exact project, admin) | `memory-api.test.js` |
 

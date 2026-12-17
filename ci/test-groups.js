@@ -30,6 +30,7 @@ const GROUPS = [
             "test/agent-os/headless.test.js",
             "test/agent-os/notes-api.test.js",
             "test/agent-os/memory-api.test.js",
+            "test/agent-os/project-configuration-api.test.js",
             "test/agent-os/system-api.test.js",
             "test/agent-os/jobs-api.test.js",
             "test/agent-os/project-summary-api.test.js",
