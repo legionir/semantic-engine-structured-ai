@@ -24,6 +24,8 @@ The card's body is plain text. Neither `runtime.entry` nor text is a URL, comman
 
 The **Widgets** window adapts the existing dashboard store without moving or editing any widget. Text widgets display directly; request data explicitly with **Load values**. It calls the existing same-origin Dashboard API, preserving its source policy and filtering. The window does not subscribe, poll, or fetch sources automatically; widget management stays on Home.
 
+The **Notifications** window reads recent events for one selected accessible project, deduplicates matching recent entries, and links to that project. This is a read-only view of the existing event snapshot; it does not subscribe, acknowledge approvals, or retain new history.
+
 ### API and events
 
 `GET /api/agent-os/v1/cards?offset=0&limit=20` is available when the server process is configured above. The default limit is 20, maximum 50. A success returns `{schemaVersion: 1, cards: [{id, name, version, body}], nextOffset, notesEnabled}`, where `nextOffset` is null at the end. The browser SDK module `web/public/desktop/sdk.js` exposes `OS.app.cards(offset)` through the existing authenticated transport. This contract is read-only, uses `Cache-Control: no-store`, and does not provide runtime storage or general internal API access.

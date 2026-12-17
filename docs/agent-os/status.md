@@ -37,7 +37,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | DESK-403 | Partial | Window pin shortcuts can be added and removed independently of app closing; no dedicated sorted desktop icons or account-level shortcut repository. |
 | DESK-404 | Partial | Open windows can focus/minimize/restore/close; pins are independent and built-in pins survive same-tab reload. |
 | DESK-405 | Partial | Authorized project/built-in/card launcher search; broader registry, categories and disabled/version states missing. Card results are loaded a page at a time. |
-| DESK-406 | Partial | Quick theme setting via existing browser preference; no Notification Center. |
+| DESK-406 | Partial | Quick theme and a scoped, read-only recent project Notification view with deduplication, timestamps and project links. No cross-project live alerts or durable history. |
 | DESK-407 | Partial | Up to six virtual desktops, moving windows and returning windows from deleted desktops. Same-tab reload preserves built-in layouts only; no user-backed remote store. |
 | WIDGET-501 | Partial | Read-only adapter for existing widget definitions, text, and explicit value loading under the original source policy; no live polling, edits or migration. |
 | WIDGET-502 | Open | Widget manifest type exists, not conversion of live widgets/data sources. |

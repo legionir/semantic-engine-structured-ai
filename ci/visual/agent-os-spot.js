@@ -48,7 +48,30 @@ async function desktop(browser, base, width, height, image) {
     await page.waitForSelector("#os-projects button");
     assert.deepEqual(await page.$$eval("#os-projects button", nodes => nodes.map(node => node.textContent)), ["Logbook"]);
     assert.equal(new URL(page.url()).searchParams.has("token"), false);
-    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets"]);
+    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets", "Notifications"]);
+    await page.click("#os-apps button:last-child");
+    await page.waitForSelector(".os-notice-center select");
+    assert.deepEqual(await page.$$eval(".os-notice-center option", nodes => nodes.map(node => node.textContent)), ["Choose project", "Logbook"]);
+    await page.select(".os-notice-center select", ids[0]);
+    await page.click(".os-notice-center button");
+    await page.waitForFunction(() => document.querySelector(".os-notice-center [role='status']")?.textContent === "No recent notifications for this project.");
+    const populateNoticeFixture = request => {
+        if (request.url() !== `${base}/api/projects/${ids[0]}/state`) return request.continue();
+        const notice = { type: "run:end", at: 1797525792000, project_id: ids[0], seq: 1 };
+        return request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ project: { id: ids[0] }, events: [
+            notice, notice, { ...notice, type: "approval:request", project_id: ids[1], seq: 2 }
+        ] }) });
+    };
+    await page.setRequestInterception(true);
+    page.on("request", populateNoticeFixture);
+    await page.click(".os-notice-center button");
+    await page.waitForFunction(() => document.querySelector(".os-notice-center li")?.textContent.startsWith("Run finished"));
+    assert.equal(await page.$$eval(".os-notice-center li", rows => rows.length), 1);
+    assert.equal(await page.$eval(".os-notice-center li a", link => link.getAttribute("href")), "/console?project=prj-logbook");
+    if (image && width >= 700) await page.screenshot({ path: path.join(path.dirname(image), "agent-os-notifications.png"), fullPage: true });
+    await page.setRequestInterception(false);
+    page.off("request", populateNoticeFixture);
+    await page.click('[aria-label="Close Notifications"]');
     const initialTheme = await page.$eval("#os-theme", node => node.getAttribute("aria-label"));
     await page.click("#os-theme");
     assert.notEqual(await page.$eval("#os-theme", node => node.getAttribute("aria-label")), initialTheme);
@@ -220,7 +243,7 @@ async function main([out]) {
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, search, cards, private Notes, legacy widgets, project activity and file previews, windows, pins, spaces, reload, keyboard and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity and file previews, windows, pins, spaces, reload, keyboard and phone layout passed.");
     } finally {
         if (app) await app.close();
         await new Promise(resolve => source.close(resolve));

@@ -1,0 +1,71 @@
+import { apiFetch } from "../app/auth-transport.js";
+
+const labels = new Map([
+    ["approval:request", "Approval requested"], ["approval:resolved", "Approval resolved"],
+    ["run:error", "Run stopped with an error"], ["run:end", "Run finished"],
+    ["plan:step_synced", "Plan updated"]
+]);
+
+function add(parent, tag, value) {
+    const node = document.createElement(tag);
+    if (value) node.textContent = value;
+    parent.append(node);
+    return node;
+}
+
+export function notificationsPane(pane, projects) {
+    const shell = add(pane, "section");
+    shell.className = "os-notice-center";
+    add(shell, "p", "Read recent notifications for a project you can access. This view does not change approvals or tasks.");
+    const select = add(shell, "select");
+    select.setAttribute("aria-label", "Notification project");
+    select.append(new Option("Choose project", ""), ...projects.map(project => new Option(project.title, project.projectId)));
+    const refresh = add(shell, "button", "Load notifications");
+    refresh.type = "button";
+    refresh.disabled = true;
+    const status = add(shell, "p", projects.length ? "Choose a project to see recent notifications." : "No projects for this session.");
+    status.setAttribute("role", "status");
+    const list = add(shell, "ol");
+    let counter = 0;
+    select.onchange = () => {
+        counter++;
+        list.replaceChildren();
+        refresh.disabled = !select.value;
+        status.textContent = select.value ? "Select Load notifications." : "Choose a project to see recent notifications.";
+    };
+    refresh.onclick = async () => {
+        const id = select.value;
+        if (!projects.some(item => item.projectId === id)) return;
+        const request = ++counter;
+        refresh.disabled = true;
+        list.replaceChildren();
+        status.textContent = "Loading notifications…";
+        try {
+            const res = await apiFetch(`/api/projects/${encodeURIComponent(id)}/state`, {
+                cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000)
+            });
+            if (!res.ok) throw new Error("Unavailable");
+            const data = await res.json();
+            if (request !== counter) return;
+            if (data?.project?.id !== id) throw new Error("Unavailable");
+            const seen = new Set();
+            for (const item of (Array.isArray(data.events) ? data.events : []).slice(-200).reverse()) {
+                if (item?.project_id !== id || !labels.has(item.type) || !Number.isSafeInteger(item.at)) continue;
+                const at = new Date(item.at);
+                if (Number.isNaN(at.valueOf())) continue;
+                const key = `${item.type}:${item.seq ?? item.at}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                const row = add(list, "li", `${labels.get(item.type)} · ${at.toLocaleString()} `);
+                const link = add(row, "a", "Open project");
+                link.href = `/console?project=${encodeURIComponent(id)}`;
+                if (seen.size >= 20) break;
+            }
+            status.textContent = seen.size ? "Recent notifications for the selected project." : "No recent notifications for this project.";
+        } catch {
+            if (request === counter) status.textContent = "Notifications for this project are unavailable.";
+        } finally {
+            if (request === counter) refresh.disabled = false;
+        }
+    };
+}
