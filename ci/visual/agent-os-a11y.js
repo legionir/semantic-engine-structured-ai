@@ -1,0 +1,76 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const harness = require("./harness");
+const { scaleText, layoutFindings } = require("./zoom-check");
+const catalog = require("../../agent/os/Catalog");
+const manifest = require("../../docs/agent-os/example-card.json");
+const token = "agent-os-axe-test-fixture-only";
+
+async function prepare(page, base, theme, width) {
+    await page.evaluateOnNewDocument(value => localStorage.setItem("structured-ai-theme", value), theme);
+    await page.setViewport({ width, height: 820, isMobile: width < 640, hasTouch: width < 640, deviceScaleFactor: 1 });
+    await page.goto(`${base}/desktop.html?token=${token}`, { waitUntil: "load" });
+    await page.waitForSelector("#os-cards button");
+    await page.waitForSelector("#os-projects button");
+    assert.equal(await page.$eval("html", node => node.dataset.theme), theme);
+    await page.click("#os-apps button:nth-child(5)");
+    await page.waitForFunction(() => document.querySelector(".os-window.is-active .os-pane > [role='status']")?.textContent.startsWith("Health:"));
+    await page.click(".os-system-details summary");
+    await page.waitForSelector(".os-system-details li");
+}
+
+async function main([out]) {
+    const puppeteer = harness.loadModule(["puppeteer-core"]);
+    const executable = harness.findBrowser();
+    const { source } = require("axe-core");
+    assert.ok(puppeteer && executable, "Requires the accessibility CI job's Chrome, puppeteer-core and axe-core");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-a11y-"));
+    const results = [];
+    let app, browser;
+    try {
+        process.env.AGENT_OS_DECLARATIVE_CATALOG = root;
+        catalog.register(root, manifest, { actor: "fixture", correlationId: "a11y-smoke" });
+        app = await harness.bootApp(token, { seedDataHome(home) { process.env.PROJECTS_ROOT = path.join(home, "fixture-projects"); } });
+        const fixture = await fetch(`${app.base}/api/projects`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+            body: JSON.stringify({ id: "prj-fixture-a11y", name: "Sample project", folder: "sample", createIfMissing: true, autoStart: false }) });
+        assert.equal(fixture.status, 201, await fixture.text());
+        browser = await harness.launch(puppeteer, executable);
+        for (const theme of ["light", "dark"]) {
+            for (const width of [360, 1280]) {
+                const context = await browser.createBrowserContext();
+                try {
+                    const page = await context.newPage();
+                    await prepare(page, app.base, theme, width);
+                    await page.evaluate(source);
+                    const axe = await page.evaluate(async () => {
+                        const report = await window.axe.run(document, { resultTypes: ["violations"] });
+                        return report.violations.map(item => ({ id: item.id, impact: item.impact, targets: item.nodes.map(node => node.target.join(" ")) }));
+                    });
+                    let zoom;
+                    if (width === 360) {
+                        await page.evaluate(scaleText, 2);
+                        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+                        zoom = await page.evaluate(layoutFindings);
+                    }
+                    results.push({ theme, width, axe, ...(zoom ? { zoom } : {}) });
+                } finally { await context.close(); }
+            }
+        }
+    } finally {
+        if (browser) await browser.close();
+        if (app) await app.close();
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+    for (const caseResult of results) console.log(JSON.stringify(caseResult));
+    if (out) fs.writeFileSync(out, JSON.stringify({ scope: "Desktop launcher and System window", results }, null, 2) + "\n");
+    assert.equal(results.length, 4);
+    for (const { axe, zoom } of results) {
+        assert.equal(axe.filter(item => ["serious", "critical"].includes(item.impact)).length, 0);
+        if (zoom) assert.equal((zoom.hOverflow ? 1 : 0) + zoom.offRight.length + zoom.clipped.length, 0);
+    }
+}
+main(process.argv.slice(2)).catch(error => { console.error(error); process.exitCode = 1; });
