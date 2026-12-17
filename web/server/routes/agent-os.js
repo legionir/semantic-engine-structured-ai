@@ -66,10 +66,11 @@ module.exports = async function agentOsRoutes(ctx, request) {
     const isCards = pathname === "/api/agent-os/v1/cards" && req.method === "GET";
     const isHistory = pathname === "/api/agent-os/v1/package-history" && req.method === "GET";
     const isSystem = pathname === "/api/agent-os/v1/system" && req.method === "GET";
-    if (!isCards && !isNotes && !isSystem && !isHistory) return false;
+    const isValidation = pathname === "/api/agent-os/v1/validation-status" && req.method === "GET";
+    if (!isCards && !isNotes && !isSystem && !isHistory && !isValidation) return false;
     const reply = (status, code, error) => sendJson(res, status, { schemaVersion: 1, code, error });
     if (!core.ConsoleAuth.authorizeAdmin(claims).ok) {
-        const code = isSystem ? "OS_SYSTEM_FORBIDDEN" : isNotes ? "OS_NOTES_FORBIDDEN" : "OS_CATALOG_FORBIDDEN";
+        const code = isValidation ? "OS_VALIDATION_FORBIDDEN" : isSystem ? "OS_SYSTEM_FORBIDDEN" : isNotes ? "OS_NOTES_FORBIDDEN" : "OS_CATALOG_FORBIDDEN";
         reply(403, code, "An admin console session is required.");
         return true;
     }
@@ -86,6 +87,15 @@ module.exports = async function agentOsRoutes(ctx, request) {
         } catch (error) {
             core.LogStore.logs.warn("agent-os", `Could not read package history (${error.code || error.name}).`);
             reply(503, "OS_PACKAGE_HISTORY_UNAVAILABLE", "The package history could not be opened.");
+        }
+        return true;
+    }
+    if (isValidation) {
+        try {
+            sendJson(res, 200, await core.AgentOsValidation.snapshot(root));
+        } catch (error) {
+            core.LogStore.logs.warn("agent-os", `Could not read validation status (${error.code || error.name}).`);
+            reply(503, "OS_VALIDATION_UNAVAILABLE", "The validation queue could not be opened.");
         }
         return true;
     }

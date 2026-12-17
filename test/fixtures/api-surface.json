@@ -58,6 +58,7 @@
     "GET /api/agent-os/v1/cards",
     "GET /api/agent-os/v1/package-history",
     "GET /api/agent-os/v1/system",
+    "GET /api/agent-os/v1/validation-status",
     "GET /api/agent-os/v1/notes",
     "PUT /api/agent-os/v1/notes",
     "GET /api/mcp",
@@ -222,6 +223,7 @@
   ],
   "response_contracts": {
     "agent_os_package_history": { "status": 200, "required": ["schemaVersion", "events", "truncated"] },
+    "agent_os_validation_status": { "status": 200, "required": ["schemaVersion", "kind", "counts", "tasks", "truncated"] },
     "agent_os_system": { "status": 200, "required": ["schemaVersion", "settings", "core"] },
     "project_desktop_summary": { "status": 200, "required": ["schemaVersion", "project_id", "status", "events"] },
     "project_tracked_jobs": { "status": 200, "required": ["project_id", "jobs", "truncated"] },

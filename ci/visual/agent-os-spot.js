@@ -14,6 +14,7 @@ const { bootApp, findBrowser, launch, loadModule } = require("./harness");
 const { wavFixture, checkAudio, checkVideo } = require("./agent-os-media");
 const { checkShortcuts } = require("./agent-os-shortcuts");
 const { checkEditor } = require("./agent-os-editor");
+const { seedValidation, checkValidation } = require("./agent-os-worker");
 
 const primary = "test-agent-os-fixture-primary-long";
 const limited = "test-agent-os-fixture-scoped-long";
@@ -239,6 +240,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.waitForFunction(() => [...document.querySelectorAll(".os-system-details li")].some(row => row.textContent.startsWith("MAX_ITERATIONS:")));
         assert.match(await page.$eval(".os-system-details [role='status']", node => node.textContent), /Current web server process:.* RSS.*Worker metrics are not included/);
         if (image) await page.screenshot({ path: path.join(path.dirname(image), "agent-os-system.png"), fullPage: true });
+        await checkValidation(page, image && path.dirname(image));
         await page.click('[aria-label="Close System"]');
         const terminalPosts = [];
         page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname.startsWith("/api/terminal")) terminalPosts.push(request.url()); });
@@ -472,6 +474,7 @@ async function main([out]) {
         catalog.serviceAccess(store, consumer, true, meta);
         const widget = manifestForWidget({ id: "legacy-widget", title: "Imported Widget", section: "Notes", text: "Fixture from the static widget import" }, "legacy-widget");
         catalog.register(store, widget, meta);
+        await seedValidation(store);
         await fixtures(app.base, `http://127.0.0.1:${source.address().port}/widget`);
         // A fresh context per size also checks the unauthenticated entry point.
         for (const [name, width, height] of [["wide", 1280, 820], ["phone", 390, 844]]) {

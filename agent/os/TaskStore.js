@@ -7,7 +7,7 @@ const { ContractError, validate } = require("./Contracts");
 const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
 const history = require("./TaskHistory");
-const { requireReady } = require("./StoreGuard");
+const { requireReady, requireReadyAsync } = require("./StoreGuard");
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_TASKS = 200;
@@ -69,12 +69,32 @@ function read(root) {
     } finally {
         fs.closeSync(fd);
     }
+    return parse(text);
+}
+
+function parse(text) {
+    try { return verify(JSON.parse(text)); }
+    catch (err) { if (err instanceof SyntaxError) throw corrupt(); throw err; }
+}
+
+async function readForDisplay(root) {
+    await requireReadyAsync(root);
+    let file;
+    try { file = await fs.promises.open(path.join(root, "tasks.json"), "r"); }
+    catch (error) { if (error.code === "ENOENT") return { schemaVersion: 2, tasks: [] }; throw error; }
     try {
-        return verify(JSON.parse(text));
-    } catch (err) {
-        if (err instanceof SyntaxError) throw corrupt();
-        throw err;
-    }
+        const details = await file.stat();
+        if (!details.isFile() || details.size > MAX_BYTES) throw corrupt();
+        const buffer = Buffer.alloc(details.size + 1);
+        let length = 0;
+        while (length < buffer.length) {
+            const { bytesRead } = await file.read(buffer, length, buffer.length - length, length);
+            if (!bytesRead) break;
+            length += bytesRead;
+        }
+        if (length !== details.size) throw corrupt();
+        return parse(buffer.toString("utf8", 0, length));
+    } finally { await file.close(); }
 }
 
 function modify(root, operation) {
@@ -280,4 +300,4 @@ function list(root) {
     return read(root).tasks.map(({ manifest, lease, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
-module.exports = { checkpoint, claim, control, enqueue, finish, heartbeat, list, nextCheck, read, requestWake, reviewTask, verify };
+module.exports = { checkpoint, claim, control, enqueue, finish, heartbeat, list, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };

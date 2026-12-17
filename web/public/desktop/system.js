@@ -1,4 +1,5 @@
 import { apiFetch } from "../app/auth-transport.js";
+import { validationPane } from "./validation.js";
 
 const statusLabel = new Map([["ok", "OK"], ["degraded", "Degraded"], ["down", "Unavailable"]]);
 const provenance = new Map([["default", "System default"], ["environment", "Environment"], ["override", "Console override"]]);
@@ -65,6 +66,7 @@ export function systemPane(pane) {
     link.textContent = "Open console";
     pane.append(summary, refresh, settings, link);
     detailsPane(pane);
+    const resetValidation = validationPane(pane);
     async function load() {
         refresh.disabled = true;
         summary.textContent = "Loading console health…";
@@ -82,4 +84,5 @@ export function systemPane(pane) {
     }
     refresh.addEventListener("click", load);
     load();
+    return { dispose: resetValidation };
 }
