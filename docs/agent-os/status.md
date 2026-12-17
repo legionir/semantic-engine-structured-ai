@@ -44,7 +44,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | SYS-501 | Partial | Read-only per-project folder browse/filter/plain-text preview under existing Console file authorization. There is an exact-project handoff to the unmodified Files manager; no standalone write/upload/trash package. |
 | SYS-502 | Partial | Desktop Terminal app offers an admin-gated explicit project handoff to the unmodified Console terminal. Same permission, enable flag and sandbox; no embedded Terminal session. |
 | SYS-503 | Partial | Optional single operator Notes editor, bounded UTF-8, draft indicator, stale-write and close protection. Not an arbitrary/project file editor. |
-| SYS-504 | Partial | Read-only PNG/JPEG viewer with zoom and bounded PCM WAV playback/seek inside the authorized file preview. No Video/PDF player or dedicated external app runtime. |
+| SYS-504 | Partial | Read-only PNG/JPEG viewer with zoom and bounded PCM WAV and video-only VP8 WebM playback/seek inside the authorized file preview. No PDF renderer, other codecs, or dedicated external app runtime. |
 | SYS-505 | Partial | Quick theme, scoped console health, admin-only Core RSS/heap/uptime and allowlisted numeric global settings with actual provenance. No project settings editor or per-Worker resource monitor. |
 | PRJ-601 | Partial | Projects from the authorized list open desktop windows, with in-memory pins only; no persisted private project shortcuts or deleted shortcut handling. Existing auth has no stable user identity for private server-side storage. |
 | PRJ-602 | Partial | Independent per-project windows link to the preserved Console and load their own Recent activity, Files preview, agent directory and saved sessions. No full Workspace app or write controls. |

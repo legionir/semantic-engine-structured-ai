@@ -1,6 +1,10 @@
 import { apiFetch } from "../app/auth-transport.js";
 import { IMAGE_LIMIT, imagePreview } from "./image.js";
 import { AUDIO_LIMIT, audioPreview } from "./audio.js";
+import { VIDEO_LIMIT, videoPreview } from "./video.js";
+
+const audioType = { tag: "audio", name: "Audio", limit: AUDIO_LIMIT, label: "PCM WAV", fetch: audioPreview, fileHint: "small, uncompressed 16-bit PCM WAV files" };
+const videoType = { tag: "video", name: "Video", limit: VIDEO_LIMIT, label: "VP8 WebM", fetch: videoPreview, fileHint: "small, video-only VP8 WebM files" };
 
 function create(parent, tag, text) {
     const node = document.createElement(tag);
@@ -110,13 +114,14 @@ export function projectFiles(parent, projectId) {
         const request = operation;
         lookup = new AbortController();
         preview.hidden = false;
-        if (/\.wav$/i.test(row.name)) {
-            if (!Number.isSafeInteger(row.size) || row.size <= 44 || row.size > AUDIO_LIMIT) {
-                preview.textContent = "Audio preview accepts PCM WAV files up to 2 MiB.";
+        const avType = /\.wav$/i.test(row.name) ? audioType : /\.webm$/i.test(row.name) ? videoType : null;
+        if (avType) {
+            if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > avType.limit) {
+                preview.textContent = `${avType.name} preview accepts supported ${avType.label} files up to ${avType.limit / 1024 ** 2} MiB.`;
                 showPreview();
                 return;
             }
-            await audio(row, request, lookup.signal);
+            await media(row, request, lookup.signal, avType);
             return;
         }
         if (/\.(png|jpe?g)$/i.test(row.name)) {
@@ -181,34 +186,56 @@ export function projectFiles(parent, projectId) {
         }
     }
 
-    async function audio(row, request, signal) {
-        preview.textContent = "Loading audio preview…";
+    async function media(row, request, signal, format) {
+        preview.textContent = `Loading ${format.tag} preview…`;
         try {
-            const data = await audioPreview(projectId, row, signal);
+            const data = await format.fetch(projectId, row, signal);
             if (request !== operation) return;
-            if (!data) throw new Error("Unsupported audio");
+            if (!data) throw new Error("Unsupported media");
             preview.replaceChildren();
-            create(preview, "p", `${row.name} · ${data.seconds.toFixed(1)} s · PCM WAV`);
-            const player = create(preview, "audio");
+            const label = create(preview, "p", `${row.name} · ${format.label}`);
+            if (format.tag === "audio") label.textContent += ` · ${data.seconds.toFixed(1)} s`;
+            const player = create(preview, format.tag);
             player.controls = true;
             player.preload = "metadata";
-            player.setAttribute("aria-label", `Audio preview for ${row.name}`);
+            player.setAttribute("aria-label", `${format.name} preview for ${row.name}`);
             player.setAttribute("controlslist", "nodownload noremoteplayback");
             player.disableRemotePlayback = true;
-            player.addEventListener("error", () => {
+            if (format.tag === "video") {
+                player.playsInline = true;
+                player.disablePictureInPicture = true;
+                player.controls = false;
+                player.addEventListener("loadedmetadata", () => {
+                    if (request !== operation || activeMedia?.player !== player) return;
+                    if (player.videoWidth !== data.width || player.videoHeight !== data.height || !(player.duration > 0 && player.duration <= 180)) {
+                        fail("Video preview is limited to the declared size and a maximum duration of three minutes.");
+                        return;
+                    }
+                    label.textContent += ` · ${data.width} × ${data.height} · ${player.duration.toFixed(1)} s`;
+                    player.controls = true;
+                    preview.scrollIntoView({ block: "nearest" });
+                }, { once: true });
+                player.addEventListener("resize", () => {
+                    if (player.videoWidth && (player.videoWidth !== data.width || player.videoHeight !== data.height)) {
+                        fail("This video changed size during playback; it cannot be previewed here.");
+                    }
+                });
+            }
+            function fail(message) {
                 if (request === operation && activeMedia?.player === player) {
                     clearMedia();
-                    preview.textContent = "This browser could not play this WAV file.";
+                    preview.textContent = message;
                     showPreview();
                 }
-            });
+            }
+            player.addEventListener("error", () => fail(`This browser could not play this ${format.label} file.`));
             const url = URL.createObjectURL(data.blob);
             activeMedia = { player, url };
             player.src = url;
             showPreview();
         } catch {
             if (request === operation) {
-                preview.textContent = "Audio unavailable. This view accepts small, uncompressed 16-bit PCM WAV files.";
+                preview.textContent = `${format.name} unavailable. This view accepts ${format.fileHint}.`;
                 showPreview();
             }
         }
