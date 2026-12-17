@@ -53,7 +53,10 @@ export function packageHistory(parent, findPackage) {
                 const when = new Date(event?.at);
                 if (!label || event.source !== "catalog" || !Number.isSafeInteger(event.at) || !Number.isFinite(+when) || seen.has(event.id)) continue;
                 seen.add(event.id);
-                const row = add(items, "li", `${label}: ${event.packageId} ${event.version} · ${when.toLocaleString()} · Actor: ${event.actor} · Package catalog`);
+                const row = add(items, "li", `${label}: ${event.packageId} ${event.version} · `);
+                const time = add(row, "time", when.toLocaleString());
+                time.dateTime = when.toISOString();
+                row.append(` · Actor: ${event.actor} · Package catalog`);
                 if (event.findInLauncher === true) {
                     const find = add(row, "button", "Find in launcher");
                     find.type = "button";

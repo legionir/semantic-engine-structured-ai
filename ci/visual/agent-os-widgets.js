@@ -64,7 +64,10 @@ async function checkLegacyWidgets(browser, base, token, out) {
         const page = await context.newPage();
         await page.setViewport({ width: 1280, height: 820 });
         await page.goto(`${base}/desktop.html?token=${token}`, { waitUntil: "load" });
-        const openWidgets = () => page.click("#os-apps button:nth-child(3)");
+        const openWidgets = async () => {
+            const button = await page.waitForSelector("#os-apps button:nth-child(3)");
+            await button.click();
+        };
         const closeWidgets = () => page.click('[aria-label="Close Widgets"]');
         const pane = ".os-window.is-active .os-widget-list";
         const widget = title => page.waitForFunction((sel, name) => [...document.querySelectorAll(`${sel} article`)].find(card => card.querySelector("h4")?.textContent === name), {}, pane, title);

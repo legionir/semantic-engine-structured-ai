@@ -53,6 +53,14 @@ function detailsPane(pane) {
 
 const count = (counts, key) => Number.isSafeInteger(counts?.[key]) && counts[key] >= 0 ? counts[key] : 0;
 
+export async function consoleHealth(signal = AbortSignal.timeout(8000)) {
+    const response = await apiFetch("/api/health", { cache: "no-store", credentials: "same-origin", signal });
+    if (!response.ok) throw new Error("Health unavailable");
+    const { status, counts } = await response.json();
+    const label = statusLabel.get(status) || "Unknown";
+    return `Health: ${label}. Visible projects: ${count(counts, "ok")} OK, ${count(counts, "degraded")} degraded, ${count(counts, "down")} unavailable.`;
+}
+
 export function systemPane(pane) {
     const summary = document.createElement("p");
     summary.setAttribute("role", "status");
@@ -71,11 +79,7 @@ export function systemPane(pane) {
         refresh.disabled = true;
         summary.textContent = "Loading console health…";
         try {
-            const response = await apiFetch("/api/health", { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000) });
-            if (!response.ok) throw new Error("Health unavailable");
-            const { status, counts } = await response.json();
-            const label = statusLabel.get(status) || "Unknown";
-            summary.textContent = `Health: ${label}. Visible projects: ${count(counts, "ok")} OK, ${count(counts, "degraded")} degraded, ${count(counts, "down")} unavailable.`;
+            summary.textContent = await consoleHealth();
         } catch {
             summary.textContent = "Console health is unavailable.";
         } finally {

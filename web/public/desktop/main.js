@@ -37,7 +37,8 @@ const theme = globalThis.StructuredAiTheme;
 const quickTheme = byId("os-theme");
 if (theme) {
     const updateThemeLabel = () => { quickTheme.setAttribute("aria-label", `Theme: ${theme.get()}. Change theme`); };
-    quickTheme.addEventListener("click", () => { theme.cycle(); updateThemeLabel(); });
+    quickTheme.addEventListener("click", () => theme.cycle());
+    document.addEventListener("themechange", updateThemeLabel);
     updateThemeLabel();
 } else quickTheme.hidden = true;
 
@@ -111,7 +112,10 @@ const projectsReady = loadProjects();
 function contents(app, pane) {
     if (app.id === "built-in:terminal") return terminalPane(pane, projectsReady);
     if (app.id === "built-in:system") return systemPane(pane);
-    if (app.id === "built-in:notifications") return notificationsPane(pane, projectsReady, packageId => { query.value = packageId; filterLauncher(); query.focus(); });
+    if (app.id === "built-in:notifications") return notificationsPane(pane, projectsReady, {
+        findPackage(packageId) { query.value = packageId; filterLauncher(); query.focus(); },
+        openSystem(trigger) { openWindow(windowEntry(builtIns.find(item => item.id === "built-in:system")), trigger); }
+    });
     if (app.id === "built-in:widgets") return widgetsPane(pane);
     if (app.id === "built-in:notes") return notesPane(pane);
     if (app.activityProjectId) return projectActivityPane(pane, app.activityProjectId);

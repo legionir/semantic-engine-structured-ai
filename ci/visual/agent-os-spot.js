@@ -12,6 +12,7 @@ const provider = require("../../docs/agent-os/example-service.json");
 const consumer = require("../../docs/agent-os/example-service-card.json");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
 const { wavFixture, checkAudio, checkVideo } = require("./agent-os-media");
+const { checkScopedNotifications, checkWorkerNotices } = require("./agent-os-notifications");
 const { checkShortcuts, checkScopedActivityShortcut } = require("./agent-os-shortcuts");
 const { checkEditor } = require("./agent-os-editor");
 const { seedValidation, checkValidation } = require("./agent-os-worker");
@@ -88,32 +89,7 @@ async function desktop(browser, base, width, height, image) {
     assert.deepEqual(await page.$$eval("#os-projects .os-project-pin", nodes => nodes.map(node => node.getAttribute("aria-label"))), ["Pin project Logbook"]);
     assert.equal(new URL(page.url()).searchParams.has("token"), false);
     assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets", "Notifications", "System", "Terminal"]);
-    await page.click("#os-apps button:nth-child(4)");
-    await page.waitForSelector(".os-notice-center select");
-    assert.deepEqual(await page.$$eval(".os-notice-center option", nodes => nodes.map(node => node.textContent)), ["Choose project", "Logbook"]);
-    await page.select(".os-notice-center select", ids[0]);
-    await page.click(".os-notice-center button");
-    await page.waitForFunction(() => document.querySelector(".os-notice-center [role='status']")?.textContent === "No recent notifications for this project.");
-    const populateNoticeFixture = request => {
-        if (request.url() !== `${base}/api/projects/${ids[0]}/desktop-summary`) return request.continue();
-        const notice = { type: "run:end", at: 1797525792000, project_id: ids[0], ordinal: 0, actor: null, source: "console-project" };
-        return request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ schemaVersion: 1, project_id: ids[0], events: [
-            notice, notice, { ...notice, type: "approval:request", project_id: ids[1], seq: 2 }
-        ] }) });
-    };
-    await page.setRequestInterception(true);
-    page.on("request", populateNoticeFixture);
-    await page.click(".os-notice-center button");
-    await page.waitForFunction(() => document.querySelector(".os-notice-center li")?.textContent.startsWith("Run finished"));
-    assert.equal(await page.$$eval(".os-notice-center li", rows => rows.length), 1);
-    assert.equal(await page.$eval(".os-notice-center li a", link => link.getAttribute("href")), "/console?project=prj-logbook");
-    if (image && width >= 700) await page.screenshot({ path: path.join(path.dirname(image), "agent-os-notifications.png"), fullPage: true });
-    await page.setRequestInterception(false);
-    page.off("request", populateNoticeFixture);
-    await page.click(".os-package-history summary");
-    await page.waitForFunction(() => document.querySelector(".os-package-history [role='status']")?.textContent.includes("requires an admin session"));
-    assert.equal(await page.$(".os-package-history li"), null);
-    await page.click('[aria-label="Close Notifications"]');
+    await checkScopedNotifications(page, base, ids, image && width >= 700 && path.dirname(image));
     await page.click("#os-apps button:nth-child(5)");
     await page.waitForFunction(() => document.querySelector(".os-window.is-active [role='status']")?.textContent.startsWith("Health:"));
     await page.click(".os-system-details summary");
@@ -412,6 +388,7 @@ async function catalogueSearch(browser, base, store, out) {
         await page.click('[aria-label="Find zz.search-key in launcher"]');
         await page.waitForFunction(() => document.querySelector("#os-cards button")?.textContent === "Beyond page one");
         assert.equal(await page.$eval("#os-search", input => input.value), "zz.search-key");
+        await checkWorkerNotices(page, out);
         await page.click('[aria-label="Close Notifications"]');
         await search("Beyond page one");
         await page.waitForFunction(() => document.querySelector("#os-cards button")?.textContent === "Beyond page one");
