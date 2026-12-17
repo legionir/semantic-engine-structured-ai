@@ -72,7 +72,7 @@ module.exports = async function AgentRoutes(shared, request) {
         try {
 
             if (listing) {
-                sendJson(res, 200, { project_id: found.project.id, agents: found.entries.map(({ name }) => ({ name })) });
+                sendJson(res, 200, { schemaVersion: 1, project_id: found.project.id, agents: found.entries.map(({ name }) => ({ name })) });
                 return true;
             }
 

@@ -31,9 +31,9 @@ async function main() {
         const own = await get(first, limited);
         assert.equal(own.status, 200);
         assert.equal(own.headers.get("cache-control"), "no-store");
-        assert.deepEqual(await own.json(), { project_id: first, truncated: true,
+        assert.deepEqual(await own.json(), { schemaVersion: 1, project_id: first, truncated: true,
             jobs: Array.from({ length: 20 }, (_, i) => ({ job_id: uuid(24 - i), project_id: first, status: "done" })) });
-        assert.deepEqual(await (await get(second, admin)).json(), { project_id: second, truncated: false,
+        assert.deepEqual(await (await get(second, admin)).json(), { schemaVersion: 1, project_id: second, truncated: false,
             jobs: [{ job_id: uuid(51), project_id: second, status: "cancelled" }] });
         console.log("1/1 passed");
     } finally {

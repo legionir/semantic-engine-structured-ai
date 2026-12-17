@@ -195,7 +195,7 @@ async function main() {
 
         const names = await api("GET", "/api/projects/prj-a/agents", undefined, SCOPED);
         assert.equal(names.status, 200);
-        assert.deepEqual(names.body, { project_id: "prj-a", agents: [{ name: "reviewer" }] });
+        assert.deepEqual(names.body, { schemaVersion: 1, project_id: "prj-a", agents: [{ name: "reviewer" }] });
         const otherNames = await api("GET", "/api/projects/prj-b/agents", undefined, SCOPED);
         assert.equal(otherNames.status, 403);
 

@@ -213,6 +213,42 @@ test("a killed controller leaves a verified checkpoint available to a fresh proc
     assert.equal(entry.attempts[0].outcome, "recovered");
 }));
 
+for (const at of ["before", "after"]) {
+    test(`an interrupted queue commit ${at} rename keeps a complete snapshot and fails closed`, () => scratch(async root => {
+        const script = path.join(__dirname, "fixtures", "crash-during-write.js");
+        const target = path.join(root, "tasks.json");
+        const lock = path.join(root, "run.lock");
+        const kept = queue.enqueue(root, manifest, { at: 10 });
+        const original = fs.readFileSync(target, "utf8");
+        const child = spawn(process.execPath, [script, root, at], { stdio: ["ignore", "pipe", "pipe"] });
+        const closed = once(child, "close");
+        try {
+            const [chunk] = await once(child.stdout, "data", { signal: AbortSignal.timeout(5000) });
+            assert.match(String(chunk), /transaction checkpoint/);
+            assert.equal(JSON.parse(fs.readFileSync(lock, "utf8")).pid, child.pid);
+            assert.throws(() => queue.claim(root, { at: 21, worker }), { code: "RUN_LOCKED" });
+            if (at === "before") assert.equal(fs.readFileSync(target, "utf8"), original);
+        } finally {
+            child.kill("SIGKILL");
+            await closed;
+        }
+        const committed = queue.list(root);
+        assert.equal(committed[0].id, kept);
+        assert.equal(committed.length, at === "after" ? 2 : 1);
+        assert.throws(() => queue.claim(root, { at: 22, worker }), { code: "RUN_LOCKED" });
+        // Only this stopped, isolated child used the private fixture. Do not
+        // remove a lock in an actual store until all its processes are stopped.
+        assert.equal(JSON.parse(fs.readFileSync(lock, "utf8")).pid, child.pid);
+        fs.unlinkSync(lock);
+        const retried = queue.enqueue(root, require("../../docs/agent-os/example-card.json"), { at: 20, requestId: "atomic-retry-fixture" });
+        if (at === "after") assert.equal(retried, committed[1].id);
+        const [preserved, submitted] = queue.list(root);
+        assert.equal(preserved.id, kept);
+        assert.equal(submitted.id, retried);
+        assert.equal(queue.list(root).length, 2);
+    }));
+}
+
 test("priority determines ready order and an internal request ID deduplicates", () => scratch(root => {
     const low = queue.enqueue(root, manifest, { at: 10, priority: 3, requestId: "run-1" });
     const high = queue.enqueue(root, manifest, { at: 11, priority: 0 });

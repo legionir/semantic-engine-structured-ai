@@ -1,0 +1,31 @@
+# Preview API contract
+
+These routes are additive. The existing Console routes and cookie or scoped session authentication remain the source of authority. Responses do not use a browser cache. A missing Console session gets HTTP 401. An authenticated session without the stated access gets HTTP 403. A nonexistent exact project returns 404 where the caller is authorized to query that project. The browser does not turn a missing project into a global or default project lookup.
+
+## Operator routes
+
+The paths below start with `/api/agent-os/v1/` and require the existing Console administrator check. Successful responses include `schemaVersion: 1`. Only `system` works without `AGENT_OS_DECLARATIVE_CATALOG` set to an absolute private store directory. The request cannot choose a store. `notes` additionally requires `AGENT_OS_ENABLE_NOTES=1`.
+
+| Method and path | Response and bounds |
+| --- | --- |
+| `GET cards` | `cards`, `nextOffset`, `notesEnabled`. Only eligible system-scoped display cards and static widgets. `offset` defaults to 0, range 0–999999. `limit` defaults to 20, range 1–50. Optional `q` is a case-insensitive title or ID substring up to 100 characters. Filtering is before paging. A matching exact ID takes priority; an empty `nextOffset` means no later page. Disabled or ungranted cards contain no body. |
+| `GET package-history` | `events`, `truncated`. Up to 20 newest appended events in the existing system catalog, with event ID/name, time, actual actor label, source, package ID/version, and whether it can be found in the launcher. Does not send full manifests, correlation IDs or other scopes. |
+| `GET system` | `settings`, `core`. Three allowlisted numeric values with actual provenance (`default`, `environment`, `override`) and the current web-server process RSS, heap in use, and uptime. No other settings, secret values or Worker measurements. |
+| `GET validation-status` | `kind`, `counts`, `tasks`, `truncated`. Counts plus up to 10 latest updated system-scoped records from the local manifest-validation store. No manifest, exact lease token, checkpoint digest, or other-scoped records. Optional numeric attempt diagnostics are single samples, not limits or live Worker health. |
+| `GET notes` | `revision`, `text`, `updatedAt` for the optional shared operator note. The initial note is empty, revision 0. |
+| `PUT notes` | Request is JSON `{revision, text}`, no file path or other scope. Text is capped at 16 KiB of UTF-8 and normalized to LF. A compare-and-save returns the new note. Repeating the unchanged text against its current revision is a no-op; a stale revision gets 409 and preserves both the stored note and unsaved client draft. |
+
+The preview route errors use `{schemaVersion: 1, code, error}`. Cards reject invalid paging or search with `OS_INVALID_PAGE` or `OS_INVALID_SEARCH` (HTTP 400). Disabled Store/Notes return 404. Invalid, busy or stale Notes writes use the documented 400/409/413/415 errors (`OS_NOTES_INVALID`, `OS_NOTES_BUSY`, `OS_NOTES_CONFLICT`, `OS_NOTES_TOO_LARGE`, `OS_NOTES_UNSUPPORTED_MEDIA`). Unreadable or partially restored preview data fails closed; the read route returns a generic 503 without the host path or original contents. Project routes retain the Console's error envelopes for existing permission/absence checks.
+
+## Exact-project views
+
+All paths below start with `/api/projects/:projectId/`. There is no all-project endpoint for these projections. Success includes `schemaVersion: 1` and `project_id`.
+
+| Read | Required access | Fields |
+| --- | --- | --- |
+| `desktop-summary` | Exact `project:read` | Current status, queued/active/approval counts and up to 20 recent allowed event rows, each from that project only. Rows have type, time, source and a response-local ordinal. Actor is optional and only comes from a named approval requester; task text, arguments and original events are not sent. |
+| `agents` | Exact `project:read` | Agent names only. No profile, prompt, tools or write surface in this view. |
+| `jobs` | Exact `project:read` | Up to 20 tracked Console jobs, newest admitted first, with ID/status and a truncation indicator. Does not show prompts, errors, raw run IDs or the separate preview Worker. |
+| `memory-summary` | Console admin and exact registered project | Presence, latest update and category counts only from a bounded memory snapshot. No entries, metadata paths or notes. |
+
+Existing Files preview and Console editor use the original file-manager authorization, enable flag, and project-bound routes. The Desktop hands off to the existing Console editor in View mode; only the user clicking Save sends an optimistic write. Terminal handoff delegates to the unchanged Console action and does not begin merely by opening the Desktop window. There is no generic app dispatch endpoint.

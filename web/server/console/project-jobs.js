@@ -124,7 +124,7 @@ function jobsFor(shared) {
                 rows.push({ project_id: projectId, job_id: job.job_id, status: job.status });
                 if (rows.length > viewLimit) break;
             }
-            return { project_id: projectId, jobs: rows.slice(0, viewLimit), truncated: rows.length > viewLimit };
+            return { schemaVersion: 1, project_id: projectId, jobs: rows.slice(0, viewLimit), truncated: rows.length > viewLimit };
         },
         finishRecovery(restored) {
             const next = new Map(records);

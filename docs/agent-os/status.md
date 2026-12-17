@@ -14,17 +14,17 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | CORE-103 | Partial | Versioned durable package events with correlation ID, validated and projected to an admin-only system package history. No end-to-end Worker/Supervisor correlations or listener retry. |
 | CORE-104 | Partial | Versioned declarations, existing admin auth, explicit default-deny static-service grant and audited grant/revoke. No generic capability catalog/approval or end-to-end decision audit. |
 | CORE-105 | Partial | A fixed operator-only Notes store with no client-supplied paths. General permissioned app/project file operations remain open. |
-| CORE-106 | Partial | Versioned cards/Notes routes, pagination, error contract, and optimistic Notes write/fixtures; no complete runtime or workspace API. |
+| CORE-106 | Partial | Versioned preview endpoints, bounded queries/projections, Notes compare-and-save contract, and live API fixtures (see [API contract](api.md)). No general runtime or Workspace mutation API. |
 | AGT-201 | Partial | Private v2 validation Task with scope, timestamp, priority, durable attempt histories and leases. v1 migration tested; generic Agent/Run linkage and production schema remain open. |
 | AGT-202 | Partial | Atomic preview claims tested with two competing processes, priority order, bounded leases/heartbeat and retry; production contention and automatic lock recovery not established. |
 | AGT-203 | Partial | One-shot or standalone trusted validation driver, versioned IPC, timeout and crash tests. Daemon start/stop verified locally on Linux; no general Worker or cross-platform sandbox. |
 | AGT-204 | Open | Existing Supervisor/delegation left unchanged; offline submission is not a Supervisor dispatcher. |
-| AGT-205 | Partial | Expired attempts without proof retry; a verified checkpoint recovers after abrupt controller stop without repeating validation. No generic production-effect recovery or crash while writing a store transaction. |
+| AGT-205 | Partial | Expired attempts without proof retry; a verified checkpoint recovers after abrupt controller stop without repeating validation. Actual subprocess interruption before/after queue rename preserved one complete snapshot and required the existing safe manual lock handling. No generic production-effect recovery. |
 | AGT-206 | Partial | Persisted due timestamp, deduplicated manual wake and local file-change detection with a bounded fallback; no adaptive product policy or external event subscriptions. |
 | AGT-207 | Partial | Worker/Task/attempt IDs and a checkpoint of verified manifest digest required for completion; validated optional CPU, wall time and RSS evidence for the pure local validator. Review-held tasks retain a blocked state and decision. No generic changed-files reporting or production approvals. |
 | AGT-208 | Partial | Offline validation pause/resume/cancel with fencing and opt-in durable review hold/approval/refusal; no integration with the production ApprovalManager or Supervisor. |
 | APP-301 | Partial | v1 manifest for four metadata types and no-dependency example; richer resources, declared lifecycle and executable runtime compatibility remain open. |
-| APP-302 | Partial | Scoped persistent offline catalog, system card list in admin web; no general registry/web search or complete per-install history service. |
+| APP-302 | Partial | Scoped persistent offline catalog, global search across authorized system cards, and admin-read-only system catalog history. No general registry or user/project package browsing. |
 | APP-303 | Partial | Audited registration/version/enable/disable/rollback/remove for the metadata catalog; no server start/stop/suspend of executable apps. |
 | APP-304 | Partial | Offline validate/register/remove and a static card launch; no archives, app artifacts, generalized package manager or execution lifecycle. |
 | APP-305 | Partial | Catalog-only static-service read broker with exact grant validation, revocation and denied projection, plus admin-only Notes. No generic app/host operations or general approval broker. |
@@ -53,14 +53,14 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | DEV-601 | Partial | Existing Developer tools retained; read-only per-project branch and agent listings. No individual Git/API/Database/Tests/Docs packages. |
 | OPS-701 | Partial | Existing headless service assets preserved. Linux real CLI start, stop, start, health and card data were fixture-tested. Optional systemd Worker unit syntax-checked; no real service-manager reboot, clean distribution matrix or production health integration. |
 | OPS-702 | Open | Earlier exact-base Windows coverage is not branch or Windows deployment evidence. |
-| OPS-703 | Open | Operator preview command with `doctor`; existing CLI remains. No package ownership claim, rename, global installer or publication. |
+| OPS-703 | Partial | Operator preview commands with `doctor`; existing CLI and private package unchanged. Offline pack-list review completed; no package-name ownership claim, publishable distribution, global install or publication. |
 | OPS-704 | Partial | Checksummed private backup, fresh restore, and rejection of partial restores for preview catalog, validation queue and Notes, fixture-tested; not product settings/projects or encrypted backup. |
 | OPS-705 | Partial | Preview caps and deadline, a local 16-job corpus and separate single-sample Worker RSS/validation CPU. No reference VPS benchmark, child peak measurement or cross-platform resource enforcement. |
 | OPS-706 | Partial | Strict input and scoped admin API denials, no new executable app authority or capabilities; production security gates not represented as passed. |
 | OPS-707 | Partial | Preview baseline, dev/ops, sample guide, and staging/rollback checklist; no production Windows/deployment/runtime onboarding. |
 | QA-001 | Partial | Targeted baseline and branch tests; full candidate CI and release gates unrun. |
-| QA-002 | Partial | Live cards and Notes endpoints, scope denial, optimistic-write tests and stable inventory; generic app/workspace API not implemented. |
-| QA-003 | Partial | Local preview migration, subprocess recovery and backup tests; production persistence and full crash coverage open. |
+| QA-002 | Partial | Live previews, scope denial, optimistic Notes writes, exact-project job/activity/memory and registry projections are covered by scoped fixtures; generic app/workspace API not implemented. |
+| QA-003 | Partial | Local preview migration, subprocess lease/checkpoint and transaction-boundary crash tests, and private backup recovery; production persistence and any host/power-loss claims remain open. |
 | QA-004 | Partial | Benign direct auth/capability-denial fixtures and no arbitrary code or client-directed paths; no deployment security claim. |
 | QA-005 | Partial | Real Chrome wide and phone smoke, geometry, keyboard, auth, search, card rendering, Notes, existing widgets and project previews; no claim of full accessibility, perf or complete UI acceptance. |
 | QA-006 | Partial | Linux contract suite tested across Node 20, 22 and 24. Windows, Docker and the full CI matrix are still unverified for the candidate. |

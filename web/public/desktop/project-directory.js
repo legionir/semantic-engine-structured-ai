@@ -28,7 +28,7 @@ function panel(parent, projectId, spec) {
             });
             if (!response.ok) throw new Error("Request failed");
             const data = await response.json();
-            if (data?.project_id !== projectId || !Array.isArray(data[spec.key])) throw new Error("Unknown project");
+            if (data?.project_id !== projectId || !Array.isArray(data[spec.key]) || (spec.versioned && data.schemaVersion !== 1)) throw new Error("Unknown project");
             const entries = data[spec.key].filter(item => spec.allow(item, projectId)).slice(0, 20);
             for (const item of entries) append(list, "li", spec.format(item));
             status.textContent = entries.length ? `${entries.length} shown.${data.truncated ? " The list is limited to the latest entries." : ""}` : spec.empty;
@@ -54,11 +54,11 @@ const jobStatus = new Map([["queued", "Queued"], ["running", "Running"], ["done"
 
 export function projectDirectory(parent, id) {
     panel(parent, id, {
-        key: "agents", title: "Project agents", empty: "No project agents are configured.",
+        key: "agents", versioned: true, title: "Project agents", empty: "No project agents are configured.",
         allow: item => Boolean(item && typeof item.name === "string"), format: item => item.name.slice(0, 100)
     });
     panel(parent, id, {
-        key: "jobs", title: "Tracked Console jobs", empty: "No tracked Console jobs for this project.",
+        key: "jobs", versioned: true, title: "Tracked Console jobs", empty: "No tracked Console jobs for this project.",
         allow: (item, projectId) => item?.project_id === projectId && typeof item.job_id === "string" && /^[a-f0-9-]{36}$/.test(item.job_id) && jobStatus.has(item.status),
         format: item => `${jobStatus.get(item.status)} · ${item.job_id}`
     });
