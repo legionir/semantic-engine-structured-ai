@@ -186,7 +186,7 @@ async function desktop(browser, base, width, height, image) {
     await page.close();
 }
 
-async function installedCard(browser, base, image, noteImage, fileImage, widgetRequests) {
+async function installedCard(browser, base, image, noteImage, fileImage, widgetRequests, widgetImage, decisionImage) {
     const context = await browser.createBrowserContext();
     try {
         const page = await context.newPage();
@@ -197,6 +197,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         assert.equal(await page.$eval("#os-cards button:nth-child(2)", node => node.disabled), true);
         await page.click("#os-cards button:first-child");
         assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), "Fixture from the static widget import");
+        if (widgetImage) await page.screenshot({ path: widgetImage, fullPage: true });
         await page.click('[aria-label="Close Imported Widget"]');
         await page.click("#os-cards button:nth-child(3)");
         assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), provider.view.body);
@@ -308,9 +309,20 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             await page.screenshot({ path: noteImage, fullPage: true });
         }
         await page.type(textarea, " with draft");
-        page.once("dialog", dialog => dialog.dismiss());
+        const decision = ".os-note-decision:not([hidden])";
         await page.click('[aria-label="Close Notes"]');
+        await page.waitForSelector(decision);
+        assert.equal(await page.evaluate(() => document.activeElement.textContent), "Keep editing");
+        if (decisionImage) await page.screenshot({ path: decisionImage, fullPage: true });
+        await page.click(`${decision} button:first-of-type`);
         await page.waitForFunction(() => document.querySelector(".os-notes textarea")?.value.endsWith(" with draft"));
+        await page.click(".os-note-actions button:last-child");
+        await page.click(`${decision} button:last-of-type`);
+        await page.waitForFunction(() => document.querySelector(".os-notes textarea")?.value === "Sample note");
+        await page.type(textarea, " other draft");
+        await page.click('[aria-label="Close Notes"]');
+        await page.click(`${decision} button:last-of-type`);
+        await page.waitForSelector(".os-notes", { hidden: true });
     } finally {
         await context.close();
     }
@@ -355,7 +367,7 @@ async function main([out]) {
             const browser = await launch(puppeteer, executable);
             try {
                 await desktop(browser, app.base, width, height, out && path.join(out, `agent-os-${name}.png`));
-                if (name === "wide") await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests);
+                if (name === "wide") await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
             }
             finally { await browser.close(); }
         }

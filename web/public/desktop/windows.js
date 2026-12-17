@@ -113,7 +113,11 @@ function minimize(row) {
 }
 
 function close(row) {
-    if (row.controller?.canClose && !row.controller.canClose()) return;
+    if (row.controller?.requestClose) return row.controller.requestClose(() => remove(row));
+    remove(row);
+}
+
+function remove(row) {
     row.controller?.dispose?.();
     rows.delete(row.id);
     row.node.remove();

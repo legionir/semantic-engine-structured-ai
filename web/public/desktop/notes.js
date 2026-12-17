@@ -23,6 +23,34 @@ export function notesPane(pane) {
     const save = add(actions, "button", "Save note");
     const reload = add(actions, "button", "Reload saved note");
     save.type = reload.type = "button";
+    const decision = add(view, "fieldset");
+    decision.className = "os-note-decision";
+    const question = add(decision, "legend");
+    const keep = add(decision, "button", "Keep editing");
+    const discard = add(decision, "button", "Discard draft");
+    keep.type = discard.type = "button";
+    decision.hidden = true;
+    let pending = null;
+    function clearDecision(focus = false) {
+        pending = null;
+        decision.hidden = true;
+        if (focus) entry.focus();
+    }
+    function ask(text, action) {
+        if (busy) return;
+        if (!dirty()) return action();
+        question.textContent = text;
+        pending = action;
+        decision.hidden = false;
+        decision.scrollIntoView({ block: "nearest" });
+        keep.focus();
+    }
+    keep.addEventListener("click", () => clearDecision(true));
+    discard.addEventListener("click", () => {
+        const action = pending;
+        clearDecision();
+        if (!busy) action?.();
+    });
     let snapshot = null;
     let busy = false;
     let conflict = false;
@@ -52,13 +80,15 @@ export function notesPane(pane) {
             controls();
         }
     }
-    reload.addEventListener("click", load);
+    reload.addEventListener("click", () => ask("Reload the saved note and discard your draft?", load));
     entry.addEventListener("input", () => {
+        clearDecision();
         if (!conflict) help.textContent = dirty() ? "Unsaved changes" : "No unsaved changes";
         controls();
     });
     save.addEventListener("click", async () => {
         if (!dirty() || busy || conflict) return;
+        clearDecision();
         const text = entry.value;
         if (new TextEncoder().encode(text).length > 16 * 1024) {
             help.textContent = "The note is longer than 16 KiB. Shorten it before saving.";
@@ -83,7 +113,7 @@ export function notesPane(pane) {
     });
     load();
     return {
-        canClose: () => !(busy && dirty()) && (!dirty() || window.confirm("Close Notes without saving your changes?")),
+        requestClose: close => ask("Close Notes without saving your changes?", close),
         dispose: () => window.removeEventListener("beforeunload", leave)
     };
 }
