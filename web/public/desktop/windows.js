@@ -12,6 +12,7 @@ const selector = document.getElementById("os-space");
 const mover = document.getElementById("os-move");
 const addSpace = document.getElementById("os-add-space");
 const removeSpace = document.getElementById("os-remove-space");
+const spaceStatus = document.getElementById("os-space-status");
 const rows = new Map();
 const pins = new Map();
 const saved = loadSession();
@@ -69,8 +70,11 @@ function persist() {
 const privateLayoutExcludes = new Set(["built-in:notes"]);
 export function ownerSnapshot() { return snapshot(privateLayoutExcludes); }
 
+function spaceName(id) { return `Desktop ${id.slice(6)}`; }
+
 function options() {
-    return [...spaces].map(id => new Option(`Desktop ${id.slice(6)}`, id));
+    return [...spaces].sort((left, right) => Number(left.slice(6)) - Number(right.slice(6)))
+        .map(id => new Option(spaceName(id), id));
 }
 
 function refreshSpaces() {
@@ -98,7 +102,7 @@ function refresh() {
     for (const row of rows.values()) {
         const isActive = row === active && !row.node.hidden;
         row.node.classList.toggle("is-active", isActive);
-        const desktop = `Desktop ${row.space.slice(6)}`;
+        const desktop = spaceName(row.space);
         const state = row.minimized ? "Minimized" : isActive ? "Active" : "Open";
         const action = row.minimized ? "Restore" : isActive ? "Minimize" : "Focus";
         const description = `${desktop} · ${state}`;
@@ -245,6 +249,7 @@ selector.addEventListener("change", () => {
     if (!spaces.has(selector.value)) return;
     selected = selector.value;
     refresh();
+    spaceStatus.textContent = `Showing ${spaceName(selected)}.`;
 });
 addSpace.addEventListener("click", () => {
     if (spaces.size >= 6) return;
@@ -254,19 +259,30 @@ addSpace.addEventListener("click", () => {
     spaces.add(selected);
     refresh();
     selector.focus();
+    spaceStatus.textContent = `Created ${spaceName(selected)}.`;
 });
 removeSpace.addEventListener("click", () => {
     if (selected === "space-1") return;
-    for (const row of rows.values()) if (row.space === selected) row.space = "space-1";
-    spaces.delete(selected);
+    const removed = selected;
+    let transferred = 0;
+    for (const row of rows.values()) {
+        if (row.space !== removed) continue;
+        row.space = "space-1";
+        transferred++;
+    }
+    spaces.delete(removed);
     selected = "space-1";
     refresh();
     selector.focus();
+    spaceStatus.textContent = `Removed ${spaceName(removed)}.${transferred ? ` Moved ${transferred} ${transferred === 1 ? "window" : "windows"} to Desktop 1.` : ""}`;
 });
 mover.addEventListener("change", () => {
-    if (!active || !spaces.has(mover.value)) return;
-    active.space = mover.value;
+    if (!active || !spaces.has(mover.value) || mover.value === selected) return;
+    const row = active;
+    row.space = mover.value;
     refresh();
+    selector.focus();
+    spaceStatus.textContent = `Moved ${row.title} to ${spaceName(row.space)}. It is still available in the taskbar.`;
 });
 
 function pointerAction(handle, row, resize) {

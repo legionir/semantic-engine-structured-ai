@@ -16,7 +16,9 @@
 .os-spaces select, .os-spaces button { color: var(--s-text); min-height: 44px; background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); }
 .os-spaces select { width: 100%; margin: 4px 0; padding: 4px; }
 .os-space-actions { display: flex; gap: 4px; margin: var(--sp-1) 0 var(--sp-2); }
-.os-space-actions button { flex: 1; }
+.os-space-actions button { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.os-space-help { margin: var(--sp-2) 0; color: var(--s-text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.os-space-help:empty { margin: 0; }
 .os-spaces :disabled { opacity: .62; }
 .os-pin-manager ol { padding-inline-start: var(--sp-4); }
 .os-pin-manager li { margin-bottom: var(--sp-2); }

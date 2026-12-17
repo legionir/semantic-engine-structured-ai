@@ -40,11 +40,13 @@
       <label for="os-space">Desktop</label>
       <select id="os-space"></select>
       <div class="os-space-actions">
-        <button id="os-add-space" type="button">Add</button>
-        <button id="os-remove-space" type="button">Remove</button>
+        <button id="os-add-space" type="button">Add desktop</button>
+        <button id="os-remove-space" type="button" aria-describedby="os-remove-space-help">Remove desktop</button>
       </div>
+      <p id="os-remove-space-help" class="os-space-help">Removing a desktop moves its windows to Desktop 1 without closing them.</p>
       <label for="os-move">Move active window</label>
       <select id="os-move"><option value="">Choose a desktop</option></select>
+      <p id="os-space-status" role="status" class="os-space-help"></p>
     </details>
     <details class="os-spaces" id="os-owner-desktop" hidden>
       <summary>Saved owner Desktop</summary>

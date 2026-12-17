@@ -17,6 +17,7 @@ const { checkEditor } = require("./agent-os-editor");
 const { seedValidation, checkValidation } = require("./agent-os-worker");
 const { terminalFixture, checkTerminalHandoff } = require("./agent-os-terminal");
 const { checkTaskbar } = require("./agent-os-taskbar");
+const { checkSpaces } = require("./agent-os-spaces");
 
 const primary = "test-agent-os-fixture-primary-long";
 const limited = "test-agent-os-fixture-scoped-long";
@@ -476,6 +477,7 @@ async function main([out]) {
             try {
                 await desktop(browser, app.base, width, height, out && path.join(out, `agent-os-${name}.png`));
                 await checkTaskbar(browser, app.base, primary, name === "phone" ? 360 : width, out);
+                await checkSpaces(browser, app.base, primary, name === "phone" ? 360 : width, out);
                 if (name === "wide") {
                     await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
                     await checkShortcuts(browser, app.base, store, primary, out);
@@ -486,7 +488,7 @@ async function main([out]) {
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text, image, audio and video previews, windows, all-desktop taskbar, pins, spaces, reload, keyboard, exact-project Console Terminal handoff (fake PTY) and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text, image, audio and video previews, windows, all-desktop taskbar, pins, virtual desktop creation/move/removal, reload, keyboard, exact-project Console Terminal handoff (fake PTY) and phone layout passed.");
     } finally {
         if (app) await app.close();
         await new Promise(resolve => source.close(resolve));

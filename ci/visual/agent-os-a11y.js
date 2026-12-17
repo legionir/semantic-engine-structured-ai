@@ -17,6 +17,7 @@ async function prepare(page, base, theme, width) {
     await page.waitForSelector("#os-cards button");
     await page.waitForSelector("#os-projects button");
     assert.equal(await page.$eval("html", node => node.dataset.theme), theme);
+    await page.click("#os-space-tools summary");
     await page.click("#os-apps button:nth-child(5)");
     await page.waitForFunction(() => document.querySelector(".os-window.is-active .os-pane > [role='status']")?.textContent.startsWith("Health:"));
     await page.click(".os-system-details summary");
@@ -66,7 +67,7 @@ async function main([out]) {
         fs.rmSync(root, { recursive: true, force: true });
     }
     for (const caseResult of results) console.log(JSON.stringify(caseResult));
-    if (out) fs.writeFileSync(out, JSON.stringify({ scope: "Desktop launcher and System window", results }, null, 2) + "\n");
+    if (out) fs.writeFileSync(out, JSON.stringify({ scope: "Desktop launcher, virtual desktop controls and System window", results }, null, 2) + "\n");
     assert.equal(results.length, 4);
     for (const { axe, zoom } of results) {
         assert.equal(axe.filter(item => ["serious", "critical"].includes(item.impact)).length, 0);

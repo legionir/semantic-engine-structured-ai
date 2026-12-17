@@ -64,8 +64,9 @@ async function main() {
     const stateFile = path.join(root, "data", "agent-os-owner", "desktop.json");
     const projectId = "prj-test-owner";
     const id = `project:${projectId}`;
-    const layout = { spaces: ["space-1", "space-2"], selected: "space-2", windows: [{ id, space: "space-2", bounds: { x: 26, y: 34, w: 420, h: 390 },
-        maximized: false, minimized: false }], pins: ["built-in:welcome", id] };
+    const layout = { spaces: ["space-1", "space-2", "space-3"], selected: "space-2", windows: [{ id, space: "space-2", bounds: { x: 26, y: 34, w: 420, h: 390 },
+        maximized: false, minimized: false }, { id: "built-in:console", space: "space-3", bounds: { x: 30, y: 48, w: 330, h: 260 },
+        maximized: true, minimized: true }], pins: ["built-in:welcome", id] };
     fs.mkdirSync(path.join(root, "workspace"));
     let firstCookie;
     try {
