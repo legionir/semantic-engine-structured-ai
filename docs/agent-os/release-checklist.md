@@ -18,4 +18,4 @@ This checklist is for an operator who has separately approved a staging run. It 
 - To remove optional app data from the Desktop, turn off `AGENT_OS_ENABLE_NOTES` and unset `AGENT_OS_DECLARATIVE_CATALOG` in the service's managed configuration, then use the normal maintenance/restart process. Stop the optional validation service if one was separately installed. The Desktop shell remains available in a build that includes it.
 - To remove the preview code itself, switch back to the previously verified build using the existing deployment process. Keep preview data intact and separate; do not point an older runtime at a newer store. If recovery is required, restore to a new private directory, confirm the snapshot before repointing anything, and keep the original until the operator verifies the result.
 
-Before deciding whether a preview build can progress, apply the [defensive security and packaging checklist](security-checklist.md).
+Before deciding whether a preview build can progress, apply the [defensive security and packaging checklist](security-checklist.md) and the [persistence gate](persistence-gate.md) for any changed store.

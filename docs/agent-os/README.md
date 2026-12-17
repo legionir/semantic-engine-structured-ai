@@ -112,7 +112,7 @@ The store is capped at 200 entries and 1 MiB; there is no automatic pruning. Cat
 
 ### Preview backup and restore
 
-`backup FILE.agent-os-backup.json` captures only the preview catalog, manifest queue and operator note, with a version and SHA-256 checksum. It refuses active leases and will not overwrite an existing backup. It does not capture system data, projects, secrets, settings or app contents elsewhere. Checksum is for corruption detection, not proof that someone else authored a safe backup. Keep backup files private; the export is not encrypted.
+`backup FILE.agent-os-backup.json` captures only the preview catalog, manifest queue and operator note, with a version and SHA-256 checksum. It refuses active leases and will not overwrite an existing backup. It does not capture system data, projects, secrets, settings or app contents elsewhere. Checksum is for corruption detection, not proof that someone else authored a safe backup. Keep backup files private; the export is not encrypted. Use the final requested file only after the command succeeds; a leftover `.agent-os-backup-*.tmp` is staging data, not a published backup.
 
 `node bin/agent-os-catalog.js PARENT restore FILE.agent-os-backup.json` checks checksum and the preview stores before writing. It returns a fresh directory under an existing operator-owned `PARENT`. Use only the returned restored directory, after a successful command, and keep the original until you verify the new store. A `.restore-in-progress` marker makes preview readers/writers refuse a half-created directory left by an interrupted restore. Do not remove that marker to make the partial copy usable; restore again to a fresh directory. This does not switch a running service or restore data over an existing store.
 
@@ -132,7 +132,7 @@ AGENT_ENV_FILE=none node ci/visual/agent-os-spot.js
 
 The browser UI gate covers the shipped Desktop at desktop and phone sizes. At 360 CSS px it holds a project response to check the loading announcement, interrupts catalog loading, and verifies keyboard Retry, a pending state, focus recovery and a successful card launch. Accessibility checks include both themes and 200% text.
 
-The candidate uses temporary fixtures, with no project/account data or report credentials. The local headless smoke starts the real CLI on loopback twice and verifies the existing health route and persisted card data. The production service manager, full CI, signed Webhook timestamp/delivery changes, and Windows resource isolation remain separate work.
+The candidate uses temporary fixtures, with no project/account data or report credentials. The local headless smoke starts the real CLI on loopback twice and verifies the existing health route, persisted card, a saved note and an exact registered project. See the [persistence gate](persistence-gate.md) for migration, interrupted-write and backup/restore evidence. The production service manager, full CI, signed Webhook timestamp/delivery changes, and Windows resource isolation remain separate work.
 
 For response shapes and permissions, see the [preview API contract](api.md). For staging, checks and rollback, see the [preview release checklist](release-checklist.md).
 

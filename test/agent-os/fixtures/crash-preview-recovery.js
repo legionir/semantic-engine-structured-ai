@@ -1,0 +1,33 @@
+"use strict";
+
+// Only used in a child writing a disposable fixture. The parent forcibly
+// stops it once it signals the chosen transaction boundary.
+const fs = require("node:fs");
+const path = require("node:path");
+const backup = require("../../../agent/os/Backup");
+const { stores } = require("./recovery-scenarios");
+const [, , mode, root, boundary, backupPath] = process.argv;
+
+function checkpoint() {
+    fs.writeSync(1, "preview transaction checkpoint\n");
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15000);
+    throw new Error("The recovery fixture did not terminate the child.");
+}
+
+if (mode === "export") {
+    const original = fs.linkSync.bind(fs);
+    fs.linkSync = (from, to) => to === backupPath ? checkpoint() : original(from, to);
+    backup.exportBackup(root, backupPath);
+} else {
+    const original = fs.renameSync.bind(fs);
+    const matches = to => mode === "restore" ? path.basename(to) === "tasks.json" &&
+        path.dirname(path.dirname(to)) === root && path.basename(path.dirname(to)).startsWith("agent-os-restored-") :
+        to === path.join(root, stores[mode].file);
+    fs.renameSync = (from, to) => {
+        if (!matches(to)) return original(from, to);
+        if (boundary === "after") original(from, to);
+        return checkpoint();
+    };
+    if (mode === "restore") backup.restoreBackup(root, backupPath);
+    else stores[mode].update(root, boundary);
+}

@@ -30,12 +30,13 @@ async function main() {
     const store = path.join(root, "catalog");
     const workspace = path.join(root, "workspace");
     fs.mkdirSync(workspace);
+    let savedNote;
     try {
         const env = {
             AGENT_ENV_FILE: "none", WORKSPACE_ROOT: workspace, HOME: root,
             PROJECTS_ROOT: path.join(root, "projects"), AGENT_BASE_URL: "http://127.0.0.1:9/v1", AGENT_CONSOLE_TOKEN: token,
             STRUCTURED_AI_ROOT: path.join(root, "app"), STRUCTURED_AI_DATA_HOME: path.join(root, "data"),
-            AGENT_OS_DECLARATIVE_CATALOG: store, AGENT_VERBOSE: "0"
+            AGENT_OS_DECLARATIVE_CATALOG: store, AGENT_OS_ENABLE_NOTES: "1", AGENT_VERBOSE: "0"
         };
         for (const key of ["PATH", "SystemRoot", "WINDIR", "COMSPEC", "TMP", "TEMP"]) if (process.env[key]) env[key] = process.env[key];
         function catalog(...args) {
@@ -76,11 +77,22 @@ async function main() {
                 const console = await fetch(`${base}/console`, { signal: AbortSignal.timeout(5000) });
                 assert.equal(console.status, 200);
                 await console.arrayBuffer();
+                const notes = `${base}/api/agent-os/v1/notes`;
                 if (attempt === 1) {
+                    const saved = await fetch(notes, { method: "PUT", headers: { ...headers, "content-type": "application/json" },
+                        body: JSON.stringify({ revision: 0, text: "Headless note fixture\r\nSecond line" }), signal: AbortSignal.timeout(5000) });
+                    assert.equal(saved.status, 200);
+                    savedNote = await saved.json();
+                    assert.equal(savedNote.revision, 1);
+                    assert.equal(savedNote.text, "Headless note fixture\nSecond line");
                     const created = await fetch(`${base}/api/projects`, { method: "POST", headers: { ...headers, "content-type": "application/json" },
                         body: JSON.stringify(project), signal: AbortSignal.timeout(5000) });
                     assert.equal(created.status, 201, await created.text());
                 } else {
+                    const restartedNote = await fetch(notes, { headers, signal: AbortSignal.timeout(5000) });
+                    assert.equal(restartedNote.status, 200);
+                    assert.deepEqual(await restartedNote.json(), savedNote);
+                    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(store, "notes.json"), "utf8")), savedNote);
                     const unauthorized = await fetch(`${base}/api/projects/${project.id}`, { signal: AbortSignal.timeout(5000) });
                     assert.equal(unauthorized.status, 401);
                     await unauthorized.arrayBuffer();
@@ -103,7 +115,7 @@ async function main() {
         assert.equal(rows[0].status, "completed");
         assert.equal(rows[0].result, "manifest-valid");
         assert.equal(rows[0].attempts.length, 1);
-        console.log("1/1 headless restart, project and manifest validation passed");
+        console.log("1/1 headless restart, note, project and manifest validation passed");
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
