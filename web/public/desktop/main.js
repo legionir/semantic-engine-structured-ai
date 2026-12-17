@@ -19,10 +19,10 @@ const query = byId("os-search");
 const builtIns = [
     { id: "built-in:welcome", title: "Getting started", description: "The desktop previews a new way to open more than one workspace. Start with a project or open the existing console.", link: "/", action: "Back to Home" },
     { id: "built-in:console", title: "Console", description: "Chat, files, terminal, and settings remain in the existing console. This preview does not change permissions or start any process.", link: "/console", action: "Open console" },
-    { id: "built-in:widgets", title: "Widgets" },
-    { id: "built-in:notifications", title: "Notifications" },
-    { id: "built-in:system", title: "System" },
-    { id: "built-in:terminal", title: "Terminal" }
+    { id: "built-in:widgets", title: "Widgets", preferredHeight: 410 },
+    { id: "built-in:notifications", title: "Notifications", preferredHeight: 410 },
+    { id: "built-in:system", title: "System", preferredHeight: 550 },
+    { id: "built-in:terminal", title: "Terminal", preferredHeight: 410 }
 ];
 let projects = [];
 let notesEnabled = false;
@@ -43,12 +43,12 @@ if (theme) {
 } else quickTheme.hidden = true;
 
 function projectEntry(project) {
-    return { id: `project:${project.id}`, title: project.name || project.id, projectId: project.id,
+    return { id: `project:${project.id}`, title: project.name || project.id, projectId: project.id, preferredHeight: 410,
         branch: typeof project.branch === "string" ? project.branch.slice(0, 100) : null };
 }
 
 function activityEntry(project) {
-    return { id: `${activityPrefix}${project.projectId}`, title: `${project.title} activity`, activityProjectId: project.projectId };
+    return { id: `${activityPrefix}${project.projectId}`, title: `${project.title} activity`, activityProjectId: project.projectId, preferredHeight: 410 };
 }
 
 const cardReasons = new Map([["disabled", "disabled"], ["access-required", "access required"],
@@ -224,7 +224,7 @@ function matchesLauncher(entry, filter) {
 
 function render() {
     const filter = query.value.trim().toLowerCase();
-    for (const [target, apps] of [[byId("os-apps"), notesEnabled ? [...builtIns, { id: "built-in:notes", title: "Notes" }] : builtIns], [byId("os-cards"), cards], [byId("os-projects"), projects]]) {
+    for (const [target, apps] of [[byId("os-apps"), notesEnabled ? [...builtIns, { id: "built-in:notes", title: "Notes", preferredHeight: 410 }] : builtIns], [byId("os-cards"), cards], [byId("os-projects"), projects]]) {
         const buttons = apps.filter(app => target === byId("os-cards") || matchesLauncher(app, filter)).map(app => {
             const entry = document.createElement("button");
             entry.type = "button";

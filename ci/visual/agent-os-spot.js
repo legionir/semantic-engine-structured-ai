@@ -17,6 +17,7 @@ const { checkShortcuts, checkScopedActivityShortcut } = require("./agent-os-shor
 const { checkEditor } = require("./agent-os-editor");
 const { seedValidation, checkValidation } = require("./agent-os-worker");
 const { terminalFixture, checkTerminalHandoff } = require("./agent-os-terminal");
+const { checkWindowManager } = require("./agent-os-window-manager");
 const { checkTaskbar } = require("./agent-os-taskbar");
 const { checkSpaces } = require("./agent-os-spaces");
 
@@ -458,6 +459,7 @@ async function main([out]) {
                 await checkTaskbar(browser, app.base, primary, name === "phone" ? 360 : width, out);
                 await checkSpaces(browser, app.base, primary, name === "phone" ? 360 : width, out);
                 if (name === "wide") {
+                    await checkWindowManager(browser, app.base, primary, store, out);
                     await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
                     await checkShortcuts(browser, app.base, store, primary, out, { limited, ids });
                     await catalogueSearch(browser, app.base, store, out);

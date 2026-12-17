@@ -1,4 +1,4 @@
-import { loadSession, saveSession } from "./session.js";
+import { canSaveForOwner, loadSession, saveSession } from "./session.js";
 
 const area = document.getElementById("os-windows");
 const taskbar = document.getElementById("os-taskbar");
@@ -54,9 +54,9 @@ function layout(row) {
     return shown;
 }
 
-function snapshot(exclude = new Set()) {
-    return { spaces: [...spaces], selected, pins: [...pins.keys()].filter(id => !exclude.has(id)),
-        windows: [...rows.values()].filter(row => !exclude.has(row.id)).map(row => ({
+function snapshot(include = () => true) {
+    return { spaces: [...spaces], selected, pins: [...pins.keys()].filter(include),
+        windows: [...rows.values()].filter(row => include(row.id)).map(row => ({
             id: row.id, space: row.space, bounds: { x: Math.round(row.bounds.x), y: Math.round(row.bounds.y),
                 w: Math.max(1, Math.round(row.bounds.w)), h: Math.max(1, Math.round(row.bounds.h)) },
             maximized: row.node.classList.contains("is-max"), minimized: row.minimized
@@ -67,8 +67,7 @@ function persist() {
     if (!restoring) saveSession(snapshot());
 }
 
-const privateLayoutExcludes = new Set(["built-in:notes"]);
-export function ownerSnapshot() { return snapshot(privateLayoutExcludes); }
+export function ownerSnapshot() { return snapshot(canSaveForOwner); }
 
 function spaceName(id) { return `Desktop ${id.slice(6)}`; }
 
@@ -94,7 +93,9 @@ function refresh() {
         if (row.node.hidden) row.controller?.hide?.();
         if (!row.node.hidden) visible.push(row);
     }
-    if (!visible.includes(active)) active = visible.at(-1) || null;
+    // Restore replays windows from back to front. Do not keep the first restored
+    // window active once a later, frontmost window has been added.
+    if (restoring || !visible.includes(active)) active = visible.at(-1) || null;
     blank.hidden = visible.length > 0;
     const empty = taskbar.querySelector("p");
     if (rows.size && empty) empty.remove();
@@ -346,9 +347,8 @@ export function openWindow(app, trigger, restored) {
     title.tabIndex = 0;
     title.title = "Move with the arrow keys or drag";
     const offset = 22 + (rows.size % 8) * 32;
-    const tall = app.projectId || app.activityProjectId || ["built-in:notifications", "built-in:notes", "built-in:widgets", "built-in:terminal"].includes(app.id);
     const row = { id: app.id, title: app.title, node, trigger, space: restored?.space || selected, minimized: restored?.minimized || false,
-        bounds: restored?.bounds || { x: offset, y: offset, w: 470, h: app.id === "built-in:system" ? 550 : tall ? 410 : 260 }, task: null, pin: null };
+        bounds: restored?.bounds || { x: offset, y: offset, w: 470, h: app.preferredHeight ?? 260 }, task: null, pin: null };
     const closeButton = control(`Close ${app.title}`, "×", () => close(row));
     const changeMaxLabel = maximized => {
         maxButton.title = `${maximized ? "Restore" : "Maximize"} ${app.title}`;

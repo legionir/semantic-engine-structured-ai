@@ -97,6 +97,8 @@ async function main([out]) {
             await page.click("#os-cards button");
             await page.waitForSelector('[aria-label="Close Owner fixture card"]');
             await page.click(".os-window.is-active .os-pin-control");
+            await page.click("#os-apps button:first-child");
+            await page.focus('.os-window:has([aria-label="Close Owner fixture project"]) .os-title');
             await page.click("#os-apps button:last-child");
             const draft = ".os-notes textarea:not([disabled])";
             await page.waitForSelector(draft);
@@ -120,6 +122,8 @@ async function main([out]) {
             await page.waitForFunction(() => document.querySelector("#os-owner-layout-status").textContent.includes("1 unavailable window was skipped"));
             assert.equal(await page.$eval("#os-space", node => node.value), "space-2");
             await page.waitForSelector('[aria-label="Close Owner fixture project"]');
+            assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 2);
+            assert.equal(await page.$eval(".os-window.is-active h2", row => row.textContent), "Owner fixture project");
             assert.deepEqual(await page.$eval(".os-window.is-active", row => ["x", "y", "w", "h"].map(key => row.style.getPropertyValue(`--os-${key}`))), dimensions);
             const pins = await page.$$eval("#os-pins button", rows => rows.map(node => node.textContent));
             assert.deepEqual(pins, ["Owner fixture project", "Unavailable card (sample.owner-card)"]);
