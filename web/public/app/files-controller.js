@@ -21,6 +21,7 @@ import { apiRequest, confirmDialog, promptDialog, query } from "./operator-api.j
 import { copyText, insertMention, openWithFooter } from "./files-extras.js";
 import { openEntryMenu } from "./files-transfer.js";
 import { uploadFiles } from "./files-upload.js";
+import { diskText, textFormat } from "./files-text-format.js";
 
 
 function files() {
@@ -124,7 +125,7 @@ async function loadFile(filePath) {
     target.fileLoading = true;
     changed();
 
-    const result = await apiRequest(`/api/files/content${query(scoped({ path: filePath }, project))}`);
+    const result = await apiRequest(`/api/files/content${query(scoped({ path: filePath, encoding: "utf8-strict" }, project))}`);
     if (request !== fileRequest || intent !== fileIntent || files() !== target || target.projectId !== project) return false;
 
     target.fileLoading = false;
@@ -140,7 +141,7 @@ async function loadFile(filePath) {
         return false;
     }
 
-    const file = result.payload;
+    const file = { ...result.payload, ...textFormat(result.payload.content) };
     target.mode = "view";
     target.open = {
         ...file,
@@ -249,7 +250,7 @@ const actions = {
     async save() {
         const target = files();
         const file = target.open;
-        if (!file || file.content === null || file.saving) return false;
+        if (!file || file.content === null || file.mixedLineEndings || file.saving) return false;
         const { path, draft, mtime_ms } = file;
         const project = target.projectId;
         const key = JSON.stringify([project || "", path]);
@@ -257,7 +258,7 @@ const actions = {
         const current = () => files() === target && target.projectId === project && target.open === file && file.path === path;
         const write = force => apiRequest("/api/files/content", {
             method: "PUT",
-            json: scoped({ path, content: draft, expected_mtime_ms: force ? undefined : mtime_ms }, project)
+            json: scoped({ path, content: diskText(file, draft), expected_mtime_ms: force ? undefined : mtime_ms }, project)
         });
         writes.add(key);
         file.saving = true;

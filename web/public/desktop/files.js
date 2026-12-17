@@ -59,6 +59,7 @@ export function projectFiles(parent, projectId) {
 
     async function get(endpoint, path, signal) {
         const query = new URLSearchParams({ projectId, path });
+        if (endpoint === "/api/files/content") query.set("encoding", "utf8-strict");
         const response = await apiFetch(`${endpoint}?${query}`, {
             cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([signal, AbortSignal.timeout(8000)])
         });
@@ -146,7 +147,7 @@ export function projectFiles(parent, projectId) {
             const output = create(preview, "pre");
             output.textContent = typeof data.content === "string"
                 ? `${data.content.slice(0, 24000)}${data.content.length > 24000 ? "\n[Preview clipped]" : ""}`
-                : "This file does not have a text preview here.";
+                : data.unsupported_encoding ? "This file is not valid UTF-8. Use the Console Files manager to download the original." : "This file does not have a text preview here.";
             if (typeof data.content === "string" && data.path === row.path && !data.binary && !data.too_large) {
                 const editor = create(preview, "a", "Open this file in the Console editor");
                 editor.href = `/console?${new URLSearchParams({ project: projectId, open: "project-text", file: row.path })}`;

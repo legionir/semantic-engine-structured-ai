@@ -123,7 +123,7 @@ module.exports = async function FileRoutes(shared, request) {
 
             if (req.method === "GET") {
                 const files = managerFor(shared, query.get("projectId"));
-                sendJson(res, 200, await files.read(query.get("path")));
+                sendJson(res, 200, await files.read(query.get("path"), { strictUtf8: query.get("encoding") === "utf8-strict" }));
                 return true;
             }
 

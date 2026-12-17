@@ -295,7 +295,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             await clickFile("sample.txt");
             await page.waitForFunction((selector, expected) => document.querySelector(`${selector} pre`)?.textContent === expected, {}, files,
                 id === ids[0] ? "Logbook fixture text" : "Calendar fixture text");
-            if (id === ids[0]) await checkEditor(context, base, id, ids[1], await page.$eval(`${files} .os-file-content a`, link => link.getAttribute("href")), fileImage && path.dirname(fileImage));
+            if (id === ids[0]) await checkEditor(context, base, id, ids[1], await page.$eval(`${files} .os-file-content a`, link => link.getAttribute("href")), fileImage && path.dirname(fileImage), limited);
             const audioUrl = await checkAudio({ page, files, clickFile, fileImage, isLogbook: id === ids[0], reopen: () => page.click(`#os-projects .os-project-row:nth-child(${index + 1}) .os-project-open`) });
             await clickFile("unavailable.png");
             assert.equal(await page.evaluate(url => window.revokedPreviewUrls.includes(url), audioUrl), true);

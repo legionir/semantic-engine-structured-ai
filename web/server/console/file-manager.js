@@ -18,6 +18,7 @@
 
 const core = require("../../../agent");
 const crypto = require("crypto");
+const { isUtf8 } = require("node:buffer");
 const fs = require("fs");
 const path = require("path");
 
@@ -158,8 +159,7 @@ class FileManager {
             return "broken";
         }
     }
-
-    async read(relative) {
+    async read(relative, { strictUtf8 = false } = {}) {
         const target = this.resolve(relative, { mustExist: true });
         let handle = null;
         try {
@@ -187,6 +187,7 @@ class FileManager {
 
             const buffer = Buffer.concat(chunks, total);
             if (looksBinary(buffer, this.probeBytes())) return { ...base, binary: true };
+            if (strictUtf8 && !isUtf8(buffer)) return { ...base, unsupported_encoding: true };
             return { ...base, content: buffer.toString("utf8") };
         } catch (error) {
             throw translate(error, relative);

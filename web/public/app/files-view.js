@@ -352,7 +352,7 @@ function Editor({ files, actions }) {
     }
 
     const dirty = isDirty(files);
-    const editable = file.content !== null;
+    const editable = file.content !== null && !file.mixedLineEndings;
     const editing = editable && (files.mode === "edit" || dirty);
 
     return html`<section class=${`files-editor${editing ? " is-editing" : " is-viewing"}`} aria-label="Editor">
@@ -375,9 +375,11 @@ function Editor({ files, actions }) {
         </div>
         ${file.error ? html`<p class="files-error" role="alert">${file.error}</p>` : null}
         ${file.message ? html`<p class="files-message">${file.message}</p>` : null}
+        ${file.unsupported_encoding ? html`<p class="empty">This file is not valid UTF-8. Download it to open it in an editor for its encoding.</p>` : null}
+        ${file.mixedLineEndings ? html`<p class="empty">This file uses mixed line endings. View or download it here; editing is disabled to keep its format.</p>` : null}
         ${file.binary ? html`<p class="empty">This is a binary file; it can be downloaded but not edited here.</p>` : null}
         ${file.too_large ? html`<p class="empty">${`This file is larger than ${formatBytes(file.max_bytes)}; download it instead.`}</p>` : null}
-        ${editable && !editing ? html`<${CodeView} file=${file} />` : null}
+        ${file.content !== null && !editing ? html`<${CodeView} file=${file} />` : null}
         ${editing ? html`<textarea
             key=${`${file.path}:${files.editorKey}`}
             class="files-textarea"
@@ -400,7 +402,7 @@ export function FileEditorFooter({ files, actions }) {
     }
 
     const dirty = isDirty(files);
-    const editable = file.content !== null;
+    const editable = file.content !== null && !file.mixedLineEndings;
     const editing = editable && (files.mode === "edit" || dirty);
 
     if (!editing) {
