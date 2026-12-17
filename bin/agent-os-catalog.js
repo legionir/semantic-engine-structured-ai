@@ -8,6 +8,7 @@ const catalog = require("../agent/os/Catalog");
 const { validate } = require("../agent/os/Contracts");
 const queue = require("../agent/os/TaskStore");
 const runner = require("../agent/os/TaskRunner");
+const { report } = require("../agent/os/TaskReport");
 const { watchQueue } = require("../agent/os/WorkerDaemon");
 const backup = require("../agent/os/Backup");
 const { diagnostic } = require("../agent/os/Doctor");
@@ -16,7 +17,7 @@ const { registry, parseRegistryArgs } = require("../agent/os/RegistryView");
 const { manifestForWidget } = require("../agent/os/WidgetImport");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|check-service|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true --max-attempts N --retry-base-ms N --retry-max-ms N]; DIRECTORY pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY migrate [--apply]; DIRECTORY registry [--q QUERY --scope KIND --scope-id ID --offset N --limit N]; DIRECTORY wake TASK_ID EVENT_ID; DIRECTORY import-widget WIDGET.json [--version VERSION]";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|check-service|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true --max-attempts N --retry-base-ms N --retry-max-ms N]; DIRECTORY report|pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY migrate [--apply]; DIRECTORY registry [--q QUERY --scope KIND --scope-id ID --offset N --limit N]; DIRECTORY wake TASK_ID EVENT_ID; DIRECTORY import-widget WIDGET.json [--version VERSION]";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -74,7 +75,7 @@ async function main([directory, operation, input, ...rest]) {
         return { taskId: queue.enqueue(path.resolve(directory), manifest, options) };
     }
     const noArgument = ["list", "status", "tasks", "work-once", "worker", "doctor"];
-    const controls = ["pause", "resume", "cancel", "approve-review", "refuse-review"];
+    const controls = ["report", "pause", "resume", "cancel", "approve-review", "refuse-review"];
     const withManifest = ["validate", "register", "rollback", "remove", "enable", "disable", "check-service", "grant-service", "revoke-service"];
     if (!directory || rest.length || ![...noArgument, ...withManifest, ...controls, "backup", "restore"].includes(operation) || noArgument.includes(operation) === Boolean(input)) throw new Error(usage);
     const root = path.resolve(directory);
@@ -99,6 +100,7 @@ async function main([directory, operation, input, ...rest]) {
     }
     if (operation === "backup") return backup.exportBackup(root, path.resolve(input));
     if (operation === "restore") return backup.restoreBackup(root, path.resolve(input));
+    if (operation === "report") return report(root, input);
     if (operation === "approve-review" || operation === "refuse-review") return { changed: queue.reviewTask(root, input, operation === "approve-review") };
     if (controls.includes(operation)) return { changed: queue.control(root, input, operation) };
     const manifest = await loadManifest(input);

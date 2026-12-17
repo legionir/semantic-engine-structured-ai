@@ -33,4 +33,4 @@ function nextDelay(wake, now) {
     return Math.min(ceiling, Math.max(MIN_TICK_MS, wake.at - now));
 }
 
-module.exports = { nextWake, nextDelay, MIN_TICK_MS, IDLE_CHECK_MS };
+module.exports = { nextWake, taskWake, nextDelay, MIN_TICK_MS, IDLE_CHECK_MS };

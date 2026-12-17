@@ -17,7 +17,7 @@ const decisionPayload = {
 };
 const eventPayload = object({ packageId: id, version, serviceId: id }, ["packageId", "version"]);
 
-const workerMetrics = object({ validationMicros: timestamp, cpuMicros: timestamp, rssBytes: { ...timestamp, minimum: 1 } });
+const { workerMetrics, workerReport } = require("./WorkerReportSchema");
 const schemas = {
     ...domainSchemas,
     workerRequest: object({
@@ -25,6 +25,7 @@ const schemas = {
         attempt: { type: "integer", minimum: 1, maximum: 4 }, kind: { const: "validate-manifest" }, manifest: { type: "object" }
     }),
     workerMetrics,
+    workerReport,
     workerReply: object({
         schemaVersion: { const: 1 }, taskId: opaqueId, attemptId: opaqueId, worker: opaqueId,
         attempt: { type: "integer", minimum: 1, maximum: 4 }, valid: { type: "boolean" }, digest: { type: "string", pattern: "^[a-f0-9]{64}$" }, metrics: workerMetrics
