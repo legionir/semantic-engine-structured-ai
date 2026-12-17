@@ -38,6 +38,13 @@ process.env.STRUCTURED_AI_TRUST_FILE = path.join(DATA_HOME, "trusted-workspaces.
 process.env.AGENT_APPROVAL = "auto";
 /* the workspace-tools check runs a command; the harness has no OS sandbox */
 process.env.PROCESS_SANDBOX_MODE = "test";
+/* The registry install path reloads discovery and may probe its npx target.
+   This fake package must never be fetched or executed from the npm registry
+   or a previous user's cache. The test checks the saved definition even
+   when the intentionally absent package cannot start. */
+process.env.npm_config_offline = "true";
+process.env.npm_config_cache = path.join(DATA_HOME, "empty-npm-cache");
+process.env.CHILD_ENV_PASSTHROUGH = "npm_config_offline,npm_config_cache";
 process.env.AGENT_VERBOSE = "0";
 process.env.AGENT_PRINT_FINAL = "0";
 process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({

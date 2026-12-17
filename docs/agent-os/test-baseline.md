@@ -54,3 +54,7 @@ This gate is source-bound and local. It does not certify later commits, real pro
 | Windows deployment and isolation | Windows Node application CI is not proof of Windows service install/restart, app/process isolation or platform permission boundaries. Linux Docker checks apply only to the tested container route. |
 | Backups and restart | Legacy project store and recovery fixtures do not cover a coordinated Core/Workspace/Worker backup, empty restore, and real service-manager reboot on a supported target. |
 | Performance and UI release | Browser spot checks, accessibility and an event-loop benchmark are not complete Desktop end-to-end concurrency or a resource budget on a reference VPS, and do not cover a future executable App Runtime. |
+
+### Keep the registry fixture offline
+
+The MCP completion route test uses a mock registry on loopback. Its confirmed-install request also refreshes MCP discovery, which may ask npm to start the fixture's intentionally absent package. Run that test with its private empty npm cache and offline child settings intact. The test verifies the saved definition, trust and secret reference without reaching a package registry or executing a cached package. In a loopback-only namespace the prior fixture stalled after OAuth at the registry test, on both merged main and the private candidate. No production downloader, child environment default, or server behavior was changed to fix this test.
