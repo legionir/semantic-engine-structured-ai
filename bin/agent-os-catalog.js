@@ -11,10 +11,11 @@ const runner = require("../agent/os/TaskRunner");
 const { watchQueue } = require("../agent/os/WorkerDaemon");
 const backup = require("../agent/os/Backup");
 const { diagnostic } = require("../agent/os/Doctor");
+const { runMigration } = require("../agent/os/StoreMigration");
 const { manifestForWidget } = require("../agent/os/WidgetImport");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true]; DIRECTORY pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY wake TASK_ID EVENT_ID; DIRECTORY import-widget WIDGET.json [--version VERSION]";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true]; DIRECTORY pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY migrate [--apply]; DIRECTORY wake TASK_ID EVENT_ID; DIRECTORY import-widget WIDGET.json [--version VERSION]";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -48,6 +49,9 @@ function enqueueOptions(args) {
 }
 
 async function main([directory, operation, input, ...rest]) {
+    if (directory && operation === "migrate" && rest.length === 0 && (input === undefined || input === "--apply")) {
+        return runMigration(path.resolve(directory), { apply: input === "--apply" });
+    }
     if (directory && operation === "import-widget" && input) {
         if (rest.length !== 0 && (rest.length !== 2 || rest[0] !== "--version")) throw new Error(usage);
         if (path.extname(input).toLowerCase() !== ".json") throw new Error(usage);

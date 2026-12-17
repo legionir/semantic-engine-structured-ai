@@ -124,4 +124,4 @@ function transaction(root, change) {
     }
 }
 
-module.exports = { manifestKey, migrate, read, readForDisplay, transaction };
+module.exports = { MAX_BYTES, manifestKey, migrate, read, readForDisplay, transaction };

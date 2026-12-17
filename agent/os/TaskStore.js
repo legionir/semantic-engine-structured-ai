@@ -300,4 +300,4 @@ function list(root) {
     return read(root).tasks.map(({ manifest, lease, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
-module.exports = { checkpoint, claim, control, enqueue, finish, heartbeat, list, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };
+module.exports = { MAX_BYTES, checkpoint, claim, control, enqueue, finish, heartbeat, list, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };

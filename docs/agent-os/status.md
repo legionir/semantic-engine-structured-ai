@@ -10,7 +10,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | BASE-004 | Partial | Historical exact-base CI and targeted baseline; no full new run of each matrix, Docker, or live provider workflow. |
 | BASE-005 | Implemented | Accepted for preview vs proposed production decisions recorded. |
 | CORE-101 | Implemented | [V1 domain contracts](domain-contracts.md) cover independent stable identities, all four package types and three scopes, permission and runtime descriptors, structured validation, and an exhaustively tested lifecycle transition graph. No executable runtime, policy changes or state writes. |
-| CORE-102 | Partial | Private preview snapshot migration v0 to v1, tested nondestructively; no product store migration or new centralized DB. |
+| CORE-102 | Implemented | [Private preview migration runner](store-migration.md) initializes empty stores and upgrades catalog v0 to v1 and queue v1 to v2 with existing adapters. Tests verify dry-run, idempotence, exact legacy bytes retained, and recovery after interruption before and after atomic publish. No product store migration or new database. |
 | CORE-103 | Partial | Versioned durable package events with correlation ID, validated and projected to an admin-only system package history. No end-to-end Worker/Supervisor correlations or listener retry. |
 | CORE-104 | Partial | Versioned declarations, existing admin auth, explicit default-deny static-service grant and audited grant/revoke. No generic capability catalog/approval or end-to-end decision audit. |
 | CORE-105 | Partial | A fixed operator-only Notes store with no client-supplied paths. General permissioned app/project file operations remain open. |
