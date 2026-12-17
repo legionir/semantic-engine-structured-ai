@@ -27,10 +27,15 @@ test("validated reports distinguish review, due time, active proof, and complete
     assert.deepEqual(blocked.blocker, { action: "approve-or-refuse-review", reason: "validation-review" });
     assert.equal(blocked.nextWake, null);
     assert.equal(blocked.attempt, null);
+    assert.deepEqual(blocked.review, { requestedAt: 100, requestedBy: "local-operator", reason: "validation-review", capability: "validate-manifest",
+        decision: "pending", decidedAt: null, decidedBy: null });
     assert.deepEqual(blocked.remaining, ["validate-manifest", "finalize-task"]);
     queue.reviewTask(root, id, true, 150);
     assert.deepEqual(row().nextWake, { at: 2000, taskId: id, wakeId: id, reason: "ready-at" });
     assert.equal(row().blocker, null);
+    assert.equal(row().review.decision, "approved");
+    assert.equal(row().review.decidedBy, "local-operator");
+    assert.equal(row().review.decidedAt, 150);
     const claim = queue.claim(root, { worker: "worker-report-fixture", at: 2000 });
     const attemptId = activeAttempt(claim).id;
     const active = row();

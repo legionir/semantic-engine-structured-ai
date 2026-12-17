@@ -206,3 +206,45 @@ for (const [phase, maxAttempts] of [["after-claim", 2], ["after-checkpoint", 1],
         assert.equal(at(deadline + 1000), null);
     }));
 }
+
+for (const action of ["pause", "cancel"]) {
+    test(`${action} racing a clean reply fences that attempt and reports its own outcome`, () => scratch(async root => {
+        const taskId = queue.enqueue(root, manifest);
+        let child;
+        let reply;
+        const start = (_, __, options) => {
+            child = fork(childFixture, ["gated-close"], options);
+            reply = once(child, "message", { signal: AbortSignal.timeout(3000) });
+            return child;
+        };
+        const working = workOnce(root, { start, includeOutcome: true });
+        try {
+            await reply;
+            const [active] = queue.list(root);
+            assert.equal(active.attempts[0].checkpoint, null, "a valid reply before close is not a checkpoint");
+            assert.equal(queue.control(root, taskId, action), true);
+            assert.equal(await workOnce(root), null);
+            const oldAttempt = active.attempts[0].id;
+            if (action === "pause") {
+                assert.equal(queue.control(root, taskId, "resume"), true);
+                const later = await workOnce(root, { includeOutcome: true });
+                assert.equal(later.taskStatus, "completed");
+                assert.equal(later.outcome, "completed");
+                assert.notEqual(later.attemptId, oldAttempt);
+            } else assert.equal(queue.control(root, taskId, "resume"), false);
+            if (child.connected) child.send("close", () => {});
+            const { taskStatus, ...outcome } = await working;
+            assert.deepEqual(outcome, { taskId, attemptId: oldAttempt, accepted: false, outcome: action === "cancel" ? "cancelled" : "paused" });
+            if (action === "cancel") assert.equal(taskStatus, "cancelled");
+            else assert.ok(["paused", "queued", "running", "completed"].includes(taskStatus));
+            const [done] = queue.list(root);
+            assert.equal(done.status, action === "cancel" ? "cancelled" : "completed");
+            assert.equal(done.attempts[0].checkpoint, null);
+            assert.equal(queue.control(root, taskId, "pause"), false);
+            assert.equal(queue.control(root, taskId, "cancel"), false);
+        } finally {
+            if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+            await working;
+        }
+    }));
+}

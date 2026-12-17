@@ -2,9 +2,19 @@
 
 const { randomUUID } = require("node:crypto");
 const { execute } = require("./ManifestWorkerAdapter");
+const { activeAttempt } = require("./TaskHistory");
 const queue = require("./TaskStore");
 
-async function workOnce(root, { start } = {}) {
+function observedOutcome(root, task, accepted) {
+    const attemptId = activeAttempt(task).id;
+    const row = queue.read(root).tasks.find(candidate => candidate.id === task.id);
+    const attempt = row?.attempts.find(candidate => candidate.id === attemptId);
+    // A later claim may already have moved the task. Report this attempt's
+    // durable outcome separately from the enclosing task's observed state.
+    return { taskId: task.id, accepted, attemptId, outcome: attempt?.outcome ?? null, taskStatus: row?.status ?? null };
+}
+
+async function workOnce(root, { start, includeOutcome = false } = {}) {
     const task = queue.claim(root, { worker: `worker-${randomUUID()}` });
     if (!task) return null;
     const token = task.lease.token;
@@ -15,14 +25,15 @@ async function workOnce(root, { start } = {}) {
         queue.finish(root, task.id, token, false);
         throw error;
     }
-    if (!proof) {
-        queue.finish(root, task.id, token, false);
-        return { taskId: task.id, accepted: false };
+    let accepted = false;
+    if (!proof) queue.finish(root, task.id, token, false);
+    else {
+        // If the controller stops between these writes, the next Worker can
+        // finalize the same pure validation from proof after lease expiry.
+        const recorded = queue.checkpoint(root, task.id, token, proof);
+        accepted = recorded && queue.finish(root, task.id, token, true);
     }
-    // Commit accepted evidence first. If this controller stops before finalizing,
-    // a later invocation resolves the same pure validation at lease expiry.
-    const recorded = queue.checkpoint(root, task.id, token, proof);
-    return { taskId: task.id, accepted: recorded && queue.finish(root, task.id, token, true) };
+    return includeOutcome ? observedOutcome(root, task, accepted) : { taskId: task.id, accepted };
 }
 
 module.exports = { workOnce };

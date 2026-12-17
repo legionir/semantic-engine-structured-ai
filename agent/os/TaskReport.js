@@ -23,13 +23,17 @@ function report(root, id) {
     }
     const blocker = row.status === "blocked" ? { reason: "validation-review", action: "approve-or-refuse-review" } :
         row.status === "paused" ? { reason: "paused-by-operator", action: "resume-or-cancel" } : null;
+    const review = row.review ? {
+        requestedAt: row.review.requestedAt, requestedBy: row.review.requestedBy, reason: row.review.reason,
+        capability: row.review.capability, decision: row.review.decision, decidedAt: row.review.decidedAt, decidedBy: row.review.decidedBy
+    } : null;
     return validate("workerReport", {
         schemaVersion: 1, kind: row.kind, taskId: row.id, packageId: row.manifest.id, scope: row.manifest.scope,
         status: row.status, updatedAt: row.updatedAt, result: row.result, phase,
         attempt: last ? { id: last.id, worker: last.worker, outcome: last.outcome, number: last.number } : null,
         evidence: proof ? { check: "manifest-schema-and-digest", at: proof.at,
             binding: proof.evidenceVersion === 1 ? "task-and-attempt-v1" : "nested-attempt", metrics: proof.metrics ?? null } : null,
-        completed, remaining, blocker, nextWake: taskWake(row), changedFiles: []
+        completed, remaining, blocker, review, nextWake: taskWake(row), changedFiles: []
     });
 }
 

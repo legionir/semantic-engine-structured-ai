@@ -18,7 +18,11 @@ process.once("message", input => {
     if (scenario === "mismatch") reply.attemptId = "other-attempt-fixture";
     process.send(reply, error => {
         if (error) process.exit(5);
-        if (scenario === "duplicate") {
+        if (scenario === "gated-close") {
+            // Hold the accepted reply's process exit until the outside test
+            // places the pause or cancel exactly in the completion window.
+            process.once("message", () => process.disconnect());
+        } else if (scenario === "duplicate") {
             process.send(reply, () => process.disconnect());
         } else {
             process.disconnect();

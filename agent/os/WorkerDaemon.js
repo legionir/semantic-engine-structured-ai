@@ -53,7 +53,7 @@ function watchQueue(root, { onOutcome = () => {} } = {}) {
         try {
             let wake = queue.nextWake(root);
             if (wake.at !== null && wake.at <= Date.now()) {
-                const result = await workOnce(root);
+                const result = await workOnce(root, { includeOutcome: true });
                 if (result) onOutcome(result);
                 wake = queue.nextWake(root);
             }

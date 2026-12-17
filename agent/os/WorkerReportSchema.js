@@ -21,6 +21,10 @@ const workerReport = object({
         object({ reason: { const: "validation-review" }, action: { const: "approve-or-refuse-review" } }),
         object({ reason: { const: "paused-by-operator" }, action: { const: "resume-or-cancel" } })
     ] }),
+    review: nullOr(object({ requestedAt: timestamp, requestedBy: { const: "local-operator" },
+        reason: { const: "validation-review" }, capability: { const: "validate-manifest" },
+        decision: oneOf("pending", "approved", "refused", "cancelled"), decidedAt: nullOr(timestamp),
+        decidedBy: nullOr({ const: "local-operator" }) })),
     changedFiles: { type: "array", maxItems: 0 },
     nextWake: nullOr(object({ at: timestamp, taskId: opaqueId, wakeId: opaqueId,
         reason: oneOf("lease-expiry", "operator-event", "retry-or-resume", "ready-at") }))
