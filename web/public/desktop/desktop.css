@@ -41,10 +41,19 @@
 .os-pane p { max-width: 46ch; color: var(--s-text-muted); overflow-wrap: anywhere; white-space: pre-line; }
 .os-window .os-resize { position: absolute; bottom: 0; right: 0; min-width: 44px; cursor: nwse-resize; touch-action: none; }
 .os-window.is-max .os-resize { display: none; }
-.os-project-activity { margin-top: var(--sp-2); }
-.os-project-activity summary { cursor: pointer; width: max-content; min-height: 32px; }
-.os-project-activity ul { padding-inline-start: var(--sp-5); }
-.os-project-activity button { padding-inline: var(--sp-2); }
+.os-project-activity, .os-project-files { margin-top: var(--sp-2); }
+.os-project-activity summary, .os-project-files summary { cursor: pointer; width: max-content; min-height: 32px; }
+.os-project-activity ul, .os-project-files ul { padding-inline-start: var(--sp-5); }
+.os-project-activity button, .os-project-files button { padding-inline: var(--sp-2); }
+.os-project-files input { min-height: 44px; width: min(100%, 240px); color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); padding: 0 var(--sp-2); }
+.os-project-files li { margin-block: var(--sp-1); }
+.os-project-files button { overflow-wrap: anywhere; }
+.os-project-files pre { color: var(--s-text); background: var(--s-bg); padding: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.os-widget-list article { border: 1px solid var(--s-line); border-radius: var(--r-sm); margin: var(--sp-2) 0; padding: var(--sp-2); }
+.os-widget-list h4 { margin: 0 0 var(--sp-2); }
+.os-widget-list article button { padding-inline: var(--sp-2); }
+.os-widget-list dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.os-widget-list dd { margin: 0; overflow-wrap: anywhere; }
 .os-notes { display: grid; gap: var(--sp-2); }
 .os-notes label { font-size: var(--fs-sm); }
 .os-notes textarea { min-height: 105px; min-width: 0; width: 100%; color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); padding: var(--sp-2); resize: vertical; }

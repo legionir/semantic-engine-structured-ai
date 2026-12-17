@@ -39,15 +39,15 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | DESK-405 | Partial | Authorized project/built-in/card launcher search; broader registry, categories and disabled/version states missing. Card results are loaded a page at a time. |
 | DESK-406 | Partial | Quick theme setting via existing browser preference; no Notification Center. |
 | DESK-407 | Partial | Up to six virtual desktops, moving windows and returning windows from deleted desktops. Same-tab reload preserves built-in layouts only; no user-backed remote store. |
-| WIDGET-501 | Open | Existing widgets left untouched in Home; no Desktop adapter/migration. |
+| WIDGET-501 | Partial | Read-only adapter for existing widget definitions, text, and explicit value loading under the original source policy; no live polling, edits or migration. |
 | WIDGET-502 | Open | Widget manifest type exists, not conversion of live widgets/data sources. |
-| SYS-501 | Open | Existing project file panel preserved and reachable through Console; no standard File Manager package. |
+| SYS-501 | Partial | Read-only per-project folder browse/filter/plain-text preview under existing Console file authorization. Full File Manager package, upload/download/trash remain open. |
 | SYS-502 | Open | Existing project terminal preserved and reachable through Console; no standard Terminal package. |
 | SYS-503 | Partial | Optional single operator Notes editor, bounded UTF-8, draft indicator, stale-write and close protection. Not an arbitrary/project file editor. |
 | SYS-504 | Open | No media/document viewers with mediated storage. |
 | SYS-505 | Partial | Quick theme only; no independent settings or cross-runtime resource monitor. |
 | PRJ-601 | Partial | Projects from the authorized list open desktop windows, with in-memory pins only; no persisted project shortcuts or deleted shortcut handling. |
-| PRJ-602 | Partial | Independent per-project windows link to the preserved Console and load their own Recent activity; full Workspace tabs do not exist. |
+| PRJ-602 | Partial | Independent per-project windows link to the preserved Console and load their own Recent activity and Files preview; full Workspace tabs do not exist. |
 | PRJ-603 | Open | No layered system/global/project/session settings resolver or new secret policy. |
 | PRJ-604 | Partial | Read-only per-project counts and activity labels from the current authorized project state. No separate memory/task record view. |
 | DEV-601 | Open | Existing Developer tools retained; no Developer packages. |
@@ -62,6 +62,16 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | QA-002 | Partial | Live cards and Notes endpoints, scope denial, optimistic-write tests and stable inventory; generic app/workspace API not implemented. |
 | QA-003 | Partial | Local preview migration, subprocess recovery and backup tests; production persistence and full crash coverage open. |
 | QA-004 | Partial | Benign direct auth/capability-denial fixtures and no arbitrary code or client-directed paths; no deployment security claim. |
-| QA-005 | Partial | Real Chrome wide and phone smoke, geometry, keyboard, auth, search, card rendering and Notes; no claim of full accessibility, perf or complete UI acceptance. |
+| QA-005 | Partial | Real Chrome wide and phone smoke, geometry, keyboard, auth, search, card rendering, Notes, existing widgets and project previews; no claim of full accessibility, perf or complete UI acceptance. |
 | QA-006 | Open | Local Linux Node 22 only. A later matrix must test the exact candidate on Windows and other supported runtimes. |
 | QA-007 | Partial | Preview contract and runbook updated; documentation for unimplemented product scope remains open. |
+
+## Local candidate evidence
+
+- Linux / Node 22.24.0: `npm run check`, `npm run build`, and `npm run lint` passed. Under the repository's loopback-only test namespace, 16 contract files, seven CI-check files, 14 persistence files, the events file, and three targeted web route files passed. These counts refer to files reported by the repository runner, not assertion totals.
+- Real headless Chrome at desktop and phone sizes passed sign-in and scoped visibility, card installation/launch, Notes saves and unsaved-state protection, legacy widget text and on-demand loopback data, separate project activity and file previews, window geometry, keyboard access, taskbar, pins, virtual desktops and same-tab restoration. The usual P0 Chrome job is wired to run the new spot check when the branch reaches CI; no remote job was run for this branch.
+- The headless CLI process starts, serves health, reads a persisted card, stops, and starts again against the same throwaway fixtures. Two competing subprocesses did not claim the same task; after they were stopped, an expired validation lease was recovered. The separate Worker crash test did not mark the job complete. This is not systemd, Windows, a production database or unrestricted agent dispatch evidence.
+
+## Remaining release decisions
+
+A production Supervisor cutover depends on preserving current grants, approval and run semantics, and on an agreed durable backend/recovery model. The preview has not moved the existing Supervisor or granted any new tool authority. External callbacks, cloud services, and package publication were not enabled. Executable apps need an explicit platform isolation design and separate Linux/Windows proof; making desktop data available through a child process or a privileged console session does not supply that boundary. The installed sample card has no executable code. Decide the intended identity model before connecting project/user applications to app data or broader capabilities. New Windows, Docker, full CI, coverage, browser performance, and release claims require execution on the exact later branch, not on the previously merged base.

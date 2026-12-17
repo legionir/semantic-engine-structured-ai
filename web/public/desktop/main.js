@@ -3,13 +3,15 @@ import { openWindow, restoreWindows } from "./windows.js";
 import { OS } from "./sdk.js";
 import { projectPane } from "./project.js";
 import { notesPane } from "./notes.js";
+import { widgetsPane } from "./widgets.js";
 
 const byId = id => document.getElementById(id);
 const status = byId("os-status");
 const query = byId("os-search");
 const builtIns = [
     { id: "built-in:welcome", title: "Getting started", description: "The desktop previews a new way to open more than one workspace. Start with a project or open the existing console.", link: "/", action: "Back to Home" },
-    { id: "built-in:console", title: "Console", description: "Chat, files, terminal, and settings remain in the existing console. This preview does not change permissions or start any process.", link: "/console", action: "Open console" }
+    { id: "built-in:console", title: "Console", description: "Chat, files, terminal, and settings remain in the existing console. This preview does not change permissions or start any process.", link: "/console", action: "Open console" },
+    { id: "built-in:widgets", title: "Widgets" }
 ];
 let projects = [];
 let notesEnabled = false;
@@ -25,6 +27,7 @@ if (theme) {
 } else quickTheme.hidden = true;
 
 function contents(app, pane) {
+    if (app.id === "built-in:widgets") return widgetsPane(pane);
     if (app.id === "built-in:notes") return notesPane(pane);
     if (app.projectId) { projectPane(pane, app); return; }
     const description = document.createElement("p");

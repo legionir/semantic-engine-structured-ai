@@ -4,6 +4,7 @@ const assert = require("assert/strict");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
+const http = require("http");
 const catalog = require("../../agent/os/Catalog");
 const card = require("../../docs/agent-os/example-card.json");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
@@ -12,12 +13,25 @@ const primary = "test-agent-os-fixture-primary-long";
 const limited = "test-agent-os-fixture-scoped-long";
 const ids = ["prj-logbook", "prj-calendar"];
 
-async function fixtures(base) {
+async function fixtures(base, widgetSource) {
+    const widget = await fetch(`${base}/api/dashboard/widgets/example-note`, { method: "PUT", headers: {
+        "authorization": `Bearer ${primary}`, "content-type": "application/json"
+    }, body: JSON.stringify({ title: "Desktop fixture", text: "Widget text from the existing store" }) });
+    assert.equal(widget.status, 200, await widget.text());
+    const counter = await fetch(`${base}/api/dashboard/widgets/example-counter`, { method: "PUT", headers: {
+        "authorization": `Bearer ${primary}`, "content-type": "application/json"
+    }, body: JSON.stringify({ title: "Fixture counter", source: { url: widgetSource, refresh: 60 }, fields: [{ label: "Count", path: "count", format: "number" }] }) });
+    assert.equal(counter.status, 200, await counter.text());
     for (const [i, name] of ["Logbook", "Calendar"].entries()) {
         const result = await fetch(`${base}/api/projects`, { method: "POST", headers: {
             "authorization": `Bearer ${primary}`, "content-type": "application/json"
         }, body: JSON.stringify({ id: ids[i], name, folder: `sample-${i}`, createIfMissing: true, autoStart: false }) });
-        assert.equal(result.status, 201, await result.text());
+        const payload = await result.json();
+        assert.equal(result.status, 201, JSON.stringify(payload));
+        assert.equal(path.resolve(payload.project.rootPath), path.resolve(process.env.PROJECTS_ROOT, `sample-${i}`, "files"));
+        const folder = path.join(payload.project.rootPath, "preview-fixture");
+        fs.mkdirSync(folder);
+        fs.writeFileSync(path.join(folder, "sample.txt"), `${name} fixture text`);
     }
 }
 
@@ -34,7 +48,7 @@ async function desktop(browser, base, width, height, image) {
     await page.waitForSelector("#os-projects button");
     assert.deepEqual(await page.$$eval("#os-projects button", nodes => nodes.map(node => node.textContent)), ["Logbook"]);
     assert.equal(new URL(page.url()).searchParams.has("token"), false);
-    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console"]);
+    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets"]);
     const initialTheme = await page.$eval("#os-theme", node => node.getAttribute("aria-label"));
     await page.click("#os-theme");
     assert.notEqual(await page.$eval("#os-theme", node => node.getAttribute("aria-label")), initialTheme);
@@ -42,6 +56,9 @@ async function desktop(browser, base, width, height, image) {
     assert.equal(await page.$("#os-apps button"), null);
     await page.click("#os-projects button");
     assert.equal(await page.$eval(".os-pane a", node => node.getAttribute("href")), "/console?project=prj-logbook");
+    await page.click(".os-project-files summary");
+    await page.waitForFunction(() => document.querySelector(".os-project-files p")?.textContent.includes("Files are unavailable"));
+    await page.click(".os-project-files summary");
     await page.$eval("#os-search", input => { input.value = ""; input.dispatchEvent(new InputEvent("input", { bubbles: true })); });
     await page.click("#os-apps button:first-child");
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 2);
@@ -98,7 +115,7 @@ async function desktop(browser, base, width, height, image) {
     await page.close();
 }
 
-async function installedCard(browser, base, image, noteImage) {
+async function installedCard(browser, base, image, noteImage, fileImage, widgetRequests) {
     const context = await browser.createBrowserContext();
     try {
         const page = await context.newPage();
@@ -120,9 +137,32 @@ async function installedCard(browser, base, image, noteImage) {
             assert.equal((await response).status(), 200);
             const panel = `${active} .os-project-activity [role="status"]`;
             await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes("0 queued"), {}, panel);
+            const files = `${active} .os-project-files`;
+            await page.click(`${files} summary`);
+            await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} li button`)].some(button => button.textContent === "preview-fixture/"), {}, files);
+            const folder = await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} li button`)].find(button => button.textContent === "preview-fixture/"), {}, files);
+            await folder.asElement().click();
+            await page.waitForFunction(selector => document.querySelector(`${selector} li button`)?.textContent === "sample.txt", {}, files);
+            await page.click(`${files} li button`);
+            await page.waitForFunction((selector, expected) => document.querySelector(`${selector} pre`)?.textContent === expected, {}, files,
+                id === ids[0] ? "Logbook fixture text" : "Calendar fixture text");
             checked.push(id);
         }
         assert.deepEqual(checked, [ids[1], ids[0]]);
+        if (fileImage) {
+            await page.click('[aria-label="Maximize Logbook"]');
+            await page.screenshot({ path: fileImage, fullPage: true });
+            await page.click('[aria-label="Restore Logbook"]');
+        }
+        await page.click("#os-apps button:nth-child(3)");
+        await page.waitForFunction(() => document.querySelector(".os-widget-list")?.textContent.includes("Widget text from the existing store"));
+        assert.equal(widgetRequests.count, 0);
+        const widgetButton = await page.waitForFunction(() => [...document.querySelectorAll(".os-widget-list article")]
+            .find(item => item.querySelector("h4")?.textContent === "Fixture counter")?.querySelector("button"));
+        await widgetButton.asElement().click();
+        await page.waitForFunction(() => [...document.querySelectorAll(".os-widget-list dd")].some(item => item.textContent === "17"));
+        assert.equal(widgetRequests.count, 1);
+        await page.click('[aria-label="Close Widgets"]');
         await page.click("#os-apps button:last-child");
         const textarea = ".os-notes textarea:not([disabled])";
         await page.waitForSelector(textarea);
@@ -152,25 +192,38 @@ async function main([out]) {
     const executable = findBrowser();
     assert.ok(puppeteer && executable, "Desktop browser smoke requires the same optional puppeteer-core and Chrome as the other browser gates.");
     process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({ [limited]: { allowedProjects: [ids[0]], permissions: ["project:read"] } });
-    const app = await bootApp(primary);
     const store = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-browser-cards-"));
+    process.env.STRUCTURED_AI_ROOT = path.join(store, "system");
+    process.env.PROJECTS_ROOT = path.join(store, "projects");
+    process.env.CONSOLE_FILE_MANAGER_ENABLED = "true";
+    process.env.DASHBOARD_PRIVATE_SOURCES = "true"; // Only for the isolated loopback fixture.
+    const widgetRequests = { count: 0 };
+    const source = http.createServer((_req, res) => {
+        widgetRequests.count++;
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ count: 17 }));
+    });
+    await new Promise(resolve => source.listen(0, "127.0.0.1", resolve));
+    let app;
     try {
+        app = await bootApp(primary);
         process.env.AGENT_OS_DECLARATIVE_CATALOG = store;
         process.env.AGENT_OS_ENABLE_NOTES = "1";
         catalog.register(store, card, { actor: "fixture", correlationId: "browser-card" });
-        await fixtures(app.base);
+        await fixtures(app.base, `http://127.0.0.1:${source.address().port}/widget`);
         // A fresh context per size also checks the unauthenticated entry point.
         for (const [name, width, height] of [["wide", 1280, 820], ["phone", 390, 844]]) {
             const browser = await launch(puppeteer, executable);
             try {
                 await desktop(browser, app.base, width, height, out && path.join(out, `agent-os-${name}.png`));
-                if (name === "wide") await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"));
+                if (name === "wide") await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests);
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, search, cards, private Notes, project activity, windows, pins, spaces, reload, keyboard and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, search, cards, private Notes, legacy widgets, project activity and file previews, windows, pins, spaces, reload, keyboard and phone layout passed.");
     } finally {
-        await app.close();
+        if (app) await app.close();
+        await new Promise(resolve => source.close(resolve));
         fs.rmSync(store, { recursive: true, force: true });
     }
 }
