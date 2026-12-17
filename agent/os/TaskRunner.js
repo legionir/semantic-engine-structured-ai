@@ -13,7 +13,7 @@ function runValidation(task, start) {
     return new Promise(resolve => {
         const env = {};
         if (process.platform === "win32" && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
-        const child = start(workerPath, [], { stdio: ["ignore", "ignore", "ignore", "ipc"], env, execArgv: [] });
+        const child = start(workerPath, [], { cwd: __dirname, stdio: ["ignore", "ignore", "ignore", "ipc"], env, execArgv: [] });
         const attemptId = activeAttempt(task).id;
         const expected = digestManifest(task.manifest);
         const timer = setTimeout(() => {

@@ -17,10 +17,10 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | CORE-106 | Partial | Versioned cards/Notes routes, pagination, error contract, and optimistic Notes write/fixtures; no complete runtime or workspace API. |
 | AGT-201 | Partial | Private v2 validation Task with scope, timestamp, priority, durable attempt histories and leases. v1 migration tested; generic Agent/Run linkage and production schema remain open. |
 | AGT-202 | Partial | Atomic preview claims tested with two competing processes, priority order, bounded leases/heartbeat and retry; production contention and automatic lock recovery not established. |
-| AGT-203 | Partial | One-shot trusted validation child, versioned IPC and crash test; no persistent Worker process or cross-platform sandbox. |
+| AGT-203 | Partial | One-shot or standalone trusted validation driver, versioned IPC, timeout and crash tests. Daemon start/stop verified locally on Linux; no general Worker or cross-platform sandbox. |
 | AGT-204 | Open | Existing Supervisor/delegation left unchanged; offline submission is not a Supervisor dispatcher. |
 | AGT-205 | Partial | Expired attempts without proof retry; a verified checkpoint recovers after abrupt controller stop without repeating validation. No generic production-effect recovery or crash while writing a store transaction. |
-| AGT-206 | Partial | Persisted due timestamp, deduplicated local manual wake and deterministic backoff tests; no adaptive policy, automatic event subscription, or daemon. |
+| AGT-206 | Partial | Persisted due timestamp, deduplicated manual wake and local file-change detection with a bounded fallback; no adaptive product policy or external event subscriptions. |
 | AGT-207 | Partial | Worker/Task/attempt IDs and a checkpoint of verified manifest digest required for completion. No generic progress/changed-files report, approvals, or blocked state. |
 | AGT-208 | Partial | Offline validation pause/resume/cancel with fencing; no Console/Supervisor or approval pipeline integration. |
 | APP-301 | Partial | v1 manifest for four metadata types and no-dependency example; richer resources, declared lifecycle and executable runtime compatibility remain open. |

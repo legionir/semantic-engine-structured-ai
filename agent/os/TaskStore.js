@@ -240,8 +240,17 @@ function requestWake(root, id, eventId, at = Date.now()) {
     });
 }
 
+function nextCheck(root) {
+    let next = Infinity;
+    for (const row of read(root).tasks) {
+        if (row.status === "queued") next = Math.min(next, row.readyAt);
+        if (row.status === "running") next = Math.min(next, row.lease.until);
+    }
+    return Number.isFinite(next) ? next : null;
+}
+
 function list(root) {
     return read(root).tasks.map(({ manifest, lease, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
-module.exports = { checkpoint, claim, control, enqueue, finish, heartbeat, list, read, requestWake, verify };
+module.exports = { checkpoint, claim, control, enqueue, finish, heartbeat, list, nextCheck, read, requestWake, verify };

@@ -8,11 +8,12 @@ const catalog = require("../agent/os/Catalog");
 const { validate } = require("../agent/os/Contracts");
 const queue = require("../agent/os/TaskStore");
 const runner = require("../agent/os/TaskRunner");
+const { watchQueue } = require("../agent/os/WorkerDaemon");
 const backup = require("../agent/os/Backup");
 const { diagnostic } = require("../agent/os/Doctor");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID]; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY wake TASK_ID EVENT_ID";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID]; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY wake TASK_ID EVENT_ID";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -49,7 +50,7 @@ async function main([directory, operation, input, ...rest]) {
         const manifest = await loadManifest(input);
         return { taskId: queue.enqueue(path.resolve(directory), manifest, options) };
     }
-    const noArgument = ["list", "status", "tasks", "work-once", "doctor"];
+    const noArgument = ["list", "status", "tasks", "work-once", "worker", "doctor"];
     const controls = ["pause", "resume", "cancel"];
     const withManifest = ["validate", "register", "rollback", "remove", "enable", "disable"];
     if (!directory || rest.length || ![...noArgument, ...withManifest, ...controls, "backup", "restore"].includes(operation) || noArgument.includes(operation) === Boolean(input)) throw new Error(usage);
@@ -59,6 +60,20 @@ async function main([directory, operation, input, ...rest]) {
     if (operation === "doctor") return diagnostic(root);
     if (operation === "tasks") return queue.list(root);
     if (operation === "work-once") return runner.workOnce(root);
+    if (operation === "worker") {
+        const worker = watchQueue(root, { onOutcome: result => console.log(JSON.stringify(result)) });
+        const stop = () => worker.stop();
+        process.once("SIGINT", stop);
+        process.once("SIGTERM", stop);
+        console.log(JSON.stringify({ worker: "manifest-validation", status: "ready" }));
+        try {
+            await worker.stopped;
+            return { worker: "manifest-validation", status: "stopped" };
+        } finally {
+            process.removeListener("SIGINT", stop);
+            process.removeListener("SIGTERM", stop);
+        }
+    }
     if (operation === "backup") return backup.exportBackup(root, path.resolve(input));
     if (operation === "restore") return backup.restoreBackup(root, path.resolve(input));
     if (controls.includes(operation)) return { changed: queue.control(root, input, operation) };

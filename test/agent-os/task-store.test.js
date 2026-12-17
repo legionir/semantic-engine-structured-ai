@@ -4,8 +4,9 @@ const assert = require("assert/strict");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const { fork, spawnSync } = require("child_process");
+const { fork, spawn, spawnSync } = require("child_process");
 const { once } = require("events");
+const { waitFor } = require("../helpers/wait-for");
 const queue = require("../../agent/os/TaskStore");
 const { activeAttempt, digestManifest } = require("../../agent/os/TaskHistory");
 const { workOnce } = require("../../agent/os/TaskRunner");
@@ -102,6 +103,37 @@ test("a child crash during validation does not crash the driver or mark the job 
     const result = await workOnce(root, { start: (_script, args, options) => fork(script, args, options) });
     assert.deepEqual(result, { taskId: id, accepted: false });
     assert.equal(queue.list(root)[0].result, "worker-failed");
+}));
+
+test("a standalone validation daemon notices an earlier wake and processes only that eligible job", () => scratch(async root => {
+    const workerProcess = spawn(process.execPath, [cli, root, "worker"], { stdio: ["ignore", "pipe", "pipe"] });
+    const closed = once(workerProcess, "close");
+    let report = "";
+    workerProcess.stdout.on("data", packet => { report = (report + packet).slice(-2048); });
+    workerProcess.stderr.on("data", packet => { report = (report + packet).slice(-2048); });
+    try {
+        await waitFor(() => report.includes('"status":"ready"'), { label: "standalone Worker startup", timeoutMs: 8000 });
+        const dormant = queue.enqueue(root, manifest, { readyAt: Date.now() + 60_000 });
+        const selected = queue.enqueue(root, manifest, { readyAt: Date.now() + 48_000 });
+        assert.equal(queue.requestWake(root, selected, "explicit-event"), true);
+        await waitFor(() => report.includes(selected), { label: "local Worker validation result", timeoutMs: 10_000 });
+        const [waiting, completed] = queue.list(root);
+        assert.equal(completed.id, selected);
+        assert.equal(completed.status, "completed");
+        assert.equal(completed.attempts.length, 1);
+        assert.equal(waiting.id, dormant);
+        assert.equal(waiting.status, "queued");
+    } finally {
+        workerProcess.kill("SIGTERM");
+        const timer = setTimeout(() => workerProcess.kill("SIGKILL"), 5000);
+        try {
+            const [code] = await closed;
+            if (process.platform !== "win32") {
+                assert.equal(code, 0, report);
+                assert.match(report, /"status": "stopped"/);
+            }
+        } finally { clearTimeout(timer); }
+    }
 }));
 
 test("independent CLI and worker processes publish the validated result after reopening", () => scratch(root => {
