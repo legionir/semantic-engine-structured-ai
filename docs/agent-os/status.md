@@ -58,7 +58,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | OPS-705 | Partial | Preview caps and deadline, a local 16-job corpus and separate single-sample Worker RSS/validation CPU. No reference VPS benchmark, child peak measurement or cross-platform resource enforcement. |
 | OPS-706 | Partial | Strict input and scoped admin API denials, no new executable app authority or capabilities; production security gates not represented as passed. |
 | OPS-707 | Partial | Preview baseline, dev/ops, sample guide, and staging/rollback checklist; no production Windows/deployment/runtime onboarding. |
-| QA-001 | Partial | Targeted baseline and branch tests; full candidate CI and release gates unrun. |
+| QA-001 | Implemented | [Source-bound before/after gate](test-baseline.md#qa-001-local-beforeafter-regression-gate-for-the-private-continuation) checked every default file (218/218 on merged main, 220/220 including both added files on the private candidate) and all 12 P0 integration files on both, with no removed baseline file or observed candidate regression. Existing UI and exact Chrome checks remain in place. Windows, Docker and the release matrix remain separate gates. |
 | QA-002 | Partial | Live previews, scope denial, optimistic Notes writes, exact-project job/activity/memory and registry projections are covered by scoped fixtures; generic app/workspace API not implemented. |
 | QA-003 | Partial | Local preview migration, subprocess lease/checkpoint and transaction-boundary crash tests, and private backup recovery; production persistence and any host/power-loss claims remain open. |
 | QA-004 | Partial | Benign direct auth/capability-denial fixtures and no arbitrary code or client-directed paths; no deployment security claim. |

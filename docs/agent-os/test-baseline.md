@@ -30,6 +30,21 @@ All seven tracked workflow files were inspected. Checkout and artifact transport
 
 For later regressions, compare the same job, configuration and input on both exact revisions. A failure reproduced with the same cause on the unchanged base predates the candidate; a failure reproduced only on the candidate is a candidate regression. If the environment or baseline result is unknown, report it as unknown instead of assigning blame. A scheduled workflow definition is not proof that it ran at the reference SHA. Exact-base nightly slow Git and real-provider smoke runs were not established or rerun.
 
+## QA-001: local before/after regression gate for the private continuation
+
+Both checkouts were clean and used Linux x86-64, Node 22.24.0, Git 2.34.1 and the same `package-lock.json`, installed with `npm ci --ignore-scripts --omit=optional`. The repository runner isolated fixture homes and `ci/test-network.sh` allowed loopback only. The current private candidate still contains the existing Console/Home views; the Desktop is an additional route. UI and web regression groups ran on both trees, and real Chrome Desktop and accessibility checks ran separately on the candidate.
+
+| Source | Default test files | P0 integration files |
+| --- | ---: | ---: |
+| Merged `main` before the continuation, `4bb5aa99f32ceb777bcdf87ba90c3b6310b8e66f`, tree `54ac9513aeb6c6a0a266bcfca25026dbc8ca090b` | 218/218 | 12/12 |
+| Private continuation after DESK-406, `0c422f42190600c0a033daeac12dadbb9259241b`, tree `815e6070aec5dcd518700e5b23e2c98de23d5eec` | 220/220 | 12/12 |
+
+Matched individual runner verdicts against each exact revision's default and P0 test inventories. All 218 baseline default files still ran on the candidate. It adds `test/agent-os/domain-contracts.test.js` and `test/agent-os/store-migration.test.js`; no baseline default file was dropped. Each checkout was still clean afterward. No candidate-only failure was observed. The first 20 web files passed before the command window expired at 120 seconds on both trees (the existing MCP completion test took 70.7 seconds in each). The ten remaining web tests each passed with a narrower runner selection. The command window was not counted as a suite pass or as a test failure.
+
+Repeat the same comparison on later commits: list groups using `require('./ci/test-groups').GROUPS`, run all non-integration groups with `bash ci/test-network.sh node ci/run-tests.js --group GROUP`, and run `--group p0` separately. For a group exceeding an execution window, use `--group GROUP --only /FILE.test.js` and reconcile the resulting file list against the inventory. Compare a failing file against the same environment and arguments on merged main before assigning a regression. Sorted default inventory SHA-256 (one relative path per LF-terminated line): merged main `41b2dfcce406fb91d105655c6dc0f1a43bcbc428a45dd1e56c55b9e7ce695259`; candidate `2e6f8d26faf0f8ea7e99529d33f00fbb61ac8558f834b9af0a822f53a93a71eb`.
+
+This gate is source-bound and local. It does not certify later commits, real provider calls, the dedicated Docker sandbox job (Docker CLI not available locally), live service-manager restart, or the Windows and remote CI matrices. Do not use historical remote base results as candidate results.
+
 ## Critical coverage gaps
 
 | Path | What existing evidence does not prove |
