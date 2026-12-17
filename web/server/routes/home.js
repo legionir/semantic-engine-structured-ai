@@ -53,12 +53,27 @@ async function dashboardRoutes(ctx, request) {
 
     const { claims, pathname, refuse, req, requireAdmin, res, url } = request;
     const settings = ctx.runtime.settings;
+    const desktopAdapter = url.searchParams.get("view") === "desktop-widgets";
+    const adapterDisabled = () => desktopAdapter && settings.get("AGENT_OS_LEGACY_WIDGET_ADAPTER") === "0";
 
     if (pathname === "/api/dashboard" && req.method === "GET") {
 
         if (refuse(consoleAuth.authorize(claims, { permission: "project:read" }))) return true;
 
+        if (adapterDisabled()) {
+            sendJson(res, 200, { enabled: false, sections: [], unavailableCount: 0 });
+            return true;
+        }
         const { dir, widgets, errors } = await WidgetStore.list();
+        if (desktopAdapter) {
+            // The Desktop needs to know a source exists, not its URL or
+            // refresh policy. Value loads still use the original policy.
+            const visible = widgets.map(({ id, title, section, display, text, link, fields, source }) => ({
+                id, title, section, display, text, link, fields: fields.map(({ path: _path, ...format }) => format), source: Boolean(source)
+            }));
+            sendJson(res, 200, { enabled: true, sections: WidgetStore.sections(visible), unavailableCount: errors.length });
+            return true;
+        }
 
         sendJson(res, 200, {
             dir,
@@ -87,6 +102,10 @@ async function dashboardRoutes(ctx, request) {
 
         if (refuse(consoleAuth.authorize(claims, { permission: "project:read" }))) return true;
 
+        if (adapterDisabled()) {
+            sendJson(res, 404, { error: "The Desktop widget adapter is disabled." });
+            return true;
+        }
         const widget = await WidgetStore.get(id);
 
         if (!widget) {

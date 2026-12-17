@@ -84,6 +84,11 @@
 .os-widget-list article button { padding-inline: var(--sp-2); }
 .os-widget-list dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .os-widget-list dd { margin: 0; overflow-wrap: anywhere; }
+.os-widget-values { max-width: 100%; overflow: auto; }
+.os-widget-values table { width: 100%; border-collapse: collapse; }
+.os-widget-values th, .os-widget-values td { padding: var(--sp-1); border-bottom: 1px solid var(--s-line); text-align: start; overflow-wrap: anywhere; }
+.os-widget-pages:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.os-widget-list button[aria-disabled=true] { opacity: .65; cursor: default; }
 .os-system-details { margin-top: var(--sp-3); }
 .os-system-details li { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
 .os-system-details button { padding-inline: var(--sp-2); }

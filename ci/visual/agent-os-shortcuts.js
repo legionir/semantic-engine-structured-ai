@@ -4,6 +4,7 @@ const assert = require("assert/strict");
 const path = require("path");
 const catalog = require("../../agent/os/Catalog");
 const example = require("../../docs/agent-os/example-card.json");
+const { checkLegacyWidgets } = require("./agent-os-widgets");
 
 async function checkShortcuts(browser, base, store, token, out) {
     const card = { ...example, id: "sample.stale-card", name: "Temporary Card" };
@@ -63,6 +64,7 @@ async function checkShortcuts(browser, base, store, token, out) {
         await page.click('[aria-label="Remove shortcut for Temporary Project"]');
         assert.equal(await page.$('[aria-label="Open pinned Temporary Project"]'), null);
     } finally { await context.close(); }
+    await checkLegacyWidgets(browser, base, token, out);
 }
 
 module.exports = { checkShortcuts };

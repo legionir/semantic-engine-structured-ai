@@ -35,3 +35,9 @@ All paths below start with `/api/projects/:projectId/`. There is no all-project 
 | `memory-summary` | Console admin and exact registered project | Presence, latest update and category counts only from a bounded memory snapshot. No entries, metadata paths or notes. |
 
 Existing Files preview and Console editor use the original file-manager authorization, enable flag, and project-bound routes. The Desktop hands off to the existing Console editor in View mode; only the user clicking Save sends an optimistic write. Terminal handoff delegates to the unchanged Console action and does not begin merely by opening the Desktop window. There is no generic app dispatch endpoint.
+
+## Desktop legacy widget adapter
+
+`GET /api/dashboard?view=desktop-widgets` keeps Home's `project:read` authorization and returns `{enabled, sections, unavailableCount}`. Definitions are in the same order as on Home, with titles, text, display mode, optional title links, field labels and formatting, and a boolean indicating a data source. The Desktop response omits source URLs, field paths and store/error paths. `GET /api/dashboard/widgets/:id/data?view=desktop-widgets` uses the original Dashboard value response, permissions, cache and source policy.
+
+With `AGENT_OS_LEGACY_WIDGET_ADAPTER=0`, the tagged listing returns `enabled: false` and no sections, and tagged value requests return 404. Untagged Home routes and the WidgetStore are unchanged. The default is `1`. This switch does not migrate or remove any data.
