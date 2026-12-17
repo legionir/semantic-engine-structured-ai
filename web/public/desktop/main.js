@@ -245,6 +245,7 @@ async function loadCards() {
     if (nextOffset === null || cardRequest) return;
     const current = new AbortController();
     cardRequest = current;
+    const recoveringFocus = document.activeElement === moreCards && moreCards.dataset.retry === "true";
     moreCards.disabled = true;
     const cardStatus = byId("os-card-status");
     try {
@@ -262,6 +263,7 @@ async function loadCards() {
         byId("os-catalog").hidden = !catalogAvailable || (!cardQuery && !cards.length && nextOffset === null);
         moreCards.hidden = nextOffset === null;
         moreCards.textContent = "Load more cards";
+        delete moreCards.dataset.retry;
         cardStatus.textContent = cardQuery && !cards.length && catalogAvailable ? "No installed cards or widgets match." : "";
         render();
     } catch {
@@ -269,11 +271,16 @@ async function loadCards() {
         byId("os-catalog").hidden = false;
         cardStatus.textContent = "Installed cards couldn’t load.";
         moreCards.textContent = "Retry loading cards";
+        moreCards.dataset.retry = "true";
         moreCards.hidden = false;
     } finally {
         if (cardRequest === current) {
             cardRequest = null;
             moreCards.disabled = false;
+            if (recoveringFocus && [document.body, moreCards].includes(document.activeElement)) {
+                const target = moreCards.hidden ? byId("os-cards").querySelector("button:not([disabled])") || query : moreCards;
+                target.focus();
+            }
         }
     }
 }

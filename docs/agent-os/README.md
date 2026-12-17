@@ -128,6 +128,8 @@ bash ci/test-network.sh node ci/run-tests.js --only agent-os/
 AGENT_ENV_FILE=none node ci/visual/agent-os-spot.js
 ```
 
+The browser UI gate covers the shipped Desktop at desktop and phone sizes. At 360 CSS px it holds a project response to check the loading announcement, interrupts catalog loading, and verifies keyboard Retry, a pending state, focus recovery and a successful card launch. Accessibility checks include both themes and 200% text.
+
 The candidate uses temporary fixtures, with no project/account data or report credentials. The local headless smoke starts the real CLI on loopback twice and verifies the existing health route and persisted card data. The production service manager, full CI, signed Webhook timestamp/delivery changes, and Windows resource isolation remain separate work.
 
 For response shapes and permissions, see the [preview API contract](api.md). For staging, checks and rollback, see the [preview release checklist](release-checklist.md).

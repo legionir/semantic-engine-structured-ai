@@ -27,8 +27,7 @@ async function checkProjectWorkspace(browser, base, token, out, { limited, ids }
         });
         await page.goto(`${base}/desktop.html?token=${token}`, { waitUntil: "load" });
         const openProject = async (target, name) => {
-            const button = await target.waitForFunction(title => [...document.querySelectorAll("#os-projects .os-project-open")].find(node => node.textContent === title), {}, name);
-            await button.asElement().click();
+            await target.locator(`#os-projects .os-project-row:has([aria-label="Pin project ${name}"]) .os-project-open`).click();
             return `[aria-label="${name} workspace"]`;
         };
         const calendar = await openProject(page, "Calendar");
