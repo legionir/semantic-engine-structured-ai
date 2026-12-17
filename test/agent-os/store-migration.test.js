@@ -40,17 +40,18 @@ function seed(root) {
 
 function verifyUpgrade(root) {
     assert.deepEqual(read(root, "catalog.json.before-v1"), beforeCatalog);
-    assert.deepEqual(read(root, "tasks.json.before-v2"), beforeQueue);
+    assert.deepEqual(read(root, "tasks.json.before-v3"), beforeQueue);
     assert.equal(read(root, "neighbor.txt").toString(), "An unrelated store");
     assert.equal(json(root, "catalog.json").schemaVersion, 1);
-    assert.equal(json(root, "tasks.json").schemaVersion, 2);
+    assert.equal(json(root, "tasks.json").schemaVersion, 3);
     assert.deepEqual(catalog.read(root).packages[0].active, manifest);
     const [migrated] = queue.read(root).tasks;
     for (const [key, original] of Object.entries(legacyTask)) assert.deepEqual(migrated[key], original);
     assert.equal(migrated.priorAttemptCount, 2);
     assert.deepEqual(migrated.attempts, []);
+    assert.deepEqual(migrated.retryPolicy, { maxAttempts: 4, baseMs: 500, maxMs: 2000 });
     if (process.platform !== "win32") {
-        for (const backup of ["catalog.json.before-v1", "tasks.json.before-v2"]) {
+        for (const backup of ["catalog.json.before-v1", "tasks.json.before-v3"]) {
             assert.equal(fs.statSync(file(root, backup)).mode & 0o777, 0o600);
         }
     }
@@ -66,7 +67,7 @@ test("empty preview can be planned without creating a path and initialized once"
     const missing = file(root, "new-store");
     const preview = execute(missing);
     assert.equal(preview.applied, false);
-    assert.deepEqual(preview.stores.map(row => [row.from, row.to, row.action]), [[null, 1, "initialize"], [null, 2, "initialize"]]);
+    assert.deepEqual(preview.stores.map(row => [row.from, row.to, row.action]), [[null, 1, "initialize"], [null, 3, "initialize"]]);
     assert.equal(fs.existsSync(missing), false);
     assert.equal(execute(missing, "--apply").applied, true);
     assert.deepEqual(catalog.read(missing), { schemaVersion: 1, packages: [], events: [] });
@@ -80,7 +81,7 @@ test("empty preview can be planned without creating a path and initialized once"
 
 test("known preview snapshots migrate without deleting or reinterpreting historical records", root => {
     seed(root);
-    assert.deepEqual(execute(root).stores.map(row => [row.from, row.to, row.action]), [[0, 1, "upgrade"], [1, 2, "upgrade"]]);
+    assert.deepEqual(execute(root).stores.map(row => [row.from, row.to, row.action]), [[0, 1, "upgrade"], [1, 3, "upgrade"]]);
     assert.deepEqual(read(root, "catalog.json"), beforeCatalog);
     assert.deepEqual(read(root, "tasks.json"), beforeQueue);
     assert.equal(exists(root, "catalog.json.before-v1"), false);
@@ -88,6 +89,25 @@ test("known preview snapshots migrate without deleting or reinterpreting histori
     verifyUpgrade(root);
     assert.deepEqual(execute(root, "--apply").stores.map(row => row.action), ["unchanged", "unchanged"]);
     verifyUpgrade(root);
+});
+
+test("v2 migration preserves exact prior bytes and recorded schedule and attempts", root => {
+    const id = queue.enqueue(root, manifest, { at: 10, priority: 0, requestId: "v2-request" });
+    const claimed = queue.claim(root, { worker: "fixture-worker", at: 10 });
+    queue.finish(root, id, claimed.lease.token, false, 12);
+    const { retryPolicy, ...oldTask } = json(root, "tasks.json").tasks[0];
+    const oldBytes = Buffer.from(JSON.stringify({ schemaVersion: 2, tasks: [oldTask] }, null, 2));
+    fs.writeFileSync(file(root, "tasks.json"), oldBytes);
+    fs.writeFileSync(file(root, "tasks.json.before-v2"), beforeQueue);
+    assert.deepEqual(runMigration(root).stores[1], {
+        file: "tasks.json", from: 2, to: 3, action: "upgrade", snapshot: "tasks.json.before-v3"
+    });
+    assert.deepEqual(read(root, "tasks.json"), oldBytes);
+    runMigration(root, { apply: true });
+    assert.deepEqual(read(root, "tasks.json.before-v3"), oldBytes);
+    assert.deepEqual(read(root, "tasks.json.before-v2"), beforeQueue);
+    assert.deepEqual(json(root, "tasks.json"), { schemaVersion: 3, tasks: [{ ...oldTask, retryPolicy }] });
+    assert.equal(queue.nextCheck(root), 512);
 });
 
 test("invalid second store, unknown versions and conflicting backups do not start any upgrade", root => {
@@ -99,7 +119,7 @@ test("invalid second store, unknown versions and conflicting backups do not star
     fs.writeFileSync(file(root, "tasks.json"), '{"schemaVersion":1,"tasks":[{}]}');
     assert.throws(() => runMigration(root, { apply: true }), { code: "OS_TASK_STORE_INVALID" });
     fs.writeFileSync(file(root, "tasks.json"), beforeQueue);
-    fs.writeFileSync(file(root, "tasks.json.before-v2"), "original archive belongs to a different snapshot");
+    fs.writeFileSync(file(root, "tasks.json.before-v3"), "original archive belongs to a different snapshot");
     assert.throws(() => runMigration(root, { apply: true }), { code: "OS_MIGRATION_SNAPSHOT_CONFLICT" });
     assert.equal(exists(root, "catalog.json.before-v1"), false);
     assert.deepEqual(read(root, "catalog.json"), beforeCatalog);
@@ -156,10 +176,10 @@ for (const phase of ["before", "after"]) {
         }
         assert.deepEqual(catalog.read(root).packages[0].active, manifest);
         assert.equal(json(root, "catalog.json").schemaVersion, 1);
-        assert.equal(json(root, "tasks.json").schemaVersion, phase === "before" ? 1 : 2);
+        assert.equal(json(root, "tasks.json").schemaVersion, phase === "before" ? 1 : 3);
         assert.equal(queue.list(root)[0].id, id);
         assert.deepEqual(read(root, "catalog.json.before-v1"), beforeCatalog);
-        assert.deepEqual(read(root, "tasks.json.before-v2"), beforeQueue);
+        assert.deepEqual(read(root, "tasks.json.before-v3"), beforeQueue);
         assert.throws(() => runMigration(root, { apply: true }), { code: "RUN_LOCKED" });
         // Only the local fixture child used this directory, and spawnSync
         // verified its exit. On a real store use the existing recovery runbook.

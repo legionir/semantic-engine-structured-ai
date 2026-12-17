@@ -16,7 +16,7 @@ const { registry, parseRegistryArgs } = require("../agent/os/RegistryView");
 const { manifestForWidget } = require("../agent/os/WidgetImport");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true]; DIRECTORY pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY migrate [--apply]; DIRECTORY registry [--q QUERY --scope KIND --scope-id ID --offset N --limit N]; DIRECTORY wake TASK_ID EVENT_ID; DIRECTORY import-widget WIDGET.json [--version VERSION]";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true --max-attempts N --retry-base-ms N --retry-max-ms N]; DIRECTORY pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY migrate [--apply]; DIRECTORY registry [--q QUERY --scope KIND --scope-id ID --offset N --limit N]; DIRECTORY wake TASK_ID EVENT_ID; DIRECTORY import-widget WIDGET.json [--version VERSION]";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -32,18 +32,21 @@ async function loadManifest(file) {
 
 function enqueueOptions(args) {
     const options = {};
+    const retry = new Map([["--max-attempts", "maxAttempts"], ["--retry-base-ms", "baseMs"], ["--retry-max-ms", "maxMs"]]);
     const fields = new Map([["--priority", "priority"], ["--ready-at-ms", "readyAt"], ["--request-id", "requestId"], ["--hold-for-review", "holdForReview"]]);
     if (args.length % 2) throw new Error(usage);
     for (let i = 0; i < args.length; i += 2) {
-        const key = fields.get(args[i]);
-        if (!key || Object.hasOwn(options, key)) throw new Error(usage);
+        const retryKey = retry.get(args[i]);
+        const key = retryKey ?? fields.get(args[i]);
+        const target = retryKey ? (options.retryPolicy ??= {}) : options;
+        if (!key || Object.hasOwn(target, key)) throw new Error(usage);
         const value = args[i + 1];
         if (key === "holdForReview") {
             if (value !== "true" && value !== "false") throw new Error(usage);
-            options[key] = value === "true";
+            target[key] = value === "true";
         } else {
             if (key !== "requestId" && !/^(0|[1-9][0-9]{0,14})$/.test(value)) throw new Error(usage);
-            options[key] = key === "requestId" ? value : Number(value);
+            target[key] = key === "requestId" ? value : Number(value);
         }
     }
     return options;

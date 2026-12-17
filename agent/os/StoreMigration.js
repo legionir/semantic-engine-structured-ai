@@ -11,10 +11,10 @@ const catalog = require("./PlatformStore");
 const queue = require("./TaskStore");
 
 const stores = [
-    { file: "catalog.json", current: 1, previous: 0, maxBytes: catalog.MAX_BYTES,
+    { file: "catalog.json", current: 1, previous: [0], maxBytes: catalog.MAX_BYTES,
         empty: () => ({ schemaVersion: 1, packages: [], events: [] }), convert: catalog.migrate },
-    { file: "tasks.json", current: 2, previous: 1, maxBytes: queue.MAX_BYTES,
-        empty: () => ({ schemaVersion: 2, tasks: [] }), convert: queue.verify }
+    { file: "tasks.json", current: queue.SCHEMA_VERSION, previous: [1, 2], maxBytes: queue.MAX_BYTES,
+        empty: queue.empty, convert: queue.verify }
 ];
 const privateWrite = { mode: 0o600, fsync: true, syncDir: true };
 
@@ -60,7 +60,7 @@ function prepare(root, spec) {
     const original = readBounded(target, spec);
     const input = original === null ? null : parse(original, file);
     const from = input?.schemaVersion ?? null;
-    if (original !== null && from !== previous && from !== current) {
+    if (original !== null && !previous.includes(from) && from !== current) {
         throw migrationError("OS_MIGRATION_VERSION", file, "Unsupported version. Nothing was changed.");
     }
     const data = original === null ? spec.empty() : spec.convert(input);

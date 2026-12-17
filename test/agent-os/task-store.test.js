@@ -32,12 +32,16 @@ test("due work, atomic claim, heartbeat and expired lease recovery", () => scrat
     assert.equal(queue.claim(root, { worker, at: 21 }), null);
     assert.equal(queue.heartbeat(root, id, first.lease.token, 22), true);
     assert.equal(queue.claim(root, { worker, at: 25 }), null);
+    assert.equal(queue.heartbeat(root, id, first.lease.token, 10022), false);
     assert.equal(queue.claim(root, { worker, at: 10022 }), null);
     assert.equal(queue.list(root)[0].result, "interrupted");
     const second = queue.claim(root, { worker: "worker-restart", at: 10522 });
     assert.equal(second.id, id);
     assert.equal(second.attempt, 2);
+    assert.notEqual(second.lease.token, first.lease.token);
+    assert.equal(queue.heartbeat(root, id, first.lease.token, 10523), false);
     assert.equal(queue.finish(root, id, first.lease.token, true, 10523), false);
+    assert.equal(queue.checkpoint(root, id, first.lease.token, { attemptId: activeAttempt(first).id, digest: digestManifest(manifest) }, 10523), false);
     assert.throws(() => queue.finish(root, id, second.lease.token, true, 10523), { code: "OS_TASK_EVIDENCE_MISSING" });
     assert.equal(queue.checkpoint(root, id, second.lease.token, { attemptId: activeAttempt(second).id, digest: digestManifest(manifest) }, 10523), true);
     assert.equal(queue.finish(root, id, second.lease.token, true, 10524), true);
@@ -97,12 +101,84 @@ test("worker errors back off and stop permanently at the attempt limit", () => s
     assert.equal(entry.result, "max-attempts");
 }));
 
+test("configured retry persists, respects a capped delay and stops poison tasks", () => scratch(root => {
+    const retryPolicy = { maxAttempts: 3, baseMs: 300, maxMs: 450 };
+    const id = queue.enqueue(root, manifest, { at: 10, requestId: "retry-policy", retryPolicy });
+    assert.equal(queue.enqueue(root, manifest, { at: 11, requestId: "retry-policy", retryPolicy: { ...retryPolicy } }), id);
+    assert.throws(() => queue.enqueue(root, manifest, { at: 11, requestId: "retry-policy", retryPolicy: { ...retryPolicy, baseMs: 350 } }),
+        { code: "OS_TASK_REQUEST_CONFLICT" });
+    const first = queue.claim(root, { at: 10, worker, leaseMs: 10 });
+    assert.equal(first.id, id);
+    assert.equal(queue.claim(root, { at: 20, worker }), null);
+    assert.equal(queue.nextCheck(root), 320);
+    assert.equal(queue.claim(root, { at: 319, worker }), null);
+
+    const child = spawnSync(process.execPath, ["-e", `
+        const queue = require(process.argv[1]);
+        const root = process.argv[2];
+        const task = queue.claim(root, { at: 320, worker: "worker-restarted" });
+        if (!task || task.attempt !== 2 || !queue.finish(root, task.id, task.lease.token, false, 325)) process.exit(1);
+    `, require.resolve("../../agent/os/TaskStore"), root], { encoding: "utf8", timeout: 8000 });
+    assert.equal(child.status, 0, child.stderr || String(child.error));
+    assert.equal(queue.nextCheck(root), 775); // second delay is 450 ms, not 600 ms
+    assert.equal(queue.requestWake(root, id, "retry-test", 400), false);
+    assert.equal(queue.claim(root, { at: 774, worker }), null);
+    const last = queue.claim(root, { at: 775, worker, leaseMs: 10 });
+    assert.equal(last.attempt, 3);
+    assert.equal(queue.claim(root, { at: 785, worker }), null);
+    const [row] = queue.list(root);
+    assert.deepEqual(row.retryPolicy, retryPolicy);
+    assert.equal(row.status, "failed");
+    assert.equal(row.result, "max-attempts");
+    assert.deepEqual(row.attempts.map(attempt => attempt.outcome), ["interrupted", "worker-failed", "interrupted"]);
+    assert.equal(queue.nextCheck(root), null);
+    assert.equal(queue.claim(root, { at: 20_000, worker }), null);
+    assert.equal(queue.control(root, id, "resume", 20_001), false);
+}));
+
+test("invalid retry policy cannot write and pause cannot bypass the attempt cap", () => scratch(root => {
+    const id = queue.enqueue(root, manifest, { at: 10, retryPolicy: { maxAttempts: 1 } });
+    const file = path.join(root, "tasks.json");
+    const before = fs.readFileSync(file);
+    for (const retryPolicy of [null, [], { maxAttempts: 0 }, { maxAttempts: 5 }, { baseMs: 0 }, { baseMs: 1.5 },
+        { baseMs: 400, maxMs: 399 }, { maxMs: 10_001 }, { delay: 20 }]) {
+        assert.throws(() => queue.enqueue(root, manifest, { at: 11, retryPolicy }), { code: "OS_TASK_INPUT" });
+    }
+    assert.deepEqual(fs.readFileSync(file), before);
+    queue.claim(root, { at: 12, worker });
+    assert.equal(queue.control(root, id, "pause", 13), true);
+    assert.equal(queue.list(root)[0].result, "max-attempts");
+    assert.equal(queue.list(root)[0].status, "failed");
+    assert.equal(queue.control(root, id, "resume", 14), false);
+    const snapshot = JSON.parse(before);
+    snapshot.tasks[0].retryPolicy.maxAttempts = 999;
+    const invalid = JSON.stringify(snapshot);
+    fs.writeFileSync(file, invalid);
+    assert.throws(() => queue.claim(root, { at: 15, worker }), { code: "OS_TASK_STORE_INVALID" });
+    assert.equal(fs.readFileSync(file, "utf8"), invalid);
+}));
+
 test("a child crash during validation does not crash the driver or mark the job completed", () => scratch(async root => {
     const id = queue.enqueue(root, manifest);
     const script = path.join(root, "fixture-crash.js");
     fs.writeFileSync(script, 'process.once("message", () => process.exit(3));\n');
     const result = await workOnce(root, { start: (_script, args, options) => fork(script, args, options) });
     assert.deepEqual(result, { taskId: id, accepted: false });
+    assert.equal(queue.list(root)[0].result, "worker-failed");
+}));
+
+test("the trusted controller renews an active child lease", () => scratch(async root => {
+    queue.enqueue(root, manifest);
+    const script = path.join(root, "fixture-slow.js");
+    fs.writeFileSync(script, 'process.once("message", () => setTimeout(() => process.exit(3), 1800));\n');
+    const result = workOnce(root, { start: (_script, args, options) => fork(script, args, options) });
+    const initial = queue.list(root)[0];
+    assert.equal(initial.status, "running");
+    try {
+        await waitFor(() => queue.list(root)[0].leaseUntil > initial.leaseUntil, { label: "persisted heartbeat", timeoutMs: 2300 });
+    } finally {
+        assert.deepEqual(await result, { taskId: initial.id, accepted: false });
+    }
     assert.equal(queue.list(root)[0].result, "worker-failed");
 }));
 
@@ -148,9 +224,15 @@ test("independent CLI and worker processes publish the validated result after re
     assert.equal(before.queue.entries, 0);
     assert.equal(before.worker, "one-shot-manifest-validation");
     const future = String(Date.now() + 60_000);
-    const inputs = ["queue-validation", manifestPath, "--ready-at-ms", future, "--priority", "0", "--request-id", "job-fixture", "--hold-for-review", "true"];
+    const inputs = ["queue-validation", manifestPath, "--ready-at-ms", future, "--priority", "0", "--request-id", "job-fixture", "--hold-for-review", "true",
+        "--max-attempts", "2", "--retry-base-ms", "300", "--retry-max-ms", "400"];
     const { taskId } = run(inputs);
     assert.equal(run(inputs).taskId, taskId);
+    const beforeInvalid = fs.readFileSync(path.join(root, "tasks.json"));
+    const invalid = spawnSync(process.execPath, [cli, root, ...inputs, "--max-attempts", "1"], { encoding: "utf8", timeout: 8000 });
+    assert.equal(invalid.status, 1, invalid.stderr || String(invalid.error));
+    assert.match(invalid.stderr, /Usage:/);
+    assert.deepEqual(fs.readFileSync(path.join(root, "tasks.json")), beforeInvalid);
     assert.equal(run(["work-once"]), null);
     assert.equal(run(["wake", taskId, "fixture-event"]).changed, false);
     assert.equal(run(["approve-review", taskId]).changed, true);
@@ -159,6 +241,7 @@ test("independent CLI and worker processes publish the validated result after re
     assert.equal(run(["work-once"]), null);
     const [entry] = run(["tasks"]);
     assert.equal(entry.status, "completed");
+    assert.deepEqual(entry.retryPolicy, { maxAttempts: 2, baseMs: 300, maxMs: 400 });
     assert.equal(entry.result, "manifest-valid");
     assert.equal(entry.attempt, 1);
     assert.equal(entry.attempts[0].outcome, "completed");
@@ -297,7 +380,7 @@ test("queue data migrates from the previous preview without inventing prior hist
     queue.claim(root, { worker, at: 12, leaseMs: 10 });
     const file = path.join(root, "tasks.json");
     const row = JSON.parse(fs.readFileSync(file, "utf8")).tasks[0];
-    const { attempts, priorAttemptCount, requestId, priority, requestedReadyAt, lastWake, review, ...legacy } = row;
+    const { attempts, priorAttemptCount, requestId, priority, requestedReadyAt, lastWake, review, retryPolicy, ...legacy } = row;
     const payload = JSON.stringify({ schemaVersion: 1, tasks: [legacy] });
     fs.writeFileSync(file, payload);
     const [preview] = queue.list(root);
@@ -305,7 +388,7 @@ test("queue data migrates from the previous preview without inventing prior hist
     assert.equal(fs.readFileSync(file, "utf8"), payload);
     queue.claim(root, { worker, at: 22 });
     const disk = JSON.parse(fs.readFileSync(file, "utf8"));
-    assert.equal(disk.schemaVersion, 2);
+    assert.equal(disk.schemaVersion, 3);
     assert.equal(disk.tasks[0].id, id);
     assert.equal(disk.tasks[0].attempts[0].outcome, "interrupted");
 }));
@@ -314,7 +397,7 @@ test("backup and restore preserve the catalog and tasks without replacing existi
     const db = path.join(root, "offline-state");
     const file = path.join(root, "seed.agent-os-backup.json");
     catalog.register(db, manifest, { actor: "tester", correlationId: "snapshot", at: 10 });
-    const id = queue.enqueue(db, manifest, { at: 15 });
+    const id = queue.enqueue(db, manifest, { at: 15, retryPolicy: { maxAttempts: 2, baseMs: 400 } });
     notes.save(db, { revision: 0, text: "Backup test note" });
     const { checksum } = backup.exportBackup(db, file);
     assert.throws(() => backup.exportBackup(db, file), { code: "EEXIST" });
@@ -326,6 +409,7 @@ test("backup and restore preserve the catalog and tasks without replacing existi
     assert.deepEqual(catalog.list(restored.root), [manifest]);
     assert.deepEqual(notes.read(restored.root), notes.read(db));
     assert.equal(queue.list(restored.root)[0].status, "queued");
+    assert.deepEqual(queue.list(restored.root)[0].retryPolicy, { maxAttempts: 2, baseMs: 400, maxMs: 2000 });
     assert.equal(queue.list(db)[0].status, "cancelled");
     const contents = fs.readFileSync(file, "utf8");
     fs.writeFileSync(file, contents.replace("Reading List", "Changed List"));

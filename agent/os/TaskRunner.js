@@ -9,21 +9,33 @@ const { activeAttempt, digestManifest } = require("./TaskHistory");
 const queue = require("./TaskStore");
 
 const workerPath = path.join(__dirname, "ManifestWorker.js");
+const CHILD_DEADLINE_MS = 2500;
+const HEARTBEAT_INTERVAL_MS = 1000;
 
-function runValidation(task, start) {
-    return new Promise(resolve => {
+function runValidation(task, start, renew) {
+    return new Promise((resolve, reject) => {
         const env = {};
         const systemRoot = process.platform === "win32" ? processEnvironment.read("SystemRoot") : undefined;
         if (systemRoot) env.SystemRoot = systemRoot;
         const child = start(workerPath, [], { cwd: __dirname, stdio: ["ignore", "ignore", "ignore", "ipc"], env, execArgv: [] });
         const attemptId = activeAttempt(task).id;
         const expected = digestManifest(task.manifest);
-        const timer = setTimeout(() => {
-            child.kill();
-            resolve(null);
-        }, 2500);
+        const settle = (result, error) => {
+            clearTimeout(deadline);
+            clearInterval(pulse);
+            if (error) reject(error);
+            else resolve(result);
+        };
+        const stop = error => { child.kill(); settle(null, error); };
+        const deadline = setTimeout(stop, CHILD_DEADLINE_MS);
+        const pulse = setInterval(() => {
+            try { if (!renew()) stop(); }
+            catch (error) {
+                // A busy writer did not renew the lease. Do not assume ownership after expiry.
+                if (error.code !== "RUN_LOCKED") stop(error);
+            }
+        }, HEARTBEAT_INTERVAL_MS);
         let reply = null;
-        const settle = result => { clearTimeout(timer); resolve(result); };
         child.once("error", () => settle(null));
         child.once("close", code => settle(code === 0 ? reply : null));
         child.once("message", message => {
@@ -38,8 +50,10 @@ function runValidation(task, start) {
                 reply = null;
             }
         });
-        child.send({ schemaVersion: 1, taskId: task.id, attemptId, kind: task.kind, worker: task.lease.worker,
-            attempt: task.attempt, manifest: task.manifest }, error => { if (error) settle(null); });
+        try {
+            child.send({ schemaVersion: 1, taskId: task.id, attemptId, kind: task.kind, worker: task.lease.worker,
+                attempt: task.attempt, manifest: task.manifest }, error => { if (error) stop(); });
+        } catch (error) { stop(error); }
     });
 }
 
@@ -49,7 +63,7 @@ async function workOnce(root, { start = fork } = {}) {
     const token = task.lease.token;
     let proof;
     try {
-        proof = await runValidation(task, start);
+        proof = await runValidation(task, start, () => queue.heartbeat(root, task.id, token));
     } catch (error) {
         queue.finish(root, task.id, token, false);
         throw error;

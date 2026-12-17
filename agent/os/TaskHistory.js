@@ -3,7 +3,6 @@
 const { createHash, randomUUID } = require("crypto");
 const { validate } = require("./Contracts");
 
-const MAX_ATTEMPTS = 4;
 const digestPattern = /^[a-f0-9]{64}$/;
 const attemptPattern = /^attempt-[a-f0-9-]{36,64}$/;
 const workerPattern = /^[a-z][a-z0-9-]{0,63}$/;
@@ -54,7 +53,7 @@ function validHistory(row) {
     if (!validReview(row)) return false;
     const { attempts, priorAttemptCount: prior } = row;
     if (!Array.isArray(attempts) || !Number.isInteger(prior) || prior < 0 || attempts.length + prior !== row.attempt ||
-        row.attempt > MAX_ATTEMPTS || !Number.isInteger(row.priority) || row.priority < 0 || row.priority > 3 ||
+        !Number.isInteger(row.priority) || row.priority < 0 || row.priority > 3 ||
         (row.requestedReadyAt !== null && !validTime(row.requestedReadyAt)) ||
         (row.requestId !== null && (typeof row.requestId !== "string" || !requestPattern.test(row.requestId))) ||
         (row.lastWake !== null && (!row.lastWake || typeof row.lastWake.id !== "string" || !requestPattern.test(row.lastWake.id) ||
@@ -96,4 +95,4 @@ function closeAttempt(row, at, outcome) {
     }
 }
 
-module.exports = { MAX_ATTEMPTS, requestPattern, digestManifest, validTime, migrateRow, activeAttempt, validHistory, validMetrics, createAttempt, closeAttempt };
+module.exports = { requestPattern, digestManifest, validTime, migrateRow, activeAttempt, validHistory, validMetrics, createAttempt, closeAttempt };

@@ -11,9 +11,12 @@ const { requireReady, requireReadyAsync } = require("./StoreGuard");
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_TASKS = 200;
-const { MAX_ATTEMPTS, validTime, activeAttempt, requestPattern } = history;
+const SCHEMA_VERSION = 3;
+const { validTime, activeAttempt, requestPattern } = history;
 const MAX_PREVIEW_LEASE_MS = 10_000;
-const MIN_RETRY_BACKOFF_MS = 500;
+const MIN_RETRY_BACKOFF_MS = 100;
+const MAX_RETRY_BACKOFF_MS = 10_000;
+const DEFAULT_RETRY = Object.freeze({ maxAttempts: 4, baseMs: 500, maxMs: 2000 });
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
 const STATES = new Set(["queued", "running", "paused", "blocked", ...TERMINAL]);
 const safeId = /^[a-z][a-z0-9-]{0,63}$/;
@@ -26,15 +29,37 @@ function now(time) {
     return time;
 }
 
+function validRetry(policy) {
+    if (!policy || typeof policy !== "object" || Object.keys(policy).length !== 3 ||
+        !["maxAttempts", "baseMs", "maxMs"].every(key => Object.hasOwn(policy, key))) return false;
+    const { maxAttempts, baseMs, maxMs } = policy;
+    return Number.isInteger(maxAttempts) && maxAttempts >= 1 && maxAttempts <= DEFAULT_RETRY.maxAttempts &&
+        Number.isInteger(baseMs) && baseMs >= MIN_RETRY_BACKOFF_MS && Number.isInteger(maxMs) && maxMs >= baseMs && maxMs <= MAX_RETRY_BACKOFF_MS;
+}
+
+function retryOptions(options = {}) {
+    const policy = { ...DEFAULT_RETRY, ...options };
+    if (!options || typeof options !== "object" || Array.isArray(options) || !validRetry(policy)) {
+        throw error("OS_TASK_INPUT", "Invalid retry policy.");
+    }
+    return policy;
+}
+
+const empty = () => ({ schemaVersion: SCHEMA_VERSION, tasks: [] });
+
 function verify(state) {
-    if (![1, 2].includes(state?.schemaVersion) || !Array.isArray(state.tasks) || state.tasks.length > MAX_TASKS) throw corrupt();
-    if (state.schemaVersion === 1) state = { schemaVersion: 2, tasks: state.tasks.map(history.migrateRow) };
+    if (![1, 2, SCHEMA_VERSION].includes(state?.schemaVersion) || !Array.isArray(state.tasks) || state.tasks.length > MAX_TASKS) throw corrupt();
+    if (state.schemaVersion !== SCHEMA_VERSION) {
+        const rows = state.schemaVersion === 1 ? state.tasks.map(history.migrateRow) : state.tasks;
+        state = { schemaVersion: SCHEMA_VERSION, tasks: rows.map(row => ({ ...row, retryPolicy: { ...DEFAULT_RETRY } })) };
+    }
     const ids = new Set();
     const requestIds = new Set();
     for (const row of state.tasks) {
         if (!row || !/^[a-f0-9-]{36}$/.test(row.id) || ids.has(row.id) || !STATES.has(row.status) ||
             !validTime(row.createdAt) || !validTime(row.readyAt) || !validTime(row.updatedAt) ||
-            !Number.isInteger(row.attempt) || row.attempt < 0 || row.attempt > MAX_ATTEMPTS ||
+            !validRetry(row.retryPolicy) || !Number.isInteger(row.attempt) || row.attempt < 0 || row.attempt > row.retryPolicy.maxAttempts ||
+            (["queued", "paused"].includes(row.status) && row.attempt >= row.retryPolicy.maxAttempts) ||
             (row.result !== null && !resultCodes.has(row.result))) throw corrupt();
         ids.add(row.id);
         if (row.kind !== "validate-manifest") throw corrupt();
@@ -55,7 +80,7 @@ function read(root) {
     try {
         fd = fs.openSync(path.join(root, "tasks.json"), "r");
     } catch (err) {
-        if (err.code === "ENOENT") return { schemaVersion: 2, tasks: [] };
+        if (err.code === "ENOENT") return empty();
         throw err;
     }
     let text;
@@ -81,7 +106,7 @@ async function readForDisplay(root) {
     await requireReadyAsync(root);
     let file;
     try { file = await fs.promises.open(path.join(root, "tasks.json"), "r"); }
-    catch (error) { if (error.code === "ENOENT") return { schemaVersion: 2, tasks: [] }; throw error; }
+    catch (error) { if (error.code === "ENOENT") return empty(); throw error; }
     try {
         const details = await file.stat();
         if (!details.isFile() || details.size > MAX_BYTES) throw corrupt();
@@ -118,6 +143,7 @@ function modify(root, operation) {
 
 function enqueue(root, input, options = {}) {
     const { at = Date.now(), readyAt = at, priority = 1, requestId = null, holdForReview = false } = options;
+    const retryPolicy = retryOptions(options.retryPolicy);
     const requestedReadyAt = options.readyAt ?? null;
     const manifest = structuredClone(validate("manifest", input));
     if (typeof holdForReview !== "boolean" || !Number.isInteger(priority) || priority < 0 || priority > 3 ||
@@ -125,11 +151,12 @@ function enqueue(root, input, options = {}) {
     const review = holdForReview ? { requestedAt: at, requestedBy: "local-operator", capability: "validate-manifest",
         reason: "validation-review", decision: "pending", decidedAt: null, decidedBy: null } : null;
     const row = { id: randomUUID(), kind: "validate-manifest", manifest, status: review ? "blocked" : "queued", createdAt: now(at),
-        updatedAt: at, readyAt: now(readyAt), result: null, attempt: 0, lease: null, attempts: [], priorAttemptCount: 0, priority, requestId, requestedReadyAt, lastWake: null, review };
+        updatedAt: at, readyAt: now(readyAt), result: null, attempt: 0, lease: null, attempts: [], priorAttemptCount: 0, priority, requestId, requestedReadyAt, lastWake: null, review, retryPolicy };
     return modify(root, tasks => {
         const existing = requestId && tasks.find(item => item.requestId === requestId);
         if (existing) {
-            if (history.digestManifest(existing.manifest) !== history.digestManifest(manifest) || existing.priority !== priority || existing.requestedReadyAt !== requestedReadyAt || Boolean(existing.review) !== holdForReview) {
+            const sameRetry = Object.keys(DEFAULT_RETRY).every(key => existing.retryPolicy[key] === retryPolicy[key]);
+            if (history.digestManifest(existing.manifest) !== history.digestManifest(manifest) || existing.priority !== priority || existing.requestedReadyAt !== requestedReadyAt || Boolean(existing.review) !== holdForReview || !sameRetry) {
                 throw error("OS_TASK_REQUEST_CONFLICT", "The request ID is already in use by another task.");
             }
             return existing.id;
@@ -144,13 +171,14 @@ function retry(row, at, reason) {
     history.closeAttempt(row, at, reason);
     row.lease = null;
     row.updatedAt = at;
-    if (row.attempt >= MAX_ATTEMPTS) {
+    const { maxAttempts, baseMs, maxMs } = row.retryPolicy;
+    if (row.attempt >= maxAttempts) {
         row.status = "failed";
         row.result = "max-attempts";
     } else {
         row.status = "queued";
         row.result = reason;
-        row.readyAt = at + MIN_RETRY_BACKOFF_MS * 2 ** (row.attempt - 1);
+        row.readyAt = now(at + Math.min(maxMs, baseMs * 2 ** (row.attempt - 1)));
     }
 }
 
@@ -162,12 +190,13 @@ function complete(row, at, outcome) {
     row.updatedAt = at;
 }
 
-function claim(root, { at = Date.now(), leaseMs = MAX_PREVIEW_LEASE_MS, worker } = {}) {
-    now(at);
+function claim(root, { at: requestedAt, leaseMs = MAX_PREVIEW_LEASE_MS, worker } = {}) {
+    if (requestedAt !== undefined) now(requestedAt);
     if (typeof worker !== "string" || !safeId.test(worker)) throw error("OS_TASK_INPUT", "Invalid worker ID.");
     if (!Number.isInteger(leaseMs) || leaseMs < 1 || leaseMs > MAX_PREVIEW_LEASE_MS) throw error("OS_TASK_INPUT", "Invalid lease duration.");
-    now(at + leaseMs);
     return modify(root, tasks => {
+        const at = now(requestedAt === undefined ? Date.now() : requestedAt);
+        now(at + leaseMs);
         for (const row of tasks) {
             if (row.status !== "running" || row.lease.until > at) continue;
             if (activeAttempt(row).checkpoint) complete(row, at, "recovered");
@@ -184,43 +213,45 @@ function claim(root, { at = Date.now(), leaseMs = MAX_PREVIEW_LEASE_MS, worker }
     });
 }
 
-function leased(root, id, token, at, operation) {
-    now(at);
+function leased(root, id, token, requestedAt, operation) {
+    if (requestedAt !== undefined) now(requestedAt);
     return modify(root, tasks => {
+        const at = now(requestedAt === undefined ? Date.now() : requestedAt);
         const row = tasks.find(item => item.id === id);
         if (row?.status !== "running" || row.lease?.token !== token || row.lease.until <= at) return false;
-        operation(row);
+        operation(row, at);
         row.updatedAt = at;
         return true;
     });
 }
 
-function heartbeat(root, id, token, at = Date.now()) {
-    now(at + MAX_PREVIEW_LEASE_MS);
-    return leased(root, id, token, at, row => { row.lease.until = at + MAX_PREVIEW_LEASE_MS; });
+function heartbeat(root, id, token, at) {
+    return leased(root, id, token, at, (row, time) => {
+        row.lease.until = Math.max(row.lease.until, now(time + MAX_PREVIEW_LEASE_MS));
+    });
 }
 
-function checkpoint(root, id, token, proof, at = Date.now()) {
-    return leased(root, id, token, at, row => {
+function checkpoint(root, id, token, proof, at) {
+    return leased(root, id, token, at, (row, time) => {
         const active = activeAttempt(row);
         if (active?.id !== proof?.attemptId || proof.digest !== history.digestManifest(row.manifest)) {
             throw error("OS_TASK_EVIDENCE_INVALID", "Worker evidence does not match the active task attempt.");
         }
         if (proof.metrics !== undefined && !history.validMetrics(proof.metrics)) throw error("OS_TASK_EVIDENCE_INVALID", "Worker measurements do not match the evidence contract.");
-        active.checkpoint ??= { digest: proof.digest, at, ...(proof.metrics ? { metrics: { ...proof.metrics } } : {}) };
+        active.checkpoint ??= { digest: proof.digest, at: time, ...(proof.metrics ? { metrics: { ...proof.metrics } } : {}) };
     });
 }
 
-function finish(root, id, token, passed, at = Date.now()) {
+function finish(root, id, token, passed, at) {
     if (typeof passed !== "boolean") throw error("OS_TASK_INPUT", "Invalid task outcome.");
-    return leased(root, id, token, at, row => {
+    return leased(root, id, token, at, (row, time) => {
         if (!passed) {
             if (activeAttempt(row).checkpoint) throw error("OS_TASK_EVIDENCE_CONFLICT", "Verified evidence already exists for this attempt.");
-            retry(row, at, "worker-failed");
+            retry(row, time, "worker-failed");
         }
         else {
             if (!activeAttempt(row).checkpoint) throw error("OS_TASK_EVIDENCE_MISSING", "A completed task needs its verified checkpoint.");
-            complete(row, at, "completed");
+            complete(row, time, "completed");
         }
     });
 }
@@ -235,7 +266,7 @@ function control(root, id, action, at = Date.now()) {
             row.status = "paused";
             // The only job is a pure validation. Revoking its lease is safe at any point.
             // Count an interrupted running attempt to keep retry limits meaningful.
-            if (row.attempt >= MAX_ATTEMPTS) {
+            if (row.attempt >= row.retryPolicy.maxAttempts) {
                 row.status = "failed";
                 row.result = "max-attempts";
             }
@@ -300,4 +331,4 @@ function list(root) {
     return read(root).tasks.map(({ manifest, lease, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
-module.exports = { MAX_BYTES, checkpoint, claim, control, enqueue, finish, heartbeat, list, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };
+module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, empty, enqueue, finish, heartbeat, list, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };
