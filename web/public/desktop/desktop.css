@@ -21,6 +21,7 @@
 .os-apps { display: grid; gap: var(--sp-2); }
 .os-apps button, .os-more-cards, .os-taskbar button, .os-pins button, .os-window button { min-height: 44px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); cursor: pointer; }
 .os-apps button { text-align: start; padding: var(--sp-2); overflow-wrap: anywhere; }
+.os-apps button:disabled { opacity: .65; cursor: default; }
 .os-apps button:hover, .os-taskbar button:hover, .os-window button:hover { background: var(--s-surface-3); }
 .os-more-cards { margin-top: var(--sp-2); padding-inline: var(--sp-2); }
 #os-card-status:empty, #os-status:empty { display: none; }

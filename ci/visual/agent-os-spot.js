@@ -152,8 +152,9 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.setViewport({ width: 1280, height: 820, deviceScaleFactor: 1 });
         await page.goto(`${base}/desktop.html?token=${primary}`, { waitUntil: "load" });
         await page.waitForSelector("#os-cards button");
-        assert.deepEqual(await page.$$eval("#os-cards button", nodes => nodes.map(node => node.textContent)), ["Welcome Card"]);
-        await page.click("#os-cards button");
+        assert.deepEqual(await page.$$eval("#os-cards button", nodes => nodes.map(node => node.textContent)), ["Disabled Card (disabled)", "Welcome Card"]);
+        assert.equal(await page.$eval("#os-cards button:first-child", node => node.disabled), true);
+        await page.click("#os-cards button:last-child");
         assert.equal(await page.$eval(".os-window .os-pane p", node => node.textContent), card.view.body);
         assert.equal(await page.$(".os-window .os-pane a"), null);
         if (image) await page.screenshot({ path: image, fullPage: true });
@@ -261,7 +262,11 @@ async function main([out]) {
         app = await bootApp(primary);
         process.env.AGENT_OS_DECLARATIVE_CATALOG = store;
         process.env.AGENT_OS_ENABLE_NOTES = "1";
-        catalog.register(store, card, { actor: "fixture", correlationId: "browser-card" });
+        const meta = { actor: "fixture", correlationId: "browser-card" };
+        catalog.register(store, card, meta);
+        const disabled = { ...card, id: "sample.disabled-card", name: "Disabled Card" };
+        catalog.register(store, disabled, meta);
+        catalog.setEnabled(store, disabled, false, meta);
         await fixtures(app.base, `http://127.0.0.1:${source.address().port}/widget`);
         // A fresh context per size also checks the unauthenticated entry point.
         for (const [name, width, height] of [["wide", 1280, 820], ["phone", 390, 844]]) {

@@ -38,7 +38,7 @@ const schemas = {
         attempt: { type: "integer", minimum: 1, maximum: 4 }, valid: { type: "boolean" }, digest: { type: "string", pattern: "^[a-f0-9]{64}$" }
     }),
     event: object({
-        schemaVersion: { const: 1 }, id: opaqueId, name: oneOf("os.package.registered.v1", "os.package.removed.v1", "os.package.updated.v1", "os.package.rolled-back.v1"),
+        schemaVersion: { const: 1 }, id: opaqueId, name: oneOf("os.package.registered.v1", "os.package.removed.v1", "os.package.updated.v1", "os.package.rolled-back.v1", "os.package.enabled.v1", "os.package.disabled.v1"),
         at: timestamp, correlationId: opaqueId, actor: opaqueId, scope, payload: object({ packageId: id, version })
     })
 };

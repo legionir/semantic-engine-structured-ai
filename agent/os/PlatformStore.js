@@ -21,7 +21,7 @@ function checked(state) {
     if (!state || !Array.isArray(state.packages) || !Array.isArray(state.events)) throw corrupt();
     const keys = new Set();
     for (const row of state.packages) {
-        if (!row || !Object.hasOwn(row, "active") || !Object.hasOwn(row, "previous")) throw corrupt();
+        if (!row || !Object.hasOwn(row, "active") || !Object.hasOwn(row, "previous") || (row.enabled !== undefined && typeof row.enabled !== "boolean")) throw corrupt();
         validate("manifest", row.active);
         const key = manifestKey(row.active);
         if (keys.has(key)) throw corrupt();

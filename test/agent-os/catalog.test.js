@@ -58,6 +58,23 @@ test("persistent scope, idempotence, update, rollback, removal and audited state
     assert.deepEqual(store.read(root).events.map(event => event.name), ["registered", "registered", "updated", "rolled-back", "removed"].map(name => `os.package.${name}.v1`));
 }));
 
+test("disable, update, rollback, and enable preserve package data and audit", () => scratch(root => {
+    catalog.register(root, sample, meta);
+    assert.equal(catalog.setEnabled(root, sample, false, meta), "disabled");
+    assert.equal(catalog.setEnabled(root, sample, false, meta), "unchanged");
+    const next = { ...sample, version: "2.0.0" };
+    assert.equal(catalog.register(root, next, meta), "updated");
+    const [view] = catalog.status(root);
+    assert.equal(view.status, "disabled");
+    assert.equal(view.previousVersion, sample.version);
+    assert.throws(() => catalog.setEnabled(root, sample, true, meta), { code: "OS_PACKAGE_CONFLICT" });
+    catalog.rollback(root, next, meta);
+    assert.equal(catalog.status(root)[0].status, "disabled");
+    assert.equal(catalog.setEnabled(root, sample, true, meta), "enabled");
+    assert.deepEqual(catalog.list(root), [sample]);
+    assert.deepEqual(store.read(root).events.map(event => event.name), ["registered", "disabled", "updated", "rolled-back", "enabled"].map(name => `os.package.${name}.v1`));
+}));
+
 test("versioned import preserves old manifests, failed writes preserve original bytes", () => scratch(root => {
     const file = path.join(root, "catalog.json");
     const old = JSON.stringify({ schemaVersion: 0, manifests: [sample] });
@@ -88,6 +105,9 @@ test("the offline CLI reads the registered catalog across processes", () => scra
     assert.equal(run(["validate", manifest]).valid, true);
     assert.equal(run(["register", manifest]).result, "registered");
     assert.deepEqual(run(["list"]), [sample]);
+    assert.equal(run(["disable", manifest]).result, "disabled");
+    assert.equal(run(["status"])[0].status, "disabled");
+    assert.equal(run(["enable", manifest]).result, "enabled");
 }));
 
 for (const [name, run] of cases) {

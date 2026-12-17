@@ -12,7 +12,7 @@ const backup = require("../agent/os/Backup");
 const { diagnostic } = require("../agent/os/Doctor");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|tasks|work-once|doctor; DIRECTORY validate|register|rollback|remove|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID]; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY wake TASK_ID EVENT_ID";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID]; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY wake TASK_ID EVENT_ID";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -49,12 +49,13 @@ async function main([directory, operation, input, ...rest]) {
         const manifest = await loadManifest(input);
         return { taskId: queue.enqueue(path.resolve(directory), manifest, options) };
     }
-    const noArgument = ["list", "tasks", "work-once", "doctor"];
+    const noArgument = ["list", "status", "tasks", "work-once", "doctor"];
     const controls = ["pause", "resume", "cancel"];
-    const withManifest = ["validate", "register", "rollback", "remove"];
+    const withManifest = ["validate", "register", "rollback", "remove", "enable", "disable"];
     if (!directory || rest.length || ![...noArgument, ...withManifest, ...controls, "backup", "restore"].includes(operation) || noArgument.includes(operation) === Boolean(input)) throw new Error(usage);
     const root = path.resolve(directory);
     if (operation === "list") return catalog.list(root);
+    if (operation === "status") return catalog.status(root);
     if (operation === "doctor") return diagnostic(root);
     if (operation === "tasks") return queue.list(root);
     if (operation === "work-once") return runner.workOnce(root);
@@ -63,7 +64,9 @@ async function main([directory, operation, input, ...rest]) {
     if (controls.includes(operation)) return { changed: queue.control(root, input, operation) };
     const manifest = await loadManifest(input);
     if (operation === "validate") return { valid: Boolean(validate("manifest", manifest)) };
-    return { result: catalog[operation](root, manifest, { actor: "local-operator", correlationId: randomUUID() }) };
+    const meta = { actor: "local-operator", correlationId: randomUUID() };
+    if (operation === "enable" || operation === "disable") return { result: catalog.setEnabled(root, manifest, operation === "enable", meta) };
+    return { result: catalog[operation](root, manifest, meta) };
 }
 
 main(process.argv.slice(2)).then(result => {

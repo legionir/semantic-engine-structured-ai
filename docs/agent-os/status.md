@@ -25,7 +25,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | AGT-208 | Partial | Offline validation pause/resume/cancel with fencing; no Console/Supervisor or approval pipeline integration. |
 | APP-301 | Partial | v1 manifest for four metadata types and no-dependency example; richer resources, declared lifecycle and executable runtime compatibility remain open. |
 | APP-302 | Partial | Scoped persistent offline catalog, system card list in admin web; no general registry/web search or complete per-install history service. |
-| APP-303 | Partial | Offline registration/version/rollback/remove audit, no start/stop/suspend lifecycle or recovery for executable apps. |
+| APP-303 | Partial | Audited registration/version/enable/disable/rollback/remove for the metadata catalog; no server start/stop/suspend of executable apps. |
 | APP-304 | Partial | Offline validate/register/remove and a static card launch; no archives, app artifacts, generalized package manager or execution lifecycle. |
 | APP-305 | Partial | Zero-capability card allowlist, admin-only backend authorization and bounded fixed Notes storage; no general host-operation broker, app grants or approvals. |
 | APP-306 | Partial | Text-only renderer, no external scripts or host operations; Linux/Windows generated-code isolation and resource controls remain open. |
@@ -36,7 +36,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | DESK-402 | Implemented for preview | Window geometry, drag/resize/focus/minimize/maximize/restore/close, keyboard control and mobile stacking; Chrome evidence. |
 | DESK-403 | Partial | Window pin shortcuts can be added and removed independently of app closing; no dedicated sorted desktop icons or account-level shortcut repository. |
 | DESK-404 | Partial | Open windows can focus/minimize/restore/close; pins are independent and built-in pins survive same-tab reload. |
-| DESK-405 | Partial | Authorized project/built-in/card launcher search; broader registry, categories and disabled/version states missing. Card results are loaded a page at a time. |
+| DESK-405 | Partial | Authorized project/built-in/card search and disabled card state; full registry categories and runtime compatibility display remain open. Card results are loaded a page at a time. |
 | DESK-406 | Partial | Quick theme and a scoped, read-only recent project Notification view with deduplication, timestamps and project links. No cross-project live alerts or durable history. |
 | DESK-407 | Partial | Up to six virtual desktops, moving windows and returning windows from deleted desktops. Same-tab reload preserves built-in layouts only. Existing Console auth returns master/scoped permission claims, not a stable person identifier, so private server-side user persistence is blocked; no shared substitute. |
 | WIDGET-501 | Partial | Read-only adapter for existing widget definitions, text, and explicit value loading under the original source policy; no live polling, edits or migration. |

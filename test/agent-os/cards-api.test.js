@@ -34,9 +34,13 @@ async function main() {
         const first = await get(token, "?limit=1");
         assert.equal(first.status, 200);
         assert.equal(first.headers.get("cache-control"), "no-store");
-        assert.deepEqual(await first.json(), { schemaVersion: 1, cards: [{ id: "other.card", name: "Other card", version: card.version, body: card.view.body }], nextOffset: 1, notesEnabled: false });
+        assert.deepEqual(await first.json(), { schemaVersion: 1, cards: [{ id: "other.card", name: "Other card", version: card.version, body: card.view.body, status: "installed" }], nextOffset: 1, notesEnabled: false });
         const second = await get(token, "?offset=1&limit=1");
-        assert.deepEqual(await second.json(), { schemaVersion: 1, cards: [{ id: card.id, name: card.name, version: card.version, body: card.view.body }], nextOffset: null, notesEnabled: false });
+        assert.deepEqual(await second.json(), { schemaVersion: 1, cards: [{ id: card.id, name: card.name, version: card.version, body: card.view.body, status: "installed" }], nextOffset: null, notesEnabled: false });
+        catalog.setEnabled(dir, card, false, meta);
+        const suspended = await get(token, "?offset=1&limit=1");
+        const result = await suspended.json();
+        assert.deepEqual(result.cards, [{ id: card.id, name: card.name, version: card.version, body: null, status: "disabled" }]);
         const bad = await get(token, "?limit=0");
         assert.equal(bad.status, 400);
         assert.equal((await bad.json()).code, "OS_INVALID_PAGE");

@@ -52,7 +52,8 @@ function render() {
         const buttons = apps.filter(app => app.title.toLowerCase().includes(filter)).map(app => {
             const entry = document.createElement("button");
             entry.type = "button";
-            entry.textContent = app.title;
+            entry.textContent = app.disabled ? `${app.title} (disabled)` : app.title;
+            entry.disabled = app.disabled === true;
             entry.addEventListener("click", () => openWindow({ ...app, render: pane => contents(app, pane) }, entry));
             return entry;
         });
@@ -68,7 +69,9 @@ async function loadCards() {
         const page = await OS.app.cards(nextOffset);
         notesEnabled = page.notesEnabled === true;
         const entries = new Map(cards.map(item => [item.id, item]));
-        for (const { id, name, body } of page.cards) entries.set(`card:${id}`, { id: `card:${id}`, title: name, description: body });
+        for (const { id, name, body, status } of page.cards) entries.set(`card:${id}`, {
+            id: `card:${id}`, title: name, description: body, disabled: status === "disabled"
+        });
         cards = [...entries.values()];
         nextOffset = page.nextOffset;
         byId("os-catalog").hidden = !cards.length && nextOffset === null;

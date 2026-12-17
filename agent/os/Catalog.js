@@ -23,7 +23,7 @@ function register(root, input, meta) {
             row.previous = row.active;
             row.active = manifest;
         } else {
-            state.packages.push({ active: manifest, previous: null });
+            state.packages.push({ active: manifest, previous: null, enabled: true });
         }
         state.events.push(packageEvent(row ? "updated" : "registered", manifest, meta));
         return row ? "updated" : "registered";
@@ -56,8 +56,26 @@ function remove(root, input, meta) {
     });
 }
 
+function setEnabled(root, input, enabled, meta) {
+    const manifest = validate("manifest", input);
+    if (typeof enabled !== "boolean") throw new ContractError("OS_PACKAGE_STATE_INVALID", "The requested package state is invalid.");
+    return transaction(root, state => {
+        const row = state.packages.find(item => manifestKey(item.active) === manifestKey(manifest));
+        if (!row || row.active.version !== manifest.version) throw new ContractError("OS_PACKAGE_CONFLICT", "The expected installed version is unavailable.");
+        if ((row.enabled !== false) === enabled) return "unchanged";
+        row.enabled = enabled;
+        state.events.push(packageEvent(enabled ? "enabled" : "disabled", row.active, meta));
+        return enabled ? "enabled" : "disabled";
+    });
+}
+
+function status(root) {
+    return read(root).packages.map(({ active, previous, enabled }) => ({ id: active.id, scope: active.scope, version: active.version,
+        type: active.type, previousVersion: previous?.version ?? null, status: enabled === false ? "disabled" : "installed" }));
+}
+
 function list(root) {
     return read(root).packages.map(row => row.active);
 }
 
-module.exports = { register, remove, rollback, list };
+module.exports = { register, remove, rollback, setEnabled, status, list };
