@@ -6,6 +6,7 @@ const fs = require("fs");
 const os = require("os");
 const http = require("http");
 const catalog = require("../../agent/os/Catalog");
+const { manifestForWidget } = require("../../agent/os/WidgetImport");
 const card = require("../../docs/agent-os/example-card.json");
 const provider = require("../../docs/agent-os/example-service.json");
 const consumer = require("../../docs/agent-os/example-service-card.json");
@@ -192,9 +193,12 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.setViewport({ width: 1280, height: 820, deviceScaleFactor: 1 });
         await page.goto(`${base}/desktop.html?token=${primary}`, { waitUntil: "load" });
         await page.waitForSelector("#os-cards button");
-        assert.deepEqual(await page.$$eval("#os-cards button", nodes => nodes.map(node => node.textContent)), ["Disabled Card (disabled)", "Service Card", "Welcome Card"]);
-        assert.equal(await page.$eval("#os-cards button:first-child", node => node.disabled), true);
-        await page.click("#os-cards button:nth-child(2)");
+        assert.deepEqual(await page.$$eval("#os-cards button", nodes => nodes.map(node => node.textContent)), ["Imported Widget", "Disabled Card (disabled)", "Service Card", "Welcome Card"]);
+        assert.equal(await page.$eval("#os-cards button:nth-child(2)", node => node.disabled), true);
+        await page.click("#os-cards button:first-child");
+        assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), "Fixture from the static widget import");
+        await page.click('[aria-label="Close Imported Widget"]');
+        await page.click("#os-cards button:nth-child(3)");
         assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), provider.view.body);
         await page.click('[aria-label="Close Service Card"]');
         const terminalPosts = [];
@@ -343,6 +347,8 @@ async function main([out]) {
         catalog.register(store, consumer, meta);
         catalog.register(store, provider, meta);
         catalog.serviceAccess(store, consumer, true, meta);
+        const widget = manifestForWidget({ id: "legacy-widget", title: "Imported Widget", section: "Notes", text: "Fixture from the static widget import" }, "legacy-widget");
+        catalog.register(store, widget, meta);
         await fixtures(app.base, `http://127.0.0.1:${source.address().port}/widget`);
         // A fresh context per size also checks the unauthenticated entry point.
         for (const [name, width, height] of [["wide", 1280, 820], ["phone", 390, 844]]) {

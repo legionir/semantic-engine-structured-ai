@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const queue = require("./TaskStore");
 const { workOnce } = require("./TaskRunner");
+const { requireReady } = require("./StoreGuard");
 
 const MIN_TICK_MS = 80;
 const MAX_TICK_MS = 5000;
@@ -12,6 +13,7 @@ const LOCK_RETRY_MS = 350;
 // Only this trusted manifest validator can be dispatched. No tool name, executable,
 // plugin, provider, URL or workspace is accepted as a task kind by TaskStore.
 function watchQueue(root, { onOutcome = () => {} } = {}) {
+    requireReady(root);
     if (!fs.statSync(root).isDirectory()) throw new Error("Expected an initialized private Agent OS directory.");
     let timer;
     let alarm = Infinity;

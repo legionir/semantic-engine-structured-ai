@@ -40,7 +40,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | DESK-406 | Partial | Quick theme and a scoped, read-only recent project Notification view with deduplication, timestamps and project links. No cross-project live alerts or durable history. |
 | DESK-407 | Partial | Up to six virtual desktops, moving windows and returning windows from deleted desktops. Same-tab reload preserves built-in layouts only. Existing Console auth returns master/scoped permission claims, not a stable person identifier, so private server-side user persistence is blocked; no shared substitute. |
 | WIDGET-501 | Partial | Read-only adapter for existing widget definitions, text, and explicit value loading under the original source policy; no live polling, edits or migration. |
-| WIDGET-502 | Open | Widget manifest type exists, not conversion of live widgets/data sources. |
+| WIDGET-502 | Partial | Explicit non-destructive text widget conversion to a versioned package, with dynamic and linked widgets left on Home. No permissioned data-source migration. |
 | SYS-501 | Partial | Read-only per-project folder browse/filter/plain-text preview under existing Console file authorization. There is an exact-project handoff to the unmodified Files manager; no standalone write/upload/trash package. |
 | SYS-502 | Partial | Desktop Terminal app offers an admin-gated explicit project handoff to the unmodified Console terminal. Same permission, enable flag and sandbox; no embedded Terminal session. |
 | SYS-503 | Partial | Optional single operator Notes editor, bounded UTF-8, draft indicator, stale-write and close protection. Not an arbitrary/project file editor. |
@@ -54,7 +54,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | OPS-701 | Partial | Existing headless service assets preserved. Linux real CLI start, stop, start, health and card data were fixture-tested. Optional systemd Worker unit syntax-checked; no real service-manager reboot, clean distribution matrix or production health integration. |
 | OPS-702 | Open | Earlier exact-base Windows coverage is not branch or Windows deployment evidence. |
 | OPS-703 | Open | Operator preview command with `doctor`; existing CLI remains. No package ownership claim, rename, global installer or publication. |
-| OPS-704 | Partial | Checksummed non-overwriting private backup and fresh restore for preview catalog, validation queue and Notes, fixture-tested; not product settings/projects or encrypted backup. |
+| OPS-704 | Partial | Checksummed private backup, fresh restore, and rejection of partial restores for preview catalog, validation queue and Notes, fixture-tested; not product settings/projects or encrypted backup. |
 | OPS-705 | Partial | Preview caps and timeout plus measured local 16-job corpus; no reference VPS benchmark, child peak measurement or cross-platform resource enforcement. |
 | OPS-706 | Partial | Strict input and scoped admin API denials, no new executable app authority or capabilities; production security gates not represented as passed. |
 | OPS-707 | Partial | Preview baseline, dev/ops and sample guide; no production Windows/deployment/runtime onboarding. |

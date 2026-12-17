@@ -5,6 +5,7 @@ const path = require("path");
 const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
 const { ContractError } = require("./Contracts");
+const { requireReady } = require("./StoreGuard");
 
 const MAX_TEXT_BYTES = 16 * 1024;
 const MAX_FILE_BYTES = 6 * MAX_TEXT_BYTES + 1024;
@@ -32,6 +33,7 @@ function decode(bytes) {
 }
 
 function read(root) {
+    requireReady(root);
     let file;
     try {
         file = fs.openSync(path.join(root, "notes.json"), "r");
@@ -57,6 +59,7 @@ function read(root) {
 }
 
 function save(root, input) {
+    requireReady(root);
     if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== 2 || !Object.hasOwn(input, "text") || !Object.hasOwn(input, "revision") ||
         !validRevision(input.revision) || !validText(input.text)) {
         throw bad("OS_NOTES_INVALID", "Supply an expected revision and a note no larger than 16 KiB.");

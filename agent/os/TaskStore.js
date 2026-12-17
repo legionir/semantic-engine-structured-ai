@@ -7,6 +7,7 @@ const { ContractError, validate } = require("./Contracts");
 const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
 const history = require("./TaskHistory");
+const { requireReady } = require("./StoreGuard");
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_TASKS = 200;
@@ -49,6 +50,7 @@ function verify(state) {
 }
 
 function read(root) {
+    requireReady(root);
     let fd;
     try {
         fd = fs.openSync(path.join(root, "tasks.json"), "r");
@@ -76,6 +78,7 @@ function read(root) {
 }
 
 function modify(root, operation) {
+    requireReady(root);
     fs.mkdirSync(root, { recursive: true, mode: 0o700 });
     const release = RunLock.acquire(root, { owner: "agent-os-task-store" });
     try {

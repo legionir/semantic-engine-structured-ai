@@ -21,6 +21,8 @@ const schemas = {
         view: { oneOf: [
             object({ kind: { const: "text-card" }, body: text(1200) }),
             object({ kind: { const: "text-service" }, body: text(1200) }),
+            object({ kind: { const: "text-widget" }, body: text(2000), section: text(40),
+                sourceId: { type: "string", pattern: "^[a-z0-9][a-z0-9-]{0,39}$" }, order: { type: "integer" } }),
             object({ kind: { const: "service-card" }, serviceId: id })
         ] }
     }, ["schemaVersion", "id", "name", "version", "type", "scope", "sdkVersion", "runtime", "capabilities", "dependencies"]),

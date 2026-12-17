@@ -9,6 +9,7 @@ const AtomicFile = require("../persistence/AtomicFile");
 const catalog = require("./PlatformStore");
 const queue = require("./TaskStore");
 const notes = require("./Notes");
+const { requireReady, restoreMarker } = require("./StoreGuard");
 
 const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024 + notes.MAX_FILE_BYTES + 1024;
 const MAX_FILE_BYTES = MAX_PAYLOAD_BYTES + 512;
@@ -34,6 +35,7 @@ function writeNewFile(target, content) {
 }
 
 function exportBackup(root, target) {
+    requireReady(root);
     const basename = path.basename(target).toLowerCase();
     if (!basename.endsWith(".agent-os-backup.json")) throw new ContractError("OS_BACKUP_NAME", "Backup names must end in .agent-os-backup.json.");
     if (!fs.statSync(root).isDirectory()) throw invalid();
@@ -87,14 +89,15 @@ function restoreBackup(parent, file) {
     try {
         // Reserve a new directory; never write into a live or named old store.
         const mode = { mode: 0o600, fsync: true, syncDir: true };
+        const marker = restoreMarker(root);
+        AtomicFile.writeFile(marker, "1\n", mode);
         AtomicFile.writeFile(path.join(root, "catalog.json"), snapshot.catalogLine, mode);
         AtomicFile.writeFile(path.join(root, "tasks.json"), snapshot.taskLine, mode);
+        if (snapshot.noteLine !== null) AtomicFile.writeFile(path.join(root, "notes.json"), snapshot.noteLine, mode);
+        fs.unlinkSync(marker);
         catalog.read(root);
         queue.read(root);
-        if (snapshot.noteLine !== null) {
-            AtomicFile.writeFile(path.join(root, "notes.json"), snapshot.noteLine, mode);
-            notes.read(root);
-        }
+        if (snapshot.noteLine !== null) notes.read(root);
         return { root, checksum: snapshot.checksum };
     } catch (error) {
         fs.rmSync(root, { recursive: true, force: true });

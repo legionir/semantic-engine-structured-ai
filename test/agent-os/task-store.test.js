@@ -13,6 +13,7 @@ const { workOnce } = require("../../agent/os/TaskRunner");
 const backup = require("../../agent/os/Backup");
 const catalog = require("../../agent/os/Catalog");
 const notes = require("../../agent/os/Notes");
+const { restoreMarker } = require("../../agent/os/StoreGuard");
 const manifest = require("../../docs/agent-os/example-manifest.json");
 const worker = "worker-test";
 const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
@@ -280,6 +281,7 @@ test("backup and restore preserve the catalog and tasks without replacing existi
     const restored = backup.restoreBackup(root, file);
     assert.equal(restored.checksum, checksum);
     assert.notEqual(restored.root, db);
+    assert.equal(fs.existsSync(restoreMarker(restored.root)), false);
     assert.deepEqual(catalog.list(restored.root), [manifest]);
     assert.deepEqual(notes.read(restored.root), notes.read(db));
     assert.equal(queue.list(restored.root)[0].status, "queued");
@@ -289,6 +291,19 @@ test("backup and restore preserve the catalog and tasks without replacing existi
     const before = fs.readdirSync(root).length;
     assert.throws(() => backup.restoreBackup(root, file), { code: "OS_BACKUP_INVALID" });
     assert.equal(fs.readdirSync(root).length, before);
+}));
+
+test("stores cannot use a directory left with an unfinished restore marker", () => scratch(root => {
+    const file = path.join(root, "catalog.json");
+    catalog.register(root, manifest, { actor: "fixture", correlationId: "restore-guard" });
+    const original = fs.readFileSync(file);
+    fs.writeFileSync(restoreMarker(root), "1\n");
+    const refused = { code: "OS_STORE_RESTORE_INCOMPLETE" };
+    assert.throws(() => catalog.list(root), refused);
+    assert.throws(() => queue.enqueue(root, manifest), refused);
+    assert.throws(() => notes.read(root), refused);
+    assert.throws(() => backup.exportBackup(root, path.join(root, "partial.agent-os-backup.json")), refused);
+    assert.deepEqual(fs.readFileSync(file), original);
 }));
 
 test("backup refuses active validation leases", () => scratch(root => {

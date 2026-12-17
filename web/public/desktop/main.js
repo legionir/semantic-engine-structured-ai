@@ -42,6 +42,11 @@ function contents(app, pane) {
     const description = document.createElement("p");
     description.textContent = app.description;
     pane.append(description);
+    if (app.section) {
+        const section = document.createElement("p");
+        section.textContent = `Widget section: ${app.section}`;
+        pane.append(section);
+    }
     if (!app.link) return;
     const link = document.createElement("a");
     link.href = app.link;
@@ -72,8 +77,8 @@ async function loadCards() {
         const page = await OS.app.cards(nextOffset);
         notesEnabled = page.notesEnabled === true;
         const entries = new Map(cards.map(item => [item.id, item]));
-        for (const { id, name, body, status } of page.cards) entries.set(`card:${id}`, {
-            id: `card:${id}`, title: name, description: body, disabled: status !== "installed", reason:
+        for (const { id, name, body, status, kind, section } of page.cards) entries.set(`card:${id}`, {
+            id: `card:${id}`, title: name, description: body, section: kind === "widget" ? section : null, disabled: status !== "installed", reason:
                 ({ disabled: "disabled", "access-required": "access required", "service-unavailable": "service unavailable" })[status]
         });
         cards = [...entries.values()];

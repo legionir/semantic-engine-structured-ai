@@ -5,6 +5,7 @@ const path = require("path");
 const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
 const { validGrant } = require("./CapabilityService");
+const { requireReady, requireReadyAsync } = require("./StoreGuard");
 const { ContractError, validate } = require("./Contracts");
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -47,6 +48,7 @@ function migrate(state) {
 }
 
 function read(root) {
+    requireReady(root);
     let fd;
     try {
         fd = fs.openSync(path.join(root, FILE), "r");
@@ -81,6 +83,7 @@ function parse(bytes) {
 }
 
 async function readForDisplay(root) {
+    await requireReadyAsync(root);
     let file;
     try {
         file = await fs.promises.open(path.join(root, FILE), "r");
@@ -106,6 +109,7 @@ async function readForDisplay(root) {
 }
 
 function transaction(root, change) {
+    requireReady(root);
     fs.mkdirSync(root, { mode: 0o700, recursive: true });
     const release = RunLock.acquire(root, { owner: "agent-os-catalog" });
     try {

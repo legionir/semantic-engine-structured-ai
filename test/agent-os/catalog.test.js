@@ -126,6 +126,32 @@ test("the offline CLI reads the registered catalog across processes", () => scra
     assert.equal(run(["enable", manifest]).result, "enabled");
 }));
 
+test("text-widget import keeps its original source and uses a stable scoped package key", () => scratch(root => {
+    const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
+    const file = path.join(root, "3-demo--widget.json");
+    const body = { id: "3-demo--widget", title: "Demo", section: "Notes", order: 4, text: "A text fixture" };
+    const bytes = JSON.stringify(body);
+    fs.writeFileSync(file, bytes);
+    const command = (...rest) => spawnSync(process.execPath, [cli, root, "import-widget", file, ...rest], { encoding: "utf8", timeout: 8000 });
+    const first = command();
+    assert.equal(first.status, 0, first.stderr);
+    const { packageId } = JSON.parse(first.stdout);
+    assert.equal(JSON.parse(command().stdout).result, "unchanged");
+    assert.equal(fs.readFileSync(file, "utf8"), bytes);
+    const [view] = catalog.list(root);
+    assert.equal(view.id, packageId);
+    assert.equal(view.type, "widget");
+    assert.deepEqual(view.view, { kind: "text-widget", body: body.text, sourceId: body.id, section: "Notes", order: 4 });
+    fs.writeFileSync(file, JSON.stringify({ ...body, source: { url: "https://example.invalid/widget" } }));
+    const refused = command("--version", "2.0.0");
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /OS_WIDGET_IMPORT_UNSUPPORTED/);
+    assert.deepEqual(catalog.list(root), [view]);
+    fs.writeFileSync(file, JSON.stringify({ ...body, text: "An updated fixture" }));
+    assert.equal(JSON.parse(command("--version", "2.0.0").stdout).result, "updated");
+    assert.equal(catalog.status(root)[0].previousVersion, "1.0.0");
+}));
+
 for (const [name, run] of cases) {
     try {
         run();

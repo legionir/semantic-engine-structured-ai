@@ -22,6 +22,10 @@ function isStaticCard(item) {
     return isSystem(item) && item.type === "application" && item.runtime.entry === "text-card" && item.view?.kind === "text-card" && noRequests(item);
 }
 
+function isTextWidget(item) {
+    return isSystem(item) && item.type === "widget" && item.runtime.entry === "text-widget" && item.view?.kind === "text-widget" && noRequests(item);
+}
+
 function validGrant(manifest, grant) {
     if (grant === undefined || grant === null) return true;
     return isConsumer(manifest) && typeof grant === "object" && Object.keys(grant).length === 3 &&
@@ -36,10 +40,11 @@ function makeGrant(consumer, producer) {
 
 function displayCard(row, producers) {
     const item = row.active;
-    if (!isStaticCard(item) && !isConsumer(item)) return null;
+    if (!isStaticCard(item) && !isConsumer(item) && !isTextWidget(item)) return null;
     const base = { id: item.id, name: item.name, version: item.version, body: null };
+    if (isTextWidget(item)) { base.kind = "widget"; base.section = item.view.section; }
     if (row.enabled === false) return { ...base, status: "disabled" };
-    if (isStaticCard(item)) return { ...base, body: item.view.body, status: "installed" };
+    if (isStaticCard(item) || isTextWidget(item)) return { ...base, body: item.view.body, status: "installed" };
     const producer = producers.get(item.view.serviceId);
     if (!producer || producer.enabled === false) return { ...base, status: "service-unavailable" };
     const active = row.serviceGrant;
