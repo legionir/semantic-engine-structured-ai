@@ -48,8 +48,8 @@ async function desktop(browser, base, width, height, image) {
     await page.waitForSelector("#os-projects button");
     assert.deepEqual(await page.$$eval("#os-projects button", nodes => nodes.map(node => node.textContent)), ["Logbook"]);
     assert.equal(new URL(page.url()).searchParams.has("token"), false);
-    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets", "Notifications"]);
-    await page.click("#os-apps button:last-child");
+    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets", "Notifications", "System"]);
+    await page.click("#os-apps button:nth-child(4)");
     await page.waitForSelector(".os-notice-center select");
     assert.deepEqual(await page.$$eval(".os-notice-center option", nodes => nodes.map(node => node.textContent)), ["Choose project", "Logbook"]);
     await page.select(".os-notice-center select", ids[0]);
@@ -72,6 +72,9 @@ async function desktop(browser, base, width, height, image) {
     await page.setRequestInterception(false);
     page.off("request", populateNoticeFixture);
     await page.click('[aria-label="Close Notifications"]');
+    await page.click("#os-apps button:last-child");
+    await page.waitForFunction(() => document.querySelector(".os-window.is-active [role='status']")?.textContent.startsWith("Health:"));
+    await page.click('[aria-label="Close System"]');
     const initialTheme = await page.$eval("#os-theme", node => node.getAttribute("aria-label"));
     await page.click("#os-theme");
     assert.notEqual(await page.$eval("#os-theme", node => node.getAttribute("aria-label")), initialTheme);

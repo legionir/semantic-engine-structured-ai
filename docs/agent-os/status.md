@@ -45,7 +45,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | SYS-502 | Open | Existing project terminal preserved and reachable through Console; no standard Terminal package. |
 | SYS-503 | Partial | Optional single operator Notes editor, bounded UTF-8, draft indicator, stale-write and close protection. Not an arbitrary/project file editor. |
 | SYS-504 | Open | No media/document viewers with mediated storage. |
-| SYS-505 | Partial | Quick theme only; no independent settings or cross-runtime resource monitor. |
+| SYS-505 | Partial | Quick theme and a first-party read-only console health summary using existing scoped status. No project settings editor or per-Worker resource monitor. |
 | PRJ-601 | Partial | Projects from the authorized list open desktop windows, with in-memory pins only; no persisted project shortcuts or deleted shortcut handling. |
 | PRJ-602 | Partial | Independent per-project windows link to the preserved Console and load their own Recent activity and Files preview; full Workspace tabs do not exist. |
 | PRJ-603 | Open | No layered system/global/project/session settings resolver or new secret policy. |

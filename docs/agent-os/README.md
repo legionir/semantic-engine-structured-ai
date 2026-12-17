@@ -26,6 +26,8 @@ The **Widgets** window adapts the existing dashboard store without moving or edi
 
 The **Notifications** window reads recent events for one selected accessible project, deduplicates matching recent entries, and links to that project. This is a read-only view of the existing event snapshot; it does not subscribe, acknowledge approvals, or retain new history.
 
+The **System** window shows a read-only console health summary for the current session's visible projects. It does not show internal paths, tokens, or configuration values, or change system settings.
+
 ### API and events
 
 `GET /api/agent-os/v1/cards?offset=0&limit=20` is available when the server process is configured above. The default limit is 20, maximum 50. A success returns `{schemaVersion: 1, cards: [{id, name, version, body}], nextOffset, notesEnabled}`, where `nextOffset` is null at the end. The browser SDK module `web/public/desktop/sdk.js` exposes `OS.app.cards(offset)` through the existing authenticated transport. This contract is read-only, uses `Cache-Control: no-store`, and does not provide runtime storage or general internal API access.
