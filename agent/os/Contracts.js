@@ -12,6 +12,7 @@ const oneOf = (...values) => ({ enum: values });
 const timestamp = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
 const scope = { oneOf: [object({ kind: oneOf("system") }), object({ kind: oneOf("user", "project"), id: opaqueId })] };
 const unique = (items, maxItems) => ({ type: "array", items, maxItems, uniqueItems: true });
+const workerMetrics = object({ validationMicros: timestamp, cpuMicros: timestamp, rssBytes: { ...timestamp, minimum: 1 } });
 
 const schemas = {
     manifest: object({
@@ -39,10 +40,11 @@ const schemas = {
         schemaVersion: { const: 1 }, taskId: opaqueId, attemptId: opaqueId, worker: opaqueId,
         attempt: { type: "integer", minimum: 1, maximum: 4 }, kind: { const: "validate-manifest" }, manifest: { type: "object" }
     }),
+    workerMetrics,
     workerReply: object({
         schemaVersion: { const: 1 }, taskId: opaqueId, attemptId: opaqueId, worker: opaqueId,
-        attempt: { type: "integer", minimum: 1, maximum: 4 }, valid: { type: "boolean" }, digest: { type: "string", pattern: "^[a-f0-9]{64}$" }
-    }),
+        attempt: { type: "integer", minimum: 1, maximum: 4 }, valid: { type: "boolean" }, digest: { type: "string", pattern: "^[a-f0-9]{64}$" }, metrics: workerMetrics
+    }, ["schemaVersion", "taskId", "attemptId", "worker", "attempt", "valid", "digest"]),
     event: object({
         schemaVersion: { const: 1 }, id: opaqueId, name: oneOf("os.package.registered.v1", "os.package.removed.v1", "os.package.updated.v1", "os.package.rolled-back.v1", "os.package.enabled.v1", "os.package.disabled.v1", "os.package.service-granted.v1", "os.package.service-revoked.v1"),
         at: timestamp, correlationId: opaqueId, actor: opaqueId, scope, payload: object({ packageId: id, version, serviceId: id }, ["packageId", "version"])

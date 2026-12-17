@@ -1,6 +1,7 @@
 "use strict";
 
 const { createHash, randomUUID } = require("crypto");
+const { validate } = require("./Contracts");
 
 const MAX_ATTEMPTS = 4;
 const digestPattern = /^[a-f0-9]{64}$/;
@@ -44,6 +45,11 @@ function validReview(row) {
     return review.decision === "approved";
 }
 
+function validMetrics(metrics) {
+    try { validate("workerMetrics", metrics); return true; }
+    catch (error) { if (error.code !== "OS_INVALID_CONTRACT") throw error; return false; }
+}
+
 function validHistory(row) {
     if (!validReview(row)) return false;
     const { attempts, priorAttemptCount: prior } = row;
@@ -67,7 +73,8 @@ function validHistory(row) {
         if (attempt.checkpoint !== null) {
             expectedDigest ??= digestManifest(row.manifest);
             const proof = attempt.checkpoint;
-            if (!proof || typeof proof.digest !== "string" || !digestPattern.test(proof.digest) || proof.digest !== expectedDigest || !validTime(proof.at)) return false;
+            if (!proof || typeof proof.digest !== "string" || !digestPattern.test(proof.digest) || proof.digest !== expectedDigest || !validTime(proof.at) ||
+                (proof.metrics !== undefined && !validMetrics(proof.metrics))) return false;
         }
     }
     if (row.status === "running" && activeAttempt(row)?.outcome !== "running") return false;
@@ -89,4 +96,4 @@ function closeAttempt(row, at, outcome) {
     }
 }
 
-module.exports = { MAX_ATTEMPTS, requestPattern, digestManifest, validTime, migrateRow, activeAttempt, validHistory, createAttempt, closeAttempt };
+module.exports = { MAX_ATTEMPTS, requestPattern, digestManifest, validTime, migrateRow, activeAttempt, validHistory, validMetrics, createAttempt, closeAttempt };

@@ -186,7 +186,8 @@ function checkpoint(root, id, token, proof, at = Date.now()) {
         if (active?.id !== proof?.attemptId || proof.digest !== history.digestManifest(row.manifest)) {
             throw error("OS_TASK_EVIDENCE_INVALID", "Worker evidence does not match the active task attempt.");
         }
-        active.checkpoint ??= { digest: proof.digest, at };
+        if (proof.metrics !== undefined && !history.validMetrics(proof.metrics)) throw error("OS_TASK_EVIDENCE_INVALID", "Worker measurements do not match the evidence contract.");
+        active.checkpoint ??= { digest: proof.digest, at, ...(proof.metrics ? { metrics: { ...proof.metrics } } : {}) };
     });
 }
 

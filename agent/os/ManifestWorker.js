@@ -7,8 +7,14 @@ if (typeof process.send === "function") {
     process.once("message", input => {
         try {
             const { schemaVersion, taskId, attemptId, attempt, worker, manifest } = validate("workerRequest", input);
+            const clock = process.hrtime.bigint();
+            const startCpu = process.cpuUsage();
             validate("manifest", manifest);
-            process.send({ schemaVersion, taskId, attemptId, attempt, worker, valid: true, digest: digestManifest(manifest) }, error => {
+            const digest = digestManifest(manifest);
+            const usage = process.cpuUsage(startCpu);
+            const metrics = { validationMicros: Number((process.hrtime.bigint() - clock) / 1000n), cpuMicros: usage.user + usage.system,
+                rssBytes: process.memoryUsage().rss };
+            process.send({ schemaVersion, taskId, attemptId, attempt, worker, valid: true, digest, metrics }, error => {
                 if (error) process.exitCode = 1;
                 if (process.connected) process.disconnect();
             });

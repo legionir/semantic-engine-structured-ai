@@ -21,7 +21,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | AGT-204 | Open | Existing Supervisor/delegation left unchanged; offline submission is not a Supervisor dispatcher. |
 | AGT-205 | Partial | Expired attempts without proof retry; a verified checkpoint recovers after abrupt controller stop without repeating validation. No generic production-effect recovery or crash while writing a store transaction. |
 | AGT-206 | Partial | Persisted due timestamp, deduplicated manual wake and local file-change detection with a bounded fallback; no adaptive product policy or external event subscriptions. |
-| AGT-207 | Partial | Worker/Task/attempt IDs and a checkpoint of verified manifest digest required for completion. Review-held tasks retain a blocked state and decision. No generic changed-files reporting or production approvals. |
+| AGT-207 | Partial | Worker/Task/attempt IDs and a checkpoint of verified manifest digest required for completion; validated optional CPU, wall time and RSS evidence for the pure local validator. Review-held tasks retain a blocked state and decision. No generic changed-files reporting or production approvals. |
 | AGT-208 | Partial | Offline validation pause/resume/cancel with fencing and opt-in durable review hold/approval/refusal; no integration with the production ApprovalManager or Supervisor. |
 | APP-301 | Partial | v1 manifest for four metadata types and no-dependency example; richer resources, declared lifecycle and executable runtime compatibility remain open. |
 | APP-302 | Partial | Scoped persistent offline catalog, system card list in admin web; no general registry/web search or complete per-install history service. |
@@ -55,7 +55,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | OPS-702 | Open | Earlier exact-base Windows coverage is not branch or Windows deployment evidence. |
 | OPS-703 | Open | Operator preview command with `doctor`; existing CLI remains. No package ownership claim, rename, global installer or publication. |
 | OPS-704 | Partial | Checksummed private backup, fresh restore, and rejection of partial restores for preview catalog, validation queue and Notes, fixture-tested; not product settings/projects or encrypted backup. |
-| OPS-705 | Partial | Preview caps and timeout plus measured local 16-job corpus; no reference VPS benchmark, child peak measurement or cross-platform resource enforcement. |
+| OPS-705 | Partial | Preview caps and deadline, a local 16-job corpus and separate single-sample Worker RSS/validation CPU. No reference VPS benchmark, child peak measurement or cross-platform resource enforcement. |
 | OPS-706 | Partial | Strict input and scoped admin API denials, no new executable app authority or capabilities; production security gates not represented as passed. |
 | OPS-707 | Partial | Preview baseline, dev/ops, sample guide, and staging/rollback checklist; no production Windows/deployment/runtime onboarding. |
 | QA-001 | Partial | Targeted baseline and branch tests; full candidate CI and release gates unrun. |

@@ -28,7 +28,11 @@ async function main() {
             rssSampledMax = Math.max(rssSampledMax, process.memoryUsage().rss);
         }
         const elapsed = performance.now() - prepared;
-        assert.equal(queue.list(root).filter(task => task.status === "completed").length, count);
+        const completed = queue.list(root).filter(task => task.status === "completed");
+        assert.equal(completed.length, count);
+        const workerReports = completed.map(task => task.attempts.at(-1).checkpoint.metrics);
+        assert.equal(workerReports.length, count);
+        assert.ok(workerReports.every(report => report && report.rssBytes > 0));
         sorted.sort((a, b) => a - b);
         const cpu = process.cpuUsage(cpuStart);
         const round = n => Math.round(n * 100) / 100;
@@ -38,7 +42,9 @@ async function main() {
             p50Ms: round(sorted[Math.ceil(count * 0.5) - 1]), p95Ms: round(sorted[Math.ceil(count * 0.95) - 1]),
             driverCpuMs: round((cpu.user + cpu.system) / 1000),
             driverStartRssMiB: round(rssStart / 1048576), driverSampledMaxRssMiB: round(rssSampledMax / 1048576),
-            limits: "Measurements are local and sampled. This is not child peak memory, a VPS benchmark, or a release threshold."
+            workerAfterValidationRssMaxMiB: round(Math.max(...workerReports.map(report => report.rssBytes)) / 1048576),
+            workerValidationCpuTotalMs: round(workerReports.reduce((sum, report) => sum + report.cpuMicros, 0) / 1000),
+            limits: "Worker RSS is sampled after validation; its CPU excludes startup. This is not child peak memory, a VPS benchmark, or a release threshold."
         }, null, 2));
     } finally {
         fs.rmSync(root, { recursive: true, force: true });

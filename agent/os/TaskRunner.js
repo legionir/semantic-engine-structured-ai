@@ -29,7 +29,7 @@ function runValidation(task, start) {
                 validate("workerReply", message);
                 if (message.taskId === task.id && message.attemptId === attemptId && message.attempt === task.attempt &&
                     message.worker === task.lease.worker && message.digest === expected && message.valid === true) {
-                    reply = { attemptId, digest: message.digest };
+                    reply = { attemptId, digest: message.digest, ...(message.metrics ? { metrics: message.metrics } : {}) };
                 }
             } catch (error) {
                 if (error.code !== "OS_INVALID_CONTRACT") throw error;

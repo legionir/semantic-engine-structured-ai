@@ -163,6 +163,10 @@ test("independent CLI and worker processes publish the validated result after re
     assert.equal(entry.attempt, 1);
     assert.equal(entry.attempts[0].outcome, "completed");
     assert.equal(entry.attempts[0].checkpoint.digest, digestManifest(manifest));
+    const { validationMicros, cpuMicros, rssBytes } = entry.attempts[0].checkpoint.metrics;
+    assert.ok(Number.isSafeInteger(validationMicros) && validationMicros >= 0);
+    assert.ok(Number.isSafeInteger(cpuMicros) && cpuMicros >= 0);
+    assert.ok(Number.isSafeInteger(rssBytes) && rssBytes > 0);
     assert.equal(Object.hasOwn(entry, "lease"), false);
     assert.equal(run(["doctor"]).queue.entries, 1);
 }));
@@ -172,6 +176,7 @@ test("a controller interruption after a checkpoint recovers without another vali
     const first = queue.claim(root, { worker, at: 10, leaseMs: 100 });
     const proof = { attemptId: activeAttempt(first).id, digest: digestManifest(manifest) };
     assert.throws(() => queue.checkpoint(root, id, first.lease.token, { ...proof, digest: "0".repeat(64) }, 20), { code: "OS_TASK_EVIDENCE_INVALID" });
+    assert.throws(() => queue.checkpoint(root, id, first.lease.token, { ...proof, metrics: { validationMicros: 1, cpuMicros: 1, rssBytes: -1 } }, 20), { code: "OS_TASK_EVIDENCE_INVALID" });
     assert.equal(queue.checkpoint(root, id, first.lease.token, proof, 20), true);
     assert.throws(() => queue.finish(root, id, first.lease.token, false, 21), { code: "OS_TASK_EVIDENCE_CONFLICT" });
     assert.equal(queue.list(root)[0].status, "running");
