@@ -1,0 +1,29 @@
+"use strict";
+
+const { createHash } = require("node:crypto");
+const scenario = process.argv[2];
+
+process.once("message", input => {
+    // Fixture-only guard: the controller's normal environment stays outside IPC.
+    if (process.env.AGENT_OS_WORKER_PRIVATE_FIXTURE ||
+        Object.keys(input).sort().join(",") !== "attempt,attemptId,kind,manifest,schemaVersion,taskId,worker") process.exit(9);
+    if (scenario === "disconnect") {
+        process.disconnect();
+        setInterval(() => {}, 1000);
+        return;
+    }
+    const { schemaVersion, taskId, attemptId, attempt, worker, manifest } = input;
+    const reply = { schemaVersion, taskId, attemptId, attempt, worker, valid: true,
+        digest: createHash("sha256").update(JSON.stringify(manifest)).digest("hex") };
+    if (scenario === "mismatch") reply.attemptId = "other-attempt-fixture";
+    process.send(reply, error => {
+        if (error) process.exit(5);
+        if (scenario === "duplicate") {
+            process.send(reply, () => process.disconnect());
+        } else {
+            process.disconnect();
+        }
+        // Deliberately remain alive after disconnect for the deadline fixture.
+        if (scenario === "deadline") setInterval(() => {}, 1000);
+    });
+});

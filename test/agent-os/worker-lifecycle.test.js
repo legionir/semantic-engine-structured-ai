@@ -1,0 +1,134 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { once } = require("node:events");
+const { fork, spawn } = require("node:child_process");
+const { test } = require("node:test");
+const { bootApp } = require("../../ci/visual/harness");
+const { waitFor } = require("../helpers/wait-for");
+const queue = require("../../agent/os/TaskStore");
+const { workOnce } = require("../../agent/os/TaskRunner");
+const manifest = require("../../docs/agent-os/example-card.json");
+const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
+const childFixture = path.join(__dirname, "fixtures", "worker-transport.js");
+
+async function scratch(run) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent os standalone worker café-"));
+    try { await run(root); }
+    finally { fs.rmSync(root, { recursive: true, force: true }); }
+}
+
+function injected(scenario, observe, extra = {}) {
+    return (entry, args, options) => {
+        assert.equal(path.basename(entry), "ManifestWorker.js");
+        assert.deepEqual(args, []);
+        assert.deepEqual(options.execArgv, []);
+        assert.ok(Object.keys(options.env).every(key => process.platform === "win32" && key === "SystemRoot"));
+        const child = fork(childFixture, [scenario], { ...options, ...extra });
+        child.once("close", observe);
+        return child;
+    };
+}
+
+for (const failure of ["disconnect", "mismatch", "duplicate", "deadline", "spawn-error"]) {
+    test(`${failure} does not finish a task and releases it only after the child closes`, () => scratch(async root => {
+        process.env.AGENT_OS_WORKER_PRIVATE_FIXTURE = "not forwarded";
+        try {
+            const taskId = queue.enqueue(root, manifest, { retryPolicy: { baseMs: 100 } });
+            let closed = false;
+            const onClose = () => { closed = true; };
+            const extra = failure === "spawn-error" ? { execPath: path.join(root, "not-a-fixture-executable") } : {};
+            const start = injected(failure, onClose, extra);
+            const observed = await workOnce(root, { start });
+            assert.deepEqual(observed, { taskId, accepted: false });
+            assert.equal(closed, true);
+            const [row] = queue.list(root);
+            assert.equal(row.status, "queued");
+            assert.equal(row.attempts[0].outcome, "worker-failed");
+            assert.equal(row.attempts[0].checkpoint, null);
+            await waitFor(() => queue.nextCheck(root) <= Date.now(), { label: "bounded worker retry due" });
+            assert.deepEqual(await workOnce(root), { taskId, accepted: true });
+            assert.deepEqual(queue.list(root)[0].attempts.map(try_ => try_.outcome), ["worker-failed", "completed"]);
+        } finally { delete process.env.AGENT_OS_WORKER_PRIVATE_FIXTURE; }
+    }));
+}
+
+test("a matching clean child can validate without inheriting the parent's environment", () => scratch(async root => {
+    process.env.AGENT_OS_WORKER_PRIVATE_FIXTURE = "not forwarded";
+    try {
+        const taskId = queue.enqueue(root, manifest);
+        let closed = false;
+        const start = injected("clean", () => { closed = true; });
+        assert.deepEqual(await workOnce(root, { start }), { taskId, accepted: true });
+        assert.equal(closed, true);
+        assert.equal(queue.list(root)[0].attempts[0].outcome, "completed");
+    } finally { delete process.env.AGENT_OS_WORKER_PRIVATE_FIXTURE; }
+}));
+
+test("a revoked lease fences a still-started child and ignores its otherwise valid reply", () => scratch(async root => {
+    const taskId = queue.enqueue(root, manifest);
+    let closed = false;
+    const working = workOnce(root, { start: injected("deadline", () => { closed = true; }) });
+    assert.equal(queue.list(root)[0].status, "running");
+    assert.equal(queue.control(root, taskId, "pause"), true);
+    assert.deepEqual(await working, { taskId, accepted: false });
+    assert.equal(closed, true);
+    const [row] = queue.list(root);
+    assert.equal(row.status, "paused");
+    assert.deepEqual(row.attempts.map(attempt => [attempt.outcome, attempt.checkpoint]), [["paused", null]]);
+}));
+
+async function withDaemon(root, run) {
+    const worker = spawn(process.execPath, [cli, root, "worker"], { stdio: ["ignore", "pipe", "pipe"] });
+    const closed = once(worker, "close");
+    let log = "";
+    const output = bytes => { log = (log + bytes).slice(-4096); };
+    worker.stdout.on("data", output);
+    worker.stderr.on("data", output);
+    try {
+        await waitFor(() => {
+            assert.equal(worker.exitCode, null, log);
+            return log.includes('"status":"ready"');
+        }, { label: "standalone Worker ready" });
+        await run();
+    } finally {
+        worker.kill("SIGTERM");
+        const timeout = setTimeout(() => worker.kill("SIGKILL"), 5000);
+        try {
+            const [code] = await closed;
+            if (process.platform !== "win32") {
+                assert.equal(code, 0, log);
+                assert.match(log, /"status": "stopped"/);
+            }
+        } finally { clearTimeout(timeout); }
+    }
+}
+
+test("the standalone worker stops and restarts independently while Core stays available", () => scratch(async root => {
+    const token = "agent-os-worker-lifecycle-console-fixture";
+    process.env.AGENT_OS_DECLARATIVE_CATALOG = root;
+    const core = await bootApp(token);
+    const find = id => queue.list(root).find(task => task.id === id);
+    const complete = id => waitFor(() => find(id)?.status === "completed", { label: "standalone validation completed" });
+    async function health() {
+        const response = await fetch(`${core.base}/api/health`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) });
+        assert.equal(response.status, 200);
+        assert.equal(typeof (await response.json()).status, "string");
+    }
+    try {
+        const initial = queue.enqueue(root, manifest);
+        assert.deepEqual(await workOnce(root, { start: injected("disconnect", () => {}) }), { taskId: initial, accepted: false });
+        await health();
+        await withDaemon(root, async () => { await complete(initial); await health(); });
+        assert.equal(find(initial).attempts.length, 2);
+        const afterStop = queue.enqueue(root, manifest);
+        await health();
+        assert.equal(find(afterStop).status, "queued", "Core does not take over the stopped worker's work");
+        await withDaemon(root, async () => { await complete(afterStop); await health(); });
+        assert.equal(find(initial).attempts.length, 2, "restart did not replay completed work");
+        await health();
+    } finally { await core.close(); delete process.env.AGENT_OS_DECLARATIVE_CATALOG; }
+}));
