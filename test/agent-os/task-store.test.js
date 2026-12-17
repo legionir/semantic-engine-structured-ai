@@ -147,10 +147,12 @@ test("independent CLI and worker processes publish the validated result after re
     assert.equal(before.queue.entries, 0);
     assert.equal(before.worker, "one-shot-manifest-validation");
     const future = String(Date.now() + 60_000);
-    const inputs = ["queue-validation", manifestPath, "--ready-at-ms", future, "--priority", "0", "--request-id", "job-fixture"];
+    const inputs = ["queue-validation", manifestPath, "--ready-at-ms", future, "--priority", "0", "--request-id", "job-fixture", "--hold-for-review", "true"];
     const { taskId } = run(inputs);
     assert.equal(run(inputs).taskId, taskId);
     assert.equal(run(["work-once"]), null);
+    assert.equal(run(["wake", taskId, "fixture-event"]).changed, false);
+    assert.equal(run(["approve-review", taskId]).changed, true);
     assert.equal(run(["wake", taskId, "fixture-event"]).changed, true);
     assert.deepEqual(run(["work-once"]), { taskId, accepted: true });
     assert.equal(run(["work-once"]), null);
@@ -227,12 +229,33 @@ test("a local event moves a future task earlier once without bypassing backoff",
     assert.equal(queue.claim(root, { worker, at: 23 }), null);
 }));
 
+test("review-held validations require an explicit decision before becoming eligible", () => scratch(root => {
+    const id = queue.enqueue(root, manifest, { at: 10, readyAt: 11, holdForReview: true });
+    assert.equal(queue.list(root)[0].status, "blocked");
+    assert.equal(queue.claim(root, { worker, at: 20 }), null);
+    assert.equal(queue.nextCheck(root), null);
+    assert.equal(queue.requestWake(root, id, "other-event", 21), false);
+    assert.equal(queue.control(root, id, "resume", 22), false);
+    assert.equal(queue.reviewTask(root, id, true, 23), true);
+    assert.equal(queue.reviewTask(root, id, false, 24), false);
+    assert.equal(queue.claim(root, { worker, at: 25 }).id, id);
+    const { review } = queue.list(root).find(row => row.id === id);
+    assert.equal(review.decidedAt, 23);
+    assert.equal(review.decision, "approved");
+    const refused = queue.enqueue(root, manifest, { at: 30, holdForReview: true });
+    assert.equal(queue.reviewTask(root, refused, false, 31), true);
+    assert.equal(queue.list(root).find(row => row.id === refused).review.decision, "refused");
+    const cancelled = queue.enqueue(root, manifest, { at: 32, holdForReview: true });
+    assert.equal(queue.control(root, cancelled, "cancel", 33), true);
+    assert.equal(queue.list(root).find(row => row.id === cancelled).review.decision, "cancelled");
+}));
+
 test("queue data migrates from the previous preview without inventing prior history", () => scratch(root => {
     const id = queue.enqueue(root, manifest, { at: 10 });
     queue.claim(root, { worker, at: 12, leaseMs: 10 });
     const file = path.join(root, "tasks.json");
     const row = JSON.parse(fs.readFileSync(file, "utf8")).tasks[0];
-    const { attempts, priorAttemptCount, requestId, priority, requestedReadyAt, lastWake, ...legacy } = row;
+    const { attempts, priorAttemptCount, requestId, priority, requestedReadyAt, lastWake, review, ...legacy } = row;
     const payload = JSON.stringify({ schemaVersion: 1, tasks: [legacy] });
     fs.writeFileSync(file, payload);
     const [preview] = queue.list(root);

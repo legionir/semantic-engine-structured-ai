@@ -14,7 +14,7 @@ const { MAX_ATTEMPTS, validTime, activeAttempt, requestPattern } = history;
 const DEFAULT_LEASE_MS = 10_000;
 const RETRY_MS = 500;
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
-const STATES = new Set(["queued", "running", "paused", ...TERMINAL]);
+const STATES = new Set(["queued", "running", "paused", "blocked", ...TERMINAL]);
 const safeId = /^[a-z][a-z0-9-]{0,63}$/;
 const resultCodes = new Set(["manifest-valid", "interrupted", "worker-failed", "max-attempts"]);
 
@@ -94,17 +94,19 @@ function modify(root, operation) {
 }
 
 function enqueue(root, input, options = {}) {
-    const { at = Date.now(), readyAt = at, priority = 1, requestId = null } = options;
+    const { at = Date.now(), readyAt = at, priority = 1, requestId = null, holdForReview = false } = options;
     const requestedReadyAt = options.readyAt ?? null;
     const manifest = structuredClone(validate("manifest", input));
-    if (!Number.isInteger(priority) || priority < 0 || priority > 3 ||
+    if (typeof holdForReview !== "boolean" || !Number.isInteger(priority) || priority < 0 || priority > 3 ||
         (requestId !== null && (typeof requestId !== "string" || !requestPattern.test(requestId)))) throw error("OS_TASK_INPUT", "Invalid submission options.");
-    const row = { id: randomUUID(), kind: "validate-manifest", manifest, status: "queued", createdAt: now(at),
-        updatedAt: at, readyAt: now(readyAt), result: null, attempt: 0, lease: null, attempts: [], priorAttemptCount: 0, priority, requestId, requestedReadyAt, lastWake: null };
+    const review = holdForReview ? { requestedAt: at, requestedBy: "local-operator", capability: "validate-manifest",
+        reason: "validation-review", decision: "pending", decidedAt: null, decidedBy: null } : null;
+    const row = { id: randomUUID(), kind: "validate-manifest", manifest, status: review ? "blocked" : "queued", createdAt: now(at),
+        updatedAt: at, readyAt: now(readyAt), result: null, attempt: 0, lease: null, attempts: [], priorAttemptCount: 0, priority, requestId, requestedReadyAt, lastWake: null, review };
     return modify(root, tasks => {
         const existing = requestId && tasks.find(item => item.requestId === requestId);
         if (existing) {
-            if (history.digestManifest(existing.manifest) !== history.digestManifest(manifest) || existing.priority !== priority || existing.requestedReadyAt !== requestedReadyAt) {
+            if (history.digestManifest(existing.manifest) !== history.digestManifest(manifest) || existing.priority !== priority || existing.requestedReadyAt !== requestedReadyAt || Boolean(existing.review) !== holdForReview) {
                 throw error("OS_TASK_REQUEST_CONFLICT", "The request ID is already in use by another task.");
             }
             return existing.id;
@@ -217,10 +219,31 @@ function control(root, id, action, at = Date.now()) {
             row.status = "queued";
             row.readyAt = Math.max(row.readyAt, at);
         } else if (action === "cancel") {
+            if (row.review?.decision === "pending") setReviewDecision(row, "cancelled", at);
             history.closeAttempt(row, at, "cancelled");
             row.status = "cancelled";
         } else return false;
         row.lease = null;
+        row.updatedAt = at;
+        return true;
+    });
+}
+
+function setReviewDecision(row, decision, at) {
+    row.review.decision = decision;
+    row.review.decidedAt = at;
+    row.review.decidedBy = "local-operator";
+}
+
+function reviewTask(root, id, approved, at = Date.now()) {
+    now(at);
+    if (typeof approved !== "boolean") throw error("OS_TASK_INPUT", "An explicit review decision is required.");
+    return modify(root, tasks => {
+        const row = tasks.find(item => item.id === id);
+        if (row?.status !== "blocked" || row.review?.decision !== "pending") return false;
+        setReviewDecision(row, approved ? "approved" : "refused", at);
+        row.status = approved ? "queued" : "cancelled";
+        if (approved) row.readyAt = Math.max(row.readyAt, at);
         row.updatedAt = at;
         return true;
     });
@@ -253,4 +276,4 @@ function list(root) {
     return read(root).tasks.map(({ manifest, lease, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
-module.exports = { checkpoint, claim, control, enqueue, finish, heartbeat, list, nextCheck, read, requestWake, verify };
+module.exports = { checkpoint, claim, control, enqueue, finish, heartbeat, list, nextCheck, read, requestWake, reviewTask, verify };

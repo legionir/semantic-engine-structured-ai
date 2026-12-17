@@ -21,8 +21,8 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | AGT-204 | Open | Existing Supervisor/delegation left unchanged; offline submission is not a Supervisor dispatcher. |
 | AGT-205 | Partial | Expired attempts without proof retry; a verified checkpoint recovers after abrupt controller stop without repeating validation. No generic production-effect recovery or crash while writing a store transaction. |
 | AGT-206 | Partial | Persisted due timestamp, deduplicated manual wake and local file-change detection with a bounded fallback; no adaptive product policy or external event subscriptions. |
-| AGT-207 | Partial | Worker/Task/attempt IDs and a checkpoint of verified manifest digest required for completion. No generic progress/changed-files report, approvals, or blocked state. |
-| AGT-208 | Partial | Offline validation pause/resume/cancel with fencing; no Console/Supervisor or approval pipeline integration. |
+| AGT-207 | Partial | Worker/Task/attempt IDs and a checkpoint of verified manifest digest required for completion. Review-held tasks retain a blocked state and decision. No generic changed-files reporting or production approvals. |
+| AGT-208 | Partial | Offline validation pause/resume/cancel with fencing and opt-in durable review hold/approval/refusal; no integration with the production ApprovalManager or Supervisor. |
 | APP-301 | Partial | v1 manifest for four metadata types and no-dependency example; richer resources, declared lifecycle and executable runtime compatibility remain open. |
 | APP-302 | Partial | Scoped persistent offline catalog, system card list in admin web; no general registry/web search or complete per-install history service. |
 | APP-303 | Partial | Audited registration/version/enable/disable/rollback/remove for the metadata catalog; no server start/stop/suspend of executable apps. |

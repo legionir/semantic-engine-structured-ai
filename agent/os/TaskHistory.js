@@ -24,14 +24,28 @@ function migrateRow(row) {
         id: `attempt-${createHash("sha256").update(`${row.id}:${row.attempt}:v1`).digest("hex")}`,
         number: row.attempt, worker: row.lease.worker, startedAt: null, endedAt: null, outcome: "running", checkpoint: null
     }] : [];
-    return { ...row, priorAttemptCount: row.attempt - attempts.length, attempts, priority: 1, requestId: null, requestedReadyAt: null, lastWake: null };
+    return { ...row, priorAttemptCount: row.attempt - attempts.length, attempts, priority: 1, requestId: null, requestedReadyAt: null, lastWake: null, review: null };
 }
 
 function activeAttempt(row) {
     return row.status === "running" ? row.attempts.at(-1) : null;
 }
 
+function validReview(row) {
+    const review = row.review;
+    if (review === undefined || review === null) return row.status !== "blocked";
+    if (!review || !validTime(review.requestedAt) || review.requestedBy !== "local-operator" ||
+        review.reason !== "validation-review" || review.capability !== "validate-manifest") return false;
+    if (review.decision === "pending") {
+        return row.status === "blocked" && row.attempt === 0 && review.decidedAt === null && review.decidedBy === null;
+    }
+    if (!validTime(review.decidedAt) || review.decidedBy !== "local-operator" || row.status === "blocked") return false;
+    if (review.decision === "refused" || review.decision === "cancelled") return row.status === "cancelled" && row.attempt === 0;
+    return review.decision === "approved";
+}
+
 function validHistory(row) {
+    if (!validReview(row)) return false;
     const { attempts, priorAttemptCount: prior } = row;
     if (!Array.isArray(attempts) || !Number.isInteger(prior) || prior < 0 || attempts.length + prior !== row.attempt ||
         row.attempt > MAX_ATTEMPTS || !Number.isInteger(row.priority) || row.priority < 0 || row.priority > 3 ||

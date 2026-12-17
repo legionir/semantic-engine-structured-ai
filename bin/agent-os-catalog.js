@@ -13,7 +13,7 @@ const backup = require("../agent/os/Backup");
 const { diagnostic } = require("../agent/os/Doctor");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID]; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY wake TASK_ID EVENT_ID";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true]; DIRECTORY pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY wake TASK_ID EVENT_ID";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -29,14 +29,19 @@ async function loadManifest(file) {
 
 function enqueueOptions(args) {
     const options = {};
-    const fields = new Map([["--priority", "priority"], ["--ready-at-ms", "readyAt"], ["--request-id", "requestId"]]);
+    const fields = new Map([["--priority", "priority"], ["--ready-at-ms", "readyAt"], ["--request-id", "requestId"], ["--hold-for-review", "holdForReview"]]);
     if (args.length % 2) throw new Error(usage);
     for (let i = 0; i < args.length; i += 2) {
         const key = fields.get(args[i]);
         if (!key || Object.hasOwn(options, key)) throw new Error(usage);
         const value = args[i + 1];
-        if (key !== "requestId" && !/^(0|[1-9][0-9]{0,14})$/.test(value)) throw new Error(usage);
-        options[key] = key === "requestId" ? value : Number(value);
+        if (key === "holdForReview") {
+            if (value !== "true" && value !== "false") throw new Error(usage);
+            options[key] = value === "true";
+        } else {
+            if (key !== "requestId" && !/^(0|[1-9][0-9]{0,14})$/.test(value)) throw new Error(usage);
+            options[key] = key === "requestId" ? value : Number(value);
+        }
     }
     return options;
 }
@@ -51,7 +56,7 @@ async function main([directory, operation, input, ...rest]) {
         return { taskId: queue.enqueue(path.resolve(directory), manifest, options) };
     }
     const noArgument = ["list", "status", "tasks", "work-once", "worker", "doctor"];
-    const controls = ["pause", "resume", "cancel"];
+    const controls = ["pause", "resume", "cancel", "approve-review", "refuse-review"];
     const withManifest = ["validate", "register", "rollback", "remove", "enable", "disable", "grant-service", "revoke-service"];
     if (!directory || rest.length || ![...noArgument, ...withManifest, ...controls, "backup", "restore"].includes(operation) || noArgument.includes(operation) === Boolean(input)) throw new Error(usage);
     const root = path.resolve(directory);
@@ -76,6 +81,7 @@ async function main([directory, operation, input, ...rest]) {
     }
     if (operation === "backup") return backup.exportBackup(root, path.resolve(input));
     if (operation === "restore") return backup.restoreBackup(root, path.resolve(input));
+    if (operation === "approve-review" || operation === "refuse-review") return { changed: queue.reviewTask(root, input, operation === "approve-review") };
     if (controls.includes(operation)) return { changed: queue.control(root, input, operation) };
     const manifest = await loadManifest(input);
     if (operation === "validate") return { valid: Boolean(validate("manifest", manifest)) };
