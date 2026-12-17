@@ -12,7 +12,7 @@ const backup = require("../agent/os/Backup");
 const { diagnostic } = require("../agent/os/Doctor");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|tasks|work-once|doctor; DIRECTORY validate|register|rollback|remove|queue-validation MANIFEST.json; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|tasks|work-once|doctor; DIRECTORY validate|register|rollback|remove|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID]; DIRECTORY pause|resume|cancel TASK_ID; DIRECTORY backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY wake TASK_ID EVENT_ID";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -26,10 +26,32 @@ async function loadManifest(file) {
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
+function enqueueOptions(args) {
+    const options = {};
+    const fields = new Map([["--priority", "priority"], ["--ready-at-ms", "readyAt"], ["--request-id", "requestId"]]);
+    if (args.length % 2) throw new Error(usage);
+    for (let i = 0; i < args.length; i += 2) {
+        const key = fields.get(args[i]);
+        if (!key || Object.hasOwn(options, key)) throw new Error(usage);
+        const value = args[i + 1];
+        if (key !== "requestId" && !/^(0|[1-9][0-9]{0,14})$/.test(value)) throw new Error(usage);
+        options[key] = key === "requestId" ? value : Number(value);
+    }
+    return options;
+}
+
 async function main([directory, operation, input, ...rest]) {
+    if (directory && operation === "wake" && input && rest.length === 1) {
+        return { changed: queue.requestWake(path.resolve(directory), input, rest[0]) };
+    }
+    if (directory && operation === "queue-validation" && input) {
+        const options = enqueueOptions(rest);
+        const manifest = await loadManifest(input);
+        return { taskId: queue.enqueue(path.resolve(directory), manifest, options) };
+    }
     const noArgument = ["list", "tasks", "work-once", "doctor"];
     const controls = ["pause", "resume", "cancel"];
-    const withManifest = ["validate", "register", "rollback", "remove", "queue-validation"];
+    const withManifest = ["validate", "register", "rollback", "remove"];
     if (!directory || rest.length || ![...noArgument, ...withManifest, ...controls, "backup", "restore"].includes(operation) || noArgument.includes(operation) === Boolean(input)) throw new Error(usage);
     const root = path.resolve(directory);
     if (operation === "list") return catalog.list(root);
@@ -41,7 +63,6 @@ async function main([directory, operation, input, ...rest]) {
     if (controls.includes(operation)) return { changed: queue.control(root, input, operation) };
     const manifest = await loadManifest(input);
     if (operation === "validate") return { valid: Boolean(validate("manifest", manifest)) };
-    if (operation === "queue-validation") return { taskId: queue.enqueue(root, manifest) };
     return { result: catalog[operation](root, manifest, { actor: "local-operator", correlationId: randomUUID() }) };
 }
 

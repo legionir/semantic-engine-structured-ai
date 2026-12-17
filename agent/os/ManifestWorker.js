@@ -1,13 +1,14 @@
 "use strict";
 
 const { validate } = require("./Contracts");
+const { digestManifest } = require("./TaskHistory");
 
 if (typeof process.send === "function") {
     process.once("message", input => {
         try {
-            const { schemaVersion, taskId, attempt, worker, manifest } = validate("workerRequest", input);
+            const { schemaVersion, taskId, attemptId, attempt, worker, manifest } = validate("workerRequest", input);
             validate("manifest", manifest);
-            process.send({ schemaVersion, taskId, attempt, worker, valid: true }, error => {
+            process.send({ schemaVersion, taskId, attemptId, attempt, worker, valid: true, digest: digestManifest(manifest) }, error => {
                 if (error) process.exitCode = 1;
                 if (process.connected) process.disconnect();
             });

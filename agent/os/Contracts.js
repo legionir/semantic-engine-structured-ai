@@ -30,12 +30,12 @@ const schemas = {
     grant: object({ schemaVersion: { const: 1 }, id, packageId: id, scope, capability: id, decision: oneOf("allow", "deny", "approval") }),
     lifecycle: object({ schemaVersion: { const: 1 }, id, status: oneOf("created", "installed", "running", "suspended", "updating", "disabled", "uninstalled") }),
     workerRequest: object({
-        schemaVersion: { const: 1 }, taskId: opaqueId, worker: opaqueId,
+        schemaVersion: { const: 1 }, taskId: opaqueId, attemptId: opaqueId, worker: opaqueId,
         attempt: { type: "integer", minimum: 1, maximum: 4 }, kind: { const: "validate-manifest" }, manifest: { type: "object" }
     }),
     workerReply: object({
-        schemaVersion: { const: 1 }, taskId: opaqueId, worker: opaqueId,
-        attempt: { type: "integer", minimum: 1, maximum: 4 }, valid: { type: "boolean" }
+        schemaVersion: { const: 1 }, taskId: opaqueId, attemptId: opaqueId, worker: opaqueId,
+        attempt: { type: "integer", minimum: 1, maximum: 4 }, valid: { type: "boolean" }, digest: { type: "string", pattern: "^[a-f0-9]{64}$" }
     }),
     event: object({
         schemaVersion: { const: 1 }, id: opaqueId, name: oneOf("os.package.registered.v1", "os.package.removed.v1", "os.package.updated.v1", "os.package.rolled-back.v1"),

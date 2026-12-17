@@ -56,6 +56,12 @@ node bin/agent-os-catalog.js "$store" work-once
 node bin/agent-os-catalog.js "$store" tasks
 ```
 
+The preview queue now uses schema v2. Older v1 files are read without rewriting them; the next successful change writes v2. It preserves old task IDs and recorded status, represents earlier attempts as a count rather than reconstructing details it never stored, and leaves the start time unknown when migrating an existing lease. Only trusted operator access to the store remains supported.
+
+`queue-validation` also accepts `--priority 0..3`, `--ready-at-ms` (UTC epoch milliseconds), and `--request-id` for exact retries of a submission. `wake TASK_ID EVENT_ID` is a manual local event input for future queued tasks. It records the first accepted wake, never starts the job itself, and cannot skip a retry delay. There is no webhook, autonomous event listener, or production run dispatch.
+
+A child reports the exact task/attempt and SHA-256 of the validated manifest. After a clean exit and a matching reply, the owner records a checkpoint under its current lease, then finalizes the task. If the controller dies between those writes, a later `work-once` can finalize the checkpoint after the lease expires without running validation again. This is safe because validation is pure. `tasks` lists the attempt timeline without exposing lease tokens.
+
 Use `pause TASK_ID`, `resume TASK_ID` or `cancel TASK_ID` for that offline queue. A lease expires after 10 seconds and stale results cannot change a reassigned or cancelled task. A later driver invocation detects an expired lease and schedules a bounded backoff. The child deadline is 2.5 seconds; tasks retry at most four attempts (500 ms initial exponential backoff) before stopping. The store is capped at 200 entries and 1 MiB; there is no automatic pruning. Catalog mutations and queue claims coordinate via the existing process lock. If a command reports a live `RUN_LOCKED`, wait and retry the operator command. For an abandoned lock, stop all processes using the private store and confirm that none still own it before following [the existing lock recovery procedure](../contracts/run-lifecycle.md#leftover-project-run-lock). A lost controller is not evidence of an expired lease until the clock and persisted state confirm it. Use a local filesystem that supports hard links and atomic rename; don't share the store between hosts.
 
 ### Preview backup and restore

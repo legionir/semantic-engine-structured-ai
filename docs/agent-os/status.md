@@ -15,13 +15,13 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | CORE-104 | Partial | Versioned grant declaration and existing backend admin enforcement for text cards; no generic capability policy or audit for all access decisions. |
 | CORE-105 | Partial | A fixed operator-only Notes store with no client-supplied paths. General permissioned app/project file operations remain open. |
 | CORE-106 | Partial | Versioned cards/Notes routes, pagination, error contract, and optimistic Notes write/fixtures; no complete runtime or workspace API. |
-| AGT-201 | Partial | Private fixed validation Task with timestamps, attempts and lease; lacks generic Agent scope/Run associations, full histories and production schema. |
-| AGT-202 | Partial | Atomic preview claims tested with two competing processes, bounded leases/heartbeat and retry; production contention and automatic lock recovery not established. |
+| AGT-201 | Partial | Private v2 validation Task with scope, timestamp, priority, durable attempt histories and leases. v1 migration tested; generic Agent/Run linkage and production schema remain open. |
+| AGT-202 | Partial | Atomic preview claims tested with two competing processes, priority order, bounded leases/heartbeat and retry; production contention and automatic lock recovery not established. |
 | AGT-203 | Partial | One-shot trusted validation child, versioned IPC and crash test; no persistent Worker process or cross-platform sandbox. |
 | AGT-204 | Open | Existing Supervisor/delegation left unchanged; offline submission is not a Supervisor dispatcher. |
-| AGT-205 | Partial | Expired validation lease retries and stale replies rejected; no production task checkpoints, effect recovery, or hard-stop transaction recovery. |
-| AGT-206 | Partial | Persisted due timestamp with deterministic clock tests; no nonpolling event wake subscriptions, adaptive policy, or daemon. |
-| AGT-207 | Partial | Worker/Task/attempt identity and evidence-linked validation reply; no generic progress and changed-files reports, acceptance review, or blocked task state. |
+| AGT-205 | Partial | Expired attempts without proof retry; a verified checkpoint recovers after abrupt controller stop without repeating validation. No generic production-effect recovery or crash while writing a store transaction. |
+| AGT-206 | Partial | Persisted due timestamp, deduplicated local manual wake and deterministic backoff tests; no adaptive policy, automatic event subscription, or daemon. |
+| AGT-207 | Partial | Worker/Task/attempt IDs and a checkpoint of verified manifest digest required for completion. No generic progress/changed-files report, approvals, or blocked state. |
 | AGT-208 | Partial | Offline validation pause/resume/cancel with fencing; no Console/Supervisor or approval pipeline integration. |
 | APP-301 | Partial | v1 manifest for four metadata types and no-dependency example; richer resources, declared lifecycle and executable runtime compatibility remain open. |
 | APP-302 | Partial | Scoped persistent offline catalog, system card list in admin web; no general registry/web search or complete per-install history service. |

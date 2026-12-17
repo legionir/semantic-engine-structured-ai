@@ -7,6 +7,7 @@ const os = require("os");
 const { fork, spawnSync } = require("child_process");
 const { once } = require("events");
 const queue = require("../../agent/os/TaskStore");
+const { activeAttempt, digestManifest } = require("../../agent/os/TaskHistory");
 const { workOnce } = require("../../agent/os/TaskRunner");
 const backup = require("../../agent/os/Backup");
 const catalog = require("../../agent/os/Catalog");
@@ -35,7 +36,9 @@ test("due work, atomic claim, heartbeat and expired lease recovery", () => scrat
     assert.equal(second.id, id);
     assert.equal(second.attempt, 2);
     assert.equal(queue.finish(root, id, first.lease.token, true, 10523), false);
-    assert.equal(queue.finish(root, id, second.lease.token, true, 10523), true);
+    assert.throws(() => queue.finish(root, id, second.lease.token, true, 10523), { code: "OS_TASK_EVIDENCE_MISSING" });
+    assert.equal(queue.checkpoint(root, id, second.lease.token, { attemptId: activeAttempt(second).id, digest: digestManifest(manifest) }, 10523), true);
+    assert.equal(queue.finish(root, id, second.lease.token, true, 10524), true);
     assert.equal(queue.list(root)[0].status, "completed");
 }));
 
@@ -111,15 +114,103 @@ test("independent CLI and worker processes publish the validated result after re
     const before = run(["doctor"]);
     assert.equal(before.queue.entries, 0);
     assert.equal(before.worker, "one-shot-manifest-validation");
-    const { taskId } = run(["queue-validation", manifestPath]);
+    const future = String(Date.now() + 60_000);
+    const inputs = ["queue-validation", manifestPath, "--ready-at-ms", future, "--priority", "0", "--request-id", "job-fixture"];
+    const { taskId } = run(inputs);
+    assert.equal(run(inputs).taskId, taskId);
+    assert.equal(run(["work-once"]), null);
+    assert.equal(run(["wake", taskId, "fixture-event"]).changed, true);
     assert.deepEqual(run(["work-once"]), { taskId, accepted: true });
     assert.equal(run(["work-once"]), null);
     const [entry] = run(["tasks"]);
     assert.equal(entry.status, "completed");
     assert.equal(entry.result, "manifest-valid");
     assert.equal(entry.attempt, 1);
+    assert.equal(entry.attempts[0].outcome, "completed");
+    assert.equal(entry.attempts[0].checkpoint.digest, digestManifest(manifest));
     assert.equal(Object.hasOwn(entry, "lease"), false);
     assert.equal(run(["doctor"]).queue.entries, 1);
+}));
+
+test("a controller interruption after a checkpoint recovers without another validation", () => scratch(root => {
+    const id = queue.enqueue(root, manifest, { at: 10 });
+    const first = queue.claim(root, { worker, at: 10, leaseMs: 100 });
+    const proof = { attemptId: activeAttempt(first).id, digest: digestManifest(manifest) };
+    assert.throws(() => queue.checkpoint(root, id, first.lease.token, { ...proof, digest: "0".repeat(64) }, 20), { code: "OS_TASK_EVIDENCE_INVALID" });
+    assert.equal(queue.checkpoint(root, id, first.lease.token, proof, 20), true);
+    assert.throws(() => queue.finish(root, id, first.lease.token, false, 21), { code: "OS_TASK_EVIDENCE_CONFLICT" });
+    assert.equal(queue.list(root)[0].status, "running");
+    assert.equal(queue.claim(root, { worker, at: 109 }), null);
+    assert.equal(queue.claim(root, { worker, at: 110 }), null);
+    const [row] = queue.list(root);
+    assert.equal(row.status, "completed");
+    assert.equal(row.attempt, 1);
+    assert.equal(row.attempts[0].outcome, "recovered");
+    assert.equal(queue.finish(root, id, first.lease.token, true, 111), false);
+}));
+
+test("a killed controller leaves a verified checkpoint available to a fresh process", () => scratch(async root => {
+    const script = path.join(__dirname, "fixtures", "claim.js");
+    const id = queue.enqueue(root, manifest, { at: 10 });
+    const child = fork(script, [root, "worker-proof"], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
+    const closed = once(child, "close");
+    const command = async data => {
+        const reply = once(child, "message", { signal: AbortSignal.timeout(8000) });
+        child.send(data);
+        return (await reply)[0];
+    };
+    try {
+        assert.equal((await command({ at: 10 })).claimed, id);
+        assert.equal((await command({ at: 20, validate: true })).recorded, true);
+    } finally {
+        child.kill("SIGKILL");
+        await closed;
+    }
+    assert.equal(queue.claim(root, { worker, at: 110 }), null);
+    const [entry] = queue.list(root);
+    assert.equal(entry.id, id);
+    assert.equal(entry.attempt, 1);
+    assert.equal(entry.attempts[0].outcome, "recovered");
+}));
+
+test("priority determines ready order and an internal request ID deduplicates", () => scratch(root => {
+    const low = queue.enqueue(root, manifest, { at: 10, priority: 3, requestId: "run-1" });
+    const high = queue.enqueue(root, manifest, { at: 11, priority: 0 });
+    assert.equal(queue.enqueue(root, manifest, { at: 12, priority: 3, requestId: "run-1" }), low);
+    assert.throws(() => queue.enqueue(root, { ...manifest, version: "2.0.0" }, { at: 12, priority: 3, requestId: "run-1" }), { code: "OS_TASK_REQUEST_CONFLICT" });
+    assert.equal(queue.claim(root, { worker, at: 12 }).id, high);
+    assert.equal(queue.claim(root, { worker, at: 12 }).id, low);
+}));
+
+test("a local event moves a future task earlier once without bypassing backoff", () => scratch(root => {
+    const id = queue.enqueue(root, manifest, { at: 10, readyAt: 1000 });
+    assert.equal(queue.requestWake(root, id, "evt-42", 20), true);
+    assert.equal(queue.requestWake(root, id, "evt-42", 20), false);
+    assert.equal(queue.requestWake(root, id, "evt-43", 21), false);
+    const claimed = queue.claim(root, { worker, at: 21 });
+    assert.equal(claimed.id, id);
+    assert.deepEqual(queue.list(root)[0].lastWake, { id: "evt-42", at: 20, reason: "operator-event" });
+    assert.equal(queue.finish(root, id, claimed.lease.token, false, 22), true);
+    assert.equal(queue.requestWake(root, id, "evt-44", 23), false);
+    assert.equal(queue.claim(root, { worker, at: 23 }), null);
+}));
+
+test("queue data migrates from the previous preview without inventing prior history", () => scratch(root => {
+    const id = queue.enqueue(root, manifest, { at: 10 });
+    queue.claim(root, { worker, at: 12, leaseMs: 10 });
+    const file = path.join(root, "tasks.json");
+    const row = JSON.parse(fs.readFileSync(file, "utf8")).tasks[0];
+    const { attempts, priorAttemptCount, requestId, priority, requestedReadyAt, lastWake, ...legacy } = row;
+    const payload = JSON.stringify({ schemaVersion: 1, tasks: [legacy] });
+    fs.writeFileSync(file, payload);
+    const [preview] = queue.list(root);
+    assert.equal(preview.attempts[0].startedAt, null);
+    assert.equal(fs.readFileSync(file, "utf8"), payload);
+    queue.claim(root, { worker, at: 22 });
+    const disk = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(disk.schemaVersion, 2);
+    assert.equal(disk.tasks[0].id, id);
+    assert.equal(disk.tasks[0].attempts[0].outcome, "interrupted");
 }));
 
 test("backup and restore preserve the catalog and tasks without replacing existing data", () => scratch(root => {

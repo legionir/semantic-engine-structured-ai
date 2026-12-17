@@ -4,6 +4,7 @@ const { randomUUID } = require("crypto");
 const { fork } = require("child_process");
 const path = require("path");
 const { validate } = require("./Contracts");
+const { activeAttempt, digestManifest } = require("./TaskHistory");
 const queue = require("./TaskStore");
 
 const workerPath = path.join(__dirname, "ManifestWorker.js");
@@ -13,39 +14,52 @@ function runValidation(task, start) {
         const env = {};
         if (process.platform === "win32" && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
         const child = start(workerPath, [], { stdio: ["ignore", "ignore", "ignore", "ipc"], env, execArgv: [] });
+        const attemptId = activeAttempt(task).id;
+        const expected = digestManifest(task.manifest);
         const timer = setTimeout(() => {
             child.kill();
-            resolve(false);
+            resolve(null);
         }, 2500);
-        let reply = false;
-        const settle = success => { clearTimeout(timer); resolve(success); };
-        child.once("error", () => settle(false));
-        child.once("close", code => settle(code === 0 && reply));
+        let reply = null;
+        const settle = result => { clearTimeout(timer); resolve(result); };
+        child.once("error", () => settle(null));
+        child.once("close", code => settle(code === 0 ? reply : null));
         child.once("message", message => {
             try {
                 validate("workerReply", message);
-                reply = message.taskId === task.id && message.attempt === task.attempt && message.worker === task.lease.worker && message.valid;
+                if (message.taskId === task.id && message.attemptId === attemptId && message.attempt === task.attempt &&
+                    message.worker === task.lease.worker && message.digest === expected && message.valid === true) {
+                    reply = { attemptId, digest: message.digest };
+                }
             } catch (error) {
                 if (error.code !== "OS_INVALID_CONTRACT") throw error;
-                reply = false;
+                reply = null;
             }
         });
-        child.send({ schemaVersion: 1, taskId: task.id, kind: task.kind, worker: task.lease.worker,
-            attempt: task.attempt, manifest: task.manifest }, error => { if (error) settle(false); });
+        child.send({ schemaVersion: 1, taskId: task.id, attemptId, kind: task.kind, worker: task.lease.worker,
+            attempt: task.attempt, manifest: task.manifest }, error => { if (error) settle(null); });
     });
 }
 
 async function workOnce(root, { start = fork } = {}) {
     const task = queue.claim(root, { worker: `worker-${randomUUID()}` });
     if (!task) return null;
-    let passed = false;
+    const token = task.lease.token;
+    let proof;
     try {
-        passed = await runValidation(task, start);
-    } finally {
-        const committed = queue.finish(root, task.id, task.lease.token, passed);
-        if (!committed) passed = false;
+        proof = await runValidation(task, start);
+    } catch (error) {
+        queue.finish(root, task.id, token, false);
+        throw error;
     }
-    return { taskId: task.id, accepted: passed };
+    if (!proof) {
+        queue.finish(root, task.id, token, false);
+        return { taskId: task.id, accepted: false };
+    }
+    // Commit accepted evidence first. If this controller stops before finalizing,
+    // a later invocation resolves the same pure validation at lease expiry.
+    const recorded = queue.checkpoint(root, task.id, token, proof);
+    return { taskId: task.id, accepted: recorded && queue.finish(root, task.id, token, true) };
 }
 
 module.exports = { workOnce };

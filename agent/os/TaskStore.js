@@ -6,10 +6,11 @@ const { randomUUID } = require("crypto");
 const { ContractError, validate } = require("./Contracts");
 const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
+const history = require("./TaskHistory");
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_TASKS = 200;
-const MAX_ATTEMPTS = 4;
+const { MAX_ATTEMPTS, validTime, activeAttempt, requestPattern } = history;
 const DEFAULT_LEASE_MS = 10_000;
 const RETRY_MS = 500;
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
@@ -19,15 +20,16 @@ const resultCodes = new Set(["manifest-valid", "interrupted", "worker-failed", "
 
 function error(code, message) { return new ContractError(code, message); }
 function corrupt() { return error("OS_TASK_STORE_INVALID", "The task store is invalid; it was not modified."); }
-function validTime(time) { return Number.isSafeInteger(time) && time >= 0 && time < Number.MAX_SAFE_INTEGER - 30_000; }
 function now(time) {
     if (!validTime(time)) throw error("OS_TASK_INPUT", "Invalid task time.");
     return time;
 }
 
 function verify(state) {
-    if (state?.schemaVersion !== 1 || !Array.isArray(state.tasks) || state.tasks.length > MAX_TASKS) throw corrupt();
+    if (![1, 2].includes(state?.schemaVersion) || !Array.isArray(state.tasks) || state.tasks.length > MAX_TASKS) throw corrupt();
+    if (state.schemaVersion === 1) state = { schemaVersion: 2, tasks: state.tasks.map(history.migrateRow) };
     const ids = new Set();
+    const requestIds = new Set();
     for (const row of state.tasks) {
         if (!row || !/^[a-f0-9-]{36}$/.test(row.id) || ids.has(row.id) || !STATES.has(row.status) ||
             !validTime(row.createdAt) || !validTime(row.readyAt) || !validTime(row.updatedAt) ||
@@ -40,6 +42,8 @@ function verify(state) {
             if (!row.lease || row.attempt < 1 || !/^[a-f0-9-]{36}$/.test(row.lease.token) || !validTime(row.lease.until) || typeof row.lease.worker !== "string" || !safeId.test(row.lease.worker)) throw corrupt();
         } else if (row.lease !== null) throw corrupt();
         if (row.status === "completed" && row.result !== "manifest-valid") throw corrupt();
+        if (!history.validHistory(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
+        if (row.requestId) requestIds.add(row.requestId);
     }
     return state;
 }
@@ -49,7 +53,7 @@ function read(root) {
     try {
         fd = fs.openSync(path.join(root, "tasks.json"), "r");
     } catch (err) {
-        if (err.code === "ENOENT") return { schemaVersion: 1, tasks: [] };
+        if (err.code === "ENOENT") return { schemaVersion: 2, tasks: [] };
         throw err;
     }
     let text;
@@ -89,11 +93,22 @@ function modify(root, operation) {
     }
 }
 
-function enqueue(root, input, { at = Date.now(), readyAt = at } = {}) {
+function enqueue(root, input, options = {}) {
+    const { at = Date.now(), readyAt = at, priority = 1, requestId = null } = options;
+    const requestedReadyAt = options.readyAt ?? null;
     const manifest = structuredClone(validate("manifest", input));
+    if (!Number.isInteger(priority) || priority < 0 || priority > 3 ||
+        (requestId !== null && (typeof requestId !== "string" || !requestPattern.test(requestId)))) throw error("OS_TASK_INPUT", "Invalid submission options.");
     const row = { id: randomUUID(), kind: "validate-manifest", manifest, status: "queued", createdAt: now(at),
-        updatedAt: at, readyAt: now(readyAt), result: null, attempt: 0, lease: null };
+        updatedAt: at, readyAt: now(readyAt), result: null, attempt: 0, lease: null, attempts: [], priorAttemptCount: 0, priority, requestId, requestedReadyAt, lastWake: null };
     return modify(root, tasks => {
+        const existing = requestId && tasks.find(item => item.requestId === requestId);
+        if (existing) {
+            if (history.digestManifest(existing.manifest) !== history.digestManifest(manifest) || existing.priority !== priority || existing.requestedReadyAt !== requestedReadyAt) {
+                throw error("OS_TASK_REQUEST_CONFLICT", "The request ID is already in use by another task.");
+            }
+            return existing.id;
+        }
         if (tasks.length >= MAX_TASKS) throw error("OS_TASK_STORE_FULL", "The task store reached its limit.");
         tasks.push(row);
         return row.id;
@@ -101,6 +116,7 @@ function enqueue(root, input, { at = Date.now(), readyAt = at } = {}) {
 }
 
 function retry(row, at, reason) {
+    history.closeAttempt(row, at, reason);
     row.lease = null;
     row.updatedAt = at;
     if (row.attempt >= MAX_ATTEMPTS) {
@@ -113,17 +129,30 @@ function retry(row, at, reason) {
     }
 }
 
+function complete(row, at, outcome) {
+    history.closeAttempt(row, at, outcome);
+    row.lease = null;
+    row.status = "completed";
+    row.result = "manifest-valid";
+    row.updatedAt = at;
+}
+
 function claim(root, { at = Date.now(), leaseMs = DEFAULT_LEASE_MS, worker } = {}) {
     now(at);
     if (typeof worker !== "string" || !safeId.test(worker)) throw error("OS_TASK_INPUT", "Invalid worker ID.");
     if (!Number.isInteger(leaseMs) || leaseMs < 1 || leaseMs > 10_000) throw error("OS_TASK_INPUT", "Invalid lease duration.");
     now(at + leaseMs);
     return modify(root, tasks => {
-        for (const row of tasks) if (row.status === "running" && row.lease.until <= at) retry(row, at, "interrupted");
-        const row = tasks.find(item => item.status === "queued" && item.readyAt <= at);
+        for (const row of tasks) {
+            if (row.status !== "running" || row.lease.until > at) continue;
+            if (activeAttempt(row).checkpoint) complete(row, at, "recovered");
+            else retry(row, at, "interrupted");
+        }
+        const row = tasks.filter(item => item.status === "queued" && item.readyAt <= at)
+            .sort((a, b) => a.priority - b.priority || a.readyAt - b.readyAt || a.createdAt - b.createdAt)[0];
         if (!row) return null;
         row.status = "running";
-        row.attempt++;
+        history.createAttempt(row, worker, at);
         row.updatedAt = at;
         row.lease = { token: randomUUID(), until: at + leaseMs, worker };
         return row;
@@ -146,14 +175,26 @@ function heartbeat(root, id, token, at = Date.now()) {
     return leased(root, id, token, at, row => { row.lease.until = at + DEFAULT_LEASE_MS; });
 }
 
+function checkpoint(root, id, token, proof, at = Date.now()) {
+    return leased(root, id, token, at, row => {
+        const active = activeAttempt(row);
+        if (active?.id !== proof?.attemptId || proof.digest !== history.digestManifest(row.manifest)) {
+            throw error("OS_TASK_EVIDENCE_INVALID", "Worker evidence does not match the active task attempt.");
+        }
+        active.checkpoint ??= { digest: proof.digest, at };
+    });
+}
+
 function finish(root, id, token, passed, at = Date.now()) {
     if (typeof passed !== "boolean") throw error("OS_TASK_INPUT", "Invalid task outcome.");
     return leased(root, id, token, at, row => {
-        if (!passed) retry(row, at, "worker-failed");
+        if (!passed) {
+            if (activeAttempt(row).checkpoint) throw error("OS_TASK_EVIDENCE_CONFLICT", "Verified evidence already exists for this attempt.");
+            retry(row, at, "worker-failed");
+        }
         else {
-            row.lease = null;
-            row.status = "completed";
-            row.result = "manifest-valid";
+            if (!activeAttempt(row).checkpoint) throw error("OS_TASK_EVIDENCE_MISSING", "A completed task needs its verified checkpoint.");
+            complete(row, at, "completed");
         }
     });
 }
@@ -164,6 +205,7 @@ function control(root, id, action, at = Date.now()) {
         const row = tasks.find(item => item.id === id);
         if (!row || TERMINAL.has(row.status)) return false;
         if (action === "pause" && ["queued", "running"].includes(row.status)) {
+            history.closeAttempt(row, at, "paused");
             row.status = "paused";
             // The only job is a pure validation. Revoking its lease is safe at any point.
             // Count an interrupted running attempt to keep retry limits meaningful.
@@ -174,16 +216,32 @@ function control(root, id, action, at = Date.now()) {
         } else if (action === "resume" && row.status === "paused") {
             row.status = "queued";
             row.readyAt = Math.max(row.readyAt, at);
-        } else if (action === "cancel") row.status = "cancelled";
-        else return false;
+        } else if (action === "cancel") {
+            history.closeAttempt(row, at, "cancelled");
+            row.status = "cancelled";
+        } else return false;
         row.lease = null;
         row.updatedAt = at;
         return true;
     });
 }
 
-function list(root) {
-    return read(root).tasks.map(({ manifest, lease, ...status }) => ({ ...status, packageId: manifest.id, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
+function requestWake(root, id, eventId, at = Date.now()) {
+    now(at);
+    if (typeof eventId !== "string" || !requestPattern.test(eventId)) throw error("OS_TASK_INPUT", "Invalid wake event ID.");
+    return modify(root, tasks => {
+        const row = tasks.find(item => item.id === id);
+        // A trusted local event may move an initial job earlier, never skip retry backoff or resume a paused job.
+        if (!row || row.status !== "queued" || row.attempt !== 0 || row.readyAt <= at || row.lastWake) return false;
+        row.lastWake = { id: eventId, at, reason: "operator-event" };
+        row.readyAt = at;
+        row.updatedAt = at;
+        return true;
+    });
 }
 
-module.exports = { claim, control, enqueue, finish, heartbeat, list, read, verify };
+function list(root) {
+    return read(root).tasks.map(({ manifest, lease, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
+}
+
+module.exports = { checkpoint, claim, control, enqueue, finish, heartbeat, list, read, requestWake, verify };
