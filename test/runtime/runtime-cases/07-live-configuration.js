@@ -133,9 +133,14 @@ module.exports = async function liveConfigurationCases(ctx) {
             ["agent/os/Notes.js", ["MAX_TEXT_BYTES"]],
             ["agent/os/OwnerDesktop.js", ["MAX_BYTES"]],
             ["agent/os/PlatformStore.js", ["MAX_BYTES"]],
-            ["agent/os/TaskRunner.js", ["CHILD_DEADLINE_MS", "HEARTBEAT_INTERVAL_MS"]],
+            // The fixed validation child has a maximum lifetime and a
+            // heartbeat shorter than its fenced lease. Queue background
+            // checks have a floor and ceilings when notifications are lost.
+            ["agent/os/ManifestWorkerAdapter.js", ["DEADLINE_MS", "HEARTBEAT_MS"]],
+            ["agent/os/QueueWake.js", ["MIN_TICK_MS", "NORMAL_CHECK_MS", "IDLE_CHECK_MS"]],
+            ["agent/os/TaskHistory.js", ["EVIDENCE_VERSION"]],
             ["agent/os/TaskStore.js", ["SCHEMA_VERSION", "MAX_BYTES", "MAX_TASKS", "MAX_PREVIEW_LEASE_MS", "MIN_RETRY_BACKOFF_MS", "MAX_RETRY_BACKOFF_MS"]],
-            ["agent/os/WorkerDaemon.js", ["MIN_TICK_MS", "MAX_TICK_MS", "MIN_LOCK_RETRY_MS"]],
+            ["agent/os/WorkerDaemon.js", ["MIN_LOCK_RETRY_MS"]],
             ["bin/agent-os-catalog.js", ["LIMIT"]],
             ["agent/schedule/ScheduleStore.js", ["DELIVERY_TTL_MS", "MAX_RECENT_DELIVERIES"]],
             ["agent/tools/filesystem/BoundedRead.js", ["MAX_READ_BYTES"]],
