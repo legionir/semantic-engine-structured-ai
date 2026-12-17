@@ -3,6 +3,7 @@ import { IMAGE_LIMIT, imagePreview } from "./image.js";
 import { AUDIO_LIMIT, audioPreview } from "./audio.js";
 import { VIDEO_LIMIT, videoPreview } from "./video.js";
 
+const entriesPerPage = 120;
 const audioType = { tag: "audio", name: "Audio", limit: AUDIO_LIMIT, label: "PCM WAV", fetch: audioPreview, fileHint: "small, uncompressed 16-bit PCM WAV files" };
 const videoType = { tag: "video", name: "Video", limit: VIDEO_LIMIT, label: "VP8 WebM", fetch: videoPreview, fileHint: "small, video-only VP8 WebM files" };
 
@@ -26,9 +27,18 @@ export function projectFiles(parent, projectId) {
     filter.type = "search";
     filter.maxLength = 100;
     filter.setAttribute("aria-label", "Filter current folder");
-    filter.placeholder = "Filter current folder";
+    filter.placeholder = "Filter folder";
     const up = create(details, "button", "Parent folder");
     up.type = "button";
+    const retry = create(details, "button", "Retry folder");
+    retry.type = "button";
+    retry.hidden = true;
+    const navigation = create(details, "div");
+    navigation.className = "os-file-pages";
+    navigation.hidden = true;
+    const previous = create(navigation, "button", "Previous page");
+    const next = create(navigation, "button", "Next page");
+    previous.type = next.type = "button";
     const preview = create(details, "div");
     preview.className = "os-file-content";
     preview.hidden = true;
@@ -37,6 +47,8 @@ export function projectFiles(parent, projectId) {
     preview.setAttribute("aria-label", "File preview");
     const entries = create(details, "ul");
     let current = null;
+    let requestedFolder = ".";
+    let page = 0;
     let operation = 0;
     let lookup;
     let activeMedia;
@@ -67,40 +79,64 @@ export function projectFiles(parent, projectId) {
         return response.json();
     }
 
-    function draw() {
+    function draw(focusFirst = false) {
         entries.replaceChildren();
+        up.textContent = "Parent folder";
         up.disabled = !current?.parent;
+        filter.disabled = !current;
+        navigation.hidden = true;
         if (!current) return;
         const term = filter.value.trim().toLowerCase();
         const usable = current.entries.filter(row => typeof row?.name === "string" && typeof row.path === "string" &&
             (row.type === "directory" || row.type === "file") && row.name.toLowerCase().includes(term));
-        for (const row of usable.slice(0, 120)) {
+        const start = page * entriesPerPage;
+        const end = Math.min(start + entriesPerPage, usable.length);
+        for (const row of usable.slice(start, end)) {
             const li = create(entries, "li");
             const button = create(li, "button", row.type === "directory" ? `${row.name}/` : row.name);
             button.type = "button";
-            button.onclick = () => row.type === "directory" ? folder(row.path) : file(row);
+            button.onclick = () => row.type === "directory" ? folder(row.path, true) : file(row);
         }
-        status.textContent = `${current.path === "." ? "Project root" : current.path}: ${usable.length} matching item${usable.length === 1 ? "" : "s"}${current.truncated || usable.length > 120 ? " (preview is limited)" : ""}.`;
+        previous.disabled = page === 0;
+        next.disabled = end >= usable.length;
+        navigation.hidden = previous.disabled && next.disabled;
+        const range = start + 1 === end ? `${end}` : `${start + 1}–${end}`;
+        const count = usable.length === 0 ? "No matching items in this listing." : `Showing ${range} of ${usable.length} matching ${usable.length === 1 ? "item" : "items"}.`;
+        const limited = current.truncated ? " Server folder limit reached. Unlisted files were not searched." : "";
+        status.textContent = `${current.path === "." ? "Project root" : current.path}. ${count}${limited}`;
+        if (focusFirst) entries.querySelector("button")?.focus();
     }
 
-    async function folder(path) {
+    async function folder(path, moveFocus = false) {
         resetPreview();
+        if (path !== requestedFolder) filter.value = "";
+        requestedFolder = path;
+        page = 0;
+        retry.hidden = true;
+        fullFiles.hidden = true;
         const request = operation;
         lookup = new AbortController();
         status.textContent = "Loading folder…";
         current = null;
         draw();
         try {
-            const next = await get("/api/files", path, lookup.signal);
+            const listing = await get("/api/files", path, lookup.signal);
             if (request !== operation) return;
-            if (typeof next.path !== "string" || !Array.isArray(next.entries)) throw new Error("Unavailable");
-            current = next;
+            if (typeof listing.path !== "string" || !Array.isArray(listing.entries)) throw new Error("Unavailable");
+            current = listing;
+            requestedFolder = listing.path;
             fullFiles.hidden = false;
             draw();
+            if (moveFocus) filter.focus();
         } catch {
             if (request === operation) {
-                fullFiles.hidden = true;
                 status.textContent = "Files are unavailable here. Use the project's console if your session has file access.";
+                retry.hidden = false;
+                if (path !== ".") {
+                    up.textContent = "Project root";
+                    up.disabled = false;
+                }
+                if (moveFocus) retry.focus();
             }
         }
     }
@@ -248,12 +284,31 @@ export function projectFiles(parent, projectId) {
         }
     }
 
+    function changePage(delta) {
+        resetPreview();
+        page += delta;
+        draw(true);
+    }
+
     up.disabled = true;
-    up.onclick = () => { if (current?.parent) folder(current.parent); };
-    filter.oninput = draw;
+    filter.disabled = true;
+    retry.onclick = () => folder(requestedFolder, true);
+    up.onclick = () => {
+        if (current?.parent) folder(current.parent, true);
+        else if (!retry.hidden && requestedFolder !== ".") folder(".", true);
+    };
+    previous.onclick = () => changePage(-1);
+    next.onclick = () => changePage(1);
+    filter.oninput = () => { resetPreview(); page = 0; draw(); };
     details.addEventListener("toggle", () => {
-        if (!details.open) resetPreview();
-        else if (!current) folder(".");
+        if (details.open) folder(requestedFolder);
+        else {
+            resetPreview();
+            current = null;
+            retry.hidden = true;
+            fullFiles.hidden = true;
+            draw();
+        }
     });
     return { dispose: resetPreview, hide: () => activeMedia?.player.pause() };
 }

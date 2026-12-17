@@ -68,6 +68,8 @@
 .os-project-activity button, .os-project-files button, .os-project-directory button { padding-inline: var(--sp-2); }
 .os-project-files > a:not([hidden]) { display: block; margin-block: var(--sp-2); }
 .os-project-files input { margin-inline-end: var(--sp-2); margin-block-end: var(--sp-1); min-height: 44px; width: min(100%, 240px); color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); padding: 0 var(--sp-2); }
+.os-file-pages:not([hidden]) { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-block-start: var(--sp-1); }
+.os-file-pages button:disabled, .os-project-files > button:disabled { opacity: .62; cursor: default; }
 .os-project-files li { margin-block: var(--sp-1); }
 .os-project-files button { overflow-wrap: anywhere; }
 .os-image-well { overflow: auto; margin-block: var(--sp-2); padding: var(--sp-1); background: var(--s-bg); border-radius: var(--r-sm); }

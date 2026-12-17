@@ -21,6 +21,7 @@ const { checkDesktopResilience } = require("./agent-os-desktop-resilience");
 const { checkWindowManager } = require("./agent-os-window-manager");
 const { checkTaskbar } = require("./agent-os-taskbar");
 const { checkSpaces } = require("./agent-os-spaces");
+const { checkFileList } = require("./agent-os-file-list");
 
 const primary = "test-agent-os-fixture-primary-long";
 const limited = "test-agent-os-fixture-scoped-long";
@@ -431,6 +432,7 @@ async function main([out]) {
     process.env.STRUCTURED_AI_ROOT = path.join(store, "system");
     process.env.PROJECTS_ROOT = path.join(store, "projects");
     process.env.CONSOLE_FILE_MANAGER_ENABLED = "true";
+    process.env.CONSOLE_FILE_LIST_MAX = "130"; // Exercise the existing server truncation on disposable files.
     process.env.CONSOLE_TERMINAL_ENABLED = "true";
     process.env.CONSOLE_TERMINAL_MAX_SESSIONS = "2";
     process.env.DASHBOARD_PRIVATE_SOURCES = "true"; // Only for the isolated loopback fixture.
@@ -474,6 +476,7 @@ async function main([out]) {
                     await checkWindowManager(browser, app.base, primary, store, out);
                     await checkDesktopResilience(browser, app.base, primary, out);
                     await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
+                    await checkFileList(browser, app.base, { token: primary, limited, id: ids[0], out });
                     await checkShortcuts(browser, app.base, store, primary, out, { limited, ids });
                     await catalogueSearch(browser, app.base, store, out);
                     await checkTerminalWindow(browser, app.base, { token: primary, limited, projects: ids,
