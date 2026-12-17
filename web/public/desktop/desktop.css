@@ -48,6 +48,10 @@
 .os-project-files input { margin-inline-end: var(--sp-2); margin-block-end: var(--sp-1); min-height: 44px; width: min(100%, 240px); color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); padding: 0 var(--sp-2); }
 .os-project-files li { margin-block: var(--sp-1); }
 .os-project-files button { overflow-wrap: anywhere; }
+.os-image-well { overflow: auto; margin-block: var(--sp-2); padding: var(--sp-1); background: var(--s-bg); border-radius: var(--r-sm); }
+.os-image-well img { display: block; max-width: 100%; height: auto; }
+.os-image-well.is-zoomed img { max-width: none; }
+.os-image-info { margin: var(--sp-2) 0; }
 .os-project-files pre { color: var(--s-text); background: var(--s-bg); padding: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .os-notice-center select, .os-notice-center button { min-height: 44px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); margin: var(--sp-1); padding-inline: var(--sp-2); }
 .os-notice-center :disabled { opacity: .62; }

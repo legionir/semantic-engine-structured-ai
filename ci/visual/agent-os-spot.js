@@ -32,6 +32,10 @@ async function fixtures(base, widgetSource) {
         const folder = path.join(payload.project.rootPath, "preview-fixture");
         fs.mkdirSync(folder);
         fs.writeFileSync(path.join(folder, "sample.txt"), `${name} fixture text`);
+        for (const filename of ["preview.png", "preview.jpg"]) {
+            fs.copyFileSync(path.resolve(__dirname, "../../test/agent-os/fixtures", filename), path.join(folder, filename));
+        }
+        fs.writeFileSync(path.join(folder, "unavailable.png"), "This fixture is text, not an image.");
     }
 }
 
@@ -168,15 +172,29 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} li button`)].some(button => button.textContent === "preview-fixture/"), {}, files);
             const folder = await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} li button`)].find(button => button.textContent === "preview-fixture/"), {}, files);
             await folder.asElement().click();
-            await page.waitForFunction(selector => document.querySelector(`${selector} li button`)?.textContent === "sample.txt", {}, files);
-            await page.click(`${files} li button`);
+            const clickFile = async name => {
+                const result = await page.waitForFunction((selector, filename) => [...document.querySelectorAll(`${selector} li button`)].find(button => button.textContent === filename), {}, files, name);
+                return result.asElement().click();
+            };
+            await clickFile("sample.txt");
             await page.waitForFunction((selector, expected) => document.querySelector(`${selector} pre`)?.textContent === expected, {}, files,
                 id === ids[0] ? "Logbook fixture text" : "Calendar fixture text");
+            await clickFile("unavailable.png");
+            await page.waitForFunction(selector => document.querySelector(`${selector} .os-file-content`)?.textContent.startsWith("Image unavailable"), {}, files);
+            for (const file of ["preview.jpg", "preview.png"]) {
+                await clickFile(file);
+                await page.waitForFunction(selector => document.querySelector(`${selector} img`)?.naturalWidth === 132, {}, files);
+                assert.equal(await page.$eval(`${files} img`, img => img.naturalHeight), 88);
+            }
+            const zoom = await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} button`)].find(button => button.textContent === "Zoom image"), {}, files);
+            await zoom.asElement().click();
+            assert.equal(await page.$eval(`${files} img`, image => image.style.width), "264px");
             checked.push(id);
         }
         assert.deepEqual(checked, [ids[1], ids[0]]);
         if (fileImage) {
             await page.click('[aria-label="Maximize Logbook"]');
+            await page.$eval('.os-window.is-active .os-file-content img', image => image.scrollIntoView({ block: "center" }));
             await page.screenshot({ path: fileImage, fullPage: true });
             await page.click('[aria-label="Restore Logbook"]');
         }
@@ -246,7 +264,7 @@ async function main([out]) {
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity and file previews, windows, pins, spaces, reload, keyboard and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text and image previews, windows, pins, spaces, reload, keyboard and phone layout passed.");
     } finally {
         if (app) await app.close();
         await new Promise(resolve => source.close(resolve));

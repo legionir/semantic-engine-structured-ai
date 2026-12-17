@@ -1,4 +1,5 @@
 import { apiFetch } from "../app/auth-transport.js";
+import { IMAGE_LIMIT, imagePreview } from "./image.js";
 
 function create(parent, tag, text) {
     const node = document.createElement(tag);
@@ -21,9 +22,12 @@ export function projectFiles(parent, projectId) {
     const up = create(details, "button", "Parent folder");
     up.type = "button";
     const entries = create(details, "ul");
-    const preview = create(details, "pre");
+    const preview = create(details, "div");
+    preview.className = "os-file-content";
     preview.hidden = true;
-    preview.setAttribute("aria-label", "Text file preview");
+    preview.tabIndex = -1;
+    preview.setAttribute("role", "region");
+    preview.setAttribute("aria-label", "File preview");
     let current = null;
     let operation = 0;
 
@@ -70,22 +74,73 @@ export function projectFiles(parent, projectId) {
         }
     }
 
+    function showPreview() {
+        preview.scrollIntoView({ block: "nearest" });
+        preview.focus({ preventScroll: true });
+    }
+
     async function file(row) {
         const request = ++operation;
         preview.hidden = false;
+        if (/\.(png|jpe?g)$/i.test(row.name)) {
+            if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > IMAGE_LIMIT) {
+                preview.textContent = "This view accepts images between 1 byte and 1 MiB.";
+                showPreview();
+                return;
+            }
+            await picture(row, request);
+            return;
+        }
         if (!/\.(txt|md|json|csv|log)$/i.test(row.name) || !Number.isSafeInteger(row.size) || row.size > 256 * 1024) {
             preview.textContent = "Use the console to open this file type or size.";
+            showPreview();
             return;
         }
         preview.textContent = "Loading text preview…";
         try {
             const data = await get("/api/files/content", row.path);
             if (request !== operation) return;
-            preview.textContent = typeof data.content === "string"
+            preview.replaceChildren();
+            const output = create(preview, "pre");
+            output.textContent = typeof data.content === "string"
                 ? `${data.content.slice(0, 24000)}${data.content.length > 24000 ? "\n[Preview clipped]" : ""}`
                 : "This file does not have a text preview here.";
+            showPreview();
         } catch {
-            if (request === operation) preview.textContent = "Text preview unavailable.";
+            if (request === operation) { preview.textContent = "Text preview unavailable."; showPreview(); }
+        }
+    }
+
+    async function picture(row, request) {
+        preview.textContent = "Loading image preview…";
+        try {
+            const data = await imagePreview(projectId, row);
+            if (request !== operation) return;
+            if (!data) throw new Error("Unsupported image");
+            preview.replaceChildren();
+            const label = create(preview, "p", `${row.name} · ${data.width} × ${data.height}`);
+            label.className = "os-image-info";
+            const size = create(preview, "button", "Zoom image");
+            size.type = "button";
+            const well = create(preview, "div");
+            well.className = "os-image-well";
+            const picture = create(well, "img");
+            picture.alt = row.name;
+            picture.addEventListener("load", () => { if (request === operation) showPreview(); }, { once: true });
+            picture.addEventListener("error", () => {
+                if (request === operation) { preview.textContent = "This image could not be decoded."; showPreview(); }
+            }, { once: true });
+            picture.src = data.src;
+            size.onclick = () => {
+                const zoomed = well.classList.toggle("is-zoomed");
+                size.textContent = zoomed ? "Fit image" : "Zoom image";
+                picture.style.width = zoomed ? `${data.width * 2}px` : "";
+            };
+        } catch {
+            if (request === operation) {
+                preview.textContent = "Image unavailable. This view accepts small, non-animated PNG and JPEG files.";
+                showPreview();
+            }
         }
     }
 
