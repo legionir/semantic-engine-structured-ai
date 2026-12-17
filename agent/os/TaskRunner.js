@@ -3,6 +3,7 @@
 const { randomUUID } = require("crypto");
 const { fork } = require("child_process");
 const path = require("path");
+const processEnvironment = require("../config/ProcessEnvironment");
 const { validate } = require("./Contracts");
 const { activeAttempt, digestManifest } = require("./TaskHistory");
 const queue = require("./TaskStore");
@@ -12,7 +13,8 @@ const workerPath = path.join(__dirname, "ManifestWorker.js");
 function runValidation(task, start) {
     return new Promise(resolve => {
         const env = {};
-        if (process.platform === "win32" && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
+        const systemRoot = process.platform === "win32" ? processEnvironment.read("SystemRoot") : undefined;
+        if (systemRoot) env.SystemRoot = systemRoot;
         const child = start(workerPath, [], { cwd: __dirname, stdio: ["ignore", "ignore", "ignore", "ipc"], env, execArgv: [] });
         const attemptId = activeAttempt(task).id;
         const expected = digestManifest(task.manifest);

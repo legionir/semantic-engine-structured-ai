@@ -15,8 +15,8 @@ function pageNumber(params, key, fallback, min, max) {
     return number >= min && number <= max ? number : null;
 }
 
-async function notesResponse(root, req, res, reply) {
-    if (process.env.AGENT_OS_ENABLE_NOTES !== "1") {
+async function notesResponse(root, req, res, reply, enabled) {
+    if (!enabled) {
         reply(404, "OS_NOTES_DISABLED", "Agent OS Notes is disabled.");
         return;
     }
@@ -53,7 +53,7 @@ async function ownerDesktop(runtime, request, reply) {
     if (passwordSessionAuthenticated !== true || !core.ConsoleAuth.authorizeAdmin(claims).ok) {
         return reply(403, "OS_OWNER_DESKTOP_FORBIDDEN", "The private Desktop requires the configured owner's Console password session.");
     }
-    if (process.env.AGENT_OS_ENABLE_OWNER_DESKTOP !== "1") return reply(404, "OS_OWNER_DESKTOP_DISABLED", "Owner Desktop storage is disabled.");
+    if (runtime.settings.get("AGENT_OS_ENABLE_OWNER_DESKTOP") !== "1") return reply(404, "OS_OWNER_DESKTOP_DISABLED", "Owner Desktop storage is disabled.");
     if (url.search) return reply(400, "OS_OWNER_DESKTOP_INVALID", "This route does not take a query string.");
     const store = core.AgentOsOwnerDesktop;
     try {
@@ -63,7 +63,7 @@ async function ownerDesktop(runtime, request, reply) {
             const projectIds = new Set([...targets].filter(id => id.startsWith("project:")).map(id => id.slice(8)));
             const projects = projectIds.size ? runtime.projects.registry().list().filter(record => projectIds.has(record.id)).map(({ id, name }) => ({ id, name })) : [];
             const packages = new Set([...targets].filter(id => id.startsWith("card:")).map(id => id.slice(5)));
-            const catalogRoot = process.env.AGENT_OS_DECLARATIVE_CATALOG;
+            const catalogRoot = runtime.settings.get("AGENT_OS_DECLARATIVE_CATALOG");
             const cards = packages.size && catalogRoot && path.isAbsolute(catalogRoot) ? await core.AgentOsCatalog.cardsForDesktop(catalogRoot, packages) : [];
             return sendJson(res, 200, { ...data, targets: { projects, cards } });
         }
@@ -114,12 +114,13 @@ module.exports = async function agentOsRoutes(ctx, request) {
         return true;
     }
     if (isSystem) { sendJson(res, 200, systemSnapshot(ctx.runtime.settings)); return true; }
-    const root = process.env.AGENT_OS_DECLARATIVE_CATALOG;
+    const { settings } = ctx.runtime;
+    const root = settings.get("AGENT_OS_DECLARATIVE_CATALOG");
     if (!root || !path.isAbsolute(root)) {
         reply(404, isNotes ? "OS_NOTES_DISABLED" : "OS_CATALOG_DISABLED", "This Agent OS feature is disabled.");
         return true;
     }
-    if (isNotes) { await notesResponse(root, req, res, reply); return true; }
+    if (isNotes) { await notesResponse(root, req, res, reply, settings.get("AGENT_OS_ENABLE_NOTES") === "1"); return true; }
     if (isHistory) {
         try {
             sendJson(res, 200, await core.AgentOsCatalog.packageHistory(root));
@@ -152,7 +153,7 @@ module.exports = async function agentOsRoutes(ctx, request) {
     }
     try {
         const result = await core.AgentOsCatalog.cards(root, offset, limit, filter);
-        sendJson(res, 200, { ...result, notesEnabled: process.env.AGENT_OS_ENABLE_NOTES === "1" });
+        sendJson(res, 200, { ...result, notesEnabled: settings.get("AGENT_OS_ENABLE_NOTES") === "1" });
     } catch (error) {
         core.LogStore.logs.warn("agent-os", `Could not read declarative catalog (${error.code || error.name}).`);
         reply(503, "OS_CATALOG_UNAVAILABLE", "The Agent OS cards catalog could not be opened.");

@@ -1,6 +1,6 @@
 # Agent OS preview
 
-This branch is an incremental preview, not a production Agent OS release. The existing `structured-ai` home, CLI, project console, tool permissions and deployment entry points remain in place. See the [baseline](baseline.md) and [acceptance status](status.md).
+This branch is an incremental preview, not a production Agent OS release. The existing `structured-ai` home, CLI, project console, tool permissions and deployment entry points remain in place. See the [baseline](baseline.md) and [acceptance status](status.md). Agent OS opt-ins are deployment-only settings; the Console Settings screen and API cannot read them or change the configured private catalog path. Update the server environment and restart to change them. Only the literal value `1` enables an opt-in.
 
 ## Optional single-owner Desktop storage
 

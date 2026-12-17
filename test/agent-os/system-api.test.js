@@ -9,7 +9,8 @@ async function main() {
     process.env.MAX_ITERATIONS = "59";
     delete process.env.RUN_HISTORY_LIMIT;
     process.env.AGENT_OS_ENABLE_NOTES = "0";
-    delete process.env.AGENT_OS_DECLARATIVE_CATALOG;
+    const privateCatalog = require("node:path").resolve("fixture-private-os-catalog");
+    process.env.AGENT_OS_DECLARATIVE_CATALOG = privateCatalog;
     process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({ [scoped]: { allowedProjects: ["prj-fixture"], permissions: ["project:read"] } });
     const app = await bootApp(token);
     try {
@@ -30,6 +31,23 @@ async function main() {
         assert.ok(initial.core.rssBytes > 0 && initial.core.heapUsedBytes > 0 && initial.core.uptimeSeconds >= 0);
         const config = { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ key: "MAX_ITERATIONS", value: 62 }) };
         assert.equal((await fetch(endpoint, config)).status, 405);
+        const settingsResponse = await fetch(`${app.base}/api/settings`, { headers: auth });
+        assert.equal(settingsResponse.status, 200);
+        const surfaced = await settingsResponse.text();
+        assert.doesNotMatch(surfaced, /AGENT_OS_|fixture-private-os-catalog/);
+        const runtime = require("../../agent/agent");
+        for (const key of ["AGENT_OS_DECLARATIVE_CATALOG", "AGENT_OS_ENABLE_NOTES", "AGENT_OS_ENABLE_OWNER_DESKTOP", "AGENT_OS_OBSERVE_PROJECT_ADMISSION"]) {
+            const current = runtime.settings.get(key);
+            assert.ok(runtime.settings.definitionOf(key).fixed);
+            assert.equal(runtime.settings.describe(runtime.settings.definitionOf(key)).value, null);
+            assert.equal(Object.hasOwn(runtime.settings.snapshot(), key), false);
+            for (const update of [{ key, value: "1" }, { key, reset: true }]) {
+                const refused = await fetch(`${app.base}/api/settings`, { ...config, body: JSON.stringify(update) });
+                assert.equal(refused.status, 400);
+                assert.match((await refused.json()).error, /fixed/);
+                assert.equal(runtime.settings.get(key), current);
+            }
+        }
         assert.equal((await fetch(`${app.base}/api/settings`, config)).status, 200);
         const updated = await (await fetch(endpoint, { headers: auth })).json();
         assert.deepEqual(updated.settings[0], { key: "MAX_ITERATIONS", value: 62, source: "override" });

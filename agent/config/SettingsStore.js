@@ -13,6 +13,8 @@ const { maskSecret, maskUrlPassword, restoreUrlPassword } = require("./SecretMas
 /* what leaves the store for the console, logs and snapshots */
 function shown(definition, value) {
 
+    if (definition.deploymentOnly) return null;
+
     if (definition.secret) return maskSecret(value);
     if (definition.format === "proxy-url") return maskUrlPassword(value);
 
@@ -242,7 +244,7 @@ function describe(definition) {
 
 function all() {
 
-    return DEFINITIONS.map(describe);
+    return DEFINITIONS.filter(definition => !definition.deploymentOnly).map(describe);
 
 }
 
@@ -251,7 +253,7 @@ function snapshot() {
 
     return Object.fromEntries(
         DEFINITIONS
-            .filter(definition => !definition.secret)
+            .filter(definition => !definition.secret && !definition.deploymentOnly)
             .map(
                 definition => [
                     definition.key,

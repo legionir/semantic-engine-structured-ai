@@ -12,6 +12,8 @@
 |--------------------------------------------------------------------------
 */
 
+const agentOsDefinitions = require("./settings-definitions/11");
+
 const NUMBER = "number";
 const BOOLEAN = "boolean";
 const ENUM = "enum";
@@ -21,6 +23,7 @@ const ENUM = "enum";
 | group        where the value belongs in the console
 | fixed        read once at startup, changing it later would be a lie
 | secret       never echoed back in full
+| deploymentOnly only consumed internally, never included in console/runtime views
 */
 
 const DEFINITIONS = [
@@ -33,7 +36,8 @@ const DEFINITIONS = [
     ...require("./settings-definitions/07"),
     ...require("./settings-definitions/08"),
     ...require("./settings-definitions/09"),
-    ...require("./settings-definitions/10")
+    ...require("./settings-definitions/10"),
+    ...agentOsDefinitions
 ];
 
 

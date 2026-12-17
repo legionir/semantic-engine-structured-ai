@@ -86,7 +86,7 @@ async function main() {
     await test("the complete route inventory is unique and method-aware", async () => {
 
         assert.equal(assertUnique(), true);
-        assert.equal(ROUTES.length, 165);
+        assert.equal(ROUTES.length, 172);
 
         const required = [
             "GET /auth/status",
@@ -95,6 +95,11 @@ async function main() {
             "GET /api/events",
             "GET /api/state",
             "GET /api/agent-os/v1/cards",
+            "GET /api/agent-os/v1/package-history",
+            "GET /api/agent-os/v1/system",
+            "GET /api/agent-os/v1/validation-status",
+            "GET /api/agent-os/v1/owner-desktop",
+            "PUT /api/agent-os/v1/owner-desktop",
             "GET /api/agent-os/v1/notes",
             "PUT /api/agent-os/v1/notes",
             "GET /api/mcp",
@@ -132,6 +137,7 @@ async function main() {
             "PATCH /api/projects/:projectId",
             "DELETE /api/projects/:projectId",
             "GET /api/projects/:projectId/state",
+            "GET /api/projects/:projectId/desktop-summary",
             "GET /api/projects/:projectId/sessions",
             "GET /api/projects/:projectId/memory-summary",
             "GET /api/projects/:projectId/events",
@@ -139,6 +145,7 @@ async function main() {
             "POST /api/projects/:projectId/chat",
             "POST /api/projects/:projectId/tasks",
             "GET /api/projects/:projectId/jobs/:jobId",
+            "GET /api/projects/:projectId/jobs",
             "GET /api/projects/:projectId/metrics",
             "GET /api/projects/:projectId/usage",
             "GET /api/projects/:projectId/health",

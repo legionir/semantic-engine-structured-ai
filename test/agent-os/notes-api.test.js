@@ -20,6 +20,8 @@ async function main() {
     };
     try {
         assert.equal((await call(token)).status, 404);
+        process.env.AGENT_OS_ENABLE_NOTES = "true";
+        assert.equal((await call(token)).status, 404, "only the prior literal 1 opts in");
         process.env.AGENT_OS_ENABLE_NOTES = "1";
         assert.equal((await call()).status, 401);
         assert.equal((await call(scoped)).status, 403);

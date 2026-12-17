@@ -8,7 +8,7 @@ const { requireReady } = require("./StoreGuard");
 
 const MIN_TICK_MS = 80;
 const MAX_TICK_MS = 5000;
-const LOCK_RETRY_MS = 350;
+const MIN_LOCK_RETRY_MS = 350;
 
 // Only this trusted manifest validator can be dispatched. No tool name, executable,
 // plugin, provider, URL or workspace is accepted as a task kind by TaskStore.
@@ -58,7 +58,7 @@ function watchQueue(root, { onOutcome = () => {} } = {}) {
             }
             if (next !== null) nextDelay = next - Date.now();
         } catch (error) {
-            if (error.code === "RUN_LOCKED") nextDelay = LOCK_RETRY_MS;
+            if (error.code === "RUN_LOCKED") nextDelay = MIN_LOCK_RETRY_MS;
             else stop(error);
         } finally {
             active = false;

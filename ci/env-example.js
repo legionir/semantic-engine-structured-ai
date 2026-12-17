@@ -106,7 +106,8 @@ function details(definition) {
     if (definition.type === "enum") parts[0] = `one of: ${definition.values.join(", ")}`;
     if (definition.min !== undefined || definition.max !== undefined) parts.push(`range ${definition.min ?? ""}..${definition.max ?? ""}`);
     if (definition.secret) parts.push("secret");
-    if (definition.fixed) parts.push("read once at startup");
+    if (definition.deploymentOnly) parts.push("deployment only");
+    else if (definition.fixed) parts.push("read once at startup");
     return parts.join(" · ");
 }
 

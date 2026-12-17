@@ -12,8 +12,8 @@ const { requireReady, requireReadyAsync } = require("./StoreGuard");
 const MAX_BYTES = 1024 * 1024;
 const MAX_TASKS = 200;
 const { MAX_ATTEMPTS, validTime, activeAttempt, requestPattern } = history;
-const DEFAULT_LEASE_MS = 10_000;
-const RETRY_MS = 500;
+const MAX_PREVIEW_LEASE_MS = 10_000;
+const MIN_RETRY_BACKOFF_MS = 500;
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
 const STATES = new Set(["queued", "running", "paused", "blocked", ...TERMINAL]);
 const safeId = /^[a-z][a-z0-9-]{0,63}$/;
@@ -150,7 +150,7 @@ function retry(row, at, reason) {
     } else {
         row.status = "queued";
         row.result = reason;
-        row.readyAt = at + RETRY_MS * 2 ** (row.attempt - 1);
+        row.readyAt = at + MIN_RETRY_BACKOFF_MS * 2 ** (row.attempt - 1);
     }
 }
 
@@ -162,10 +162,10 @@ function complete(row, at, outcome) {
     row.updatedAt = at;
 }
 
-function claim(root, { at = Date.now(), leaseMs = DEFAULT_LEASE_MS, worker } = {}) {
+function claim(root, { at = Date.now(), leaseMs = MAX_PREVIEW_LEASE_MS, worker } = {}) {
     now(at);
     if (typeof worker !== "string" || !safeId.test(worker)) throw error("OS_TASK_INPUT", "Invalid worker ID.");
-    if (!Number.isInteger(leaseMs) || leaseMs < 1 || leaseMs > 10_000) throw error("OS_TASK_INPUT", "Invalid lease duration.");
+    if (!Number.isInteger(leaseMs) || leaseMs < 1 || leaseMs > MAX_PREVIEW_LEASE_MS) throw error("OS_TASK_INPUT", "Invalid lease duration.");
     now(at + leaseMs);
     return modify(root, tasks => {
         for (const row of tasks) {
@@ -196,8 +196,8 @@ function leased(root, id, token, at, operation) {
 }
 
 function heartbeat(root, id, token, at = Date.now()) {
-    now(at + DEFAULT_LEASE_MS);
-    return leased(root, id, token, at, row => { row.lease.until = at + DEFAULT_LEASE_MS; });
+    now(at + MAX_PREVIEW_LEASE_MS);
+    return leased(root, id, token, at, row => { row.lease.until = at + MAX_PREVIEW_LEASE_MS; });
 }
 
 function checkpoint(root, id, token, proof, at = Date.now()) {

@@ -1,5 +1,7 @@
 "use strict";
 
+const { config: settings } = require("../../../agent");
+
 /* Process-local, allowlisted counters only. This is not an event bus, log,
    durable receipt, scheduler or externally reachable diagnostics endpoint. */
 const MAX_COUNT = Number.MAX_SAFE_INTEGER;
@@ -9,7 +11,7 @@ let dropped = 0;
 
 function observe(shared, outcome) {
     try {
-        if (process.env.AGENT_OS_OBSERVE_PROJECT_ADMISSION !== "1" || !outcomes.includes(outcome)) return;
+        if (settings.get("AGENT_OS_OBSERVE_PROJECT_ADMISSION") !== "1" || !outcomes.includes(outcome)) return;
         const key = shared.state;
         let counts = observations.get(key);
         if (!counts) {
@@ -24,7 +26,7 @@ function observe(shared, outcome) {
 }
 
 function snapshot(state) {
-    if (process.env.AGENT_OS_OBSERVE_PROJECT_ADMISSION !== "1") return null;
+    if (settings.get("AGENT_OS_OBSERVE_PROJECT_ADMISSION") !== "1") return null;
     return Object.freeze({ schemaVersion: 1, source: "console-project-admission", dropped, counts: Object.freeze({
         ...Object.fromEntries(outcomes.map(name => [name, 0])), ...observations.get(state)
     }) });
