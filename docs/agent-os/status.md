@@ -57,7 +57,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | OPS-704 | Partial | Checksummed private backup, fresh restore, and rejection of partial restores for preview catalog, validation queue and Notes, fixture-tested; not product settings/projects or encrypted backup. |
 | OPS-705 | Partial | Preview caps and timeout plus measured local 16-job corpus; no reference VPS benchmark, child peak measurement or cross-platform resource enforcement. |
 | OPS-706 | Partial | Strict input and scoped admin API denials, no new executable app authority or capabilities; production security gates not represented as passed. |
-| OPS-707 | Partial | Preview baseline, dev/ops and sample guide; no production Windows/deployment/runtime onboarding. |
+| OPS-707 | Partial | Preview baseline, dev/ops, sample guide, and staging/rollback checklist; no production Windows/deployment/runtime onboarding. |
 | QA-001 | Partial | Targeted baseline and branch tests; full candidate CI and release gates unrun. |
 | QA-002 | Partial | Live cards and Notes endpoints, scope denial, optimistic-write tests and stable inventory; generic app/workspace API not implemented. |
 | QA-003 | Partial | Local preview migration, subprocess recovery and backup tests; production persistence and full crash coverage open. |
@@ -68,8 +68,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 
 ## Local candidate evidence
 
-- Linux / Node 22.24.0: `npm run check`, `npm run build`, and `npm run lint` passed. Under the repository's loopback-only test namespace, 16 contract files, seven CI-check files, 14 persistence files, the events file, and three targeted web route files passed. These counts refer to files reported by the repository runner, not assertion totals.
-- The same 16 contract files also passed on official Linux Node 20 and Node 24 binaries, with the downloads checked against the Node distribution checksums. This did not exercise the full suite on those versions.
+- Earlier local checkpoints passed the Linux contract group with Node 20.20.2, 22.24.0 and 24.24.0 using the repository's loopback-only test namespace and official checksum-checked binaries. Node 22 also passed CI checks, persistence, runs, events, five direct web suites and all 31 UI files after an in-window Notes confirmation replaced the browser confirm call. See the handoff evidence for counts on the exact candidate; a checkpoint does not prove subsequent changes.
 - Real headless Chrome at desktop and phone sizes passed sign-in and scoped visibility, card installation/launch, Notes saves and unsaved-state protection, legacy widget text and on-demand loopback data, separate project activity and file previews, window geometry, keyboard access, taskbar, pins, virtual desktops and same-tab restoration. The usual P0 Chrome job is wired to run the new spot check when the branch reaches CI; no remote job was run for this branch.
 - The headless CLI process starts, serves health, reads a persisted card, stops, and starts again against the same throwaway fixtures. Two competing subprocesses did not claim the same task; after they were stopped, an expired validation lease was recovered. The separate Worker crash test did not mark the job complete. This is not systemd, Windows, a production database or unrestricted agent dispatch evidence.
 
