@@ -18,6 +18,7 @@ const fs = require("fs");
 const http = require("http");
 const os = require("os");
 const path = require("path");
+const { spawnSync } = require("node:child_process");
 const REPO = path.resolve(__dirname, "..", "..");
 const OUT = path.join(REPO, "docs", "audit-evidence", "ui", "perf-spot.json");
 const { removeTempDirs } = require(path.join(REPO, "test", "helpers", "cleanup"));
@@ -67,9 +68,7 @@ async function main() {
   const runtime = require(path.join(REPO, "agent", "agent.js"));
   const { createServer } = require(path.join(REPO, "web", "server.js"));
   const web = createServer(runtime, { token: TOKEN, apiRateLimit: 100000 });
-  const addr = await web.listen(0, "127.0.0.1"); const B = "http://127.0.0.1:" + addr.port;
-  const cookie = await consoleCookie(B, TOKEN);
-  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"] });
+  let browser, B, cookie;
   const out = { bar: BAR, chrome: exe, emulation: "moto-g-power/4x-cpu/slow4g", pages: {} };
   /* one cold load of one page in a fresh tab: its numbers */
   async function measureOnce(u) {
@@ -152,6 +151,21 @@ async function main() {
     return res;
   }
   try {
+    const addr = await web.listen(0, "127.0.0.1"); B = "http://127.0.0.1:" + addr.port;
+    cookie = await consoleCookie(B, TOKEN);
+    try {
+      browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"] });
+    } catch (error) {
+      let puppeteerVersion = "unknown";
+      try { puppeteerVersion = require("puppeteer-core/package.json").version; }
+      catch (versionError) { console.error(`Could not read Puppeteer version (${versionError.code || versionError.name})`); }
+      const probe = spawnSync(exe, ["--version"], { timeout: 2000, maxBuffer: 4096, encoding: "utf8", windowsHide: true });
+      const version = String(probe.stdout || "").trim().replace(/[\r\n]+/g, " ").slice(0, 120);
+      const diagnostic = String(probe.stderr || "").trim().replace(/[\r\n]+/g, " ").slice(0, 200);
+      console.error(`Chrome launch failed (${path.basename(exe)}; ${version || "version unavailable"}; Puppeteer ${puppeteerVersion}; version probe ${probe.error?.code || probe.status}${diagnostic ? `; probe stderr: ${diagnostic}` : ""})`);
+      const launchDetail = String(error.message || error.name).replace(/[\r\n]+/g, " ").slice(0, 600);
+      throw new Error(`Chrome did not start: ${launchDetail}`);
+    }
     for (const [name, u] of PAGES) {
       /* Median of RUNS cold loads: on a shared CI vCPU a single load's
          FCP/LCP swings by ~1 s run to run (Home LCP 2080 / 2688 / 2936 ms
@@ -172,10 +186,11 @@ async function main() {
       };
     }
   } finally {
-    await browser.close();
+    if (browser) await settle(browser.close());
     await settle(web.close());
-    model.close();
-    removeTempDirs(WS, DH);
+    model.closeAllConnections?.();
+    await new Promise(resolve => model.close(resolve));
+    await removeTempDirs(runtime, WS, DH);
   }
   const meets = p => !!(p.pass && p.pass.lcp && p.pass.cls && (p.pass.inp !== false));
   for (const p of Object.values(out.pages)) p.meetsBar = meets(p);

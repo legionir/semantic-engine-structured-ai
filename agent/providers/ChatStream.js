@@ -318,11 +318,16 @@ function streamSession(deps, { agent, role, provider = null, model = null }, req
         const guards = { text: new RepetitionGuard(), reasoning: new RepetitionGuard(), call: new RepetitionGuard() };
         const push = deltas.push;
         deltas.push = delta => {
+            if (watchdog.signal.aborted) throw watchdog.signal.reason;
             push(delta);
             const loop = guards.text.push(delta.text) ||
                 (guards.reasoning.push(delta.reasoning) || "").replace(/\)$/, ") in its reasoning") ||
-                (guards.call.push(delta.call) || "").replace(/\)$/, ") in a tool call");
-            if (loop) watchdog.trip(`${loop} (MODEL_REPETITION_GUARD)`, "repetition");
+                (guards.call.push(delta.call) ? "the model was stuck repeating the same text in a tool call" : "");
+            if (loop) {
+                watchdog.trip(`${loop} (MODEL_REPETITION_GUARD)`, "repetition");
+                // Stop consuming immediately rather than waiting for transport cancellation.
+                throw watchdog.signal.reason;
+            }
         };
     }
 
@@ -339,12 +344,15 @@ function streamSession(deps, { agent, role, provider = null, model = null }, req
         /* the OpenAI-compatible body; usage is asked for so cost still counts */
         body: sent => (streaming ? { ...sent, stream: true, stream_options: { include_usage: true } } : sent),
 
-        /* for the router's providers, whose deltas are { type, text } */
+        /* Guard routed tool arguments too, without emitting them to the console. */
         providerDelta: streaming
             ? delta => {
                 watchdog.touch();
                 if (delta.type === "text" && delta.text) deltas.push({ text: delta.text });
                 if (delta.type === "reasoning" && delta.text) deltas.push({ reasoning: delta.text });
+                if (delta.type === "tool_call" && typeof delta.arguments === "string" && delta.arguments) {
+                    deltas.push({ call: delta.arguments });
+                }
             }
             : undefined,
 

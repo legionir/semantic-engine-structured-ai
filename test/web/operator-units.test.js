@@ -262,7 +262,7 @@ async function fileManagerTests() {
         await rejects(files.upload("src", Readable.from([Buffer.from("x")]), { overwrite: true }), 400, /Not a regular file/);
         await rejects(files.upload(".", Readable.from([Buffer.from("x")])), 400);
         if (linked) {
-            await rejects(files.upload("inside.js", Readable.from([Buffer.from("x")]), { overwrite: true }), 400, /symlink/);
+            await rejects(files.upload("inside.js", Readable.from([Buffer.from("x")]), { overwrite: true }), 400, /symlink/i);
         }
         await files.remove("uploads", true);
     });
@@ -460,16 +460,27 @@ async function terminalTests() {
     await test("the real backend available here runs a command", async () => {
         const terminals = new TerminalSessions({ cwd: ROOT });
         const session = terminals.create({ cols: 80, rows: 24 });
-        const marker = "OPERATOR_UNITS_OK";
-        const command = process.platform === "win32" ? `echo ${marker}_%OS%\r` : `echo ${marker}_$((6*7))\r`;
-        await sleep(300);
-        terminals.write(session.id, command);
-        const expected = process.platform === "win32" ? `${marker}_Windows_NT` : `${marker}_42`;
-        for (let waited = 0; waited < 8000 && !terminals.get(session.id).scrollback.includes(expected); waited += 50) await sleep(50);
-        assert.ok(terminals.get(session.id).scrollback.includes(expected), `${terminals.mode()}: ${JSON.stringify(terminals.get(session.id).scrollback.slice(-400))}`);
-        terminals.kill(session.id);
-        for (let waited = 0; waited < 4000 && terminals.get(session.id); waited += 50) await sleep(50);
-        assert.equal(terminals.get(session.id), null, `${terminals.mode()} shell ended by kill()`);
+        // The command's echo cannot match the output, and no ambient OS
+        // variable is needed in the isolated environment.
+        const command = `node -p "'OPERATOR_' + 'UNITS_OK_' + (6 * 7)"\r`;
+        const expected = "OPERATOR_UNITS_OK_42";
+        let ended = false;
+        try {
+            await sleep(300);
+            terminals.write(session.id, command);
+            for (let waited = 0; waited < 8000 && !terminals.get(session.id)?.scrollback.includes(expected); waited += 50) await sleep(50);
+            const output = terminals.get(session.id)?.scrollback || "";
+            assert.ok(output.includes(expected), `${terminals.mode()}: ${JSON.stringify(output.slice(-400))}`);
+        } finally {
+            terminals.kill(session.id);
+            try {
+                for (let waited = 0; waited < 4000 && terminals.get(session.id); waited += 50) await sleep(50);
+                ended = terminals.get(session.id) === null;
+            } finally {
+                terminals.shutdown();
+            }
+        }
+        assert.equal(ended, true, `${terminals.mode()} shell ended by kill()`);
     });
 }
 

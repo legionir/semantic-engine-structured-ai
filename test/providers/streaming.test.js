@@ -68,7 +68,7 @@ async function main() {
 
     const runtime = require(path.join(REPO, "agent", "agent.js"));
     const { createLlmCaller } = require(path.join(REPO, "agent", "discussion"));
-    const { readChatCompletion, StreamWatchdog, adaptiveIdleTimeout } = require(path.join(REPO, "agent", "providers", "ChatStream"));
+    const { readChatCompletion, StreamWatchdog, adaptiveIdleTimeout, streamSession } = require(path.join(REPO, "agent", "providers", "ChatStream"));
     const UsageRepository = require(path.join(REPO, "agent", "persistence", "UsageRepository"));
 
     let handler = null;
@@ -97,6 +97,32 @@ async function main() {
     s.set("MAX_REQUEST_RETRIES", 0);
     s.set("MODEL_FIRST_TOKEN_TIMEOUT_MS", 1200);
     s.set("MODEL_IDLE_TIMEOUT_MS", 1000);
+
+    async function withSettings(values, run) {
+        const previous = Object.keys(values).map(key => [key, s.get(key)]);
+        for (const [key, value] of Object.entries(values)) s.set(key, value);
+        try { return await run(); }
+        finally { for (const [key, value] of previous) s.set(key, value); }
+    }
+
+    // Record counts and transport state per response, never headers or text.
+    function recordAttempts(send) {
+        const attempts = [];
+        handler = (req, res) => {
+            const record = { path: new URL(req.url, base).pathname, chunks: 0, finished: false };
+            attempts.push(record);
+            res.once("finish", () => { record.finished = true; });
+            return send(res, () => record.chunks++);
+        };
+        return attempts;
+    }
+
+    function assertEarly(attempts, label) {
+        const detail = JSON.stringify(attempts);
+        assert.equal(attempts.length, 1, `${label}: expected one mock response; ${detail}`);
+        assert.ok(attempts[0].chunks > 0 && attempts[0].chunks < 512 && !attempts[0].finished,
+            `${label}: did not abandon the response early; ${detail}`);
+    }
 
     const live = [];
     const stored = [];
@@ -212,15 +238,14 @@ async function main() {
         /* the loop seen in the console: the closing of an action, over and over */
         const unit = ",\"version\\\":\\\"1.0\\\"}],\"\n\n    ";
         const pieces = [`{"version":"1.0","action":"tool_call","tool_calls":[{"id":"c1","name":"terminal_exec","arguments":{"command":"cd packages\\\\database`, ...Array(3000).fill(unit)];
-        for (const routed of [false, true]) {
-            if (routed) { s.set("AGENT_PROVIDER", "openai"); s.set("AGENT_API_KEY", "sk-test"); }
-            let chunks = 0;
-            handler = (req, res) => sse(res, { pieces, gapMs: 2, onChunk: () => chunks++ });
-            const failure = await runtime.runAgent({ task: "loop" }).then(() => null, error => error);
-            assert.match(String(failure?.message), /stuck repeating the same text .*times\) \(MODEL_REPETITION_GUARD\), after \d+ characters; the partial answer was discarded/);
-            assert.equal(failure.repetition, true, "the error says it was a loop, so the retry can say so");
-            assert.ok(chunks > 0 && chunks < 512, `stopped after ${chunks} chunks, well before the stream ends`);
-            if (routed) s.reset("AGENT_PROVIDER");
+        for (const provider of ["openai-compatible", "openai"]) {
+            await withSettings({ AGENT_PROVIDER: provider, AGENT_API_KEY: "sk-test", MAX_MALFORMED_RESPONSES: 0 }, async () => {
+                const attempts = recordAttempts((res, onChunk) => sse(res, { pieces, gapMs: 2, onChunk }));
+                const failure = await runtime.runAgent({ task: `loop ${provider}` }).then(() => null, error => error);
+                assert.match(String(failure?.message), /stuck repeating the same text .*times\) \(MODEL_REPETITION_GUARD\), after \d+ characters; the partial answer was discarded/, `${provider}: ${JSON.stringify(attempts)}`);
+                assert.equal(failure.repetition, true, "the error says it was a loop, so the retry can say so");
+                assertEarly(attempts, provider);
+            });
         }
         /* a loop with small variations between copies (the tab-separated lines) */
         const varied = Array.from({ length: 60 }, (_, i) => (i % 5 === 0 ? ',"version"\t,"version"\t,"version"' : ',"version\\":\\"1.0\\"}],"')).join("\n\n    ") + "\n";
@@ -260,13 +285,36 @@ async function main() {
             ["in its reasoning", () => ({ reasoning_content: "I will check the file again and then " })],
             ["in a tool call", index => ({ tool_calls: [{ index: 0, ...(index === 0 ? { id: "c1", type: "function", function: { name: "fs_read", arguments: "{\"path\":\"" } } : { function: { arguments: "a/b/c\\\\d/" } }) }] })]
         ];
-        for (const [where, delta] of cases) {
-            let chunks = 0;
-            handler = (req, res) => stream(res, delta, () => chunks++);
-            const failure = await runtime.runAgent({ task: `loop ${where}` }).then(() => null, error => error);
-            assert.match(String(failure?.message), new RegExp(`stuck repeating the same text .*times\\) ${where} \\(MODEL_REPETITION_GUARD\\)`), where);
-            assert.equal(failure.repetition, true);
-            assert.ok(chunks > 0 && chunks < 512, `${where}: stopped after ${chunks} chunks, well before the stream ends`);
+        for (const provider of ["openai-compatible", "openai"]) {
+            await withSettings({ AGENT_PROVIDER: provider, AGENT_API_KEY: "sk-test", MAX_MALFORMED_RESPONSES: 0 }, async () => {
+                for (const [where, delta] of cases) {
+                    const label = `${provider} ${where}`;
+                    const attempts = recordAttempts((res, onChunk) => stream(res, delta, onChunk));
+                    const failure = await runtime.runAgent({ task: `loop ${label}` }).then(() => null, error => error);
+                    assert.ok(String(failure?.message).includes(`${where} (MODEL_REPETITION_GUARD)`),
+                        `${label}: expected repetition rejection; ${JSON.stringify(attempts)}`);
+                    assert.equal(failure.repetition, true);
+                    assertEarly(attempts, label);
+                }
+            });
+        }
+    });
+
+    await test("routed argument fragments trip the guard without publishing argument content", async () => {
+        const deltas = [];
+        const controller = new AbortController();
+        const live = streamSession({ settings: s, events: { emit: (name, value) => deltas.push([name, value]) } }, {}, { signal: controller.signal });
+        try {
+            assert.throws(() => {
+                for (let i = 0; i < 160; i++) live.providerDelta({ type: "tool_call", arguments: "fixture word " });
+            }, /MODEL_REPETITION_GUARD/);
+            assert.equal(live.signal.aborted, true);
+            assert.match(live.abortReason(), /in a tool call \(MODEL_REPETITION_GUARD\)/);
+            assert.ok(!live.abortReason().includes("fixture word"));
+            live.deltas.flush();
+            assert.deepEqual(deltas, []);
+        } finally {
+            live.watchdog.stop();
         }
     });
 
@@ -294,20 +342,22 @@ async function main() {
     });
 
     await test("routed providers (AGENT_PROVIDER) stream with the same clocks", async () => {
-        s.set("AGENT_PROVIDER", "openai");
-        s.set("AGENT_API_KEY", "sk-test");
-        live.length = 0;
-        bodies.length = 0;
-        const pieces = Array.from({ length: 10 }, (_, index) => `r${index} `);
-        handler = (req, res) => sse(res, { pieces, gapMs: 200, firstMs: 900 });
-        const action = await runtime.runAgent({ task: "routed" });
-        assert.equal(action.error, null, JSON.stringify(action.error));
-        assert.equal(bodies[0].body.stream, true);
-        assert.equal(live.filter(event => event.type === "model:delta").map(event => event.text).join(""), pieces.join(""));
+        await withSettings({ AGENT_PROVIDER: "openai", AGENT_API_KEY: "sk-test" }, async () => {
+            live.length = 0;
+            bodies.length = 0;
+            const pieces = Array.from({ length: 10 }, (_, index) => `r${index} `);
+            handler = (req, res) => sse(res, { pieces, gapMs: 200, firstMs: 900 });
+            const action = await runtime.runAgent({ task: "routed" });
+            assert.equal(action.error, null, JSON.stringify(action.error));
+            assert.equal(bodies[0].body.stream, true);
+            assert.equal(live.filter(event => event.type === "model:delta").map(event => event.text).join(""), pieces.join(""));
 
-        handler = (req, res) => sse(res, { pieces: ["a ", "b "], gapMs: 50, stallAfter: 1 });
-        await assert.rejects(() => runtime.runAgent({ task: "routed stall" }), /MODEL_IDLE_TIMEOUT_MS/);
-        s.reset("AGENT_PROVIDER");
+            await withSettings({ ENDPOINT_MAIN_MODEL: "stub-routed-idle-isolated" }, async () => {
+                const attempts = recordAttempts((res, onChunk) => sse(res, { pieces: ["a ", "b "], gapMs: 50, stallAfter: 1, onChunk }));
+                await assert.rejects(() => runtime.runAgent({ task: "routed stall" }), /MODEL_IDLE_TIMEOUT_MS/);
+                assertEarly(attempts, "routed idle stall");
+            });
+        });
     });
 
     await test("routed streams carry reasoning to the console and into agent:thinking", async () => {
