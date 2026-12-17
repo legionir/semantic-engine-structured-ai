@@ -13,6 +13,7 @@ const ROUTES = Object.freeze([
     ["GET", "/api/events"],
     ["GET", "/api/state"],
     ["GET", "/api/agent-os/v1/cards"],
+    ["GET", "/api/agent-os/v1/system"],
     ["GET", "/api/agent-os/v1/notes"],
     ["PUT", "/api/agent-os/v1/notes"],
     ["GET", "/api/mcp"],

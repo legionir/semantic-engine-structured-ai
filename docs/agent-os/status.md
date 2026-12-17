@@ -45,10 +45,10 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | SYS-502 | Partial | Desktop Terminal app offers an admin-gated explicit project handoff to the unmodified Console terminal. Same permission, enable flag and sandbox; no embedded Terminal session. |
 | SYS-503 | Partial | Optional single operator Notes editor, bounded UTF-8, draft indicator, stale-write and close protection. Not an arbitrary/project file editor. |
 | SYS-504 | Partial | Read-only PNG/JPEG viewer and zoom under existing file authorization, with stream and dimension limits. No Audio/Video/PDF player or dedicated external app runtime. |
-| SYS-505 | Partial | Quick theme and a first-party read-only console health summary using existing scoped status. No project settings editor or per-Worker resource monitor. |
+| SYS-505 | Partial | Quick theme, scoped console health, admin-only Core RSS/heap/uptime and allowlisted numeric global settings with actual provenance. No project settings editor or per-Worker resource monitor. |
 | PRJ-601 | Partial | Projects from the authorized list open desktop windows, with in-memory pins only; no persisted private project shortcuts or deleted shortcut handling. Existing auth has no stable user identity for private server-side storage. |
 | PRJ-602 | Partial | Independent per-project windows link to the preserved Console and load their own Recent activity, Files preview, agent directory and saved sessions. No full Workspace app or write controls. |
-| PRJ-603 | Open | No layered system/global/project/session settings resolver or new secret policy. |
+| PRJ-603 | Partial | Admin diagnostics expose three existing numeric settings with actual source (`default`, `environment`, `override`). No new project/session precedence or secret handling policy. |
 | PRJ-604 | Partial | Read-only per-project activity labels, queue/run counts, agent names and saved sessions, plus bounded admin-only memory category counts. No memory item/task record editing or per-project memory resource measurement. |
 | DEV-601 | Partial | Existing Developer tools retained; read-only per-project branch and agent listings. No individual Git/API/Database/Tests/Docs packages. |
 | OPS-701 | Partial | Existing headless service assets preserved. Linux real CLI start, stop, start, health and card data were fixture-tested. Optional systemd Worker unit syntax-checked; no real service-manager reboot, clean distribution matrix or production health integration. |
@@ -63,7 +63,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | QA-003 | Partial | Local preview migration, subprocess recovery and backup tests; production persistence and full crash coverage open. |
 | QA-004 | Partial | Benign direct auth/capability-denial fixtures and no arbitrary code or client-directed paths; no deployment security claim. |
 | QA-005 | Partial | Real Chrome wide and phone smoke, geometry, keyboard, auth, search, card rendering, Notes, existing widgets and project previews; no claim of full accessibility, perf or complete UI acceptance. |
-| QA-006 | Partial | Linux contract suite passed on Node 20, 22 and 24. Windows, Docker and the full CI matrix are still unverified for the candidate. |
+| QA-006 | Partial | Linux contract suite tested across Node 20, 22 and 24. Windows, Docker and the full CI matrix are still unverified for the candidate. |
 | QA-007 | Partial | Preview contract and runbook updated; documentation for unimplemented product scope remains open. |
 
 ## Local candidate evidence

@@ -70,6 +70,9 @@
 .os-widget-list article button { padding-inline: var(--sp-2); }
 .os-widget-list dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .os-widget-list dd { margin: 0; overflow-wrap: anywhere; }
+.os-system-details { margin-top: var(--sp-3); }
+.os-system-details li { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
+.os-system-details button { padding-inline: var(--sp-2); }
 .os-notes { display: grid; gap: var(--sp-2); }
 .os-notes label { font-size: var(--fs-sm); }
 .os-notes textarea { min-height: 105px; min-width: 0; width: 100%; color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); padding: var(--sp-2); resize: vertical; }

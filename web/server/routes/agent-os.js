@@ -4,6 +4,7 @@ const path = require("path");
 const core = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBytes } = require("../RequestBody");
+const systemSettingKeys = ["MAX_ITERATIONS", "MAX_RUN_MS", "RUN_HISTORY_LIMIT"];
 const maxNotesRequest = 100 * 1024;
 
 function pageNumber(params, key, fallback, min, max) {
@@ -47,16 +48,31 @@ async function notesResponse(root, req, res, reply) {
     }
 }
 
-module.exports = async function agentOsRoutes(_ctx, request) {
+function systemSnapshot(settings) {
+    const settingsRows = systemSettingKeys.flatMap(key => {
+        const definition = settings.definitionOf(key);
+        if (definition.secret || definition.type !== "number" || definition.format) return [];
+        const { value, source } = settings.describe(definition);
+        if (!Number.isFinite(value) || !["default", "environment", "override"].includes(source)) return [];
+        return [{ key, value, source }];
+    });
+    const { rss, heapUsed } = process.memoryUsage();
+    return { schemaVersion: 1, settings: settingsRows, core: { rssBytes: rss, heapUsedBytes: heapUsed, uptimeSeconds: Math.floor(process.uptime()) } };
+}
+
+module.exports = async function agentOsRoutes(ctx, request) {
     const { pathname, req, res, claims, url } = request;
     const isNotes = pathname === "/api/agent-os/v1/notes" && ["GET", "PUT"].includes(req.method);
     const isCards = pathname === "/api/agent-os/v1/cards" && req.method === "GET";
-    if (!isCards && !isNotes) return false;
+    const isSystem = pathname === "/api/agent-os/v1/system" && req.method === "GET";
+    if (!isCards && !isNotes && !isSystem) return false;
     const reply = (status, code, error) => sendJson(res, status, { schemaVersion: 1, code, error });
     if (!core.ConsoleAuth.authorizeAdmin(claims).ok) {
-        reply(403, isNotes ? "OS_NOTES_FORBIDDEN" : "OS_CATALOG_FORBIDDEN", "An admin console session is required.");
+        const code = isSystem ? "OS_SYSTEM_FORBIDDEN" : isNotes ? "OS_NOTES_FORBIDDEN" : "OS_CATALOG_FORBIDDEN";
+        reply(403, code, "An admin console session is required.");
         return true;
     }
+    if (isSystem) { sendJson(res, 200, systemSnapshot(ctx.runtime.settings)); return true; }
     const root = process.env.AGENT_OS_DECLARATIVE_CATALOG;
     if (!root || !path.isAbsolute(root)) {
         reply(404, isNotes ? "OS_NOTES_DISABLED" : "OS_CATALOG_DISABLED", "This Agent OS feature is disabled.");

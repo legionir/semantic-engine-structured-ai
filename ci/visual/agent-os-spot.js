@@ -91,6 +91,9 @@ async function desktop(browser, base, width, height, image) {
     await page.click('[aria-label="Close Notifications"]');
     await page.click("#os-apps button:nth-child(5)");
     await page.waitForFunction(() => document.querySelector(".os-window.is-active [role='status']")?.textContent.startsWith("Health:"));
+    await page.click(".os-system-details summary");
+    await page.waitForFunction(() => document.querySelector(".os-system-details [role='status']")?.textContent.includes("admin console session"));
+    assert.equal(await page.$(".os-system-details li"), null);
     await page.click('[aria-label="Close System"]');
     await page.click("#os-apps button:last-child");
     await page.waitForFunction(() => document.querySelector(".os-terminal-link [role='status']")?.textContent.includes("unavailable for this session"));
@@ -202,6 +205,12 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.click("#os-cards button:nth-child(3)");
         assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), provider.view.body);
         await page.click('[aria-label="Close Service Card"]');
+        await page.click("#os-apps button:nth-child(5)");
+        await page.click(".os-system-details summary");
+        await page.waitForFunction(() => [...document.querySelectorAll(".os-system-details li")].some(row => row.textContent.startsWith("MAX_ITERATIONS:")));
+        assert.match(await page.$eval(".os-system-details [role='status']", node => node.textContent), /Current web server process:.* RSS.*Worker metrics are not included/);
+        if (image) await page.screenshot({ path: path.join(path.dirname(image), "agent-os-system.png"), fullPage: true });
+        await page.click('[aria-label="Close System"]');
         const terminalPosts = [];
         page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname.startsWith("/api/terminal")) terminalPosts.push(request.url()); });
         await page.waitForSelector("#os-projects button");

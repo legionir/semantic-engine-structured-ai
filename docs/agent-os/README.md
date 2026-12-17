@@ -26,7 +26,7 @@ The **Widgets** window adapts the existing dashboard store without moving or edi
 
 The **Notifications** window reads recent events for one selected accessible project, deduplicates matching recent entries, and links to that project. This is a read-only view of the existing event snapshot; it does not subscribe, acknowledge approvals, or retain new history.
 
-The **System** window shows a read-only console health summary for the current session's visible projects. It does not show internal paths, tokens, or configuration values, or change system settings.
+The **System** window shows a read-only console health summary for the current session's visible projects. The admin-only **Global settings and Core process** section fetches a point-in-time snapshot on request. It shows web-server process RSS, used heap and uptime, plus three numeric settings (`MAX_ITERATIONS`, `MAX_RUN_MS`, `RUN_HISTORY_LIMIT`) from the current runtime store. Actual sources are System default, Environment, or Console override, in increasing precedence. This is a read-only global view: it does not show secret or path values, include Worker measurements, change settings, or invent project/session overrides.
 
 The **Terminal** app is a handoff to the existing Console terminal. It checks the original admin control and enable flag, then lets an authorized operator choose the project. Merely opening the Desktop app does not start or attach a shell. Following **Open terminal in Console** runs the same first-party Console behavior as its existing Terminal button, which can start a shell under its original controls.
 

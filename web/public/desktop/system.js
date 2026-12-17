@@ -1,6 +1,55 @@
 import { apiFetch } from "../app/auth-transport.js";
 
 const statusLabel = new Map([["ok", "OK"], ["degraded", "Degraded"], ["down", "Unavailable"]]);
+const provenance = new Map([["default", "System default"], ["environment", "Environment"], ["override", "Console override"]]);
+const mib = bytes => `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+
+function detailsPane(pane) {
+    const details = document.createElement("details");
+    details.className = "os-system-details";
+    const heading = document.createElement("summary");
+    heading.textContent = "Global settings and Core process";
+    const result = document.createElement("p");
+    result.setAttribute("role", "status");
+    const rows = document.createElement("ul");
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.textContent = "Refresh Core snapshot";
+    refresh.hidden = true;
+    details.append(heading, result, rows, refresh);
+    pane.append(details);
+    async function load() {
+        if (!details.open || refresh.disabled) return;
+        refresh.disabled = true;
+        rows.replaceChildren();
+        result.textContent = "Loading Core snapshot…";
+        try {
+            const response = await apiFetch("/api/agent-os/v1/system", { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000) });
+            if (response.status === 403) {
+                result.textContent = "Core details require an admin console session.";
+                refresh.hidden = true;
+                return;
+            }
+            if (!response.ok) throw new Error("Core snapshot unavailable");
+            const { settings, core } = await response.json();
+            result.textContent = `Current web server process: ${mib(core.rssBytes)} RSS, ${mib(core.heapUsedBytes)} heap in use, uptime ${core.uptimeSeconds} s. Worker metrics are not included.`;
+            for (const setting of settings) {
+                const row = document.createElement("li");
+                row.textContent = `${setting.key}: ${setting.value} (${provenance.get(setting.source) || "Unknown source"})`;
+                rows.append(row);
+            }
+            refresh.hidden = false;
+        } catch {
+            result.textContent = "Core details are unavailable.";
+            refresh.hidden = false;
+        } finally {
+            refresh.disabled = false;
+        }
+    }
+    details.addEventListener("toggle", load);
+    refresh.addEventListener("click", load);
+}
+
 const count = (counts, key) => Number.isSafeInteger(counts?.[key]) && counts[key] >= 0 ? counts[key] : 0;
 
 export function systemPane(pane) {
@@ -10,11 +59,12 @@ export function systemPane(pane) {
     refresh.type = "button";
     refresh.textContent = "Refresh health";
     const settings = document.createElement("p");
-    settings.textContent = "Theme is a browser preference. Use Theme at the top of the Desktop to change it. Server and project settings remain in the existing console.";
+    settings.textContent = "Change theme from the Desktop bar. To edit settings, use the existing Console.";
     const link = document.createElement("a");
     link.href = "/console";
     link.textContent = "Open console";
     pane.append(summary, refresh, settings, link);
+    detailsPane(pane);
     async function load() {
         refresh.disabled = true;
         summary.textContent = "Loading console health…";
