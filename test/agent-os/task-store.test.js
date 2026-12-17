@@ -8,6 +8,7 @@ const { fork, spawn, spawnSync } = require("child_process");
 const { once } = require("events");
 const { waitFor } = require("../helpers/wait-for");
 const queue = require("../../agent/os/TaskStore");
+const { nextDelay } = require("../../agent/os/QueueWake");
 const { activeAttempt, digestManifest } = require("../../agent/os/TaskHistory");
 const { workOnce } = require("../../agent/os/TaskRunner");
 const backup = require("../../agent/os/Backup");
@@ -352,6 +353,35 @@ test("a local event moves a future task earlier once without bypassing backoff",
     assert.equal(queue.finish(root, id, claimed.lease.token, false, 22), true);
     assert.equal(queue.requestWake(root, id, "evt-44", 23), false);
     assert.equal(queue.claim(root, { worker, at: 23 }), null);
+}));
+
+test("wake planning with a fake clock keeps held, ready, event, lease and retry decisions distinct", () => scratch(root => {
+    const held = queue.enqueue(root, manifest, { at: 10, holdForReview: true });
+    const wake = () => queue.nextWake(root);
+    assert.deepEqual(wake(), { at: null, taskId: null, wakeId: null, reason: "held" });
+    assert.equal(nextDelay(wake(), 10), 5000);
+    assert.equal(queue.requestWake(root, held, "held-event", 11), false);
+    const due = queue.enqueue(root, manifest, { at: 10, readyAt: 9000, retryPolicy: { baseMs: 4000, maxMs: 4000 } });
+    assert.deepEqual(wake(), { at: 9000, taskId: due, wakeId: due, reason: "ready-at" });
+    assert.equal(nextDelay(wake(), 11), 2500);
+    assert.equal(nextDelay(wake(), 8700), 300);
+    assert.equal(nextDelay(wake(), 9001), 80);
+    assert.equal(queue.claim(root, { at: 8999, worker }), null);
+    assert.equal(queue.requestWake(root, due, "about-to-start", 100), true);
+    const file = path.join(root, "tasks.json");
+    const saved = fs.readFileSync(file, "utf8");
+    assert.equal(queue.requestWake(root, due, "about-to-start", 99), false);
+    assert.equal(fs.readFileSync(file, "utf8"), saved);
+    assert.deepEqual(wake(), { at: 100, taskId: due, wakeId: "about-to-start", reason: "operator-event" });
+    const attempt = activeAttempt(queue.claim(root, { worker, at: 100, leaseMs: 200 }));
+    assert.deepEqual(wake(), { at: 300, taskId: due, wakeId: attempt.id, reason: "lease-expiry" });
+    assert.equal(nextDelay(wake(), 110), 190);
+    assert.equal(queue.claim(root, { worker, at: 300 }), null);
+    assert.deepEqual(wake(), { at: 4300, taskId: due, wakeId: attempt.id, reason: "retry-or-resume" });
+    assert.equal(nextDelay(wake(), 300), 4000);
+    assert.equal(queue.requestWake(root, due, "skip-retry", 301), false);
+    assert.equal(queue.claim(root, { worker, at: 4299 }), null);
+    assert.equal(queue.claim(root, { worker, at: 4300 }).id, due);
 }));
 
 test("review-held validations require an explicit decision before becoming eligible", () => scratch(root => {

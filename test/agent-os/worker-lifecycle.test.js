@@ -81,8 +81,8 @@ test("a revoked lease fences a still-started child and ignores its otherwise val
     assert.deepEqual(row.attempts.map(attempt => [attempt.outcome, attempt.checkpoint]), [["paused", null]]);
 }));
 
-async function withDaemon(root, run) {
-    const worker = spawn(process.execPath, [cli, root, "worker"], { stdio: ["ignore", "pipe", "pipe"] });
+async function withDaemon(root, run, prelude = []) {
+    const worker = spawn(process.execPath, [...prelude, cli, root, "worker"], { stdio: ["ignore", "pipe", "pipe"] });
     const closed = once(worker, "close");
     let log = "";
     const output = bytes => { log = (log + bytes).slice(-4096); };
@@ -131,4 +131,26 @@ test("the standalone worker stops and restarts independently while Core stays av
         assert.equal(find(initial).attempts.length, 2, "restart did not replay completed work");
         await health();
     } finally { await core.close(); delete process.env.AGENT_OS_DECLARATIVE_CATALOG; }
+}));
+
+// Force the documented fallback before loading the real CLI daemon, without
+// changing the installed CLI or allowing any untrusted handler/task type.
+const withoutWatcher = ["--require", path.join(__dirname, "fixtures", "worker-fallback-clock.js")];
+
+test("a scheduled validation survives Worker restart without a file watcher", () => scratch(async root => {
+    const time = path.join(root, "test-clock");
+    const id = queue.enqueue(root, manifest, { at: 100, readyAt: 3000 });
+    fs.writeFileSync(time, "100");
+    const find = () => queue.list(root)[0];
+    await withDaemon(root, async () => {
+        assert.equal(find().id, id);
+        assert.equal(find().attempt, 0);
+    }, withoutWatcher);
+    assert.equal(find().attempt, 0);
+    fs.writeFileSync(time, "3000");
+    await withDaemon(root, async () => {
+        await waitFor(() => find().status === "completed", { label: "stored wake survived restart and no file watcher", timeoutMs: 9000 });
+    }, withoutWatcher);
+    assert.equal(find().attempt, 1);
+    assert.ok(find().attempts[0].startedAt >= find().requestedReadyAt);
 }));

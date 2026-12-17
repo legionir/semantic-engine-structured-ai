@@ -7,6 +7,7 @@ const { ContractError, validate } = require("./Contracts");
 const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
 const history = require("./TaskHistory");
+const wakes = require("./QueueWake");
 const { requireReady, requireReadyAsync } = require("./StoreGuard");
 
 const MAX_BYTES = 1024 * 1024;
@@ -318,17 +319,11 @@ function requestWake(root, id, eventId, at = Date.now()) {
     });
 }
 
-function nextCheck(root) {
-    let next = Infinity;
-    for (const row of read(root).tasks) {
-        if (row.status === "queued") next = Math.min(next, row.readyAt);
-        if (row.status === "running") next = Math.min(next, row.lease.until);
-    }
-    return Number.isFinite(next) ? next : null;
-}
+function nextWake(root) { return wakes.nextWake(read(root).tasks); }
+function nextCheck(root) { return nextWake(root).at; }
 
 function list(root) {
     return read(root).tasks.map(({ manifest, lease, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
-module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, empty, enqueue, finish, heartbeat, list, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };
+module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, empty, enqueue, finish, heartbeat, list, nextWake, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };

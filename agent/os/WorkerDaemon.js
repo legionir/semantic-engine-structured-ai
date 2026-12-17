@@ -6,8 +6,7 @@ const queue = require("./TaskStore");
 const { workOnce } = require("./TaskRunner");
 const { requireReady } = require("./StoreGuard");
 
-const MIN_TICK_MS = 80;
-const MAX_TICK_MS = 5000;
+const { nextDelay, MIN_TICK_MS, IDLE_CHECK_MS } = require("./QueueWake");
 const MIN_LOCK_RETRY_MS = 350;
 
 // Only this trusted manifest validator can be dispatched. No tool name, executable,
@@ -19,6 +18,7 @@ function watchQueue(root, { onOutcome = () => {} } = {}) {
     let alarm = Infinity;
     let active = false;
     let stopping = false;
+    let retryAfter = 0;
     let watcher;
     let resolveStopped;
     let rejectStopped;
@@ -35,8 +35,9 @@ function watchQueue(root, { onOutcome = () => {} } = {}) {
 
     function arrange(since) {
         if (stopping) return;
-        const delay = Math.min(MAX_TICK_MS, Math.max(MIN_TICK_MS, since));
-        const next = Date.now() + delay;
+        const at = Date.now();
+        const delay = Math.min(IDLE_CHECK_MS, Math.max(MIN_TICK_MS, since, retryAfter - at));
+        const next = at + delay;
         if (timer && alarm <= next) return;
         clearTimeout(timer);
         alarm = next;
@@ -48,22 +49,25 @@ function watchQueue(root, { onOutcome = () => {} } = {}) {
         alarm = Infinity;
         if (stopping || active) return;
         active = true;
-        let nextDelay = MAX_TICK_MS;
+        let delay = IDLE_CHECK_MS;
         try {
-            let next = queue.nextCheck(root);
-            if (next !== null && next <= Date.now()) {
+            let wake = queue.nextWake(root);
+            if (wake.at !== null && wake.at <= Date.now()) {
                 const result = await workOnce(root);
                 if (result) onOutcome(result);
-                next = queue.nextCheck(root);
+                wake = queue.nextWake(root);
             }
-            if (next !== null) nextDelay = next - Date.now();
+            retryAfter = 0;
+            delay = nextDelay(wake, Date.now());
         } catch (error) {
-            if (error.code === "RUN_LOCKED") nextDelay = MIN_LOCK_RETRY_MS;
-            else stop(error);
+            if (error.code === "RUN_LOCKED") {
+                retryAfter = Date.now() + MIN_LOCK_RETRY_MS;
+                delay = MIN_LOCK_RETRY_MS;
+            } else stop(error);
         } finally {
             active = false;
             if (stopping) resolveStopped();
-            else arrange(nextDelay);
+            else arrange(delay);
         }
     }
 
