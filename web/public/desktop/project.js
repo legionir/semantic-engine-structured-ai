@@ -53,34 +53,12 @@ function section(parent, key, title) {
     return details;
 }
 
-export function projectPane(pane, app) {
-    const id = app.projectId;
+function activityControls(panel, id, signal) {
     const project = encodeURIComponent(id);
-    const dashboard = (tab = "overview") => `/projects/${project}?tab=${tab}`;
-    const consolePath = `/console?project=${project}`;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const workspace = document.createElement("section");
-    workspace.className = "os-project-workspace";
-    workspace.setAttribute("aria-label", `${app.title} workspace`);
-    pane.append(workspace);
-    const overview = add(workspace, "header", "");
-    add(overview, "h3", "Overview");
-    add(overview, "p", "Browse this project here, or open its full tools in Console.");
-    handoff(overview, "Open project console", consolePath);
-    handoff(overview, "Open overview in Console", dashboard());
-
-    const files = projectFiles(workspace, id);
-    projectDirectory(workspace, id, dashboard, signal);
-    const git = section(workspace, "git", "Git");
-    add(git, "p", app.branch ? `Branch at launch: ${app.branch}` : "No branch is available in this view.");
-    handoff(git, "Open this project in Console", consolePath);
-
-    const activityPanel = section(workspace, "activity", "Recent activity");
-    handoff(activityPanel, "Open events in Console", dashboard("events"));
-    const results = add(activityPanel, "div", "Open to load this project's activity.");
+    handoff(panel, "Open events in Console", `/projects/${project}?tab=events`);
+    const results = add(panel, "div", "Open to load this project's activity.");
     results.setAttribute("role", "status");
-    const reload = add(activityPanel, "button", "Refresh activity");
+    const reload = add(panel, "button", "Refresh activity");
     reload.type = "button";
     let loaded = false;
     let pending = false;
@@ -106,8 +84,50 @@ export function projectPane(pane, app) {
             reload.disabled = false;
         }
     }
-    activityPanel.addEventListener("toggle", () => { if (activityPanel.open && !loaded) update(); });
     reload.addEventListener("click", update);
+    if (panel.tagName === "DETAILS") {
+        panel.addEventListener("toggle", () => { if (panel.open && !loaded) update(); });
+    } else update();
+}
+
+export function projectActivityPane(pane, id) {
+    const controller = new AbortController();
+    const panel = add(pane, "section", "");
+    panel.className = "os-project-directory os-project-activity";
+    panel.setAttribute("aria-label", "Project activity");
+    activityControls(panel, id, controller.signal);
+    return { dispose: () => controller.abort() };
+}
+
+export function projectPane(pane, app, pinActivity) {
+    const id = app.projectId;
+    const project = encodeURIComponent(id);
+    const dashboard = (tab = "overview") => `/projects/${project}?tab=${tab}`;
+    const consolePath = `/console?project=${project}`;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const workspace = document.createElement("section");
+    workspace.className = "os-project-workspace";
+    workspace.setAttribute("aria-label", `${app.title} workspace`);
+    pane.append(workspace);
+    const overview = add(workspace, "header", "");
+    add(overview, "h3", "Overview");
+    add(overview, "p", "Browse this project here, or open its full tools in Console.");
+    handoff(overview, "Open project console", consolePath);
+    handoff(overview, "Open overview in Console", dashboard());
+
+    const files = projectFiles(workspace, id);
+    projectDirectory(workspace, id, dashboard, signal);
+    const git = section(workspace, "git", "Git");
+    add(git, "p", app.branch ? `Branch at launch: ${app.branch}` : "No branch is available in this view.");
+    handoff(git, "Open this project in Console", consolePath);
+
+    const activityPanel = section(workspace, "activity", "Recent activity");
+    const pin = add(activityPanel, "button", "Pin activity shortcut");
+    pin.type = "button";
+    pin.setAttribute("aria-label", `Pin ${app.title} activity`);
+    pin.addEventListener("click", () => pinActivity(pin));
+    activityControls(activityPanel, id, signal);
     projectMemory(workspace, id, dashboard("memory"), signal);
     const settings = section(workspace, "settings", "Settings");
     add(settings, "p", "The Console applies your existing project permissions to settings.");

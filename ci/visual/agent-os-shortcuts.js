@@ -77,4 +77,21 @@ async function checkShortcuts(browser, base, store, token, out, workspace) {
     await checkLauncher(browser, base, store, token, out, workspace.limited);
 }
 
-module.exports = { checkShortcuts };
+async function checkScopedActivityShortcut(page, base, ids, limited) {
+    await page.click(".os-project-activity summary");
+    await page.click('[aria-label="Pin Logbook activity"]');
+    const activityPin = '[aria-label="Open pinned Logbook activity"]';
+    await page.waitForSelector(activityPin);
+    await page.click(activityPin);
+    await page.waitForSelector('.os-window.is-active [aria-label="Close Logbook activity"]');
+    await page.waitForFunction(() => document.querySelector(".os-window.is-active .os-project-activity [role='status']")?.textContent.includes("queued"));
+    assert.equal(await page.$eval(".os-window.is-active a", link => link.getAttribute("href")), `/projects/${ids[0]}?tab=events`);
+    assert.equal((await fetch(`${base}/api/projects/${ids[1]}/desktop-summary`, { headers: { authorization: `Bearer ${limited}` } })).status, 403);
+    assert.equal(await page.evaluate(id => Object.values(sessionStorage).join(" ").includes(id), ids[0]), false);
+    await page.click(".os-window.is-active .os-pin-control");
+    assert.equal(await page.$(activityPin), null);
+    await page.click('[aria-label="Close Logbook activity"]');
+    await page.click(".os-project-activity summary");
+}
+
+module.exports = { checkShortcuts, checkScopedActivityShortcut };

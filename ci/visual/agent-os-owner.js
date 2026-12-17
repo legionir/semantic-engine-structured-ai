@@ -142,7 +142,7 @@ async function main([out]) {
             assert.equal(await page.$eval("#os-space", node => node.value), "space-2");
         } finally { await optedIn.close(); }
         await checkProjectPinRestart(browser, out);
-        console.log("Project shortcut: direct pin, removable independently of project, restored after a Core restart, and stale target safely refused.");
+        console.log("Project and Activity resource shortcuts: keyboard pin and reorder, independent removal, reload and Core restart, exact scope, stale targets refused.");
         if (process.env.AGENT_OS_OWNER_A11Y === "1") await ownerAccessibility(browser, app.base, out);
         console.log("Owner-only Desktop: password session, private save, existing draft retained, fresh browser restored exact geometry and ordered current/stale pins.");
     } finally {

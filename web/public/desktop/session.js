@@ -31,7 +31,7 @@ export function loadSession() {
 }
 
 export function saveSession({ spaces, selected, windows, pins }) {
-    // Entries re-identifiable as projects or installed cards are kept in memory only.
+    // Entries re-identifiable as projects, project resources or installed cards are kept in memory only.
     const preview = { schemaVersion: 1, spaces, selected, windows: windows.filter(row => known.has(row.id)), pins: pins.filter(id => allowedPins.has(id)) };
     try { globalThis.sessionStorage.setItem(key, JSON.stringify(preview)); } catch { /* browser storage can be unavailable */ }
 }

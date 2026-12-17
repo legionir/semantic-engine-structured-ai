@@ -60,7 +60,7 @@ async function ownerDesktop(runtime, request, reply) {
         if (req.method === "GET") {
             const data = store.read();
             const targets = new Set([...(data.layout?.pins || []), ...(data.layout?.windows.map(row => row.id) || [])]);
-            const projectIds = new Set([...targets].filter(id => id.startsWith("project:")).map(id => id.slice(8)));
+            const projectIds = new Set([...targets].map(store.projectIdForTarget).filter(Boolean));
             const projects = projectIds.size ? runtime.projects.registry().list().filter(record => projectIds.has(record.id)).map(({ id, name }) => ({ id, name })) : [];
             const packages = new Set([...targets].filter(id => id.startsWith("card:")).map(id => id.slice(5)));
             const catalogRoot = runtime.settings.get("AGENT_OS_DECLARATIVE_CATALOG");

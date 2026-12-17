@@ -12,7 +12,7 @@ const provider = require("../../docs/agent-os/example-service.json");
 const consumer = require("../../docs/agent-os/example-service-card.json");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
 const { wavFixture, checkAudio, checkVideo } = require("./agent-os-media");
-const { checkShortcuts } = require("./agent-os-shortcuts");
+const { checkShortcuts, checkScopedActivityShortcut } = require("./agent-os-shortcuts");
 const { checkEditor } = require("./agent-os-editor");
 const { seedValidation, checkValidation } = require("./agent-os-worker");
 const { terminalFixture, checkTerminalHandoff } = require("./agent-os-terminal");
@@ -148,6 +148,7 @@ async function desktop(browser, base, width, height, image) {
     await page.click(".os-project-memory summary");
     await page.waitForFunction(() => document.querySelector(".os-project-memory [role='status']")?.textContent.includes("unavailable for this session"));
     await page.click(".os-project-memory summary");
+    await checkScopedActivityShortcut(page, base, ids, limited);
     await page.$eval("#os-search", input => { input.value = ""; input.dispatchEvent(new InputEvent("input", { bubbles: true })); });
     await page.click("#os-apps button:first-child");
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 2);

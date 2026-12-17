@@ -2,7 +2,7 @@ import { apiFetch } from "../app/auth-transport.js";
 import { openWindow, restoreWindows, ownerSnapshot, applyOwnerSnapshot, addShortcut } from "./windows.js";
 import { installOwnerDesktop } from "./owner-desktop.js";
 import { OS } from "./sdk.js";
-import { projectPane } from "./project.js";
+import { projectPane, projectActivityPane } from "./project.js";
 import { notesPane } from "./notes.js";
 import { widgetsPane } from "./widgets.js";
 import { notificationsPane } from "./notifications.js";
@@ -13,6 +13,7 @@ const byId = id => document.getElementById(id);
 const status = byId("os-status");
 const shortcutStatus = byId("os-shortcut-status");
 const pendingProjectPins = new Set();
+const activityPrefix = "resource:project-activity:";
 const pendingCards = new Set();
 const query = byId("os-search");
 const builtIns = [
@@ -45,6 +46,10 @@ function projectEntry(project) {
         branch: typeof project.branch === "string" ? project.branch.slice(0, 100) : null };
 }
 
+function activityEntry(project) {
+    return { id: `${activityPrefix}${project.projectId}`, title: `${project.title} activity`, activityProjectId: project.projectId };
+}
+
 const cardReasons = new Map([["disabled", "disabled"], ["access-required", "access required"],
     ["service-unavailable", "service unavailable"]]);
 
@@ -65,14 +70,17 @@ async function currentCard(id) {
 
 function windowEntry(entry) {
     const cardId = entry.id.startsWith("card:") ? entry.id.slice(5) : null;
-    const lookup = entry.projectId ? async () => {
-        const response = await apiFetch(`/api/projects/${encodeURIComponent(entry.projectId)}`, {
+    const projectId = entry.projectId ?? entry.activityProjectId;
+    const lookup = projectId ? async () => {
+        const response = await apiFetch(`/api/projects/${encodeURIComponent(projectId)}`, {
             cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000)
         });
         if ([401, 403, 404].includes(response.status)) return null;
         if (!response.ok) throw new Error("Project unavailable");
         const { project } = await response.json();
-        return project?.id === entry.projectId ? windowEntry(projectEntry(project)) : null;
+        if (project?.id !== projectId) return null;
+        const current = projectEntry(project);
+        return windowEntry(entry.activityProjectId ? activityEntry(current) : current);
     } : cardId ? async () => {
         const current = await currentCard(cardId);
         return current && !current.disabled ? windowEntry(current) : null;
@@ -106,7 +114,8 @@ function contents(app, pane) {
     if (app.id === "built-in:notifications") return notificationsPane(pane, projectsReady, packageId => { query.value = packageId; filterLauncher(); query.focus(); });
     if (app.id === "built-in:widgets") return widgetsPane(pane);
     if (app.id === "built-in:notes") return notesPane(pane);
-    if (app.projectId) return projectPane(pane, app);
+    if (app.activityProjectId) return projectActivityPane(pane, app.activityProjectId);
+    if (app.projectId) return projectPane(pane, app, button => pinActivity(app, button));
     const description = document.createElement("p");
     description.textContent = app.description;
     pane.append(description);
@@ -120,6 +129,20 @@ function contents(app, pane) {
     link.href = app.link;
     link.textContent = app.action;
     pane.append(link);
+}
+
+async function pinActivity(project, button) {
+    if (button.disabled) return;
+    button.disabled = true;
+    shortcutStatus.textContent = "Checking activity shortcut…";
+    try {
+        const fresh = await windowEntry(activityEntry(project)).lookup();
+        if (!button.isConnected) return;
+        if (fresh) addShortcut(fresh, button);
+        else shortcutStatus.textContent = "This project activity is no longer available. Nothing was pinned.";
+    } catch {
+        if (button.isConnected) shortcutStatus.textContent = "Couldn’t verify this activity shortcut. Try again.";
+    } finally { button.disabled = false; }
 }
 
 function projectButtons(app, launch) {
@@ -274,9 +297,14 @@ restoreWindows(builtIns.map(windowEntry));
 installOwnerDesktop({
     readLayout: ownerSnapshot,
     restoreLayout(layout, targets) {
-        const valid = [...builtIns, ...targets.projects.map(projectEntry), ...targets.cards.map(cardEntry).filter(card => card && !card.disabled)];
+        const scopedProjects = targets.projects.map(projectEntry);
+        const valid = [...builtIns, ...scopedProjects, ...scopedProjects.map(activityEntry), ...targets.cards.map(cardEntry).filter(card => card && !card.disabled)];
         return applyOwnerSnapshot(layout, new Map(valid.map(entry => [entry.id, windowEntry(entry)])), id => {
             if (id.startsWith("project:")) return windowEntry({ id, projectId: id.slice(8), title: `Unavailable project (${id.slice(8)})` });
+            if (id.startsWith(activityPrefix)) {
+                const activityProjectId = id.slice(activityPrefix.length);
+                return windowEntry({ id, activityProjectId, title: `Unavailable activity (${activityProjectId})` });
+            }
             if (id.startsWith("card:")) return windowEntry({ id, title: `Unavailable card (${id.slice(5)})` });
             return null;
         });

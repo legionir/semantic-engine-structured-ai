@@ -62,6 +62,13 @@ async function checkProjectPinRestart(browser, out) {
     fs.mkdirSync(path.join(root, "workspace"));
     const pinAction = `[aria-label="Pin project ${project.name}"]`;
     const dockPin = `[aria-label="Open pinned ${project.name}"]`;
+    const activity = `${project.name} activity`;
+    const activityPin = `[aria-label="Open pinned ${activity}"]`;
+    const activityStalePin = `[aria-label="Open pinned Unavailable activity (${project.id})"]`;
+    const pinnedTitles = page => page.$$eval("#os-pins button", buttons => buttons.map(button => button.textContent));
+    const pinManager = async page => {
+        if (!(await page.$eval("#os-pin-manager", node => node.open))) await page.click("#os-pin-manager summary");
+    };
     const stalePin = `[aria-label="Open pinned Unavailable project (${project.id})"]`;
     const projectRoute = base => `${base}/api/projects/${project.id}`;
     const waitShortcut = (page, text) => page.waitForFunction(value => document.querySelector("#os-shortcut-status")?.textContent.includes(value), {}, text);
@@ -84,6 +91,20 @@ async function checkProjectPinRestart(browser, out) {
                 assert.equal((await fetch(projectRoute(base), { headers: auth })).status, 200, "unpin leaves project intact");
                 await page.click(pinAction);
                 await page.waitForSelector(dockPin);
+                await page.click(dockPin);
+                await page.waitForSelector(".os-project-activity summary");
+                await page.click(".os-project-activity summary");
+                const pinActivity = `[aria-label="Pin ${activity}"]`;
+                await page.focus(pinActivity);
+                await page.keyboard.press("Enter");
+                await waitShortcut(page, `Pinned ${activity}.`);
+                assert.equal(await page.$$eval(".os-window", windows => windows.length), 1, "pinning does not open the resource");
+                await page.click(`[aria-label="Close ${project.name}"]`);
+                await pinManager(page);
+                const earlier = `[aria-label="Move ${activity} earlier"]`;
+                await page.focus(earlier);
+                await page.keyboard.press("Enter");
+                assert.deepEqual(await pinnedTitles(page), [activity, project.name]);
                 assert.equal(await page.evaluate(id => Object.values(sessionStorage).join(" ").includes(id), project.id), false);
                 await page.click("#os-owner-desktop summary");
                 await page.click("#os-save-owner-layout");
@@ -91,6 +112,19 @@ async function checkProjectPinRestart(browser, out) {
                 if (out) {
                     await page.$eval(dockPin, node => node.scrollIntoView({ block: "center" }));
                     await page.screenshot({ path: path.join(out, "agent-os-project-pin.png"), captureBeyondViewport: false });
+                }
+                await page.reload({ waitUntil: "load" });
+                await page.waitForSelector("#os-owner-desktop:not([hidden])");
+                assert.equal(await page.$(activityPin), null);
+                await page.click("#os-owner-desktop summary");
+                await page.click("#os-restore-owner-layout");
+                await page.waitForSelector(activityPin);
+                assert.deepEqual(await pinnedTitles(page), [activity, project.name]);
+                if (out) {
+                    await page.click(activityPin);
+                    await page.waitForSelector(`[aria-label="Close ${activity}"]`);
+                    await page.waitForFunction(() => document.querySelector(".os-window.is-active .os-project-activity [role='status']")?.textContent.includes("queued"));
+                    await page.screenshot({ path: path.join(out, "agent-os-activity-shortcut.png"), captureBeyondViewport: false });
                 }
             }, 1280);
         });
@@ -100,6 +134,17 @@ async function checkProjectPinRestart(browser, out) {
                 await page.click("#os-owner-desktop summary");
                 await page.click("#os-restore-owner-layout");
                 await page.waitForSelector(dockPin);
+                assert.deepEqual(await pinnedTitles(page), [activity, project.name]);
+                await page.click(activityPin);
+                await page.waitForSelector(`[aria-label="Close ${activity}"]`);
+                await page.waitForFunction(() => document.querySelector(".os-window.is-active .os-project-activity [role='status']")?.textContent.includes("queued"));
+                assert.equal(await page.$eval(".os-window.is-active a", node => node.getAttribute("href")), `/projects/${project.id}?tab=events`);
+                assert.equal(await page.$(`[aria-label="Close ${project.name}"]`), null);
+                await page.click(`[aria-label="Close ${activity}"]`);
+                await pinManager(page);
+                await page.click(`[aria-label="Remove shortcut for ${activity}"]`);
+                assert.equal(await page.$(activityPin), null);
+                assert.equal((await fetch(`${projectRoute(base)}/desktop-summary`, { headers: auth })).status, 200);
                 await page.click(dockPin);
                 await page.waitForSelector(`[aria-label="Close ${project.name}"]`);
                 assert.equal(await page.$eval(".os-window.is-active a", node => node.getAttribute("href")), `/console?project=${project.id}`);
@@ -114,10 +159,16 @@ async function checkProjectPinRestart(browser, out) {
                 assert.equal(await page.$(".os-window"), null);
                 await page.click("#os-restore-owner-layout");
                 await page.waitForSelector(stalePin);
+                await page.waitForSelector(activityStalePin);
+                await page.click(activityStalePin);
+                await waitShortcut(page, "no longer available");
+                assert.equal(await page.$(".os-window"), null);
                 await page.click(stalePin);
                 await waitShortcut(page, "no longer available");
                 assert.equal(await page.$(".os-window"), null);
-                await page.click("#os-pin-manager summary");
+                await pinManager(page);
+                await page.click(`[aria-label="Remove shortcut for Unavailable activity (${project.id})"]`);
+                assert.equal(await page.$(activityStalePin), null);
                 await page.click(`[aria-label="Remove shortcut for Unavailable project (${project.id})"]`);
                 assert.equal(await page.$(stalePin), null);
             }, 360);

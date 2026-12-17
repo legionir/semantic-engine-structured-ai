@@ -63,7 +63,7 @@ async function main() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-owner-api-"));
     const stateFile = path.join(root, "data", "agent-os-owner", "desktop.json");
     const projectId = "prj-test-owner";
-    const id = `project:${projectId}`;
+    const id = `resource:project-activity:${projectId}`;
     const layout = { spaces: ["space-1", "space-2", "space-3"], selected: "space-2", windows: [{ id, space: "space-2", bounds: { x: 26, y: 34, w: 420, h: 390 },
         maximized: false, minimized: false }, { id: "built-in:console", space: "space-3", bounds: { x: 30, y: 48, w: 330, h: 260 },
         maximized: true, minimized: true }], pins: ["built-in:welcome", id] };
@@ -96,7 +96,10 @@ async function main() {
                 body: JSON.stringify({ id: projectId, name: "Private fixture", folder: "sample", createIfMissing: true, autoStart: false }) })).status, 201);
             const put = (cookie, input, addition = {}) => fetch(base + target, { method: "PUT", headers: { origin: base, cookie, "content-type": "application/json", ...addition }, body: JSON.stringify({ restoreOnSignIn: false, ...input }) });
             assert.equal((await put(firstCookie, { revision: 0, layout: { ...layout, draft: "fixture text" } })).status, 400);
-            assert.equal((await put(firstCookie, { revision: 0, layout: { ...layout, pins: ["built-in:notes"] } })).status, 400);
+            for (const target of ["built-in:notes", `resource:other:${projectId}`, `resource:project-activity:../${projectId}`,
+                `resource:project-activity:${projectId}?tab=other`, "https://example.invalid"]) {
+                assert.equal((await put(firstCookie, { revision: 0, layout: { ...layout, pins: [target] } })).status, 400);
+            }
             assert.equal((await put(firstCookie, { revision: 0, layout }, { origin: "http://example.invalid" })).status, 403);
             assert.equal(fs.existsSync(stateFile), false);
             const saved = await put(firstCookie, { revision: 0, layout, restoreOnSignIn: true });
@@ -105,6 +108,9 @@ async function main() {
             assert.equal(snapshot.revision, 1);
             assert.equal(snapshot.restoreOnSignIn, true);
             assert.deepEqual(snapshot.layout, layout);
+            const scopedLayout = await get({ authorization: `Bearer ${scoped}` });
+            assert.equal(scopedLayout.status, 403);
+            assert.equal((await scopedLayout.text()).includes(projectId), false);
             assert.equal((await put(secondCookie, { revision: 0, layout: { ...layout, pins: [] } })).status, 409);
             assert.deepEqual(await (await put(secondCookie, { revision: 1, layout, restoreOnSignIn: true })).json(), snapshot);
             assert.deepEqual((await (await get({ cookie: secondCookie })).json()).targets.projects, [{ id: projectId, name: "Private fixture" }]);

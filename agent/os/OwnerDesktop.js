@@ -10,9 +10,11 @@ const { ContractError } = require("./Contracts");
 
 const MAX_BYTES = 16 * 1024;
 const builtIn = new Set(["welcome", "console", "widgets", "notifications", "system", "terminal"]);
+const projectTarget = /^(?:project:|resource:project-activity:)([A-Za-z0-9][A-Za-z0-9._-]{0,127})$/;
+const projectIdForTarget = id => typeof id === "string" ? projectTarget.exec(id)?.[1] ?? null : null;
 const target = id => typeof id === "string" && (
     (id.startsWith("built-in:") && builtIn.has(id.slice(9))) ||
-    /^project:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id) ||
+    projectIdForTarget(id) !== null ||
     /^card:[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(id) && id.length <= 105
 );
 const spaceId = /^space-([1-9][0-9]{0,3})$/;
@@ -104,4 +106,4 @@ function save(input, directory = root()) {
     } finally { release(); }
 }
 
-module.exports = { read, save, MAX_BYTES };
+module.exports = { read, save, projectIdForTarget, MAX_BYTES };
