@@ -194,8 +194,15 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         assert.deepEqual(checked, [ids[1], ids[0]]);
         if (fileImage) {
             await page.click('[aria-label="Maximize Logbook"]');
-            await page.$eval('.os-window.is-active .os-file-content img', image => image.scrollIntoView({ block: "center" }));
-            await page.screenshot({ path: fileImage, fullPage: true });
+            await page.$eval('.os-window.is-active .os-pane', pane => { pane.scrollTop = pane.scrollHeight; });
+            await page.waitForFunction(() => {
+                const pane = document.querySelector('.os-window.is-active .os-pane').getBoundingClientRect();
+                const image = document.querySelector('.os-window.is-active .os-file-content img').getBoundingClientRect();
+                return image.top >= pane.top && image.bottom <= pane.bottom;
+            });
+            await page.screenshot({ path: fileImage, captureBeyondViewport: false });
+            const frame = await page.$('.os-window.is-active .os-file-content');
+            await frame.screenshot({ path: path.join(path.dirname(fileImage), "agent-os-image-detail.png") });
             await page.click('[aria-label="Restore Logbook"]');
         }
         await page.click("#os-apps button:nth-child(3)");
