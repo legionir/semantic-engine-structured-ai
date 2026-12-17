@@ -23,6 +23,7 @@ const MODULES = {
     ConsoleAuth: "./config/ConsoleAuth",
     AgentOsCatalog: "./os/CatalogView",
     AgentOsNotes: "./os/Notes",
+    AgentOsMemory: "./os/MemorySummary",
     WorkspaceBoundary: "./context/WorkspaceBoundary",
     DirectChat: "./dashboard/DirectChat",
     WidgetSource: "./dashboard/WidgetSource",

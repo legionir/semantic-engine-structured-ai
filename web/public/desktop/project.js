@@ -1,6 +1,7 @@
 import { apiFetch } from "../app/auth-transport.js";
 import { projectFiles } from "./files.js";
 import { projectDirectory } from "./project-directory.js";
+import { projectMemory } from "./project-memory.js";
 
 const statuses = { idle: "Idle", running: "Running", complete: "Complete", completed: "Complete", error: "Error", paused: "Paused" };
 const activity = new Map([
@@ -80,4 +81,5 @@ export function projectPane(pane, app) {
     reload.addEventListener("click", update);
     projectFiles(pane, id);
     projectDirectory(pane, id);
+    projectMemory(pane, id);
 }

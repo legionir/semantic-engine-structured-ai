@@ -94,6 +94,7 @@
     "DELETE /api/projects/:projectId",
     "GET /api/projects/:projectId/state",
     "GET /api/projects/:projectId/sessions",
+    "GET /api/projects/:projectId/memory-summary",
     "GET /api/projects/:projectId/events",
     "POST /api/projects/:projectId/cancel",
     "POST /api/projects/:projectId/chat",
@@ -216,6 +217,7 @@
     "GET /projects/:projectId"
   ],
   "response_contracts": {
+    "project_memory_summary": { "status": 200, "required": ["schemaVersion", "project_id", "present", "updatedAt", "counts"] },
     "project_agent_names": { "status": 200, "required": ["project_id", "agents"] },
     "agent_os_notes": { "status": 200, "required": ["schemaVersion", "revision", "text", "updatedAt"] },
     "agent_os_cards": { "status": 200, "required": ["schemaVersion", "cards", "nextOffset", "notesEnabled"] },

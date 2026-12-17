@@ -42,6 +42,12 @@ async function fixtures(base, widgetSource) {
         fs.mkdirSync(agentDir, { recursive: true });
         const agentName = name.toLowerCase() + "-fixture";
         fs.writeFileSync(path.join(agentDir, `${agentName}.md`), `---\nname: ${agentName}\ndescription: A local browser fixture\ntools: []\n---\nReturn a short summary when manually asked.\n`);
+        const ctx = require("../../agent/projects/ProjectContext").createProjectContext(payload.project);
+        const memoryRoot = ctx.dataRoot;
+        const relative = path.relative(path.dirname(process.env.PROJECTS_ROOT), memoryRoot);
+        assert.ok(relative && !relative.startsWith("..") && !path.isAbsolute(relative));
+        fs.mkdirSync(memoryRoot, { recursive: true });
+        fs.writeFileSync(path.join(memoryRoot, "memory.json"), JSON.stringify({ version: 1, updated_at: "2026-12-17T00:00:00Z", facts: ["Only counts should appear in the view"] }));
     }
 }
 
@@ -106,6 +112,9 @@ async function desktop(browser, base, width, height, image) {
     await page.click(".os-project-sessions summary");
     await page.waitForFunction(() => document.querySelector(".os-project-sessions [role='status']")?.textContent === "No saved sessions for this project.");
     await page.click(".os-project-sessions summary");
+    await page.click(".os-project-memory summary");
+    await page.waitForFunction(() => document.querySelector(".os-project-memory [role='status']")?.textContent.includes("unavailable for this session"));
+    await page.click(".os-project-memory summary");
     await page.$eval("#os-search", input => { input.value = ""; input.dispatchEvent(new InputEvent("input", { bubbles: true })); });
     await page.click("#os-apps button:first-child");
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 2);
@@ -212,6 +221,17 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             assert.equal((await response).status(), 200);
             const panel = `${active} .os-project-activity [role="status"]`;
             await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes("0 queued"), {}, panel);
+            const memory = `${active} .os-project-memory`;
+            await page.click(`${memory} summary`);
+            await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes("Facts: 1"), {}, memory);
+            assert.ok(!(await page.$eval(memory, node => node.textContent.includes("Only counts should appear"))));
+            if (fileImage && id === ids[0]) {
+                await page.click('[aria-label="Maximize Logbook"]');
+                await page.$eval(memory, panel => panel.scrollIntoView({ block: "center" }));
+                await page.screenshot({ path: path.join(path.dirname(fileImage), "agent-os-memory.png"), captureBeyondViewport: false });
+                await page.click('[aria-label="Restore Logbook"]');
+            }
+            await page.click(`${memory} summary`);
             const files = `${active} .os-project-files`;
             await page.click(`${files} summary`);
             await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} li button`)].some(button => button.textContent === "preview-fixture/"), {}, files);

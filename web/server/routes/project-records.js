@@ -13,6 +13,7 @@
 | is not one of its routes, so the next group gets it.
 */
 
+const core = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 
@@ -261,6 +262,20 @@ module.exports = async function ProjectRecordsRoutes(shared, request, project) {
                         }))
                     : []
         });
+        return true;
+    }
+
+    if (suffix === "/memory-summary" && req.method === "GET") {
+        if (request.requireAdmin()) return true;
+        requireAccess(projectId, "project:read");
+        const record = requireRecord(projectId);
+        try {
+            const { dataRoot } = runtime.projects.createProjectContext(record);
+            sendJson(res, 200, { schemaVersion: 1, project_id: record.id, ...(await core.AgentOsMemory.summary(dataRoot)) });
+        } catch (error) {
+            shared.logs?.warn("agent-os", `Memory summary unavailable (${String(error.code || error.name)}).`);
+            sendJson(res, 503, { schemaVersion: 1, code: "OS_MEMORY_UNAVAILABLE", error: "The project memory summary is unavailable." });
+        }
         return true;
     }
 
