@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const harness = require("./harness");
+const { seedProjectValidation } = require("./agent-os-worker");
 const { terminalFixture } = require("./agent-os-terminal");
 const { scaleText, layoutFindings } = require("./zoom-check");
 const catalog = require("../../agent/os/Catalog");
@@ -43,10 +44,11 @@ async function main([out]) {
         const fixture = await fetch(`${app.base}/api/projects`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
             body: JSON.stringify({ id: "prj-fixture-a11y", name: "Sample project", folder: "sample", createIfMissing: true, autoStart: false }) });
         assert.equal(fixture.status, 201, await fixture.text());
+        await seedProjectValidation(root, ["prj-fixture-a11y"]);
         browser = await harness.launch(puppeteer, executable);
         for (const theme of ["light", "dark"]) {
             for (const width of [360, 1280]) {
-                for (const surface of ["System", "Notifications", "Project tuning", "Terminal"]) {
+                for (const surface of ["System", "Notifications", "Project tuning", "Project Worker", "Terminal"]) {
                     const context = await browser.createBrowserContext();
                     try {
                         const page = await context.newPage();
@@ -63,6 +65,13 @@ async function main([out]) {
                             await page.click("#os-projects .os-project-open");
                             await page.click(".os-project-settings summary");
                             await page.waitForSelector(".os-project-setting-values li");
+                        }
+                        if (surface === "Project Worker") {
+                            await page.click('[aria-label="Close System"]');
+                            await page.click("#os-projects .os-project-open");
+                            await page.click(".os-project-worker-validation summary");
+                            await page.waitForSelector(".os-project-worker-validation li");
+                            await page.$eval(".os-project-worker-validation", node => node.scrollIntoView({ block: "center" }));
                         }
                         if (surface === "Terminal") {
                             await page.click('[aria-label="Close System"]');
@@ -82,6 +91,10 @@ async function main([out]) {
                         if (out && width === 360 && surface === "Project tuning" && theme === "light") {
                             await page.$eval(".os-project-settings", node => node.scrollIntoView({ block: "center" }));
                             await page.screenshot({ path: path.join(path.dirname(out), "agent-os-project-tuning-360.png"), captureBeyondViewport: false });
+                        }
+                        if (out && width === 360 && surface === "Project Worker" && theme === "dark") {
+                            const panel = await page.$(".os-project-worker-validation");
+                            await panel.screenshot({ path: path.join(path.dirname(out), "agent-os-project-worker-360.png") });
                         }
                         if (width === 360) {
                             await page.evaluate(scaleText, 2);
@@ -103,8 +116,8 @@ async function main([out]) {
         fs.rmSync(root, { recursive: true, force: true });
     }
     for (const caseResult of results) console.log(JSON.stringify(caseResult));
-    if (out) fs.writeFileSync(out, JSON.stringify({ scope: "Desktop launcher, virtual desktop controls, System, Notifications, Project tuning and Terminal", results }, null, 2) + "\n");
-    assert.equal(results.length, 16);
+    if (out) fs.writeFileSync(out, JSON.stringify({ scope: "Desktop launcher, virtual desktop controls, System, Notifications, Project tuning, Project Worker and Terminal", results }, null, 2) + "\n");
+    assert.equal(results.length, 20);
     for (const { axe, zoom } of results) {
         assert.equal(axe.filter(item => ["serious", "critical"].includes(item.impact)).length, 0);
         if (zoom) assert.equal((zoom.hOverflow ? 1 : 0) + zoom.offRight.length + zoom.clipped.length, 0);

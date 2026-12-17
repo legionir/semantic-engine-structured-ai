@@ -4,13 +4,98 @@ const assert = require("assert/strict");
 const path = require("path");
 const fs = require("fs");
 const { bootApp } = require("../../ci/visual/harness");
+const queue = require("../../agent/os/TaskStore");
+const { workOnce } = require("../../agent/os/TaskRunner");
+const example = require("../../docs/agent-os/example-card.json");
 const admin = "agent-os-desktop-summary-admin-fixture";
 const scoped = "agent-os-desktop-summary-scope-fixture";
 const first = "prj-summary-first", second = "prj-summary-second";
 
+const workerView = "desktop-summary?view=manifest-validation";
+
+async function checkWorkerView(get, store) {
+    const call = (credential = admin, id = first, view = workerView) => get(id, credential, view);
+    assert.equal((await get(first, null, workerView)).status, 401);
+    assert.equal((await call(scoped)).status, 403);
+    assert.equal((await call(scoped, second)).status, 403);
+    assert.equal((await call(admin, "prj-no-such-worker-project")).status, 404);
+    const invalid = await call(admin, first, workerView + "&view=manifest-validation");
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).code, "OS_PROJECT_VALIDATION_QUERY");
+    assert.equal((await call(admin, first, workerView + "&root=fixture")).status, 400);
+    const off = await call();
+    assert.equal(off.status, 404);
+    assert.equal((await off.json()).code, "OS_PROJECT_VALIDATION_DISABLED");
+
+    process.env.AGENT_OS_DECLARATIVE_CATALOG = store;
+    const blank = { schemaVersion: 1, project_id: first, kind: "manifest-validation", tasks: [], truncated: false };
+    assert.deepEqual(await (await call()).json(), blank);
+    const manifest = (id, projectId) => ({ ...example, id, scope: { kind: "project", id: projectId },
+        view: { kind: "text-card", body: "worker-body-private-fixture" } });
+    const started = Date.now() - 5000;
+    const sibling = queue.enqueue(store, manifest("fixture.related-worker", second), { at: started, readyAt: started + 60_000 });
+    const own = queue.enqueue(store, manifest("fixture.related-worker", first), { at: started });
+    assert.deepEqual(await workOnce(store), { taskId: own, accepted: true });
+    const held = queue.enqueue(store, manifest("fixture.denied-worker", first), { holdForReview: true, requestId: "worker-private-request" });
+    const decided = Date.now();
+    assert.equal(queue.reviewTask(store, held, false, decided), true);
+    const approved = queue.enqueue(store, manifest("fixture.approved-worker", first), { holdForReview: true });
+    const approvedAt = Date.now();
+    assert.equal(queue.reviewTask(store, approved, true, approvedAt), true);
+    const system = queue.enqueue(store, { ...example, id: "fixture.system-worker" }, { holdForReview: true });
+    const user = queue.enqueue(store, { ...example, id: "fixture.user-worker", scope: { kind: "user", id: first } }, { holdForReview: true });
+    for (let i = 0; i < 10; i++) queue.enqueue(store, manifest(`fixture.older-${i}`, first), { holdForReview: true, at: started + i });
+
+    const file = path.join(store, "tasks.json");
+    const before = fs.readFileSync(file);
+    const response = await call();
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const text = await response.text();
+    const projection = JSON.parse(text);
+    assert.deepEqual(Object.keys(projection).sort(), Object.keys(blank).sort());
+    assert.equal(projection.project_id, first);
+    assert.equal(projection.kind, "manifest-validation");
+    assert.equal(projection.truncated, true);
+    assert.equal(projection.tasks.length, 10);
+    assert.ok(projection.tasks.every((item, i) => i === 0 || item.updated_at <= projection.tasks[i - 1].updated_at));
+    const completed = projection.tasks.find(row => row.task_id === own);
+    assert.deepEqual(completed, { task_id: own, package_id: "fixture.related-worker", status: "completed",
+        updated_at: completed.updated_at, checkpoint_recorded: true, review: null });
+    assert.deepEqual(projection.tasks.find(row => row.task_id === held).review, { decision: "refused", at: decided });
+    assert.deepEqual(projection.tasks.find(row => row.task_id === approved).review, { decision: "approved", at: approvedAt });
+    for (const secret of [sibling, system, user, second, store, "worker-body-private-fixture", "worker-private-request", "digest", "lease", "local-operator"]) {
+        assert.ok(!text.includes(secret), `unprojected fixture: ${secret}`);
+    }
+    const other = await (await call(admin, second)).json();
+    assert.equal(other.project_id, second);
+    assert.deepEqual(other.tasks.map(row => row.task_id), [sibling]);
+    const global = await fetch(new URL("/api/agent-os/v1/validation-status", response.url), { headers: { authorization: `Bearer ${admin}` } });
+    assert.equal(global.status, 200);
+    assert.deepEqual((await global.json()).tasks.map(row => row.id), [system]);
+    assert.deepEqual(fs.readFileSync(file), before, "reads leave the saved queue byte-identical");
+
+    fs.writeFileSync(file, "{broken fixture");
+    try {
+        const down = await call();
+        assert.equal(down.status, 503);
+        assert.deepEqual(await down.json(), { schemaVersion: 1, code: "OS_PROJECT_VALIDATION_UNAVAILABLE", error: "Project manifest validation could not be opened." });
+        const regular = await get(first, scoped);
+        assert.equal(regular.status, 200, "ordinary project activity is not affected by a broken Worker store");
+        assert.equal((await regular.json()).project_id, first);
+    } finally { fs.writeFileSync(file, before); }
+    assert.deepEqual(await (await call()).json(), projection);
+}
+
 async function main() {
     process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({ [scoped]: { allowedProjects: [first], permissions: ["project:read"] } });
-    const app = await bootApp(admin, { seedDataHome(home) { process.env.PROJECTS_ROOT = path.join(home, "fixture-projects"); } });
+    delete process.env.AGENT_OS_DECLARATIVE_CATALOG;
+    let workerStore;
+    const app = await bootApp(admin, { seedDataHome(home) {
+        process.env.PROJECTS_ROOT = path.join(home, "fixture-projects");
+        workerStore = path.join(home, "private-worker-fixture");
+        fs.mkdirSync(workerStore, { mode: 0o700 });
+    } });
     try {
         const get = (id, credential, view = "desktop-summary") => fetch(`${app.base}/api/projects/${id}/${view}`, { headers: credential ? { authorization: `Bearer ${credential}` } : {} });
         const records = new Map();
@@ -89,7 +174,8 @@ async function main() {
         const full = await fetch(`${app.base}/api/projects/${first}/state`, { headers: { authorization: `Bearer ${admin}` } });
         assert.equal(full.status, 200);
         assert.equal((await full.json()).project.id, first);
-        console.log("1/1 passed");
+        await checkWorkerView(get, workerStore);
+        console.log("1/1 project Activity, Agents and exact-project Worker views passed");
     } finally {
         await app.close();
     }

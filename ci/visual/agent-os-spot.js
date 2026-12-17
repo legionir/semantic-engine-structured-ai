@@ -15,7 +15,7 @@ const { wavFixture, checkAudio, checkVideo } = require("./agent-os-media");
 const { checkScopedNotifications, checkWorkerNotices } = require("./agent-os-notifications");
 const { checkShortcuts, checkScopedActivityShortcut } = require("./agent-os-shortcuts");
 const { checkEditor } = require("./agent-os-editor");
-const { seedValidation, checkValidation } = require("./agent-os-worker");
+const { seedValidation, checkValidation, seedProjectValidation, checkProjectValidation } = require("./agent-os-worker");
 const { terminalFixture, checkTerminalWindow } = require("./agent-os-terminal");
 const { checkDesktopResilience } = require("./agent-os-desktop-resilience");
 const { checkWindowManager } = require("./agent-os-window-manager");
@@ -124,6 +124,10 @@ async function desktop(browser, base, width, height, image) {
     await page.waitForFunction(id => document.querySelector(".os-project-jobs li")?.textContent === `Done · ${id}`, {}, fixtureJobs[0].job_id);
     assert.deepEqual(await page.$$eval(".os-project-jobs li", rows => rows.map(row => row.textContent)), [`Done · ${fixtureJobs[0].job_id}`]);
     await page.click(".os-project-jobs summary");
+    await page.click(".os-project-worker-validation summary");
+    await page.waitForFunction(() => document.querySelector(".os-project-worker-validation [role='status']")?.textContent === "Unavailable in this session.");
+    assert.equal(await page.$(".os-project-worker-validation li"), null);
+    await page.click(".os-project-worker-validation summary");
     await page.click(".os-project-sessions summary");
     await page.waitForFunction(() => document.querySelector(".os-project-sessions [role='status']")?.textContent === "No saved sessions for this project.");
     await page.click(".os-project-sessions summary");
@@ -255,6 +259,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
                 await page.click('[aria-label="Restore Logbook"]');
             }
             await page.click(`${jobs} summary`);
+            await checkProjectValidation(page, id === ids[0], fileImage && path.dirname(fileImage));
             const memory = `${active} .os-project-memory`;
             await page.click(`${memory} summary`);
             await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes("Facts: 1"), {}, memory);
@@ -456,6 +461,7 @@ async function main([out]) {
         const widget = manifestForWidget({ id: "legacy-widget", title: "Imported Widget", section: "Notes", text: "Fixture from the static widget import" }, "legacy-widget");
         catalog.register(store, widget, meta);
         await seedValidation(store);
+        await seedProjectValidation(store, ids);
         await fixtures(app.base, `http://127.0.0.1:${source.address().port}/widget`);
         // A fresh context per size also checks the unauthenticated entry point.
         for (const [name, width, height] of [["wide", 1280, 820], ["phone", 390, 844]]) {
@@ -476,7 +482,7 @@ async function main([out]) {
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text, image, audio and video previews, windows, all-desktop taskbar, pins, virtual desktop creation/move/removal, reload, keyboard, exact-project Desktop and Console Terminal lifecycle (fake PTY) and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity and Worker tasks, text, image, audio and video previews, windows, all-desktop taskbar, pins, virtual desktop creation/move/removal, reload, keyboard, exact-project Desktop and Console Terminal lifecycle (fake PTY) and phone layout passed.");
     } finally {
         if (app) await app.close();
         await new Promise(resolve => source.close(resolve));

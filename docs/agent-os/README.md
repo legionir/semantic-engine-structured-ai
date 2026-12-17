@@ -116,6 +116,10 @@ The store is capped at 200 entries and 1 MiB; there is no automatic pruning. Cat
 
 `node bin/agent-os-catalog.js PARENT restore FILE.agent-os-backup.json` checks checksum and the preview stores before writing. It returns a fresh directory under an existing operator-owned `PARENT`. Use only the returned restored directory, after a successful command, and keep the original until you verify the new store. A `.restore-in-progress` marker makes preview readers/writers refuse a half-created directory left by an interrupted restore. Do not remove that marker to make the partial copy usable; restore again to a fresh directory. This does not switch a running service or restore data over an existing store.
 
+### Project Worker tasks
+
+A Desktop project has independent sections for tracked Console jobs and **Manifest Worker tasks**. The latter is read-only for Console administrators with the configured private catalog. It uses the project scope of manifests already queued by the local operator, not a guess based on the current window, the file path, or a similar name. Review and verification outcomes come from the same durable task rows used by `tasks` and survive a Core restart. System-scoped validation remains in the System window; user and other-project tasks are not projected. These are manifest checks only, not production Agent/Run dispatch or a way to approve, pause, run or cancel a task from the browser.
+
 ### Linux service preview and measurements
 
 `deploy/agent-os-validation-worker.service` is an optional example for Linux systemd. It expects an existing `structured-ai` service identity and a separate, private operator-created catalog directory. It does not read the Console's credential environment file, uses a private network namespace with Unix-domain sockets only, and can write only the chosen data area. Adapt the paths and test it on the intended host before enabling it. These controls apply to the trusted validator process only; they are not a general app sandbox. The unit was syntax-checked locally with `systemd-analyze verify`, not installed or started as a service.

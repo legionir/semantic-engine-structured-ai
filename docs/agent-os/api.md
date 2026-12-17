@@ -37,6 +37,8 @@ All paths below start with `/api/projects/:projectId/`. There is no all-project 
 | `jobs` | Exact `project:read` | Up to 20 tracked Console jobs, newest admitted first, with ID/status and a truncation indicator. Does not show prompts, errors, raw run IDs or the separate preview Worker. |
 | `memory-summary` | Console admin and exact registered project | Presence, latest update and category counts only from a bounded memory snapshot. No entries, metadata paths or notes. |
 
+For the existing `desktop-summary` path, the single query `view=manifest-validation` selects a separate read-only view. It additionally requires the existing Console admin check and a configured private preview catalog. It returns `{schemaVersion: 1, project_id, kind: "manifest-validation", tasks, truncated}`. Read at most the existing 1 MiB/200-task snapshot; filter to the exact registered project’s manifest scope before selecting the latest 10 updated tasks. Each task has `task_id`, `package_id`, `status`, `updated_at`, `checkpoint_recorded`, and `review` (`null` or `{decision, at}` with `pending`, `approved`, `refused`, or `cancelled`). The time is the recorded requested or decided time. No manifest bodies, scopes outside that project, lease details, request identifiers, checkpoint digests, worker environment or paths. An unconfigured catalog returns `404 OS_PROJECT_VALIDATION_DISABLED`, extra or repeated parameters `400 OS_PROJECT_VALIDATION_QUERY`, and a failed store read `503 OS_PROJECT_VALIDATION_UNAVAILABLE`. The untagged exact-project activity response and the admin System-only validation list are unchanged. Neither view changes tasks or grants authority to the Worker.
+
 Existing Files preview and Console editor use the original Console administrator check, `CONSOLE_FILE_MANAGER_ENABLED`, and project-bound routes. Both UIs request `GET /api/files/content` with `encoding=utf8-strict`, along with the existing project and path. An undecodable non-binary file returns `content: null` and `unsupported_encoding: true`; binary and oversized responses are unchanged. Requests without this option retain their legacy behavior. The Desktop opens the existing Console editor in View mode. An explicit save (including the Save keyboard shortcut) uses the existing optimistic write with the loaded modification timestamp and preserves a UTF-8 byte-order mark and uniform line endings. No new write API. There is no generic app dispatch endpoint.
 
 ## Existing Terminal
@@ -65,7 +67,7 @@ The Agent OS plan adds 13 HTTP method/path pairs. `test/web/routes.test.js` chec
 | `GET validation-status` | `validation-api.test.js` |
 | `GET notes`, `PUT notes` | `notes-api.test.js` |
 | `GET owner-desktop`, `PUT owner-desktop` | `owner-desktop-api.test.js` |
-| `GET desktop-summary`, `GET agents` (exact project) | `project-summary-api.test.js` |
+| `GET desktop-summary` (including exact-project Worker view), `GET agents` | `project-summary-api.test.js` |
 | `GET configuration-summary` (exact project, admin) | `project-configuration-api.test.js` |
 | `GET jobs` (exact project) | `jobs-api.test.js` |
 | `GET memory-summary` (exact project, admin) | `memory-api.test.js` |

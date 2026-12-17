@@ -13,11 +13,32 @@
 | is not one of its routes, so the next group gets it.
 */
 
+const path = require("node:path");
 const core = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const desktopProject = require("../console/desktop-project");
 
+
+async function workerValidation(shared, request, record) {
+    const { res, url } = request;
+    if (request.requireAdmin()) return;
+    if (url.searchParams.size !== 1) {
+        sendJson(res, 400, { schemaVersion: 1, code: "OS_PROJECT_VALIDATION_QUERY", error: "Use only view=manifest-validation." });
+        return;
+    }
+    const root = shared.runtime.settings.get("AGENT_OS_DECLARATIVE_CATALOG");
+    if (!root || !path.isAbsolute(root)) {
+        sendJson(res, 404, { schemaVersion: 1, code: "OS_PROJECT_VALIDATION_DISABLED", error: "Manifest validation is not configured." });
+        return;
+    }
+    try {
+        sendJson(res, 200, await core.AgentOsValidation.snapshotProject(root, record.id));
+    } catch (error) {
+        shared.logs?.warn("agent-os", `Could not read project manifest validation (${error.code || error.name}).`);
+        sendJson(res, 503, { schemaVersion: 1, code: "OS_PROJECT_VALIDATION_UNAVAILABLE", error: "Project manifest validation could not be opened." });
+    }
+}
 
 module.exports = async function ProjectRecordsRoutes(shared, request, project) {
 
@@ -239,6 +260,10 @@ module.exports = async function ProjectRecordsRoutes(shared, request, project) {
     if (suffix === "/desktop-summary" && req.method === "GET") {
         requireAccess(projectId, "project:read");
         const record = requireRecord(projectId);
+        if (request.url.searchParams.getAll("view").includes("manifest-validation")) {
+            await workerValidation(shared, request, record);
+            return true;
+        }
         sendJson(res, 200, desktopProject.summary(shared, record, claims));
         return true;
     }

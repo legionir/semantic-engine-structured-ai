@@ -27,4 +27,35 @@ async function checkValidation(page, out) {
     }
 }
 
-module.exports = { seedValidation, checkValidation };
+async function seedProjectValidation(root, [first, second]) {
+    const input = (id, projectId) => ({ ...manifest, id, scope: { kind: "project", id: projectId } });
+    const verified = queue.enqueue(root, input("fixture.logbook-validation", first), { holdForReview: true });
+    assert.equal(queue.reviewTask(root, verified, true), true);
+    assert.deepEqual(await workOnce(root), { taskId: verified, accepted: true });
+    const denied = queue.enqueue(root, input("fixture.logbook-refused", first), { holdForReview: true });
+    assert.equal(queue.reviewTask(root, denied, false), true);
+    if (second) queue.enqueue(root, input("fixture.calendar-held", second), { holdForReview: true });
+}
+
+async function checkProjectValidation(page, first, out) {
+    const selector = ".os-window.is-active .os-project-worker-validation";
+    await page.click(`${selector} summary`);
+    const expect = first ? "fixture.logbook-validation" : "fixture.calendar-held";
+    await page.waitForFunction((root, name) => [...document.querySelectorAll(`${root} li`)].some(row => row.textContent.startsWith(name)), {}, selector, expect);
+    const entries = await page.$$eval(`${selector} li`, rows => rows.map(row => row.textContent));
+    assert.equal(entries.length, first ? 2 : 1);
+    if (first) {
+        assert.match(entries.find(row => row.startsWith(expect)), /Completed.*Validation checkpoint recorded.*Review approved/s);
+        assert.match(entries.find(row => row.startsWith("fixture.logbook-refused")), /Canceled.*Review denied/s);
+        assert.doesNotMatch(entries.join(" "), /calendar-held/);
+        if (out) {
+            await page.click('[aria-label="Maximize Logbook"]');
+            await page.$eval(selector, node => node.scrollIntoView({ block: "center" }));
+            await page.screenshot({ path: path.join(out, "agent-os-project-worker.png"), captureBeyondViewport: false });
+            await page.click('[aria-label="Restore Logbook"]');
+        }
+    } else assert.match(entries[0], /Blocked.*Review pending/s);
+    await page.click(`${selector} summary`);
+}
+
+module.exports = { seedValidation, checkValidation, seedProjectValidation, checkProjectValidation };

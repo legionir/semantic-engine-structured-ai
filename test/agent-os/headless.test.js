@@ -30,7 +30,7 @@ async function main() {
     const store = path.join(root, "catalog");
     const workspace = path.join(root, "workspace");
     fs.mkdirSync(workspace);
-    let savedNote;
+    let savedNote, projectTasks;
     try {
         const env = {
             AGENT_ENV_FILE: "none", WORKSPACE_ROOT: workspace, HOME: root,
@@ -91,6 +91,16 @@ async function main() {
                     assert.equal(created.status, 201, createdText);
                     const location = JSON.parse(createdText).project.rootPath;
                     assert.equal(path.resolve(location), path.resolve(root, "projects", project.folder, "files"));
+                    const projectCard = path.join(root, "project-card.json");
+                    fs.writeFileSync(projectCard, JSON.stringify({ ...card, scope: { kind: "project", id: project.id } }));
+                    const { taskId: local } = catalog("queue-validation", projectCard, "--hold-for-review", "true");
+                    assert.deepEqual(catalog("approve-review", local), { changed: true });
+                    assert.deepEqual(catalog("work-once"), { taskId: local, accepted: true });
+                    const before = await fetch(`${base}/api/projects/${project.id}/desktop-summary?view=manifest-validation`, { headers, signal: AbortSignal.timeout(5000) });
+                    assert.equal(before.status, 200);
+                    projectTasks = await before.json();
+                    assert.deepEqual(projectTasks.tasks.map(row => [row.task_id, row.status, row.checkpoint_recorded, row.review.decision]),
+                        [[local, "completed", true, "approved"]]);
                     const events = path.join(path.dirname(location), "agent", "eventstore");
                     fs.mkdirSync(events, { recursive: true });
                     const at = Date.now() - 5 * 60 * 1000;
@@ -113,6 +123,9 @@ async function main() {
                     const activity = await fetch(`${base}/api/projects/${project.id}/desktop-summary`, { headers, signal: AbortSignal.timeout(5000) });
                     assert.equal(activity.status, 200);
                     const recent = await activity.text();
+                    const after = await fetch(`${base}/api/projects/${project.id}/desktop-summary?view=manifest-validation`, { headers, signal: AbortSignal.timeout(5000) });
+                    assert.equal(after.status, 200);
+                    assert.deepEqual(await after.json(), projectTasks, "project validation and its decision survive a real Core restart");
                     assert.doesNotMatch(recent, /private-headless-decision-fixture/);
                     assert.ok(JSON.parse(recent).events.some(row => row.type === "approval:resolved" && row.decision === "approved"));
                 }
@@ -126,7 +139,7 @@ async function main() {
             }
         }
         const rows = catalog("tasks");
-        assert.equal(rows.length, 1);
+        assert.equal(rows.length, 2);
         assert.equal(rows[0].id, taskId);
         assert.equal(rows[0].status, "completed");
         assert.equal(rows[0].result, "manifest-valid");
