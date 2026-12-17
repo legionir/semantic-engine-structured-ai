@@ -481,7 +481,7 @@ async function main([out]) {
                 await checkSpaces(browser, app.base, primary, name === "phone" ? 360 : width, out);
                 if (name === "wide") {
                     await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
-                    await checkShortcuts(browser, app.base, store, primary, out);
+                    await checkShortcuts(browser, app.base, store, primary, out, { limited, ids });
                     await catalogueSearch(browser, app.base, store, out);
                     await checkTerminalHandoff(browser, app.base, { token: primary, projects: ids,
                         roots: ids.map((_, index) => path.resolve(process.env.PROJECTS_ROOT, `sample-${index}`, "files")), fixture: terminal, out });

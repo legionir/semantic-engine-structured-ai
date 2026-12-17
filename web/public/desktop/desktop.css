@@ -57,12 +57,15 @@
 .os-pane p { max-width: 46ch; color: var(--s-text-muted); overflow-wrap: anywhere; white-space: pre-line; }
 .os-window .os-resize { position: absolute; bottom: 0; right: 0; min-width: 44px; cursor: nwse-resize; touch-action: none; }
 .os-window.is-max .os-resize { display: none; }
+.os-project-workspace header h3 { margin: 0; }
+.os-project-workspace header > a, .os-project-workspace details > a:not([hidden]) { display: block; width: fit-content; max-width: 100%; overflow-wrap: anywhere; margin-block: var(--sp-2); }
+.os-project-workspace details { padding: var(--sp-1) var(--sp-2); border: 1px solid var(--s-line); border-radius: var(--r-sm); }
 .os-project-activity, .os-project-files, .os-project-directory { margin-top: var(--sp-2); }
 .os-project-activity summary, .os-project-files summary, .os-project-directory summary { cursor: pointer; width: max-content; max-width: 100%; min-height: 32px; overflow-wrap: anywhere; }
 .os-project-jobs li { overflow-wrap: anywhere; }
 .os-project-activity ul, .os-project-files ul { padding-inline-start: var(--sp-5); }
 .os-project-activity button, .os-project-files button, .os-project-directory button { padding-inline: var(--sp-2); }
-.os-project-files > a { display: block; margin-block: var(--sp-2); }
+.os-project-files > a:not([hidden]) { display: block; margin-block: var(--sp-2); }
 .os-project-files input { margin-inline-end: var(--sp-2); margin-block-end: var(--sp-1); min-height: 44px; width: min(100%, 240px); color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); padding: 0 var(--sp-2); }
 .os-project-files li { margin-block: var(--sp-1); }
 .os-project-files button { overflow-wrap: anywhere; }

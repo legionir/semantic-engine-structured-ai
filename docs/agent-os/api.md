@@ -25,6 +25,8 @@ The preview route errors use `{schemaVersion: 1, code, error}`. Cards reject inv
 
 ## Exact-project views
 
+Each workspace window fixes its project ID at launch. Its existing Files, Agents, Tasks, Activity, Sessions and Memory requests use that ID, independent of the active Desktop window. Closing a workspace cancels its in-flight panel requests and cleans up file previews. Git shows the branch returned by the existing project list; Desktop does not execute Git commands. Overview, Plan, Agent Runs, Sessions, Events, Memory and Settings links use the existing `/projects/:projectId?tab=…` Console route. Full file actions still use the existing Console Files manager; all operations retain their existing authorization and APIs.
+
 All paths below start with `/api/projects/:projectId/`. There is no all-project endpoint for these projections. Success includes `schemaVersion: 1` and `project_id`.
 
 | Read | Required access | Fields |

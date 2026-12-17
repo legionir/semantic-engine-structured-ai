@@ -5,8 +5,9 @@ const path = require("path");
 const catalog = require("../../agent/os/Catalog");
 const example = require("../../docs/agent-os/example-card.json");
 const { checkLegacyWidgets } = require("./agent-os-widgets");
+const { checkProjectWorkspace } = require("./agent-os-project-workspace");
 
-async function checkShortcuts(browser, base, store, token, out) {
+async function checkShortcuts(browser, base, store, token, out, workspace) {
     const card = { ...example, id: "sample.stale-card", name: "Temporary Card" };
     const meta = { actor: "fixture", correlationId: "browser-shortcuts" };
     catalog.register(store, card, meta);
@@ -65,6 +66,7 @@ async function checkShortcuts(browser, base, store, token, out) {
         assert.equal(await page.$('[aria-label="Open pinned Temporary Project"]'), null);
     } finally { await context.close(); }
     await checkLegacyWidgets(browser, base, token, out);
+    await checkProjectWorkspace(browser, base, token, out, workspace);
 }
 
 module.exports = { checkShortcuts };

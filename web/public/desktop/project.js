@@ -40,16 +40,44 @@ function renderActivity(target, payload, projectId) {
     }
 }
 
+function handoff(parent, title, href) {
+    const link = add(parent, "a", title);
+    link.href = href;
+    return link;
+}
+
+function section(parent, key, title) {
+    const details = add(parent, "details", "");
+    details.className = `os-project-directory os-project-${key}`;
+    add(details, "summary", title);
+    return details;
+}
+
 export function projectPane(pane, app) {
     const id = app.projectId;
-    add(pane, "p", "Open this project in the console for files, tasks, terminal, and settings.");
-    const link = add(pane, "a", "Open project console");
-    link.href = `/console?project=${encodeURIComponent(id)}`;
-    if (app.branch) add(pane, "p", `Branch: ${app.branch}`);
-    const activityPanel = document.createElement("details");
-    activityPanel.className = "os-project-activity";
-    pane.append(activityPanel);
-    add(activityPanel, "summary", "Recent activity");
+    const project = encodeURIComponent(id);
+    const dashboard = (tab = "overview") => `/projects/${project}?tab=${tab}`;
+    const consolePath = `/console?project=${project}`;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const workspace = document.createElement("section");
+    workspace.className = "os-project-workspace";
+    workspace.setAttribute("aria-label", `${app.title} workspace`);
+    pane.append(workspace);
+    const overview = add(workspace, "header", "");
+    add(overview, "h3", "Overview");
+    add(overview, "p", "Browse this project here, or open its full tools in Console.");
+    handoff(overview, "Open project console", consolePath);
+    handoff(overview, "Open overview in Console", dashboard());
+
+    const files = projectFiles(workspace, id);
+    projectDirectory(workspace, id, dashboard, signal);
+    const git = section(workspace, "git", "Git");
+    add(git, "p", app.branch ? `Branch at launch: ${app.branch}` : "No branch is available in this view.");
+    handoff(git, "Open this project in Console", consolePath);
+
+    const activityPanel = section(workspace, "activity", "Recent activity");
+    handoff(activityPanel, "Open events in Console", dashboard("events"));
     const results = add(activityPanel, "div", "Open to load this project's activity.");
     results.setAttribute("role", "status");
     const reload = add(activityPanel, "button", "Refresh activity");
@@ -57,21 +85,22 @@ export function projectPane(pane, app) {
     let loaded = false;
     let pending = false;
     async function update() {
-        if (pending) return;
+        if (pending || signal.aborted) return;
         pending = true;
         reload.disabled = true;
         results.textContent = "Loading project activity…";
         try {
-            const response = await apiFetch(`/api/projects/${encodeURIComponent(id)}/desktop-summary`, {
-                credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8_000)
+            const response = await apiFetch(`/api/projects/${project}/desktop-summary`, {
+                credentials: "same-origin", cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)])
             });
             if (!response.ok) throw new Error("Unavailable");
             const payload = await response.json();
             if (payload?.schemaVersion !== 1 || payload.project_id !== id) throw new Error("Unknown project");
+            if (signal.aborted) return;
             renderActivity(results, payload, id);
             loaded = true;
         } catch {
-            results.textContent = "This project's activity is unavailable.";
+            if (!signal.aborted) results.textContent = "This project's activity is unavailable.";
         } finally {
             pending = false;
             reload.disabled = false;
@@ -79,8 +108,9 @@ export function projectPane(pane, app) {
     }
     activityPanel.addEventListener("toggle", () => { if (activityPanel.open && !loaded) update(); });
     reload.addEventListener("click", update);
-    const files = projectFiles(pane, id);
-    projectDirectory(pane, id);
-    projectMemory(pane, id);
-    return files;
+    projectMemory(workspace, id, dashboard("memory"), signal);
+    const settings = section(workspace, "settings", "Settings");
+    add(settings, "p", "The Console applies your existing project permissions to settings.");
+    handoff(settings, "Open project settings in Console", dashboard("settings"));
+    return { hide: files.hide, dispose: () => { controller.abort(); files.dispose(); } };
 }
