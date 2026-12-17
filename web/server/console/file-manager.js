@@ -30,6 +30,7 @@ const {
 } = core.WorkspaceBoundary;
 const { archiveKind, archiveStem, extractArchive } = require("./archive-extract");
 const BestEffort = core.BestEffort;
+const publishWindowsDirectory = require("./windows-directory-publish");
 
 
 function failure(status, message, extra = {}) {
@@ -416,7 +417,11 @@ class FileManager {
             staging.assertOwned();
             const staged = projectPath(this.root, this.relative(staging.path));
             if (kind === "gz") fs.linkSync(staged, destination);
-            else {
+            else if (process.platform === "win32") {
+                await publishWindowsDirectory(staged, destination);
+                staging.assertOwned();
+                projectPath(this.root, this.relative(destination));
+            } else {
                 /* Reserve the final name exclusively before publishing the populated tree. */
                 fs.mkdirSync(destination);
                 const reserved = fs.lstatSync(destination);

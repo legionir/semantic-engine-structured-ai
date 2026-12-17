@@ -183,6 +183,14 @@ async function main() {
 
         const again = await files.extract("site.zip", CAPS);
         assert.equal(again.entry.path, "site-2", "a second extraction never mixes into the first");
+        fs.writeFileSync(path.join(ROOT, "site-3"), "an existing file");
+        fs.mkdirSync(path.join(ROOT, "site-4"));
+        const third = await files.extract("site.zip", CAPS);
+        assert.equal(third.entry.path, "site-5");
+        assert.equal(read("site-3"), "an existing file");
+        assert.deepEqual(fs.readdirSync(path.join(ROOT, "site-4")), []);
+        assert.equal(read("site/site/index.html"), "<h1>hi</h1>");
+        assert.ok(!fs.readdirSync(ROOT).some(name => name.startsWith(".file-stage-")));
     });
 
     await test("extract() unpacks tar and tar.gz, skipping links", async () => {
@@ -203,6 +211,48 @@ async function main() {
         assert.equal(zipped.entry.path, "bundle");
         assert.equal(read("bundle/pkg/readme.md"), "# pkg");
     });
+
+    await test("archive folder publication refuses an unavailable Windows system facility", async () => {
+        const publish = require("../../web/server/console/windows-directory-publish");
+        const original = process.env.SystemRoot;
+        delete process.env.SystemRoot;
+        try {
+            await assert.rejects(publish(path.join(ROOT, "src"), path.join(ROOT, "not-published")),
+                error => error.status === 503 && /built-in Windows PowerShell/.test(error.message));
+            assert.ok(!exists("not-published"));
+            assert.equal(read("src/a.txt"), "alpha");
+        } finally {
+            if (original !== undefined) process.env.SystemRoot = original;
+        }
+    });
+
+    if (process.platform === "win32") {
+        await test("Windows folder publication preserves every occupied destination", async () => {
+            const publish = require("../../web/server/console/windows-directory-publish");
+            const parent = fs.mkdtempSync(path.join(ROOT, "publication-"));
+            const source = path.join(parent, "complete folder");
+            const empty = path.join(parent, "empty");
+            const populated = path.join(parent, "populated");
+            const file = path.join(parent, "kept.txt");
+            fs.mkdirSync(source);
+            fs.mkdirSync(empty);
+            fs.mkdirSync(populated);
+            fs.writeFileSync(path.join(source, "complete.txt"), "ready");
+            fs.writeFileSync(path.join(populated, "original.txt"), "keep folder");
+            fs.writeFileSync(file, "keep file");
+            for (const target of [empty, populated, file]) {
+                await assert.rejects(publish(source, target), error => [403, 409].includes(error.status));
+                assert.equal(fs.readFileSync(path.join(source, "complete.txt"), "utf8"), "ready");
+            }
+            assert.deepEqual(fs.readdirSync(empty), []);
+            assert.equal(fs.readFileSync(path.join(populated, "original.txt"), "utf8"), "keep folder");
+            assert.equal(fs.readFileSync(file, "utf8"), "keep file");
+            const destination = path.join(parent, "published café");
+            await publish(source, destination);
+            assert.ok(!fs.existsSync(source));
+            assert.equal(fs.readFileSync(path.join(destination, "complete.txt"), "utf8"), "ready");
+        });
+    }
 
     await test("extract() turns a .gz into the single file it holds", async () => {
         fs.writeFileSync(path.join(ROOT, "notes.txt.gz"), zlib.gzipSync("remember"));
