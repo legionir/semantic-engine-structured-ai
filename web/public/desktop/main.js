@@ -23,6 +23,10 @@ let projects = [];
 let notesEnabled = false;
 let cards = [];
 let nextOffset = 0;
+let cardRequest;
+let cardDelay;
+let cardQuery = "";
+let catalogAvailable = null;
 const moreCards = byId("os-more-cards");
 const theme = globalThis.StructuredAiTheme;
 const quickTheme = byId("os-theme");
@@ -57,7 +61,7 @@ function contents(app, pane) {
 function render() {
     const filter = query.value.trim().toLowerCase();
     for (const [target, apps] of [[byId("os-apps"), notesEnabled ? [...builtIns, { id: "built-in:notes", title: "Notes" }] : builtIns], [byId("os-cards"), cards], [byId("os-projects"), projects]]) {
-        const buttons = apps.filter(app => app.title.toLowerCase().includes(filter)).map(app => {
+        const buttons = apps.filter(app => target === byId("os-cards") || app.title.toLowerCase().includes(filter)).map(app => {
             const entry = document.createElement("button");
             entry.type = "button";
             entry.textContent = app.reason ? `${app.title} (${app.reason})` : app.title;
@@ -70,12 +74,16 @@ function render() {
 }
 
 async function loadCards() {
-    if (nextOffset === null || moreCards.disabled) return;
+    if (nextOffset === null || cardRequest) return;
+    const current = new AbortController();
+    cardRequest = current;
     moreCards.disabled = true;
     const cardStatus = byId("os-card-status");
     try {
-        const page = await OS.app.cards(nextOffset);
+        const page = await OS.app.cards(nextOffset, cardQuery, current.signal);
+        if (cardRequest !== current) return;
         notesEnabled = page.notesEnabled === true;
+        catalogAvailable = page.catalogAvailable !== false;
         const entries = new Map(cards.map(item => [item.id, item]));
         for (const { id, name, body, status, kind, section } of page.cards) entries.set(`card:${id}`, {
             id: `card:${id}`, title: name, description: body, section: kind === "widget" ? section : null, disabled: status !== "installed", reason:
@@ -83,23 +91,43 @@ async function loadCards() {
         });
         cards = [...entries.values()];
         nextOffset = page.nextOffset;
-        byId("os-catalog").hidden = !cards.length && nextOffset === null;
+        byId("os-catalog").hidden = !catalogAvailable || (!cardQuery && !cards.length && nextOffset === null);
         moreCards.hidden = nextOffset === null;
         moreCards.textContent = "Load more cards";
-        cardStatus.textContent = "";
+        cardStatus.textContent = cardQuery && !cards.length && catalogAvailable ? "No installed cards or widgets match." : "";
         render();
     } catch {
+        if (cardRequest !== current) return;
         byId("os-catalog").hidden = false;
         cardStatus.textContent = "Installed cards couldn’t load.";
         moreCards.textContent = "Retry loading cards";
         moreCards.hidden = false;
     } finally {
-        moreCards.disabled = false;
+        if (cardRequest === current) {
+            cardRequest = null;
+            moreCards.disabled = false;
+        }
     }
+}
+
+function filterLauncher() {
+    const term = query.value.trim().slice(0, 100);
+    if (term !== cardQuery && catalogAvailable !== false) {
+        cardQuery = term;
+        cardRequest?.abort();
+        cardRequest = null;
+        cards = [];
+        nextOffset = 0;
+        moreCards.hidden = true;
+        byId("os-card-status").textContent = "Searching installed cards and widgets…";
+        clearTimeout(cardDelay);
+        cardDelay = setTimeout(loadCards, 180);
+    }
+    render();
 }
 moreCards.addEventListener("click", loadCards);
 loadCards();
-query.addEventListener("input", render);
+query.addEventListener("input", filterLauncher);
 render();
 restoreWindows(builtIns.map(app => ({ ...app, render: pane => contents(app, pane) })));
 try {

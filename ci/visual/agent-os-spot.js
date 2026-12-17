@@ -376,6 +376,48 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
     }
 }
 
+async function catalogueSearch(browser, base, store, out) {
+    const meta = { actor: "fixture", correlationId: "browser-search" };
+    for (let index = 0; index < 50; index++) {
+        const suffix = String(index).padStart(2, "0");
+        catalog.register(store, { ...card, id: `fill.card-${suffix}`, name: `Filler Card ${suffix}` }, meta);
+    }
+    catalog.register(store, { ...card, id: "zz.search-key", name: "Beyond page one" }, meta);
+    const context = await browser.createBrowserContext();
+    try {
+        const page = await context.newPage();
+        await page.setViewport({ width: 1280, height: 820, deviceScaleFactor: 1 });
+        await page.goto(`${base}/desktop.html?token=${primary}`, { waitUntil: "load" });
+        await page.waitForSelector("#os-more-cards:not([hidden])");
+        const list = () => page.$$eval("#os-cards button", nodes => nodes.map(node => node.textContent));
+        const pageOne = await list();
+        assert.equal(pageOne.length, 50);
+        assert.ok(!pageOne.includes("Beyond page one"));
+        const search = text => page.$eval("#os-search", (current, query) => {
+            current.value = query;
+            current.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        }, text);
+        await search("Beyond page one");
+        await page.waitForFunction(() => document.querySelector("#os-cards button")?.textContent === "Beyond page one");
+        assert.deepEqual(await list(), ["Beyond page one"]);
+        await search("no match expected");
+        await page.waitForFunction(() => document.querySelector("#os-card-status")?.textContent === "No installed cards or widgets match.");
+        assert.deepEqual(await list(), []);
+        const byId = page.waitForResponse(res => new URL(res.url()).searchParams.get("q") === "zz.search-key");
+        await search("zz.search-key");
+        assert.equal((await byId).status(), 200);
+        await page.waitForSelector("#os-cards button");
+        await page.click("#os-cards button");
+        await page.waitForFunction(() => document.querySelector(".os-window.is-active h2")?.textContent === "Beyond page one");
+        if (out) await page.screenshot({ path: path.join(out, "agent-os-catalog-search.png"), captureBeyondViewport: false });
+        await search("");
+        await page.waitForSelector("#os-more-cards:not([hidden]):not([disabled])");
+        await page.click("#os-more-cards");
+        await page.waitForFunction(() => [...document.querySelectorAll("#os-cards button")].some(node => node.textContent === "Beyond page one"));
+        assert.equal((await list()).length, 55);
+    } finally { await context.close(); }
+}
+
 async function main([out]) {
     const puppeteer = loadModule(["puppeteer-core"]);
     const executable = findBrowser();
@@ -418,7 +460,10 @@ async function main([out]) {
             const browser = await launch(puppeteer, executable);
             try {
                 await desktop(browser, app.base, width, height, out && path.join(out, `agent-os-${name}.png`));
-                if (name === "wide") await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
+                if (name === "wide") {
+                    await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
+                    await catalogueSearch(browser, app.base, store, out);
+                }
             }
             finally { await browser.close(); }
         }

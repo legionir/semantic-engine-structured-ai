@@ -36,7 +36,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | DESK-402 | Implemented for preview | Window geometry, drag/resize/focus/minimize/maximize/restore/close, keyboard control and mobile stacking; Chrome evidence. |
 | DESK-403 | Partial | Pin shortcuts can be created, reordered and removed independently of app closing. Known built-in pin order survives same-tab reload; no project/account store or missing-target handling across sessions. |
 | DESK-404 | Partial | Open windows can focus/minimize/restore/close; pins are independent and built-in pins survive same-tab reload. |
-| DESK-405 | Partial | Authorized project/built-in/card search and disabled card state; full registry categories and runtime compatibility display remain open. Card results are loaded a page at a time. |
+| DESK-405 | Partial | Authorized project/built-in/card search and disabled card state; server-side search spans all admin-visible card/widget rows by title or ID before pagination. General runtime compatibility and registry categories remain open. |
 | DESK-406 | Partial | Quick theme and a scoped, read-only recent project Notification view with deduplication, timestamps and project links. No cross-project live alerts or durable history. |
 | DESK-407 | Partial | Up to six virtual desktops, moving windows and returning windows from deleted desktops. Same-tab reload preserves built-in layouts only. Existing Console auth returns master/scoped permission claims, not a stable person identifier, so private server-side user persistence is blocked; no shared substitute. |
 | WIDGET-501 | Partial | Read-only adapter for existing widget definitions, text, and explicit value loading under the original source policy; no live polling, edits or migration. |

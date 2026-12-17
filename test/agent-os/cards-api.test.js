@@ -39,6 +39,17 @@ async function main() {
         assert.deepEqual(await first.json(), { schemaVersion: 1, cards: [{ id: "other.card", name: "Other card", version: card.version, body: card.view.body, status: "installed" }], nextOffset: 1, notesEnabled: false });
         const second = await get(token, "?offset=1&limit=1");
         assert.deepEqual(await second.json(), { schemaVersion: 1, cards: [{ id: card.id, name: card.name, version: card.version, body: card.view.body, status: "installed" }], nextOffset: null, notesEnabled: false });
+        const matching = await get(token, "?q=WElcOMe&limit=1");
+        assert.deepEqual((await matching.json()).cards.map(row => row.id), [card.id]);
+        assert.deepEqual((await (await get(token, "?q=other.card")).json()).cards.map(row => row.id), ["other.card"]);
+        assert.deepEqual((await (await get(token, "?q=Project%20draft")).json()).cards, []);
+        assert.deepEqual((await (await get(token, "?q=not.a-card")).json()).cards, []);
+        assert.equal((await get(scoped, "?q=welcome")).status, 403);
+        for (const invalid of ["?q=a&q=b", `?q=${"a".repeat(101)}`, "?q=%00"]) {
+            const badSearch = await get(token, invalid);
+            assert.equal(badSearch.status, 400);
+            assert.equal((await badSearch.json()).code, "OS_INVALID_SEARCH");
+        }
         catalog.setEnabled(dir, card, false, meta);
         const suspended = await get(token, "?offset=1&limit=1");
         const result = await suspended.json();

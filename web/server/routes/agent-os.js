@@ -81,12 +81,18 @@ module.exports = async function agentOsRoutes(ctx, request) {
     if (isNotes) { await notesResponse(root, req, res, reply); return true; }
     const offset = pageNumber(url.searchParams, "offset", 0, 0, 999999);
     const limit = pageNumber(url.searchParams, "limit", 20, 1, 50);
+    const filters = url.searchParams.getAll("q");
+    if (filters.length > 1 || filters[0]?.length > 100 || /[\u0000-\u001f\u007f]/.test(filters[0] ?? "")) {
+        reply(400, "OS_INVALID_SEARCH", "Use one search term up to 100 characters.");
+        return true;
+    }
+    const filter = (filters[0] ?? "").trim().toLowerCase();
     if (offset === null || limit === null) {
         reply(400, "OS_INVALID_PAGE", "Use offset 0 to 999999 and limit 1 to 50.");
         return true;
     }
     try {
-        const result = await core.AgentOsCatalog.cards(root, offset, limit);
+        const result = await core.AgentOsCatalog.cards(root, offset, limit, filter);
         sendJson(res, 200, { ...result, notesEnabled: process.env.AGENT_OS_ENABLE_NOTES === "1" });
     } catch (error) {
         core.LogStore.logs.warn("agent-os", `Could not read declarative catalog (${error.code || error.name}).`);
