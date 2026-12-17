@@ -15,7 +15,6 @@ const spaces = new Set(saved?.spaces || ["space-1"]);
 let selected = saved?.selected || "space-1";
 let restoring = false;
 const narrow = matchMedia("(max-width: 700px)");
-document.getElementById("os-space-tools").open = !narrow.matches;
 let serial = 0;
 let active = null;
 

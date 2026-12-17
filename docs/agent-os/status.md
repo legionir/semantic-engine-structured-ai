@@ -63,12 +63,13 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | QA-003 | Partial | Local preview migration, subprocess recovery and backup tests; production persistence and full crash coverage open. |
 | QA-004 | Partial | Benign direct auth/capability-denial fixtures and no arbitrary code or client-directed paths; no deployment security claim. |
 | QA-005 | Partial | Real Chrome wide and phone smoke, geometry, keyboard, auth, search, card rendering, Notes, existing widgets and project previews; no claim of full accessibility, perf or complete UI acceptance. |
-| QA-006 | Open | Local Linux Node 22 only. A later matrix must test the exact candidate on Windows and other supported runtimes. |
+| QA-006 | Partial | Linux contract suite passed on Node 20, 22 and 24. Windows, Docker and the full CI matrix are still unverified for the candidate. |
 | QA-007 | Partial | Preview contract and runbook updated; documentation for unimplemented product scope remains open. |
 
 ## Local candidate evidence
 
 - Linux / Node 22.24.0: `npm run check`, `npm run build`, and `npm run lint` passed. Under the repository's loopback-only test namespace, 16 contract files, seven CI-check files, 14 persistence files, the events file, and three targeted web route files passed. These counts refer to files reported by the repository runner, not assertion totals.
+- The same 16 contract files also passed on official Linux Node 20 and Node 24 binaries, with the downloads checked against the Node distribution checksums. This did not exercise the full suite on those versions.
 - Real headless Chrome at desktop and phone sizes passed sign-in and scoped visibility, card installation/launch, Notes saves and unsaved-state protection, legacy widget text and on-demand loopback data, separate project activity and file previews, window geometry, keyboard access, taskbar, pins, virtual desktops and same-tab restoration. The usual P0 Chrome job is wired to run the new spot check when the branch reaches CI; no remote job was run for this branch.
 - The headless CLI process starts, serves health, reads a persisted card, stops, and starts again against the same throwaway fixtures. Two competing subprocesses did not claim the same task; after they were stopped, an expired validation lease was recovered. The separate Worker crash test did not mark the job complete. This is not systemd, Windows, a production database or unrestricted agent dispatch evidence.
 
