@@ -64,7 +64,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | QA-004 | Partial | Benign direct auth/capability-denial fixtures and no arbitrary code or client-directed paths; no deployment security claim. |
 | QA-005 | Implemented | Shipped Desktop paths run in real Chrome, including sign-in, project/workspace, package/shortcut launch, Notes, widgets, media, terminal handoff and window controls. At the 360 px minimum, a stalled project list announces loading, a failed catalog stays recoverable, keyboard Retry is disabled while pending, and focus returns to a launchable control after recovery. Keyboard and owner flows plus both themes and 200% layout are checked separately. No claim for unshipped screens or browser performance. |
 | QA-006 | Partial | Linux contract suite tested across Node 20, 22 and 24. Windows, Docker and the full CI matrix are still unverified for the candidate. |
-| QA-007 | Partial | Preview contract and runbook updated; documentation for unimplemented product scope remains open. |
+| QA-007 | Implemented | [Usage, access and troubleshooting](usage-and-troubleshooting.md) covers the shipped Desktop, Console handoffs, private operator commands, API contracts and failure recovery. A local test checks route, command, flag and documentation link coverage. Unshipped production features need their own documentation before release. |
 
 ## Local candidate evidence
 
