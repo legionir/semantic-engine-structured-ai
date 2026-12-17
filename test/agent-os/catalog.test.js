@@ -5,7 +5,8 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const { spawnSync } = require("child_process");
-const { validate } = require("../../agent/os/Contracts");
+const { packageEventNames } = require("../../agent/os/EventCatalog");
+const { validate, packageEvent } = require("../../agent/os/Contracts");
 const store = require("../../agent/os/PlatformStore");
 const catalog = require("../../agent/os/Catalog");
 const sample = require("../../docs/agent-os/example-manifest.json");
@@ -41,6 +42,21 @@ test("separate versioned contracts for window, application, shortcut, workspace,
     validate("window", { ...window, bounds: { x: 0, y: 0, width: 20, height: 20 } });
     assert.throws(() => validate("window", { ...window, bounds: { x: 0, y: 0, width: 0, height: 20 } }), { code: "OS_INVALID_CONTRACT" });
     assert.throws(() => validate("event", { schemaVersion: 1 }), { code: "OS_INVALID_CONTRACT" });
+});
+
+test("the versioned audit family has a documented shape and rejects bad producer and consumer records", () => {
+    const guidePath = path.join(__dirname, "../../docs/agent-os/event-catalog.md");
+    const guide = fs.readFileSync(guidePath, "utf8");
+    for (const [, target] of guide.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) assert.ok(fs.existsSync(path.resolve(path.dirname(guidePath), target)), target);
+    assert.deepEqual([...guide.matchAll(/`(os\.package\.[a-z-]+\.v1)`/g)].map(match => match[1]).sort(), [...packageEventNames].sort());
+    const event = packageEvent("registered", sample, meta);
+    assert.deepEqual(event.payload, { packageId: sample.id, version: sample.version });
+    assert.equal(event.correlationId, meta.correlationId);
+    assert.throws(() => packageEvent("unknown-action", sample, meta), { code: "OS_INVALID_CONTRACT" });
+    for (const invalid of [{ ...event, schemaVersion: 2 }, { ...event, correlationId: "invalid trace id" },
+        { ...event, scope: { kind: "project" } }, { ...event, payload: { ...event.payload, body: "unapproved shape" } }]) {
+        assert.throws(() => validate("event", invalid), { code: "OS_INVALID_CONTRACT" });
+    }
 });
 
 test("documented manifest v1 examples declare only bounded data and operator lifecycle", () => scratch(root => {

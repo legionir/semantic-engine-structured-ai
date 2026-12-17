@@ -70,7 +70,7 @@ Reload Desktop as a Console admin. The browser receives projected card text, not
 
 The existing console returns 401 when there is no authenticated session. This route adds structured `{schemaVersion, code, error}` responses for `403 OS_CATALOG_FORBIDDEN`, `404 OS_CATALOG_DISABLED`, `400 OS_INVALID_PAGE`, and `503 OS_CATALOG_UNAVAILABLE`. The error text does not include paths or underlying data. Offset pagination is a view of the current catalog, not a snapshot across changes.
 
-The opt-in offline catalog uses `os.package.registered.v1`, `os.package.updated.v1`, `os.package.rolled-back.v1`, `os.package.enabled.v1`, `os.package.disabled.v1`, `os.package.service-granted.v1`, `os.package.service-revoked.v1`, and `os.package.removed.v1`. Each has version, unique event ID, actor label, timestamp, correlation ID, scope, and package ID/version payload. Events and state commit in the same file. They are not automatically published to the existing EventBus or routed to external services. Audit records for catalog data should be treated as private. Authorization for reads stays with the Console; registering or editing the offline root requires the operator's normal OS permissions. Disabled cards have a label but no body in launcher responses. Reload Desktop after changing catalog state.
+The opt-in offline catalog has [a separate versioned event family](event-catalog.md). Audit records for catalog data are private and commit in the same snapshot as the package mutation. Authorization for reads stays with the Console; registering or editing the offline root requires the operator's normal OS permissions. Disabled cards have a label but no body in launcher responses. Reload Desktop after changing catalog state.
 
 ### Optional operator Notes
 

@@ -214,6 +214,35 @@ async function main() {
     assert.ok(recorded.some(line => /typed listener exploded/.test(line)));
   });
 
+  await test("async event, typed and transient listener failures are isolated without replay", async () => {
+    const { logs } = require(path.join(REPO, "agent", "runtime", "LogStore.js"));
+    const bus = new eventKit.EventBus();
+    const calls = [];
+    const received = [];
+    const original = logs.error;
+    logs.error = (source, _message, details) => {
+      assert.equal(source, "events");
+      calls.push([details.event_type, details.seq, details.run_id, details.turn_id]);
+    };
+    try {
+      bus.bus.once("event", async () => { throw new Error("fixture asynchronous business failure"); });
+      bus.bus.on("run:start", () => ({ then(_resolve, reject) { reject(new Error("fixture typed promise failure")); } }));
+      bus.bus.on("transient", async () => { throw new Error("fixture transient failure"); });
+      for (const channel of ["event", "run:start", "transient", "model:delta"]) {
+        bus.bus.on(channel, event => received.push([channel, event.seq]));
+      }
+      bus.emit("run:start", { run_id: "run-fixture", turn_id: "turn-fixture" });
+      bus.emit("model:delta", { run_id: "discard fixture noise", turn_id: "turn-two" });
+      bus.emit("run:start", {});
+      assert.deepEqual(received, [["event", 1], ["run:start", 1], ["transient", 2], ["model:delta", 2], ["event", 3], ["run:start", 3]]);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(calls.sort((a, b) => a[1] - b[1]), [
+        ["run:start", 1, "run-fixture", "turn-fixture"], ["run:start", 1, "run-fixture", "turn-fixture"],
+        ["model:delta", 2, undefined, "turn-two"], ["run:start", 3, undefined, undefined]
+      ]);
+    } finally { logs.error = original; }
+  });
+
   const failed = results.filter(item => !item.ok);
   console.log(`\n${results.length - failed.length}/${results.length} passed`);
   process.exit(failed.length === 0 ? 0 : 1);

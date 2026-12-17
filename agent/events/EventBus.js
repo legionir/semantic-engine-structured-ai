@@ -20,6 +20,8 @@ const { TRANSIENT_EVENT_TYPES } = require("./EventTypes");
 |--------------------------------------------------------------------------
 */
 
+const correlationId = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
 class EventBus {
 
     constructor({ bus, context, validator, projector, clock = Date } = {}) {
@@ -96,16 +98,19 @@ class EventBus {
 
 
     /*
-    | Plan D5: each listener runs on its own. One that throws is reported to
-    | the log; the other listeners still get the event and the code that
-    | emitted it carries on.
+    | Plan D5: report synchronous throws and asynchronous rejections without
+    | waiting for the listener. The next listener and the emitter keep going.
+    | A local failure does not re-emit the business event.
     */
     deliver(name, event) {
 
         /* rawListeners: a once() listener is removed as it runs */
         for (const listener of this.bus.rawListeners(name)) {
             try {
-                listener.call(this.bus, event);
+                const result = listener.call(this.bus, event);
+                if (result != null && typeof result.then === "function") {
+                    void Promise.resolve(result).catch(error => this.reportListenerError(name, event, error));
+                }
             } catch (error) {
                 this.reportListenerError(name, event, error);
             }
@@ -117,9 +122,14 @@ class EventBus {
 
         try {
             /* required here: the log store reads settings, which emit events */
+            const scope = {};
+            for (const field of ["run_id", "turn_id"]) {
+                if (typeof event[field] === "string" && correlationId.test(event[field])) scope[field] = event[field];
+            }
             require("../runtime/LogStore").logs.error("events", `a "${name}" listener failed: ${error && error.message}`, {
                 event_type: event.type,
                 seq: event.seq,
+                ...scope,
                 stack: error && error.stack ? String(error.stack).slice(0, 2000) : null
             });
         } catch {
