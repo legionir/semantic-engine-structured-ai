@@ -2,6 +2,18 @@
 
 These routes are additive. The existing Console routes and cookie or scoped session authentication remain the source of authority. Responses do not use a browser cache. A missing Console session gets HTTP 401. An authenticated session without the stated access gets HTTP 403. A nonexistent exact project returns 404 where the caller is authorized to query that project. The browser does not turn a missing project into a global or default project lookup.
 
+## Machine-readable v1 contract
+
+[HttpContract.js](../../agent/os/HttpContract.js) is a data-only registry with a JSON Schema draft-07 request/success/error shape for every shipped method/path and the separate tagged project Worker view. It names each operation's access boundary, allowed paging fields where applicable, the write content type and revision replay rule. The JSON Schemas describe normalized query values, not the raw query string. They are checked by fixtures, not used as a second authorizer. Backend checks still enforce byte limits, unique window IDs, membership in a submitted layout, duplicate query rejection, and exact project identity. Existing authentication, origin checks and rate limits can reject a request before it reaches the handler; those responses retain the existing Console envelope (`middlewareErrors`).
+
+From a checkout, export the shapes without starting the server:
+
+```sh
+node -p 'JSON.stringify(require("./agent/os/HttpContract"), null, 2)'
+```
+
+`GET`s here do not mutate state. Both `PUT`s compare the submitted revision with the current one: a stale replay is refused; resubmitting unchanged data with the current revision leaves the revision unchanged. Keep the existing Console API available during migration. An incompatible future contract needs a new version, a documented migration window with both versions available where practical, and fixtures for the old and new behavior before retiring anything. This inventory does not describe proposed production runtime or Workspace mutation operations that are not available yet.
+
 ## Operator routes
 
 The paths below start with `/api/agent-os/v1/` and require the existing Console administrator check. Successful responses include `schemaVersion: 1`. `system` and `owner-desktop` do not require the optional catalog directory. The request cannot choose a store. `notes` additionally requires `AGENT_OS_ENABLE_NOTES=1`.
@@ -58,7 +70,7 @@ With `AGENT_OS_LEGACY_WIDGET_ADAPTER=0`, the tagged listing returns `enabled: fa
 
 ## QA-002: contract gate on the shipped API surface
 
-The Agent OS plan adds 13 HTTP method/path pairs. `test/web/routes.test.js` checks the exact route inventory, including the routes that predate Agent OS. Contract fixtures exercise the actual HTTP server with isolated local data, not only UI visibility:
+The Agent OS plan adds 13 HTTP method/path pairs. `test/web/routes.test.js` checks the exact route inventory, including the routes that predate Agent OS. `test/agent-os/http-contract.test.js` matches all 13 pairs and 14 response variants to the machine-readable registry and exercises each with nonempty where applicable, authenticated, signed-out and out-of-scope live fixtures. Contract fixtures exercise the actual HTTP server with isolated local data, not only UI visibility:
 
 | Surface | Exact fixture under `test/agent-os/` |
 | --- | --- |

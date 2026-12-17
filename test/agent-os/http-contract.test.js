@@ -1,0 +1,147 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const fs = require("node:fs");
+const path = require("node:path");
+const Ajv = require("ajv");
+const { routes, schemaVersion, middlewareErrors } = require("../../agent/os/HttpContract");
+const { ROUTES } = require("../../web/server/RouteInventory");
+const { bootApp } = require("../../ci/visual/harness");
+const catalog = require("../../agent/os/Catalog");
+const queue = require("../../agent/os/TaskStore");
+const { workOnce } = require("../../agent/os/TaskRunner");
+const card = require("../../docs/agent-os/example-card.json");
+const widget = require("../../agent/os/WidgetImport");
+
+const admin = "fixture-contract-console-admin";
+const limited = "fixture-contract-project-reader";
+const password = "fixture-contract-console-password";
+const first = "prj-contract-first";
+const second = "prj-contract-second";
+const jobId = "00000000-0000-4000-8000-000000000001";
+const check = new Ajv({ strict: true, ownProperties: true });
+const key = ({ method, path: route }) => `${method} ${route}`;
+
+function conforms(schema, body, label) {
+    const validate = check.compile(schema);
+    assert.equal(validate(body), true, `${label}: ${check.errorsText(validate.errors)}`);
+    return body;
+}
+
+test("the versioned contract compiles and covers every preview method/path", () => {
+    const projectRoutes = new Set(["agents", "jobs", "desktop-summary", "configuration-summary", "memory-summary"]);
+    const expected = ROUTES.filter(row => row.path.startsWith("/api/agent-os/v1/") || (
+        row.method === "GET" && row.path.startsWith("/api/projects/:projectId/") && projectRoutes.has(row.path.split("/").at(-1))
+    ));
+    assert.equal(schemaVersion, 1);
+    assert.equal(expected.length, 13);
+    const keys = Array.from(new Set(Object.values(routes).map(key))).sort();
+    assert.deepEqual(keys, expected.map(key).sort());
+    assert.equal(Object.keys(routes).length, 14, "desktop summary has an independent tagged projection");
+    for (const route of Object.values(routes)) {
+        for (const schema of [route.success, ...Object.values(route.errors), route.request?.body, route.request?.query].filter(Boolean)) check.compile(schema);
+        assert.equal(check.validate(route.success, { schemaVersion: 1, unexpected: true }), false);
+    }
+    for (const route of Object.values(routes).filter(row => row.method === "PUT")) {
+        assert.equal(route.request.mode, "compare-and-save");
+        assert.equal(route.request.replay, "stale-revision-409");
+    }
+});
+
+test("each declared success, auth boundary and write replay is exercised over live HTTP", async () => {
+    Object.assign(process.env, {
+        AGENT_CONSOLE_PASSWORD_REQUIRED: "true", AGENT_CONSOLE_PASSWORD: password, AGENT_OS_ENABLE_OWNER_DESKTOP: "1", AGENT_OS_ENABLE_NOTES: "1",
+        AGENT_CONSOLE_TOKENS: JSON.stringify({ [limited]: { allowedProjects: [first], permissions: ["project:read"] } })
+    });
+    let root;
+    const app = await bootApp(admin, { seedDataHome(home) {
+        root = path.join(home, "catalog");
+        process.env.AGENT_OS_DECLARATIVE_CATALOG = root;
+        process.env.PROJECTS_ROOT = path.join(home, "projects");
+        fs.writeFileSync(path.join(home, "console-jobs.json"), JSON.stringify({ version: 1, records: [
+            { job_id: jobId, project_id: first, status: "done", finished_at: 1797525792000 }
+        ] }));
+    } });
+    try {
+        const auth = credential => ({ authorization: `Bearer ${credential}` });
+        async function call(route, { headers, method = "GET", input } = {}) {
+            return fetch(app.base + route, { method, headers: { origin: app.base, ...headers, ...(input === undefined ? {} : { "content-type": "application/json" }) },
+                body: input === undefined ? undefined : JSON.stringify(input), signal: AbortSignal.timeout(5000) });
+        }
+        for (const id of [first, second]) {
+            const record = await call("/api/projects", { headers: auth(admin), method: "POST", input: { id, name: id, folder: id, createIfMissing: true, autoStart: false } });
+            assert.equal(record.status, 201, await record.clone().text());
+            const { project } = await record.json();
+            const agents = path.join(project.rootPath, ".agent", "agents");
+            fs.mkdirSync(agents, { recursive: true });
+            fs.writeFileSync(path.join(agents, "fixture-agent.md"), "---\nname: fixture-agent\ndescription: fixture\ntools: []\n---\nValidate fixture.\n");
+        }
+        const meta = { actor: "fixture", correlationId: "http-contract-fixture" };
+        catalog.register(root, card, meta);
+        catalog.register(root, widget.manifestForWidget({ id: "fixture-note", title: "Fixture note", section: "Fixture", text: "One" }, "fixture-note"), meta);
+        const sys = queue.enqueue(root, card);
+        assert.deepEqual(await workOnce(root), { taskId: sys, accepted: true });
+        queue.enqueue(root, { ...card, scope: { kind: "project", id: first } }, { holdForReview: true });
+        const runtime = require("../../agent/agent");
+        runtime.events.emit("approval:resolved", { project_id: first, approved: true });
+
+        const login = await call("/auth/login", { method: "POST", input: { password } });
+        assert.equal(login.status, 200);
+        const cookie = login.headers.get("set-cookie").split(";")[0];
+        const inputs = {
+            saveNotes: { revision: 0, text: "Fixture note" },
+            saveOwner: { revision: 0, layout: { spaces: ["space-1"], selected: "space-1",
+                windows: [{ id: `project:${first}`, space: "space-1", bounds: { x: 9, y: 9, w: 424, h: 450 }, maximized: false, minimized: false }],
+                pins: [`card:${card.id}`] }, restoreOnSignIn: false }
+        };
+        for (const [name, route] of Object.entries(routes)) {
+            const p = id => route.path.replace(":projectId", id) + (name === "projectWorker" ? "?view=manifest-validation" : "");
+            const input = inputs[name];
+            if (route.request?.body) conforms(route.request.body, input, `${name} input`);
+            if (route.request?.query) conforms(route.request.query, name === "projectWorker" ? { view: "manifest-validation" } : {}, `${name} query`);
+            const context = { method: route.method, input };
+            const denied = await call(p(first), context);
+            assert.equal(denied.status, 401, name);
+            conforms(route.errors[401], await denied.json(), `${name} signed out`);
+            const scopePath = p(route.auth === "exact-project-read" ? second : first);
+            const refused = await call(scopePath, { ...context, headers: auth(limited) });
+            assert.equal(refused.status, 403, name);
+            conforms(route.errors[403], await refused.json(), `${name} scoped denial`);
+            const headers = route.auth === "owner-password-session" ? { cookie } : auth(route.auth === "exact-project-read" ? limited : admin);
+            const allowed = () => call(p(first), { ...context, headers });
+            const response = await allowed();
+            const body = await response.json();
+            assert.equal(response.status, route.successStatus, `${name}: ${JSON.stringify(body)}`);
+            assert.equal(response.headers.get("cache-control"), "no-store", name);
+            conforms(route.success, body, name);
+            assert.equal(check.validate(route.success, { ...body, unexpected: true }), false, `${name} projection excludes undeclared fields`);
+            const rows = { cards: "cards", history: "events", validation: "tasks", projectWorker: "tasks", agents: "agents", jobs: "jobs", desktop: "events" };
+            if (rows[name]) assert.ok(body[rows[name]].length > 0, `${name} nested rows exercised`);
+            if (input) {
+                const replay = await allowed();
+                assert.equal(replay.status, 409, name);
+                conforms(route.errors[409], await replay.json(), `${name} stale replay`);
+                const unchanged = await call(p(first), { ...context, headers, input: { ...input, revision: body.revision } });
+                assert.equal(unchanged.status, 200, name);
+                assert.deepEqual(conforms(route.success, await unchanged.json(), `${name} revision retry`), body);
+            }
+        }
+        const crossOrigin = await call(routes.saveOwner.path, { method: "PUT", headers: { cookie, origin: "http://fixture.invalid" }, input: inputs.saveOwner });
+        assert.equal(crossOrigin.status, 403);
+        conforms(middlewareErrors[403], await crossOrigin.json(), "cross-origin middleware refusal");
+        const invalidPage = await call(`${routes.cards.path}?limit=51`, { headers: auth(admin) });
+        assert.equal(invalidPage.status, 400);
+        conforms(routes.cards.errors[400], await invalidPage.json(), "invalid cards page");
+        const duplicateFilter = await call(`${routes.projectWorker.path.replace(":projectId", first)}?view=manifest-validation&view=manifest-validation`, { headers: auth(admin) });
+        assert.equal(duplicateFilter.status, 400);
+        conforms(routes.projectWorker.errors[400], await duplicateFilter.json(), "invalid exact-project view query");
+        const invalidNote = await call(routes.saveNotes.path, { method: "PUT", headers: auth(admin), input: { ...inputs.saveNotes, path: "fixture-path" } });
+        assert.equal(invalidNote.status, 400);
+        conforms(routes.saveNotes.errors[400], await invalidNote.json(), "undeclared Notes input");
+        const savedOwner = await call(routes.owner.path, { headers: { cookie } });
+        const owner = conforms(routes.owner.success, await savedOwner.json(), "saved owner targets");
+        assert.deepEqual(owner.targets.projects.map(row => row.id), [first]);
+        assert.deepEqual(owner.targets.cards.map(row => row.id), [card.id]);
+    } finally { await app.close(); }
+});
