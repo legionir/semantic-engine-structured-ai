@@ -11,7 +11,7 @@ const queue = require("./TaskStore");
 const notes = require("./Notes");
 const { requireReady, restoreMarker } = require("./StoreGuard");
 
-const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024 + notes.MAX_FILE_BYTES + 1024;
+const MAX_PAYLOAD_BYTES = catalog.MAX_BYTES + queue.MAX_BYTES + notes.MAX_FILE_BYTES + 1024;
 const MAX_FILE_BYTES = MAX_PAYLOAD_BYTES + 512;
 const sha256 = text => createHash("sha256").update(text).digest("hex");
 
@@ -27,10 +27,37 @@ function writeNewFile(target, content) {
     const staged = path.join(path.dirname(target), `.agent-os-backup-${randomUUID()}.tmp`);
     AtomicFile.writeFile(staged, content, { mode: 0o600, fsync: true, syncDir: true });
     try {
+        checkedBytes(staged, Buffer.from(content));
+        readBackup(staged);
         // Exclusive publication keeps any existing backup intact.
         fs.linkSync(staged, target);
     } finally {
         fs.unlinkSync(staged);
+    }
+}
+
+function boundedBytes(file, cap) {
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+    try {
+        const info = fs.fstatSync(fd);
+        if (!info.isFile() || info.size > cap) throw invalid();
+        const bytes = Buffer.alloc(info.size + 1);
+        let length = 0;
+        while (length < bytes.length) {
+            const n = fs.readSync(fd, bytes, length, bytes.length - length, length);
+            if (n === 0) break;
+            length += n;
+        }
+        if (length !== info.size) throw invalid();
+        return bytes.subarray(0, length);
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
+function checkedBytes(file, expected) {
+    if (!boundedBytes(file, expected.length).equals(expected)) {
+        throw new ContractError("OS_BACKUP_READBACK", "The staged copy could not be verified; it was not published.");
     }
 }
 
@@ -57,30 +84,29 @@ function exportBackup(root, target) {
 }
 
 function readBackup(file) {
-    const fd = fs.openSync(file, "r");
     let outer;
-    try {
-        const info = fs.fstatSync(fd);
-        if (!info.isFile() || info.size > MAX_FILE_BYTES) throw invalid();
-        const bytes = Buffer.alloc(info.size + 1);
-        const length = fs.readSync(fd, bytes, 0, bytes.length, 0);
-        if (length !== info.size) throw invalid();
-        outer = JSON.parse(bytes.toString("utf8", 0, length));
-    } catch (error) {
-        if (error instanceof SyntaxError) throw invalid();
+    try { outer = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(boundedBytes(file, MAX_FILE_BYTES))); }
+    catch (error) {
+        if (error instanceof SyntaxError || error.code === "ERR_ENCODING_INVALID_ENCODED_DATA") throw invalid();
         throw error;
-    } finally {
-        fs.closeSync(fd);
     }
-    if (outer?.payload?.bundleVersion !== 1 || typeof outer.sha256 !== "string" || sha256(JSON.stringify(outer.payload)) !== outer.sha256) throw invalid();
-    const packages = catalog.migrate(outer.payload.packages);
-    const tasks = queue.verify(outer.payload.tasks);
+    const { payload, sha256: checksum } = outer ?? {};
+    if (!outer || Object.keys(outer).length !== 2 || !Object.hasOwn(outer, "sha256") || !Object.hasOwn(outer, "payload") ||
+        payload?.bundleVersion !== 1 || !Object.hasOwn(payload, "packages") || !Object.hasOwn(payload, "tasks") ||
+        Object.keys(payload).some(key => !["bundleVersion", "packages", "tasks", "notes"].includes(key)) ||
+        typeof checksum !== "string" || !/^[a-f0-9]{64}$/.test(checksum) || sha256(JSON.stringify(payload)) !== checksum) throw invalid();
+    const packages = catalog.migrate(payload.packages);
+    const tasks = queue.verify(payload.tasks);
     const catalogLine = `${JSON.stringify(packages)}\n`;
     const taskLine = `${JSON.stringify(tasks)}\n`;
-    if (Buffer.byteLength(catalogLine) > 4 * 1024 * 1024 || Buffer.byteLength(taskLine) > 1024 * 1024) throw invalid();
+    if (Buffer.byteLength(catalogLine) > catalog.MAX_BYTES || Buffer.byteLength(taskLine) > queue.MAX_BYTES) throw invalid();
     noActiveTasks(tasks);
-    const noteLine = outer.payload.notes === undefined ? null : `${JSON.stringify(notes.checked(outer.payload.notes))}\n`;
-    return { catalogLine, taskLine, noteLine, checksum: outer.sha256 };
+    const note = payload.notes === undefined ? null : notes.checked(payload.notes);
+    const noteLine = note === null ? null : `${JSON.stringify(note)}\n`;
+    const summary = { bundleVersion: 1, checksum, contents: {
+        catalogVersion: payload.packages.schemaVersion, queueVersion: payload.tasks.schemaVersion, notesVersion: note?.schemaVersion ?? null
+    } };
+    return { catalogLine, taskLine, noteLine, summary };
 }
 
 function restoreBackup(parent, file) {
@@ -91,18 +117,20 @@ function restoreBackup(parent, file) {
         const mode = { mode: 0o600, fsync: true, syncDir: true };
         const marker = restoreMarker(root);
         AtomicFile.writeFile(marker, "1\n", mode);
-        AtomicFile.writeFile(path.join(root, "catalog.json"), snapshot.catalogLine, mode);
-        AtomicFile.writeFile(path.join(root, "tasks.json"), snapshot.taskLine, mode);
-        if (snapshot.noteLine !== null) AtomicFile.writeFile(path.join(root, "notes.json"), snapshot.noteLine, mode);
+        const files = [["catalog.json", snapshot.catalogLine], ["tasks.json", snapshot.taskLine], ["notes.json", snapshot.noteLine]]
+            .filter(([, content]) => content !== null).map(([name, content]) => [path.join(root, name), Buffer.from(content)]);
+        for (const [target, bytes] of files) AtomicFile.writeFile(target, bytes, mode);
+        // Readers still refuse this directory throughout validation. Release
+        // the marker only after every published file matches its checked input.
+        for (const [target, bytes] of files) checkedBytes(target, bytes);
         fs.unlinkSync(marker);
-        catalog.read(root);
-        queue.read(root);
-        if (snapshot.noteLine !== null) notes.read(root);
-        return { root, checksum: snapshot.checksum };
+        return { root, checksum: snapshot.summary.checksum };
     } catch (error) {
         fs.rmSync(root, { recursive: true, force: true });
         throw error;
     }
 }
 
-module.exports = { exportBackup, restoreBackup };
+function verifyBackup(file) { return readBackup(file).summary; }
+
+module.exports = { exportBackup, restoreBackup, verifyBackup };

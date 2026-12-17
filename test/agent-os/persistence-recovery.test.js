@@ -4,7 +4,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const { once } = require("node:events");
 const { stores, manifest } = require("./fixtures/recovery-scenarios");
 const backup = require("../../agent/os/Backup");
@@ -122,6 +123,93 @@ async function main() {
         assert.deepEqual(queue.read(restored.root), queue.read(source));
         assert.equal(queue.read(restored.root).tasks[0].id, id);
         assert.deepEqual(sourceFiles.map(file => fs.readFileSync(path.join(source, file))), original);
+    });
+
+    await test("a restored directory becomes readable only at the verified publication marker", async root => {
+        const source = path.join(root, "source");
+        fs.mkdirSync(source, { mode: 0o700 });
+        stores.catalog.seed(source);
+        stores.notes.seed(source);
+        queue.enqueue(source, manifest);
+        const target = path.join(root, "fixture.agent-os-backup.json");
+        const { checksum } = backup.exportBackup(source, target);
+        const already = new Set();
+        for (const phase of ["before", "after"]) {
+            const { result: restored } = await interrupt("restore-commit", root, phase, target, () => {
+                const name = fs.readdirSync(root).find(name => name.startsWith("agent-os-restored-") && !already.has(name));
+                assert.ok(name);
+                already.add(name);
+                const candidate = path.join(root, name);
+                for (const file of ["catalog.json", "tasks.json", "notes.json"]) assert.ok(fs.statSync(path.join(candidate, file)).isFile());
+                assert.equal(fs.existsSync(restoreMarker(candidate)), phase === "before");
+                return candidate;
+            });
+            for (const read of [stores.catalog.read, queue.read, stores.notes.read]) {
+                if (phase === "before") assert.throws(() => read(restored), { code: "OS_STORE_RESTORE_INCOMPLETE" });
+                else assert.deepEqual(read(restored), read(source));
+            }
+        }
+        assert.equal(backup.verifyBackup(target).checksum, checksum);
+    });
+
+    await test("verification is read-only, lists component versions, and rejects corrupt or future input", async root => {
+        const source = path.join(root, "source");
+        fs.mkdirSync(source, { mode: 0o700 });
+        stores.catalog.seed(source);
+        stores.notes.seed(source);
+        queue.enqueue(source, manifest);
+        const target = path.join(root, "fixture.agent-os-backup.json");
+        const { checksum } = backup.exportBackup(source, target);
+        const original = fs.readFileSync(target);
+        const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
+        const checked = JSON.parse(execFileSync(process.execPath, [cli, source, "verify-backup", target], { encoding: "utf8", timeout: 8000 }));
+        assert.deepEqual(checked, { bundleVersion: 1, checksum, contents: { catalogVersion: 1, queueVersion: 3, notesVersion: 1 } });
+        assert.deepEqual(fs.readFileSync(target), original);
+        assert.throws(() => backup.exportBackup(source, target), { code: "EEXIST" });
+        assert.deepEqual(fs.readFileSync(target), original);
+        const enc = payload => JSON.stringify({ payload, sha256: createHash("sha256").update(JSON.stringify(payload)).digest("hex") });
+        const { payload } = JSON.parse(original);
+        const prior = { ...payload };
+        delete prior.notes;
+        const priorPath = path.join(root, "prior.agent-os-backup.json");
+        fs.writeFileSync(priorPath, enc(prior));
+        assert.equal(backup.verifyBackup(priorPath).contents.notesVersion, null);
+        const bad = path.join(root, "bad.agent-os-backup.json");
+        for (const bytes of [original.subarray(0, 50), enc({ ...payload, bundleVersion: 2 }), enc({ ...payload, unexpected: true }),
+            JSON.stringify({ payload, sha256: "0".repeat(64) })]) {
+            fs.writeFileSync(bad, bytes);
+            assert.throws(() => backup.verifyBackup(bad), { code: "OS_BACKUP_INVALID" });
+            assert.throws(() => backup.restoreBackup(root, bad), { code: "OS_BACKUP_INVALID" });
+            assert.ok(!fs.readdirSync(root).some(name => name.startsWith("agent-os-restored-")));
+        }
+    });
+
+    await test("readback catches a modified staged file before any restore can open it", async root => {
+        const source = path.join(root, "source");
+        fs.mkdirSync(source, { mode: 0o700 });
+        stores.catalog.seed(source);
+        stores.notes.seed(source);
+        queue.enqueue(source, manifest);
+        const target = path.join(root, "fixture.agent-os-backup.json");
+        const { checksum } = backup.exportBackup(source, target);
+        const rename = fs.renameSync;
+        let checked = false;
+        fs.renameSync = (from, targetFile) => {
+            rename(from, targetFile);
+            if (path.basename(targetFile) !== "tasks.json") return;
+            const staging = path.dirname(targetFile);
+            const changed = fs.readFileSync(targetFile, "utf8").replace('"queued"', '"paused"');
+            assert.ok(changed.includes('"paused"'));
+            fs.writeFileSync(targetFile, changed);
+            assert.throws(() => queue.read(staging), { code: "OS_STORE_RESTORE_INCOMPLETE" });
+            checked = true;
+        };
+        try { assert.throws(() => backup.restoreBackup(root, target), { code: "OS_BACKUP_READBACK" }); }
+        finally { fs.renameSync = rename; }
+        assert.equal(checked, true);
+        assert.ok(!fs.readdirSync(root).some(name => name.startsWith("agent-os-restored-")));
+        assert.equal(backup.verifyBackup(target).checksum, checksum);
+        assert.equal(queue.read(source).tasks[0].status, "queued");
     });
 
     console.log(`${outcomes.filter(Boolean).length}/${outcomes.length} passed`);

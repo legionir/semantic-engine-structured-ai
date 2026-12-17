@@ -14,7 +14,15 @@ function checkpoint() {
     throw new Error("The recovery fixture did not terminate the child.");
 }
 
-if (mode === "export") {
+if (mode === "restore-commit") {
+    const original = fs.unlinkSync.bind(fs);
+    fs.unlinkSync = name => {
+        if (path.basename(name) !== ".restore-in-progress") return original(name);
+        if (boundary === "after") original(name);
+        checkpoint();
+    };
+    backup.restoreBackup(root, backupPath);
+} else if (mode === "export") {
     const original = fs.linkSync.bind(fs);
     fs.linkSync = (from, to) => to === backupPath ? checkpoint() : original(from, to);
     backup.exportBackup(root, backupPath);
