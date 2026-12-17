@@ -9,7 +9,7 @@ This is the per-item status for the local preview branch. **Implemented** refers
 | BASE-003 | Partial | Persistence inventory and restart/lock evidence; no full-service restart or restore run. |
 | BASE-004 | Partial | Historical exact-base CI and targeted baseline; no full new run of each matrix, Docker, or live provider workflow. |
 | BASE-005 | Implemented | Accepted for preview vs proposed production decisions recorded. |
-| CORE-101 | Partial | Versioned manifest, scope, window, shortcut, workspace, grant and lifecycle shapes; no general transition or runtime API. |
+| CORE-101 | Implemented | [V1 domain contracts](domain-contracts.md) cover independent stable identities, all four package types and three scopes, permission and runtime descriptors, structured validation, and an exhaustively tested lifecycle transition graph. No executable runtime, policy changes or state writes. |
 | CORE-102 | Partial | Private preview snapshot migration v0 to v1, tested nondestructively; no product store migration or new centralized DB. |
 | CORE-103 | Partial | Versioned durable package events with correlation ID, validated and projected to an admin-only system package history. No end-to-end Worker/Supervisor correlations or listener retry. |
 | CORE-104 | Partial | Versioned declarations, existing admin auth, explicit default-deny static-service grant and audited grant/revoke. No generic capability catalog/approval or end-to-end decision audit. |

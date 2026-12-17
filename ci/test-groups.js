@@ -23,6 +23,7 @@ const GROUPS = [
         files: [
             "test/helpers/normalize.test.js",
             "test/agent-os/catalog.test.js",
+            "test/agent-os/domain-contracts.test.js",
             "test/agent-os/task-store.test.js",
             "test/agent-os/cards-api.test.js",
             "test/agent-os/headless.test.js",

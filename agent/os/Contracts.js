@@ -3,39 +3,11 @@
 const Ajv = require("ajv");
 const { randomUUID } = require("crypto");
 
-const id = { type: "string", pattern: "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$", maxLength: 100 };
-const opaqueId = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" };
-const version = { type: "string", pattern: "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$" };
-const text = maxLength => ({ type: "string", minLength: 1, maxLength });
-const object = (properties, required = Object.keys(properties)) => ({ type: "object", properties, required, additionalProperties: false });
-const oneOf = (...values) => ({ enum: values });
-const timestamp = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
-const scope = { oneOf: [object({ kind: oneOf("system") }), object({ kind: oneOf("user", "project"), id: opaqueId })] };
-const unique = (items, maxItems) => ({ type: "array", items, maxItems, uniqueItems: true });
-const workerMetrics = object({ validationMicros: timestamp, cpuMicros: timestamp, rssBytes: { ...timestamp, minimum: 1 } });
+const { domainSchemas, lifecycleNext, id, opaqueId, version, object, oneOf, timestamp, scope } = require("./DomainSchemas");
 
+const workerMetrics = object({ validationMicros: timestamp, cpuMicros: timestamp, rssBytes: { ...timestamp, minimum: 1 } });
 const schemas = {
-    manifest: object({
-        schemaVersion: { const: 1 }, id, name: text(120), version, type: oneOf("application", "widget", "extension", "service"), scope,
-        sdkVersion: { const: 1 }, runtime: object({ kind: oneOf("declarative"), entry: id }),
-        capabilities: unique(id, 32), dependencies: unique(id, 32),
-        view: { oneOf: [
-            object({ kind: { const: "text-card" }, body: text(1200) }),
-            object({ kind: { const: "text-service" }, body: text(1200) }),
-            object({ kind: { const: "text-widget" }, body: text(2000), section: text(40),
-                sourceId: { type: "string", pattern: "^[a-z0-9][a-z0-9-]{0,39}$" }, order: { type: "integer" } }),
-            object({ kind: { const: "service-card" }, serviceId: id })
-        ] }
-    }, ["schemaVersion", "id", "name", "version", "type", "scope", "sdkVersion", "runtime", "capabilities", "dependencies"]),
-    application: object({ schemaVersion: { const: 1 }, id, packageId: id, scope, name: text(120) }),
-    shortcut: object({ schemaVersion: { const: 1 }, id, targetKind: oneOf("application", "project", "resource"), targetId: opaqueId, label: text(120) }),
-    workspace: object({ schemaVersion: { const: 1 }, id, scope, name: text(120) }),
-    window: object({
-        schemaVersion: { const: 1 }, id, applicationId: id, workspaceId: id, mode: oneOf("normal", "minimized", "maximized"),
-        bounds: object({ x: timestamp, y: timestamp, width: { ...timestamp, minimum: 1 }, height: { ...timestamp, minimum: 1 } }), z: timestamp
-    }),
-    grant: object({ schemaVersion: { const: 1 }, id, packageId: id, scope, capability: id, decision: oneOf("allow", "deny", "approval") }),
-    lifecycle: object({ schemaVersion: { const: 1 }, id, status: oneOf("created", "installed", "running", "suspended", "updating", "disabled", "uninstalled") }),
+    ...domainSchemas,
     workerRequest: object({
         schemaVersion: { const: 1 }, taskId: opaqueId, attemptId: opaqueId, worker: opaqueId,
         attempt: { type: "integer", minimum: 1, maximum: 4 }, kind: { const: "validate-manifest" }, manifest: { type: "object" }
@@ -54,10 +26,11 @@ const validator = new Ajv({ strict: true, ownProperties: true });
 const checks = new Map(Object.entries(schemas).map(([key, schema]) => [key, validator.compile(schema)]));
 
 class ContractError extends Error {
-    constructor(code, message) {
+    constructor(code, message, details) {
         super(message);
         this.name = "ContractError";
         this.code = code;
+        if (details) this.details = details;
     }
 }
 
@@ -66,9 +39,25 @@ function validate(kind, value) {
     if (!check) throw new ContractError("OS_UNKNOWN_CONTRACT", "Unknown OS contract.");
     if (!check(value)) {
         const first = check.errors[0];
-        throw new ContractError("OS_INVALID_CONTRACT", `Invalid ${kind} at ${first.instancePath || "/"}: ${first.keyword}.`);
+        const path = first.instancePath || "/";
+        throw new ContractError("OS_INVALID_CONTRACT", `Invalid ${kind} at ${path}: ${first.keyword}.`,
+            { kind, path, rule: first.keyword });
     }
     return value;
+}
+
+// Compare a proposed state change with a snapshot. This does not start,
+// stop, grant, install, save or dispatch anything.
+function transitionLifecycle(snapshot, transition) {
+    validate("lifecycle", snapshot);
+    validate("lifecycleTransition", transition);
+    const reject = (code, path, rule, message) => {
+        throw new ContractError(code, message, { kind: "lifecycleTransition", path, rule });
+    };
+    if (transition.lifecycleId !== snapshot.id) reject("OS_LIFECYCLE_TARGET", "/lifecycleId", "same-identity", "Lifecycle target does not match the snapshot.");
+    if (transition.from !== snapshot.status) reject("OS_LIFECYCLE_STALE", "/from", "expected-status", "Lifecycle status does not match the snapshot.");
+    if (!lifecycleNext[snapshot.status].includes(transition.to)) reject("OS_LIFECYCLE_TRANSITION", "/to", "allowed-transition", "Lifecycle transition is not allowed.");
+    return { schemaVersion: 1, id: snapshot.id, status: transition.to };
 }
 
 function packageEvent(name, manifest, { actor, correlationId, serviceId, at = Date.now() }) {
@@ -78,4 +67,4 @@ function packageEvent(name, manifest, { actor, correlationId, serviceId, at = Da
     });
 }
 
-module.exports = { ContractError, validate, packageEvent };
+module.exports = { ContractError, validate, packageEvent, transitionLifecycle };
