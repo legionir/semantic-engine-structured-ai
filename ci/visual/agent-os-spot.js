@@ -16,6 +16,7 @@ const { checkShortcuts } = require("./agent-os-shortcuts");
 const { checkEditor } = require("./agent-os-editor");
 const { seedValidation, checkValidation } = require("./agent-os-worker");
 const { terminalFixture, checkTerminalHandoff } = require("./agent-os-terminal");
+const { checkTaskbar } = require("./agent-os-taskbar");
 
 const primary = "test-agent-os-fixture-primary-long";
 const limited = "test-agent-os-fixture-scoped-long";
@@ -168,7 +169,7 @@ async function desktop(browser, base, width, height, image) {
     }
     await page.click('[aria-label="Minimize Getting started"]');
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 1);
-    await page.click('#os-taskbar [aria-label="Getting started"]');
+    await page.click('#os-taskbar [data-window-title="Getting started"]');
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.click(`${current} .os-pin-control`);
@@ -190,8 +191,8 @@ async function desktop(browser, base, width, height, image) {
     assert.equal(await page.$eval("#os-space", node => node.value), "space-2");
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 0);
     await page.select("#os-space", "space-1");
-    await page.click('#os-taskbar [aria-label="Getting started"]');
-    await page.click('#os-taskbar [aria-label="Getting started"]');
+    await page.click('#os-taskbar [data-window-title="Getting started"]');
+    await page.click('#os-taskbar [data-window-title="Getting started"]');
     await page.select("#os-move", "space-2");
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 1);
     await page.select("#os-space", "space-2");
@@ -474,6 +475,7 @@ async function main([out]) {
             const browser = await launch(puppeteer, executable);
             try {
                 await desktop(browser, app.base, width, height, out && path.join(out, `agent-os-${name}.png`));
+                await checkTaskbar(browser, app.base, primary, name === "phone" ? 360 : width, out);
                 if (name === "wide") {
                     await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
                     await checkShortcuts(browser, app.base, store, primary, out);
@@ -484,7 +486,7 @@ async function main([out]) {
             }
             finally { await browser.close(); }
         }
-        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text, image, audio and video previews, windows, pins, spaces, reload, keyboard, exact-project Console Terminal handoff (fake PTY) and phone layout passed.");
+        console.log("Agent OS desktop: sign-in gate, scope, notifications, search, cards, private Notes, legacy widgets, project activity, text, image, audio and video previews, windows, all-desktop taskbar, pins, spaces, reload, keyboard, exact-project Console Terminal handoff (fake PTY) and phone layout passed.");
     } finally {
         if (app) await app.close();
         await new Promise(resolve => source.close(resolve));

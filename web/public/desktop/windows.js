@@ -33,8 +33,10 @@ function element(tag, name, text) {
 function control(label, icon, click, name) {
     const node = element("button", name, icon);
     node.type = "button";
-    node.title = label;
-    node.setAttribute("aria-label", label);
+    if (label) {
+        node.title = label;
+        node.setAttribute("aria-label", label);
+    }
     if (click) node.addEventListener("click", click);
     return node;
 }
@@ -86,16 +88,23 @@ function refresh() {
     for (const row of rows.values()) {
         row.node.hidden = row.minimized || row.space !== selected;
         if (row.node.hidden) row.controller?.hide?.();
-        row.task.hidden = row.space !== selected;
         if (!row.node.hidden) visible.push(row);
     }
     if (!visible.includes(active)) active = visible.at(-1) || null;
     blank.hidden = visible.length > 0;
-    taskbar.querySelector("p")?.remove();
-    if (![...rows.values()].some(row => row.space === selected)) taskbar.append(element("p", "", "No open windows"));
+    const empty = taskbar.querySelector("p");
+    if (rows.size && empty) empty.remove();
+    else if (!rows.size && !empty) taskbar.append(element("p", "", "No open windows"));
     for (const row of rows.values()) {
-        row.node.classList.toggle("is-active", row === active);
-        row.task.setAttribute("aria-pressed", String(row === active && !row.node.hidden));
+        const isActive = row === active && !row.node.hidden;
+        row.node.classList.toggle("is-active", isActive);
+        const desktop = `Desktop ${row.space.slice(6)}`;
+        const state = row.minimized ? "Minimized" : isActive ? "Active" : "Open";
+        const action = row.minimized ? "Restore" : isActive ? "Minimize" : "Focus";
+        const description = `${desktop} · ${state}`;
+        if (row.taskState.textContent !== description) row.taskState.textContent = description;
+        row.task.title = `${action} ${row.title} · ${desktop}`;
+        row.task.setAttribute("aria-current", String(isActive));
         row.pin.setAttribute("aria-pressed", String(pins.has(row.id)));
         row.pin.textContent = pins.has(row.id) ? "Unpin from taskbar" : "Pin to taskbar";
     }
@@ -135,8 +144,9 @@ function remove(row) {
     row.node.remove();
     row.task.remove();
     refresh();
-    if (row.trigger?.isConnected) row.trigger.focus();
-    else document.getElementById("os-search").focus();
+    const focusTarget = pins.get(row.id) || row.trigger;
+    if (focusTarget?.isConnected && focusTarget.getClientRects().length) focusTarget.focus();
+    else (active?.task || document.getElementById("os-search")).focus();
 }
 
 function reorderPin(id, shift) {
@@ -304,13 +314,14 @@ export function openWindow(app, trigger, restored) {
     const title = element("div", "os-title");
     const heading = element("h2", "", app.title);
     heading.id = `os-window-${++serial}`;
+    node.id = `${heading.id}-panel`;
     node.setAttribute("aria-labelledby", heading.id);
     node.tabIndex = -1;
     title.tabIndex = 0;
     title.title = "Move with the arrow keys or drag";
     const offset = 22 + (rows.size % 8) * 32;
     const tall = app.projectId || ["built-in:notifications", "built-in:notes", "built-in:widgets", "built-in:terminal"].includes(app.id);
-    const row = { id: app.id, node, trigger, space: restored?.space || selected, minimized: restored?.minimized || false,
+    const row = { id: app.id, title: app.title, node, trigger, space: restored?.space || selected, minimized: restored?.minimized || false,
         bounds: restored?.bounds || { x: offset, y: offset, w: 470, h: app.id === "built-in:system" ? 550 : tall ? 410 : 260 }, task: null, pin: null };
     const closeButton = control(`Close ${app.title}`, "×", () => close(row));
     const changeMaxLabel = maximized => {
@@ -339,10 +350,14 @@ export function openWindow(app, trigger, restored) {
     node.append(title, pane, resize);
     node.addEventListener("pointerdown", () => activate(row));
     node.addEventListener("focusin", () => activate(row));
-    row.task = control(app.title, app.title, () => {
+    row.task = control(null, null, () => {
         if (!node.hidden && active === row) minimize(row);
         else activate(row, true);
     });
+    row.taskState = element("span", "os-task-state");
+    row.task.dataset.windowTitle = app.title;
+    row.task.setAttribute("aria-controls", node.id);
+    row.task.append(element("span", "os-task-name", app.title), " ", row.taskState);
     area.append(node);
     taskbar.append(row.task);
     if (restored) {
