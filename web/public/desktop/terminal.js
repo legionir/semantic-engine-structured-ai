@@ -7,7 +7,7 @@ function make(root, type, label) {
     return node;
 }
 
-export function terminalPane(pane, projects) {
+export function terminalPane(pane, projectsReady) {
     const area = make(pane, "section");
     area.className = "os-terminal-link";
     make(area, "p", "Open the existing Console terminal for a project. This window does not start or attach to a shell.");
@@ -16,7 +16,10 @@ export function terminalPane(pane, projects) {
     const select = make(area, "select");
     select.setAttribute("aria-label", "Terminal project");
     select.hidden = true;
-    select.append(new Option("Choose project", ""), ...projects.map(project => new Option(project.title, project.projectId)));
+    select.append(new Option("Choose project", ""));
+    let projects = [];
+    let disposed = false;
+    const cancel = new AbortController();
     const open = make(area, "a", "Open terminal in Console");
     open.hidden = true;
     select.onchange = () => {
@@ -30,11 +33,18 @@ export function terminalPane(pane, projects) {
         open.href = `/console?${query}`;
         open.hidden = false;
     };
-    apiFetch("/api/terminal", { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000) }).then(response => {
+    const terminal = async () => {
+        const response = await apiFetch("/api/terminal", { cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(8000)]) });
         if (!response.ok) throw new Error("Terminal unavailable");
         // No terminal output, paths or sessions are displayed in the Desktop app.
-        response.body?.cancel().catch(() => {});
+        await response.body?.cancel();
+    };
+    Promise.all([terminal(), projectsReady]).then(([, listed]) => {
+        if (disposed) return;
+        projects = listed;
+        select.append(...projects.map(project => new Option(project.title, project.projectId)));
         status.textContent = projects.length ? "Choose a project. Opening its terminal can start a shell in the Console." : "No projects for this session.";
         select.hidden = projects.length === 0;
-    }).catch(() => { status.textContent = "The Console terminal is unavailable for this session."; });
+    }).catch(() => { if (!disposed) status.textContent = "The Console terminal is unavailable for this session."; });
+    return { dispose: () => { disposed = true; cancel.abort(); } };
 }

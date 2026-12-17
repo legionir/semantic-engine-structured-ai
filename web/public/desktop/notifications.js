@@ -14,20 +14,30 @@ function add(parent, tag, value) {
     return node;
 }
 
-export function notificationsPane(pane, projects, findPackage) {
+export function notificationsPane(pane, projectsReady, findPackage) {
     const shell = add(pane, "section");
     shell.className = "os-notice-center";
     add(shell, "p", "Read recent notifications for a project you can access. This view does not change approvals or tasks.");
     const select = add(shell, "select");
     select.setAttribute("aria-label", "Notification project");
-    select.append(new Option("Choose project", ""), ...projects.map(project => new Option(project.title, project.projectId)));
+    select.disabled = true;
+    select.append(new Option("Choose project", ""));
     const refresh = add(shell, "button", "Load notifications");
     refresh.type = "button";
     refresh.disabled = true;
-    const status = add(shell, "p", projects.length ? "Choose a project to see recent notifications." : "No projects for this session.");
+    const status = add(shell, "p", "Loading available projects…");
     status.setAttribute("role", "status");
     const list = add(shell, "ol");
     let counter = 0;
+    let projects = [];
+    let disposed = false;
+    projectsReady.then(listed => {
+        if (disposed) return;
+        projects = listed;
+        select.append(...projects.map(project => new Option(project.title, project.projectId)));
+        select.disabled = projects.length === 0;
+        status.textContent = projects.length ? "Choose a project to see recent notifications." : "No projects for this session.";
+    });
     let pending;
     const resetHistory = packageHistory(shell, findPackage);
     select.onchange = () => {
@@ -74,5 +84,5 @@ export function notificationsPane(pane, projects, findPackage) {
             if (request === counter) refresh.disabled = false;
         }
     };
-    return { dispose: () => { counter++; pending?.abort(); resetHistory(); } };
+    return { dispose: () => { disposed = true; counter++; pending?.abort(); resetHistory(); } };
 }

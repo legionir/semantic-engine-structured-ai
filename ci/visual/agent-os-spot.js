@@ -12,6 +12,7 @@ const provider = require("../../docs/agent-os/example-service.json");
 const consumer = require("../../docs/agent-os/example-service-card.json");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
 const { wavFixture, checkAudio, checkVideo } = require("./agent-os-media");
+const { checkShortcuts } = require("./agent-os-shortcuts");
 
 const primary = "test-agent-os-fixture-primary-long";
 const limited = "test-agent-os-fixture-scoped-long";
@@ -477,6 +478,7 @@ async function main([out]) {
                 await desktop(browser, app.base, width, height, out && path.join(out, `agent-os-${name}.png`));
                 if (name === "wide") {
                     await installedCard(browser, app.base, out && path.join(out, "agent-os-card.png"), out && path.join(out, "agent-os-notes.png"), out && path.join(out, "agent-os-files.png"), widgetRequests, out && path.join(out, "agent-os-widget.png"), out && path.join(out, "agent-os-notes-decision.png"));
+                    await checkShortcuts(browser, app.base, store, primary, out);
                     await catalogueSearch(browser, app.base, store, out);
                 }
             }

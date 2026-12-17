@@ -7,6 +7,7 @@ const pinsBar = document.getElementById("os-pins");
 const pinManager = document.getElementById("os-pin-manager");
 const pinList = document.getElementById("os-pin-list");
 const pinStatus = document.getElementById("os-pin-status");
+const shortcutStatus = document.getElementById("os-shortcut-status");
 const selector = document.getElementById("os-space");
 const mover = document.getElementById("os-move");
 const addSpace = document.getElementById("os-add-space");
@@ -20,6 +21,7 @@ let restoring = false;
 const narrow = matchMedia("(max-width: 700px)");
 let serial = 0;
 let active = null;
+let pinIntent = 0;
 
 function element(tag, name, text) {
     const node = document.createElement(tag);
@@ -148,6 +150,7 @@ function removePin(id) {
     const cut = pins.get(id);
     if (!cut) return;
     pinStatus.textContent = `Removed shortcut for ${cut.textContent}.`;
+    shortcutStatus.textContent = "";
     cut.remove();
     pins.delete(id);
     paintPins();
@@ -177,12 +180,41 @@ function paintPins(restoreFocus) {
     target?.focus();
 }
 
+async function reopenPin(app, trigger, button) {
+    const intent = ++pinIntent;
+    if (!app.lookup) { shortcutStatus.textContent = ""; openWindow(app, trigger); return; }
+    button.disabled = true;
+    shortcutStatus.textContent = "Checking shortcut…";
+    try {
+        const fresh = await app.lookup();
+        if (intent !== pinIntent || pins.get(app.id) !== button) return;
+        if (!fresh) {
+            app.unavailable?.();
+            const row = rows.get(app.id);
+            if (row) remove(row);
+            shortcutStatus.textContent = `${button.textContent} is no longer available in this session. You can remove the shortcut without deleting anything.`;
+            return;
+        }
+        button.textContent = fresh.title;
+        button.title = `Open pinned ${fresh.title}`;
+        button.setAttribute("aria-label", button.title);
+        paintPins();
+        shortcutStatus.textContent = "";
+        openWindow(fresh, trigger);
+    } catch {
+        if (intent === pinIntent && pins.get(app.id) === button) shortcutStatus.textContent = "Couldn’t verify this shortcut. Try again.";
+    } finally {
+        button.disabled = false;
+    }
+}
+
 function togglePin(app, trigger, { addOnly = false } = {}) {
     if (pins.has(app.id) && !addOnly) {
+        shortcutStatus.textContent = "";
         pins.get(app.id).remove();
         pins.delete(app.id);
     } else if (!pins.has(app.id)) {
-        const button = control(`Open pinned ${app.title}`, app.title, () => openWindow(app, trigger));
+        const button = control(`Open pinned ${app.title}`, app.title, () => reopenPin(app, trigger, button));
         pins.set(app.id, button);
         pinsBar.append(button);
     }

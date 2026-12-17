@@ -36,10 +36,57 @@ if (theme) {
     updateThemeLabel();
 } else quickTheme.hidden = true;
 
+function projectEntry(project) {
+    return { id: `project:${project.id}`, title: project.name || project.id, projectId: project.id,
+        branch: typeof project.branch === "string" ? project.branch.slice(0, 100) : null };
+}
+
+function cardEntry({ id, name, body, status, kind, section }) {
+    return { id: `card:${id}`, title: name, description: body, section: kind === "widget" ? section : null, disabled: status !== "installed", reason:
+        ({ disabled: "disabled", "access-required": "access required", "service-unavailable": "service unavailable" })[status] };
+}
+
+function windowEntry(entry) {
+    const cardId = entry.id.startsWith("card:") ? entry.id.slice(5) : null;
+    const lookup = entry.projectId ? async () => {
+        const response = await apiFetch(`/api/projects/${encodeURIComponent(entry.projectId)}`, {
+            cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000)
+        });
+        if ([401, 403, 404].includes(response.status)) return null;
+        if (!response.ok) throw new Error("Project unavailable");
+        const { project } = await response.json();
+        return project?.id === entry.projectId ? windowEntry(projectEntry(project)) : null;
+    } : cardId ? async () => {
+        const current = (await OS.app.cards(0, cardId)).cards.find(row => row.id === cardId);
+        return current?.status === "installed" ? windowEntry(cardEntry(current)) : null;
+    } : null;
+    function unavailable() {
+        if (entry.projectId) projects = projects.filter(row => row.id !== entry.id);
+        if (cardId) cards = cards.filter(row => row.id !== entry.id);
+        render();
+    }
+    return { ...entry, lookup, unavailable, render: pane => contents(entry, pane) };
+}
+
+async function loadProjects() {
+    try {
+        const response = await apiFetch("/api/projects", { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000) });
+        if (!response.ok) throw new Error("Project list unavailable");
+        const payload = await response.json();
+        projects = payload.projects.map(projectEntry);
+        status.textContent = projects.length ? "" : "No projects are available for this session.";
+        render();
+    } catch {
+        status.textContent = "Projects couldn’t load. Reload to try again, or open the console.";
+    }
+    return projects;
+}
+const projectsReady = loadProjects();
+
 function contents(app, pane) {
-    if (app.id === "built-in:terminal") return terminalPane(pane, projects);
+    if (app.id === "built-in:terminal") return terminalPane(pane, projectsReady);
     if (app.id === "built-in:system") return systemPane(pane);
-    if (app.id === "built-in:notifications") return notificationsPane(pane, projects, packageId => { query.value = packageId; filterLauncher(); query.focus(); });
+    if (app.id === "built-in:notifications") return notificationsPane(pane, projectsReady, packageId => { query.value = packageId; filterLauncher(); query.focus(); });
     if (app.id === "built-in:widgets") return widgetsPane(pane);
     if (app.id === "built-in:notes") return notesPane(pane);
     if (app.projectId) return projectPane(pane, app);
@@ -66,7 +113,7 @@ function render() {
             entry.type = "button";
             entry.textContent = app.reason ? `${app.title} (${app.reason})` : app.title;
             entry.disabled = app.disabled === true;
-            entry.addEventListener("click", () => openWindow({ ...app, render: pane => contents(app, pane) }, entry));
+            entry.addEventListener("click", () => openWindow(windowEntry(app), entry));
             return entry;
         });
         target.replaceChildren(...buttons);
@@ -85,10 +132,10 @@ async function loadCards() {
         notesEnabled = page.notesEnabled === true;
         catalogAvailable = page.catalogAvailable !== false;
         const entries = new Map(cards.map(item => [item.id, item]));
-        for (const { id, name, body, status, kind, section } of page.cards) entries.set(`card:${id}`, {
-            id: `card:${id}`, title: name, description: body, section: kind === "widget" ? section : null, disabled: status !== "installed", reason:
-                ({ disabled: "disabled", "access-required": "access required", "service-unavailable": "service unavailable" })[status]
-        });
+        for (const row of page.cards) {
+            const entry = cardEntry(row);
+            entries.set(entry.id, entry);
+        }
         cards = [...entries.values()];
         nextOffset = page.nextOffset;
         byId("os-catalog").hidden = !catalogAvailable || (!cardQuery && !cards.length && nextOffset === null);
@@ -129,16 +176,4 @@ moreCards.addEventListener("click", loadCards);
 loadCards();
 query.addEventListener("input", filterLauncher);
 render();
-restoreWindows(builtIns.map(app => ({ ...app, render: pane => contents(app, pane) })));
-try {
-    const response = await apiFetch("/api/projects", { cache: "no-store", credentials: "same-origin" });
-    if (!response.ok) throw new Error("Project list unavailable");
-    const payload = await response.json();
-    projects = payload.projects.map(project => ({
-        id: `project:${project.id}`, title: project.name || project.id, projectId: project.id, branch: typeof project.branch === "string" ? project.branch.slice(0, 100) : null
-    }));
-    status.textContent = projects.length ? "" : "No projects are available for this session.";
-    render();
-} catch {
-    status.textContent = "Projects couldn’t load. Reload to try again, or open the console.";
-}
+restoreWindows(builtIns.map(windowEntry));

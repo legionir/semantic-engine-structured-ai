@@ -89,6 +89,8 @@
 .os-note-decision button { margin: var(--sp-1); padding-inline: var(--sp-2); }
 .os-pin-control { margin-top: var(--sp-2); padding-inline: var(--sp-2); display: block; }
 .os-dock { background: var(--s-surface); border-top: 1px solid var(--s-line); }
+.os-shortcut-status { margin: 0; padding: var(--sp-2); color: var(--s-text); overflow-wrap: anywhere; }
+.os-shortcut-status:empty { display: none; }
 .os-pins, .os-taskbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); background: var(--s-surface); min-height: 60px; padding: var(--sp-2); border-top: 1px solid var(--s-line); }
 .os-pins { min-height: auto; border-top: none; }
 .os-pins::before { content: "Pinned"; padding: 0 var(--sp-1); color: var(--s-text-muted); font-size: var(--fs-sm); }
