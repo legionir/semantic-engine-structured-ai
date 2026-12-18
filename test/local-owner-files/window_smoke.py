@@ -165,6 +165,63 @@ pix.savev(sys.argv[1], 'png', [], [])
         respond('File preview', Gtk.ResponseType.CLOSE, validation=verify_preview)
         button(app, 'Preview').clicked()
         require(not captured, str(captured))
+        from image_fixtures import sample_png
+        import image_preview
+        image_path = source / 'Orbit study.PNG'
+        image_original = sample_png()
+        image_path.write_bytes(image_original)
+        app.refresh()
+        choose(app, image_path.name)
+
+        def inspect_image(widgets):
+            image = next(widget for widget in widgets if isinstance(widget, Gtk.Image) and widget.get_pixbuf())
+            labels = [widget for widget in widgets if isinstance(widget, Gtk.Label)]
+            buttons = {widget.get_tooltip_text(): widget for widget in widgets if isinstance(widget, Gtk.Button)}
+            require(any(widget.get_text() == image_path.name for widget in labels), 'Image preview names the exact file')
+            require(any(widget.get_text() == '640 × 416 pixels · Zoom 100%' for widget in labels), 'Dimensions and zoom are readable')
+            original = image.get_pixbuf()
+            require((original.get_width(), original.get_height()) == (640, 416), 'PNG drew exact-size pixels')
+            require(bytes(original.get_pixels()[:3]) == bytes((21, 39, 49)), 'GTK received the validated RGB pixels')
+            require(not buttons['Zoom in'].get_sensitive(), 'Zoom is bounded at 100%')
+            buttons['Zoom out'].clicked()
+            require(image.get_pixbuf().get_width() == 480, 'Zoom out resizes the in-memory pixels')
+            buttons['Zoom in'].clicked()
+            require(image.get_pixbuf().get_width() == 640, 'Zoom in returns to 100%')
+
+        respond('Image preview', Gtk.ResponseType.CLOSE, validation=inspect_image, shot='native-png-preview')
+        button(app, 'Preview').clicked()
+        ready(app, 'Image preview closed')
+        require(not captured, str(captured))
+        require(image_path.read_bytes() == image_original, 'Preview leaves the source bytes unchanged')
+        decode = image_preview.decode_png
+        def replace_before_display(data):
+            pixels = decode(data)
+            image_path.rename(source / 'Original fixture')
+            image_path.write_bytes(b'new local file')
+            return pixels
+        with patch.object(image_preview, 'decode_png', replace_before_display):
+            button(app, 'Preview').clicked()
+            ready(app, 'selected image changed or is unavailable')
+        require(not any(item.get_visible() and item.get_title() == 'Image preview' for item in Gtk.Window.list_toplevels()),
+                'A replaced file is not shown as the selected image')
+        (source / 'Original fixture').unlink()
+        app.refresh()
+        choose(app, image_path.name)
+        button(app, 'Preview').clicked()
+        ready(app, 'not a readable PNG image')
+        image_path.unlink()
+        (source / 'not-an-image.txt').write_text('Synthetic neighbouring bytes')
+        image_path.symlink_to('not-an-image.txt')
+        app.refresh()
+        choose(app, image_path.name)
+        button(app, 'Preview').clicked()
+        require(not any(item.get_visible() and item.get_title() == 'Image preview' for item in Gtk.Window.list_toplevels()),
+                'A link never opens an image preview')
+        image_path.unlink()
+        (source / 'not-an-image.txt').unlink()
+        app.refresh()
+        choose(app, 'Meeting notes.txt')
+        print('PASS: native PNG pixels, zoom, unchanged bytes, replaced/corrupt/linked input refusal')
         if os.environ.get('OWNER_FILES_SMOKE_PDF') == '1':
             from pdf_fixtures import sample_pdf
             sample = source / 'Static document.PDF'

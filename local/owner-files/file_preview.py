@@ -7,6 +7,8 @@ from threading import Thread
 def preview(app, visible):
     source = app.verify()
     entry = app.selected()
+    if entry.lower().endswith('.png'):
+        return _image(app, source, entry, visible)
     if entry.lower().endswith('.pdf'):
         return _pdf(app, source, entry, visible)
     payload, more = app.s.read(source, entry)
@@ -18,6 +20,89 @@ def preview(app, visible):
         text = 'Binary file. First bytes: ' + payload[:32].hex(' ')
     excerpt = '\n'.join(visible(line) for line in text.split('\n'))
     app.dialogs.prompt('File preview', None, visible(entry) + (' · First 8 KiB' if more else ''), text=excerpt)
+
+
+def _image(app, source, entry, visible):
+    from image_preview import MAX_FILE, decode_png
+    before = app.s.inspect(source, entry)
+    path = app.path
+    if not app.s.is_regular(before):
+        raise ValueError('Only an ordinary image file can be previewed. Links and special files are not opened.')
+    if before.st_size > MAX_FILE:
+        raise ValueError('PNG preview supports files up to 5 MiB.')
+    held = os.dup(source)
+
+    def work():
+        with app.s.fd(held):
+            app.verify(held, path)
+            with app.s.file_for_read(held, entry, before) as stream:
+                data = stream.read(MAX_FILE + 1)
+                app.s.check_identity(os.fstat(stream.fileno()), before)
+            app.verify(held, path)
+            app.s.check_identity(app.s.inspect(held, entry), before)
+        return decode_png(data)
+
+    def done(image):
+        try:
+            if app.path != path:
+                raise ValueError('The selected folder changed.')
+            app.s.check_identity(app.s.inspect(app.verify(), entry), before)
+        except (OSError, ValueError):
+            app.failure(ValueError('The selected image changed or is unavailable. Choose it again.'))
+            return
+        _show_image(app, visible(entry), image)
+        app.status.set_text('Image preview closed. No changes were made.')
+
+    try:
+        app.background('Decoding the PNG preview locally…', work, done)
+    except RuntimeError:
+        os.close(held)
+        raise ValueError('The image preview could not start.') from None
+
+
+def _show_image(app, filename, record):
+    from gi.repository import GdkPixbuf
+    gtk = app.g
+    dlg = app.dialogs.dialog('Image preview')
+    dlg.set_default_size(780, 580)
+    try:
+        content = dlg.get_content_area()
+        content.pack_start(gtk.Label(label=filename, xalign=0, wrap=True, selectable=True), False, False, 0)
+        controls = gtk.Box(spacing=8)
+        content.pack_start(controls, False, False, 0)
+        smaller, larger = gtk.Button(label='Zoom out'), gtk.Button(label='Zoom in')
+        for widget, title in ((smaller, 'Zoom out'), (larger, 'Zoom in')):
+            widget.set_tooltip_text(title)
+            widget.get_accessible().set_name(title)
+            controls.pack_start(widget, False, False, 0)
+        caption = gtk.Label(xalign=0)
+        controls.pack_start(caption, False, False, 0)
+        image = gtk.Image()
+        viewport = gtk.ScrolledWindow(shadow_type=gtk.ShadowType.IN)
+        viewport.add(image)
+        content.pack_start(viewport, True, True, 0)
+        pixbuf = GdkPixbuf.Pixbuf.new_from_bytes(app.loop.Bytes.new(record.pixels), GdkPixbuf.Colorspace.RGB,
+                record.channels == 4, 8, record.width, record.height, record.width * record.channels)
+        steps = (25, 50, 75, 100)
+        index = 1 if max(record.width, record.height) > 700 else 3
+
+        def show(delta):
+            nonlocal index
+            index = max(0, min(index + delta, len(steps) - 1))
+            zoom = steps[index]
+            smaller.set_sensitive(index > 0)
+            larger.set_sensitive(index < len(steps) - 1)
+            caption.set_text(f'{record.width} × {record.height} pixels · Zoom {zoom}%')
+            image.set_from_pixbuf(pixbuf if zoom == 100 else pixbuf.scale_simple(max(1, record.width * zoom // 100),
+                    max(1, record.height * zoom // 100), GdkPixbuf.InterpType.BILINEAR))
+
+        smaller.connect('clicked', lambda _button: show(-1))
+        larger.connect('clicked', lambda _button: show(1))
+        show(0)
+        dlg.show_all()
+        dlg.run()
+    finally:
+        dlg.destroy()
 
 
 def _pdf(app, source, entry, visible):
