@@ -103,6 +103,33 @@ for (const [manifest, actor] of [[app, "a"], [widget, "b"]]) {
     });
 }
 
+const listed = ({ id, version, name, type }) => ({ id, version, name, type });
+
+test("creator selection lists only assigned current static metadata", linux, async t => {
+    const f = fixture(t);
+    const before = fs.readFileSync(f.catalogFile);
+    assert.deepEqual(await f.api.list(f.a), [listed(app)]);
+    assert.deepEqual(await f.api.list(f.b), [listed(widget)]);
+    assert.deepEqual(await f.api.list(f.session("fixture-creator-c")), []);
+    fs.renameSync(f.catalogFile, `${f.catalogFile}.held-for-fixture`);
+    try {
+        assert.deepEqual(await f.api.list(f.session("fixture-creator-c")), [], "an unassigned creator has no reason to consult the catalog");
+        await assert.rejects(f.api.list(f.a), code("NOT_FOUND"));
+    } finally { fs.renameSync(`${f.catalogFile}.held-for-fixture`, f.catalogFile); }
+    await assert.rejects(f.api.list("fixture-console-admin"), code("AUTH"));
+    await assert.rejects(f.api.list(f.session(actorA, { exp: 2000 })), code("AUTH"));
+    const multiple = creatorInstalledBackup({ ...f.cfg, bindings: [f.binding(f.a, widget), f.bindings[0], f.binding(f.a, service)] });
+    const expected = [listed(app), listed(widget)].sort((a, b) => a.id.localeCompare(b.id));
+    assert.deepEqual(await multiple.list(f.a), expected);
+    assert.deepEqual(await multiple.list(f.b), []);
+    assert.deepEqual(fs.readFileSync(f.catalogFile), before);
+    setEnabled(f.cfg.directory, app, false, meta());
+    assert.deepEqual(await f.api.list(f.a), []);
+    const disabled = creatorInstalledBackup({ ...f.cfg, bindings: [f.binding(f.a, app)] });
+    assert.deepEqual(await disabled.list(f.a), []);
+    await assert.rejects(disabled.previewExport(f.a, app.id, app.version), code("NOT_FOUND"));
+});
+
 test("lifecycle changes and byte-identical reinstall do not inherit stale assignments", linux, async t => {
     const f = fixture(t);
     const { id, version } = app;
@@ -191,6 +218,25 @@ function assignmentFixture(t) {
     const open = (overrides = {}) => creatorInstalledBackup({ ...f.cfg, assignment, ...overrides });
     return { ...f, assignment, file, payload, envelope, write, open, setTime: value => { clock = value; } };
 }
+
+test("signed creator selection follows a current withdrawal and rechecks before returning", linux, async t => {
+    const f = assignmentFixture(t);
+    const first = f.envelope(f.payload(1, f.bindings));
+    const next = f.envelope(f.payload(2, [f.bindings[1]]));
+    f.write(first);
+    const normal = f.open();
+    assert.deepEqual(await normal.list(f.a), [listed(app)]);
+    let reads = 0;
+    const racing = f.open({ assignment: { ...f.assignment, now: () => {
+        if (++reads === 1) f.write(next);
+        return 67_000;
+    } } });
+    await assert.rejects(racing.list(f.a), code("NOT_FOUND"));
+    assert.deepEqual(await normal.list(f.a), []);
+    assert.deepEqual(await normal.list(f.b), [listed(widget)]);
+    f.write(first);
+    await assert.rejects(normal.list(f.a), code("NOT_FOUND"));
+});
 
 test("signed private assignments are durable while reviews are not, and revoked bindings fail closed", linux, async t => {
     const f = assignmentFixture(t), { id, version } = app;

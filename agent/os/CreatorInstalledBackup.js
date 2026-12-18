@@ -66,29 +66,72 @@ function creatorInstalledBackup({ directory, bindings, assignment, reviewClock, 
     const reviews = creatorReviews(reviewClock);
     const action = "installed-backup";
 
-    function select(format, owner, packageId, packageVersion) {
-        if (!validId(packageId) || !validVersion(packageVersion)) throw unavailable();
-        try {
-            const { bindings, revision } = ownership();
-            const binding = bindings.get(packageId);
-            if (!binding || binding.owner !== owner || binding.version !== packageVersion) throw unavailable();
-            if (privateCatalogStamp(directory) !== stamp) throw unavailable();
-            const stat = fs.lstatSync(path.join(directory, "catalog.json"));
-            if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077) !== 0) throw unavailable();
-            const state = read(directory);
-            if (privateCatalogStamp(directory) !== stamp) throw unavailable();
-            const key = manifestKey({ scope: { kind: "system" }, id: packageId });
-            const row = state.packages.find(({ active }) => manifestKey(active) === key);
-            const last = state.events.findLast(event => isLifecycleEvent(event) && manifestKey({ id: event.payload.packageId, scope: event.scope }) === key);
-            if (!row || row.active.version !== packageVersion || row.serviceGrant !== undefined ||
-                activeLifecycleId(last, packageVersion) !== binding.lifecycle || hash(row.active) !== binding.manifestSha256) throw unavailable();
-            const payload = format.fromManifest(row.active);
-            const checksum = hash(payload);
-            return { payload, checksum, revision, review: hash([action, realm, stamp, owner, packageId, packageVersion, binding.lifecycle, binding.manifestSha256, checksum, revision]) };
-        } catch (error) {
+    function catalog() {
+        if (privateCatalogStamp(directory) !== stamp) throw unavailable();
+        const stat = fs.lstatSync(path.join(directory, "catalog.json"));
+        if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077) !== 0) throw unavailable();
+        const state = read(directory);
+        if (privateCatalogStamp(directory) !== stamp) throw unavailable();
+        return state;
+    }
+
+    function access(format, operation) {
+        try { return operation(); }
+        catch (error) {
             if (error instanceof ContractError || error instanceof TypeError || error instanceof format.PackageFormatError || error.syscall) throw unavailable();
             throw error;
         }
+    }
+
+    function assignedPayload(format, binding, row, last) {
+        if (!row || row.enabled === false || row.active.version !== binding.version || row.serviceGrant !== undefined ||
+            activeLifecycleId(last, binding.version) !== binding.lifecycle || hash(row.active) !== binding.manifestSha256) return null;
+        try { return format.fromManifest(row.active); }
+        catch (error) { if (error instanceof format.PackageFormatError) return null; throw error; }
+    }
+
+    function select(format, owner, packageId, packageVersion) {
+        if (!validId(packageId) || !validVersion(packageVersion)) throw unavailable();
+        return access(format, () => {
+            const { bindings, revision } = ownership();
+            const binding = bindings.get(packageId);
+            if (!binding || binding.owner !== owner || binding.version !== packageVersion) throw unavailable();
+            const state = catalog();
+            const key = manifestKey({ scope: { kind: "system" }, id: packageId });
+            const row = state.packages.find(({ active }) => manifestKey(active) === key);
+            const last = state.events.findLast(event => isLifecycleEvent(event) && manifestKey({ id: event.payload.packageId, scope: event.scope }) === key);
+            const payload = assignedPayload(format, binding, row, last);
+            if (!payload) throw unavailable();
+            const checksum = hash(payload);
+            return { payload, checksum, revision, review: hash([action, realm, stamp, owner, packageId, packageVersion, binding.lifecycle, binding.manifestSha256, checksum, revision]) };
+        });
+    }
+
+    function inventory(format, owner) {
+        return access(format, () => {
+            const { bindings, revision } = ownership();
+            const eligible = new Map([...bindings].filter(([, binding]) => binding.owner === owner));
+            if (!eligible.size) return { items: [], revision };
+            const state = catalog();
+            const lifecycle = new Map();
+            for (const event of state.events) {
+                const packageId = event.payload.packageId;
+                if (event.scope.kind === "system" && eligible.has(packageId) && isLifecycleEvent(event)) lifecycle.set(packageId, event);
+            }
+            const items = [];
+            for (const row of state.packages) {
+                const packageId = row.active.id;
+                const binding = eligible.get(packageId);
+                if (!binding || row.active.scope.kind !== "system") continue;
+                const view = assignedPayload(format, binding, row, lifecycle.get(packageId));
+                if (view) {
+                    const { id, version, name, type } = view.definition;
+                    items.push({ id, version, name, type });
+                }
+            }
+            items.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+            return { items, revision };
+        });
     }
 
     function checkAssignments(revision) {
@@ -97,6 +140,14 @@ function creatorInstalledBackup({ directory, bindings, assignment, reviewClock, 
     }
 
     return Object.freeze({
+        async list(assertion) {
+            const format = await codec;
+            const owner = authenticate(assertion);
+            const { items, revision } = inventory(format, owner);
+            checkAssignments(revision);
+            authenticate(assertion);
+            return items;
+        },
         async previewExport(assertion, packageId, packageVersion) {
             const format = await codec;
             const owner = authenticate(assertion);
