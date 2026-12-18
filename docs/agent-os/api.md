@@ -66,7 +66,7 @@ Authorized requests that reach the Console Storage adapter to create, save, move
 
 ## Existing Terminal
 
-The built-in Terminal window and Console modal use the existing admin-only `/api/terminal` routes, subject to `CONSOLE_TERMINAL_ENABLED`. `GET /api/terminal` lists current sessions and the installation-wide limit. Desktop displays only the selected registered project’s sessions. Only **New terminal** sends `POST /api/terminal` with `projectId`, `cols` and `rows`. Attach and reconnect use `GET /api/terminal/:id/stream` (snapshot, output and exit); input and resize use the existing `POST` actions. Leaving a window closes only its stream. An explicit **Stop** sends `DELETE /api/terminal/:id`. No new API, package permission or sandbox is created.
+The built-in Terminal window and Console modal use the existing admin-only `/api/terminal` routes, subject to `CONSOLE_TERMINAL_ENABLED`. `GET /api/terminal` lists current sessions and the installation-wide limit. Desktop displays only the selected registered project’s sessions. Only **New terminal** sends `POST /api/terminal` with `projectId`, `cols` and `rows`. Attach and reconnect use `GET /api/terminal/:id/stream` (snapshot, output and exit); input and resize use the existing `POST` actions. Leaving a window closes only its stream. An explicit **Stop** sends `DELETE /api/terminal/:id`. Authorized opens and explicit stops that reach the Terminal adapter emit best-effort redacted records to the existing admin-only Logs audit source. A stop request does not certify that the process exited. See [Terminal lifecycle audit](terminal-runtime.md#terminal-lifecycle-audit) for exact fields and outcomes. No new API, package permission or sandbox is created.
 
 ## Desktop legacy widget adapter
 

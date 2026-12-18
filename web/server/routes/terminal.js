@@ -16,6 +16,7 @@
 | Called in order by ServerImplementation; returns true once answered.
 */
 
+const core = require("../../../agent");
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 
@@ -31,6 +32,16 @@ async function jsonBody(req, maxBytes) {
             status: /too large/.test(error.message) ? 413 : 400
         });
     }
+}
+
+
+// Audit only the administrative effect boundary, not terminal I/O or reads.
+// Opening a session and submitting a stop do not prove process liveness or exit.
+function auditLifecycle(shared, request, tool, projectId, outcome) {
+    core.AuditLog.recordAudit(shared.logs, {
+        tool, decision: "allow", risk: "high",
+        project_id: projectId ? core.EventRedactor.maskText(projectId) : null
+    }, { actor: request.passwordSessionAuthenticated ? "Console password session" : "Console admin credential", outcome });
 }
 
 
@@ -68,8 +79,17 @@ module.exports = async function TerminalRoutes(shared, request) {
 
             if (req.method === "POST") {
                 const body = await jsonBody(req, 4096);
-                /* a terminal opens in the project's files (operator-tools.js projectRoot) */
-                sendJson(res, 201, { session: terminals.create({ ...body, cwd: shared.projectRoot(body.projectId) }) });
+                /* Resolve scope first, before claiming an administrative effect reached the adapter. */
+                const cwd = shared.projectRoot(body.projectId);
+                let session;
+                try {
+                    session = terminals.create({ ...body, cwd });
+                } catch (error) {
+                    auditLifecycle(shared, request, "console_terminal_open", body.projectId, error.status === 409 ? "refused" : "failed");
+                    throw error;
+                }
+                auditLifecycle(shared, request, "console_terminal_open", session.project_id, "accepted");
+                sendJson(res, 201, { session });
                 return true;
             }
 
@@ -84,13 +104,22 @@ module.exports = async function TerminalRoutes(shared, request) {
             return true;
         }
 
-        if (!terminals.get(id)) {
+        const session = terminals.get(id);
+        if (!session) {
             sendJson(res, 404, { error: "unknown terminal" });
             return true;
         }
 
         if (action === undefined && req.method === "DELETE") {
-            terminals.kill(id);
+            const wasExited = Boolean(session.exited);
+            let requested;
+            try { requested = terminals.kill(id); }
+            catch (error) {
+                auditLifecycle(shared, request, "console_terminal_stop", session.projectId, "failed");
+                throw error;
+            }
+            auditLifecycle(shared, request, "console_terminal_stop", session.projectId,
+                requested ? (wasExited ? "cleared" : "requested") : "failed");
             sendJson(res, 200, { ok: true });
             return true;
         }
@@ -120,7 +149,7 @@ module.exports = async function TerminalRoutes(shared, request) {
 
     } catch (error) {
         if (!error.status && shared.logs) {
-            shared.logs.error("server", `terminal ${req.method} ${pathname} failed: ${error.message}`, { stack: String(error.stack || "").slice(0, 4000) });
+            shared.logs.error("server", "Unexpected Terminal request failure.");
         }
         sendJson(res, error.status || 500, { error: error.message });
         return true;
