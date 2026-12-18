@@ -65,13 +65,22 @@
 .os-project-file-controls { display: flex; align-items: end; flex-wrap: wrap; gap: var(--sp-2); }
 .os-project-file-controls label { display: grid; gap: var(--sp-1); max-width: 100%; }
 .os-project-file-controls select { width: min(100%, 250px); min-height: 36px; padding-inline: var(--sp-2); color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); }
-.os-project-docs [role="status"], .os-project-tests [role="status"] { overflow-wrap: anywhere; }
+.os-project-docs [role="status"], .os-project-tests [role="status"], .os-project-api [role="status"] { overflow-wrap: anywhere; }
 .os-project-docs pre { max-height: 22rem; overflow: auto; color: var(--s-text); background: var(--s-bg); padding: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--s-line); border-radius: var(--r-sm); }
 .os-project-test-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 76px)); gap: var(--sp-2); list-style: none; padding: 0; }
 .os-project-test-counts li { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; padding: var(--sp-2); background: var(--s-bg); border-radius: var(--r-sm); border: 1px solid var(--s-line); }
 .os-project-test-counts strong { font-size: 1.15rem; }
 @media (max-width: 700px) { .os-project-test-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .os-project-test-issues li { overflow-wrap: anywhere; margin-block: var(--sp-1); }
+.os-project-api p, .os-project-api h4 { margin-block: var(--sp-2); }
+.os-project-api h4, .os-project-api-operations li { overflow-wrap: anywhere; }
+.os-project-api-filter { display: grid; gap: var(--sp-1); width: min(100%, 300px); }
+.os-project-api-filter input { min-height: 36px; padding-inline: var(--sp-2); color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); }
+.os-project-api-operations { padding-inline-start: var(--sp-4); max-height: 22rem; overflow: auto; }
+.os-project-api-operations li { margin-block: var(--sp-1); }
+.os-project-api-operations li > span { display: block; }
+.os-project-api-operation { font-weight: 600; }
+.os-project-api-pages:not([hidden]) { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .os-project-worker-validation li { overflow-wrap: anywhere; white-space: pre-line; margin-block: var(--sp-1); }
 .os-project-jobs li { overflow-wrap: anywhere; }
 .os-project-activity ul, .os-project-files ul { padding-inline-start: var(--sp-5); }

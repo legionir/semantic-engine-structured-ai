@@ -16,10 +16,22 @@ const guides = "# Alpha docs folder guide\n\nOnly the selected project can provi
 const other = "# Bravo project documentation\n\nA different file under the same name.\n";
 const panel = ".os-window.is-active .os-project-docs";
 const tests = ".os-window.is-active .os-project-tests";
+const api = ".os-window.is-active .os-project-api";
 const cases = `<?xml version="1.0" encoding="UTF-8"?><testsuite name="Fixture suite" tests="4" failures="1" errors="1" skipped="1">
 <testcase name="passes"/><testcase name="checks résumé &lt;case&gt;"><failure message="Synthetic detail withheld">Synthetic stdout withheld</failure></testcase>
 <testcase name="setup issue"><error>Secret-looking synthetic report log</error></testcase><testcase name="later"><skipped/></testcase></testsuite>`;
 const archived = '<testsuite name="Other project" tests="1" skipped="1"><testcase name="only other"><skipped/></testcase></testsuite>';
+
+function reference(otherProject = false) {
+    const inline = otherProject ? { "/calendar": { get: { summary: "Read calendar" } } } : {
+        "/records": { get: { summary: "List project records" }, post: { summary: "Add a record" } },
+        "/records/{id}": { get: { summary: "Read a record" }, delete: { summary: "Legacy removal", deprecated: true } },
+        "/reference": { $ref: "https://fixture.invalid/not-opened.json" },
+        ...Object.fromEntries(Array.from({ length: 26 }, (_, index) => [`/z-example-${index}`, { head: { summary: "Synthetic example" } }]))
+    };
+    return JSON.stringify({ openapi: "3.1.0", info: { title: otherProject ? "Bravo API" : "Alpha API reference", version: "2026.1" },
+        servers: [{ url: "https://fixture.invalid/not-called" }], paths: inline });
+}
 
 async function seed(base, root) {
     for (const [i, id] of projects.entries()) {
@@ -33,12 +45,14 @@ async function seed(base, root) {
         if (i === 0) {
             fs.mkdirSync(path.join(directory, "docs"));
             fs.writeFileSync(path.join(directory, "docs", "README.md"), guides);
+            fs.writeFileSync(path.join(directory, "docs", "openapi.json"), '{"openapi":"2.0"}');
             fs.writeFileSync(path.join(directory, "CONTRIBUTING.md"), Buffer.alloc(128 * 1024 + 1, 65));
             fs.writeFileSync(path.join(directory, "CHANGELOG.md"), Buffer.from([0x41, 0xfe, 0x42]));
             fs.mkdirSync(path.join(directory, "reports"));
             fs.writeFileSync(path.join(directory, "reports", "junit.xml"), '<testsuite tests="9"><testcase name="incomplete"/></testsuite>');
         } else fs.writeFileSync(path.join(directory, "CHANGELOG.md"), "");
         fs.writeFileSync(path.join(directory, "junit.xml"), i === 0 ? cases : archived);
+        fs.writeFileSync(path.join(directory, "openapi.json"), reference(i !== 0));
     }
 }
 
@@ -111,6 +125,56 @@ async function checkReports(page, size, out, requests) {
         [projects[0], "junit.xml"], [projects[0], "reports/junit.xml"]]);
 }
 
+async function showReference(page, filename, phrase) {
+    await page.select(`${api} select`, filename);
+    await page.click(`${api} .os-project-file-controls button`);
+    await page.waitForFunction((selector, val) => document.querySelector(`${selector} [role=status]`)?.textContent.includes(val), {}, api, phrase);
+}
+
+async function checkReference(page, size, out, requests) {
+    await page.click(`${tests} summary`);
+    const before = requests.length;
+    await page.click(`${api} summary`);
+    assert.equal(requests.length, before, "opening API reference does not prefetch files");
+    if (size === "scoped") {
+        await showReference(page, "openapi.json", "requires Console admin");
+        assert.equal(await page.$(`${api} .os-project-api-operations`), null);
+        assert.deepEqual(requests.slice(before), [{ method: "GET", projectId: projects[0], path: "openapi.json" }]);
+        return;
+    }
+    const operationList = () => page.$$eval(`${api} .os-project-api-operation`, list => list.map(item => item.textContent));
+    await showReference(page, "openapi.json", "Saved API reference");
+    assert.equal((await operationList()).length, 25);
+    const referenceText = await page.$eval(api, node => node.textContent);
+    assert(referenceText.includes("1 referenced entry was not opened"));
+    assert(!referenceText.includes("fixture.invalid"));
+    assert.equal(await page.$(`${api} a`), null, "there are no callable links or actions in the saved reference");
+    const next = await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} button`)].find(node => node.textContent === "Next operations"), {}, api);
+    await next.asElement().click();
+    assert.equal((await operationList()).length, 5);
+    await page.type(`${api} input`, "/records");
+    assert.deepEqual(await operationList(), ["GET /records", "POST /records", "GET /records/{id}", "DELETE /records/{id}"]);
+    assert.equal(requests.length, before + 1, "paging and filtering operate locally");
+    if (out) {
+        await page.$eval(api, element => element.scrollIntoView({ block: "center" }));
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await page.screenshot({ path: path.join(out, `agent-os-project-api-${size}.png`) });
+    }
+    await showReference(page, "docs/openapi.json", "not supported OpenAPI");
+    assert.equal(await page.$(`${api} .os-project-api-operations`), null);
+    if (size === "wide") {
+        await launchProject(page, titles[1]);
+        await page.click(`${api} summary`);
+        await showReference(page, "openapi.json", "Saved API reference");
+        assert.deepEqual(await operationList(), ["GET /calendar"]);
+        await showReference(page, "docs/openapi.json", "not available in this project");
+        assert.equal(await page.$(`${api} .os-project-api-operations`), null);
+    }
+    assert.deepEqual(requests.slice(before).map(item => [item.projectId, item.path]), [
+        [projects[0], "openapi.json"], [projects[0], "docs/openapi.json"],
+        ...(size === "wide" ? [[projects[1], "openapi.json"], [projects[1], "docs/openapi.json"]] : [])]);
+}
+
 async function main([out]) {
     const puppeteer = loadModule(["puppeteer-core"]), executable = findBrowser();
     assert.ok(puppeteer && executable, "The docs fixture requires optional puppeteer-core and local Chrome.");
@@ -129,12 +193,13 @@ async function main([out]) {
             try {
                 const page = await context.newPage();
                 await page.setViewport({ width: size === "narrow" ? 390 : 1280, height: size === "narrow" ? 940 : 840, isMobile: size === "narrow", deviceScaleFactor: 1 });
-                const requests = [], writes = [], errors = [];
+                const requests = [], writes = [], errors = [], externalApi = [];
                 page.on("pageerror", error => errors.push(error.message));
                 let delayGuide = false, held;
                 await page.setRequestInterception(true);
                 page.on("request", req => {
                     const url = new URL(req.url());
+                    if (url.hostname === "fixture.invalid") externalApi.push(url.href);
                     if (url.pathname.startsWith("/api/files") && req.method() !== "GET") writes.push(req.method());
                     if (url.pathname === "/api/files/download") {
                         const item = { method: req.method(), projectId: url.searchParams.get("projectId"), path: url.searchParams.get("path") };
@@ -197,11 +262,13 @@ async function main([out]) {
                     }
                 }
                 await checkReports(page, size, out, requests);
+                await checkReference(page, size, out, requests);
+                assert.deepEqual(externalApi, []);
                 assert.deepEqual(writes, []);
                 assert.deepEqual(errors, []);
             } finally { await context.close(); }
         }
-        console.log("PASS: real Chrome project documentation stays on demand and exact; admin gates, limits, stale read, two projects, editor handoff, and bounded saved JUnit results verified.");
+        console.log("PASS: real Chrome verified exact project Documentation, saved JUnit results and offline OpenAPI reference, including file gates, limits, stale reads and no writes or API calls.");
     } finally {
         if (browser) await browser.close();
         if (app) await app.close();
