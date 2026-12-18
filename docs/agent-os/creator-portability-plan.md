@@ -21,6 +21,12 @@ This addendum extends the submitted implementation plan. It does not change the 
 - A published artifact never conveys local permission, access tokens, credentials or installation grants. Installation remains an independent review and acceptance step. Do not auto-run packages from the marketplace.
 - Verify with synthetic artifacts and an isolated unpublished registry. Live ownership, moderation, reporting and withdrawal policy, and actual distribution service configuration require separate evidence and authorization. No artifact is published or deployed to verify this addendum.
 
+## Local preview versus product ownership
+
+A person who already holds a supported static file can back it up on-device and restore it to a standalone manifest, with a separately reviewed alternate ID if desired. This is a usable local workflow with no server-side creator identity, product inventory, install or publication. A host operator can separately review and restore a disabled catalog entry under the existing operator boundary. Neither workflow satisfies creator ownership or product restore into a creator's inventory.
+
+To enable that product workflow, the target deployment must name its trusted issuer and stable subject mapping, and authorize the rule that writes a new ownership record at create/restore. It must separately determine how an operator verifies and assigns legacy items or reassigns and withdraws ownership. The private fixtures below validate the isolated rules, not those deployment facts. Do not mount creator selection or restore behind the existing admin/project tokens while any of those prerequisites are missing. Code execution and marketplace publication remain out of scope even after private static restore is enabled.
+
 ## Creator identity is a release requirement
 
 Existing Console credentials authorize administration or a project scope. They do not name a stable creator, and a package does not own itself. A password-only single-owner installation is not a multi-user identity provider. Do not derive ownership from a token string, project permission, package ID, local file, manifest author field, or who currently has an admin tab open.

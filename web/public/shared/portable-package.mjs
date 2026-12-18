@@ -80,6 +80,15 @@ export async function digest(payload) {
     return Array.from(new Uint8Array(bytes), part => part.toString(16).padStart(2, "0")).join("");
 }
 
+// This creates a file-only manifest. It cannot check whether an ID is free
+// in any catalog or confer ownership of either identifier.
+export function restoreManifestCopy(manifest, newId) {
+    const payload = fromManifest(manifest);
+    const selectedId = newId === "" ? payload.definition.id : newId;
+    const output = toManifest({ ...payload, definition: { ...payload.definition, id: selectedId } });
+    return { output, filename: `${output.id}-${output.version}.agent-os-manifest.json` };
+}
+
 export async function inspectInput(input) {
     const envelope = input && typeof input === "object" && (Object.hasOwn(input, "sha256") || Object.hasOwn(input, "payload"));
     if (envelope) {

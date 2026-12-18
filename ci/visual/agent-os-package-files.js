@@ -68,6 +68,11 @@ async function main([out]) {
             await page.setViewport({ width: 1250, height: 860 });
             page.setDefaultTimeout(7000);
             const errors = [], requests = [];
+            await page.evaluateOnNewDocument(() => {
+                window.revokedPackageFiles = [];
+                const revoke = URL.revokeObjectURL.bind(URL);
+                URL.revokeObjectURL = value => { window.revokedPackageFiles.push(value); revoke(value); };
+            });
             page.on("pageerror", error => errors.push(error.message));
             page.on("request", request => requests.push([request.url(), request.method()]));
             await page.goto(`${app.base}/desktop.html?token=${scoped}`, { waitUntil: "load" });
@@ -111,6 +116,29 @@ async function main([out]) {
             await waitText(page, `${areaSelector} > [role=status]`, "Checksum verified");
             const restored = await prepareAndSave(manifestName);
             assert.deepEqual(JSON.parse(fs.readFileSync(restored, "utf8")), { ...manifest, lifecycle: { mode: "operator-managed", autoStart: false } });
+            const originalManifestLink = await page.$eval(`${review} a`, node => node.href);
+            const choice = `${review} .os-package-restore-target input`;
+            await page.type(choice, "Wrong ID!");
+            await waitText(page, `${areaSelector} > [role=status]`, "No copy is ready");
+            assert.equal(await page.$eval(`${review} > button`, node => node.disabled), true);
+            assert.equal(await page.$(`${review} a[href]`), null);
+            assert.equal(await page.evaluate(value => window.revokedPackageFiles.includes(value), originalManifestLink), true);
+            const alternate = "restored.fixture-card";
+            await page.$eval(choice, input => {
+                input.value = "";
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await page.type(choice, alternate);
+            await waitText(page, `${review} .os-package-restore-target`, `Output manifest ID: ${alternate}`);
+            await waitText(page, `${review} > p`, `Source ID: ${manifest.id}`);
+            const alternative = await prepareAndSave(`${alternate}-${manifest.version}.agent-os-manifest.json`);
+            assert.deepEqual(JSON.parse(fs.readFileSync(alternative, "utf8")), { ...manifest, id: alternate, lifecycle: { mode: "operator-managed", autoStart: false } });
+            assert.deepEqual(fs.readFileSync(catalogFile), original);
+            if (out) {
+                await page.$eval(review, node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+                await page.screenshot({ path: path.join(out, "agent-os-package-files-restore-wide.png") });
+            }
+
             await readFileInto(page, home);
             await waitText(page, `${review} h3`, "Project recap");
             await waitText(page, `${review} pre`, "Synthetic text widget café");
@@ -121,23 +149,27 @@ async function main([out]) {
             await waitText(page, `${areaSelector} > [role=status]`, "without source connections");
             assert.equal(await page.$(`${review} a[href]`), null);
             await page.setViewport({ width: 390, height: 830 });
-            await readFileInto(page, chosen);
+            await readFileInto(page, cliFile);
             await waitText(page, `${review} h3`, manifest.name);
+            await waitText(page, `${review} .os-package-restore-target`, `Output manifest ID: ${manifest.id}`);
+            await page.type(`${review} .os-package-restore-target input`, "restored.phone-copy");
             const previewFits = await page.$eval(review, node => {
                 const button = node.querySelector("button").getBoundingClientRect();
                 const pane = node.closest(".os-pane").getBoundingClientRect();
-                return button.left >= pane.left && button.right <= pane.right && button.height >= 44;
+                const input = node.querySelector("input[type=text]").getBoundingClientRect();
+                return button.left >= pane.left && button.right <= pane.right && button.height >= 44 &&
+                    input.left >= pane.left && input.right <= pane.right && input.height >= 44;
             });
             assert(previewFits, "preparation control fits a narrow window with a full touch target");
             if (out) {
-                await page.$eval(review, node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+                await page.$eval(`${review} .os-package-restore-target`, node => node.scrollIntoView({ block: "center", behavior: "instant" }));
                 await page.screenshot({ path: path.join(out, "agent-os-package-files-phone.png") });
             }
             assert.deepEqual(requests, [], "choosing, previewing and downloading package files made no HTTP requests");
             assert.deepEqual(errors, []);
             assert.deepEqual(fs.readFileSync(catalogFile), original, "scoped browser use never consulted or changed the catalog");
         } finally { await context.close(); }
-        console.log("Chrome: scoped local-only package files, browser-to-CLI and CLI-to-browser round-trip, source-free widget, damaged checksum refusal, no requests or registry changes.");
+        console.log("Chrome: scoped local-only package files, browser-to-CLI and CLI-to-browser round-trip, reviewed alternate restore ID, source-free widget, damaged checksum refusal, no requests or registry changes.");
     } finally {
         try { await browser?.close(); } finally { try { await app?.close(); } finally { fs.rmSync(scratch, { recursive: true, force: true }); } }
     }

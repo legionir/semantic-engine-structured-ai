@@ -1,4 +1,4 @@
-import { inspectInput, MAX_BUNDLE, PackageFormatError } from "../shared/portable-package.mjs";
+import { inspectInput, MAX_BUNDLE, PackageFormatError, restoreManifestCopy } from "../shared/portable-package.mjs";
 
 export const packageFilesApp = Object.freeze({ id: "built-in:package-files", title: "Package Files", preferredHeight: 620 });
 
@@ -26,31 +26,71 @@ export function packageFilesPane(parent) {
     const heading = add(preview, "h3");
     const summary = add(preview, "p");
     const text = add(preview, "pre");
-    add(preview, "p", "Review the text before sharing. This copies it verbatim, including any private text you entered.");
+    add(preview, "p", "Review the text before sharing. This copies it verbatim, including any private text you entered. Permissions, source connections and installed state are not included.");
+    const target = add(preview, "div");
+    target.className = "os-package-restore-target";
+    target.hidden = true;
+    const targetLabel = add(target, "label", "New package ID (optional)");
+    const targetId = add(targetLabel, "input");
+    targetId.type = "text";
+    targetId.maxLength = 100;
+    targetId.autocomplete = "off";
+    targetId.spellcheck = false;
+    add(target, "p", "Leave blank to keep the source ID. A new ID changes only the restored manifest. This does not check or change installed packages.");
+    const destination = add(target, "p");
+    destination.setAttribute("aria-live", "polite");
     const prepare = add(preview, "button");
     prepare.type = "button";
     const save = add(preview, "a");
     save.hidden = true;
     const verification = add(preview, "details");
-    add(verification, "summary", "Checksum (SHA-256)");
+    add(verification, "summary", "Backup checksum (SHA-256)");
     const digest = add(verification, "p");
     let generation = 0;
     let result;
+    let reviewed;
     let url;
 
-    function clear() {
-        generation++;
-        result = null;
+    function clearPrepared() {
         if (url) URL.revokeObjectURL(url);
         url = null;
         save.removeAttribute("href");
         save.removeAttribute("download");
         save.hidden = true;
         prepare.hidden = false;
-        preview.hidden = true;
+    }
+
+    function clear() {
+        generation++;
+        result = reviewed = null;
+        clearPrepared();
+        preview.hidden = target.hidden = true;
+        targetId.value = "";
+        targetId.removeAttribute("aria-invalid");
+        destination.textContent = "";
+        prepare.disabled = false;
         verification.open = false;
         heading.textContent = summary.textContent = text.textContent = digest.textContent = "";
     }
+
+    function reviewTarget() {
+        if (result?.direction !== "restore") return;
+        clearPrepared();
+        reviewed = null;
+        try {
+            reviewed = restoreManifestCopy(result.output, targetId.value);
+            targetId.removeAttribute("aria-invalid");
+            destination.textContent = `Output manifest ID: ${reviewed.output.id}`;
+            status.textContent = "Checksum verified. Review the manifest and its output ID before saving a copy.";
+        } catch (error) {
+            if (!(error instanceof PackageFormatError)) throw error;
+            targetId.setAttribute("aria-invalid", "true");
+            destination.textContent = "Use a lowercase ID starting with a letter. Use letters or digits with single dots, underscores or hyphens between parts.";
+            status.textContent = "This ID cannot be used. No copy is ready to save.";
+        }
+        prepare.disabled = !reviewed;
+    }
+    targetId.oninput = reviewTarget;
 
     input.onchange = async () => {
         clear();
@@ -75,13 +115,20 @@ export function packageFilesPane(parent) {
             result = checked;
             const data = checked.definition;
             heading.textContent = data.name;
-            summary.textContent = `${data.type === "widget" ? "Text widget" : "Text card app"} · ${data.id} · v${data.version}` +
+            const identifiesBackup = checked.direction === "restore";
+            summary.textContent = `${data.type === "widget" ? "Text widget" : "Text card app"} · ${identifiesBackup ? "Source ID: " : ""}${data.id} · v${data.version}` +
                 (data.type === "widget" ? ` · ${data.section}, order ${data.order}` : "");
             text.textContent = data.body;
             digest.textContent = checked.sha256;
             prepare.textContent = checked.direction === "export" ? "Prepare backup file" : "Prepare restored manifest";
             preview.hidden = false;
-            status.textContent = checked.direction === "export" ? "Review the backup before saving a copy." : "Checksum verified. Review the manifest before saving a copy.";
+            if (identifiesBackup) {
+                target.hidden = false;
+                reviewTarget();
+            } else {
+                reviewed = result;
+                status.textContent = "Review the backup before saving a copy.";
+            }
         } catch (error) {
             if (selected !== generation) return;
             status.textContent = error instanceof PackageFormatError ? error.message :
@@ -90,11 +137,11 @@ export function packageFilesPane(parent) {
     };
 
     prepare.onclick = () => {
-        if (!result || url) return;
-        const body = JSON.stringify(result.output, null, 2) + "\n";
+        if (!result || !reviewed || url) return;
+        const body = JSON.stringify(reviewed.output, null, 2) + "\n";
         url = URL.createObjectURL(new Blob([body], { type: "application/json;charset=utf-8" }));
         save.href = url;
-        save.download = result.filename;
+        save.download = reviewed.filename;
         save.textContent = result.direction === "export" ? "Save backup file" : "Save restored manifest";
         save.hidden = false;
         prepare.hidden = true;

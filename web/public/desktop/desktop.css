@@ -194,6 +194,10 @@
 .os-package-files pre { padding: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--s-bg); color: var(--s-text); }
 .os-package-files section > a:not([hidden]) { display: inline-block; align-content: center; min-height: 44px; }
 
+.os-package-restore-target { overflow-wrap: anywhere; }
+.os-package-restore-target label { display: grid; gap: var(--sp-1); max-width: 36rem; }
+.os-package-restore-target input { box-sizing: border-box; min-width: 0; width: 100%; }
+.os-package-files section > p { overflow-wrap: anywhere; }
 .os-package-files input::file-selector-button { min-height: 44px; color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); padding-inline: var(--sp-2); margin-inline-end: var(--sp-2); }
 .os-package-files > p:first-child { margin-block-start: 0; }
 .os-package-files section > details { margin-block: var(--sp-2); }

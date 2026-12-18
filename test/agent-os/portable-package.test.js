@@ -154,3 +154,22 @@ test("a reviewed restore goes only to the exact catalog as a fresh disabled row"
     assert.deepEqual(fs.readFileSync(path.join(destination, "catalog.json")), destinationBytes);
     assert.deepEqual(fs.readFileSync(f.catalog), sourceBytes);
 });
+
+test("a local restored manifest can use a separately chosen ID without changing the archive", async () => {
+    const { inspectInput, restoreManifestCopy, PackageFormatError } = await import("../../web/public/shared/portable-package.mjs");
+    for (const item of [sampleApp, sampleWidget]) {
+        const { output: backup } = await inspectInput(item);
+        const original = JSON.stringify(backup);
+        const incoming = await inspectInput(backup);
+        assert.deepEqual(restoreManifestCopy(incoming.output, ""), { output: incoming.output, filename: incoming.filename });
+        const target = `local.copy_${item.type}`;
+        const { output, filename } = restoreManifestCopy(incoming.output, target);
+        assert.deepEqual(validate("manifest", output), { ...incoming.output, id: target });
+        assert.equal(filename, `${target}-${item.version}.agent-os-manifest.json`);
+        assert.equal(incoming.output.id, item.id);
+        assert.equal(JSON.stringify(backup), original);
+        for (const invalid of ["Different.Name", " copy.id", "copy..id", "a".repeat(101), "copy/id", "copy.id\n", null]) {
+            assert.throws(() => restoreManifestCopy(incoming.output, invalid), PackageFormatError);
+        }
+    }
+});
