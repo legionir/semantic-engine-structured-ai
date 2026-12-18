@@ -96,10 +96,10 @@ async function main([directory, operation, input, ...rest]) {
         const stop = () => worker.stop();
         process.once("SIGINT", stop);
         process.once("SIGTERM", stop);
-        console.log(JSON.stringify({ worker: "manifest-validation", status: "ready" }));
+        console.log(JSON.stringify({ worker: "manifest-validation", status: "ready", parallelism: worker.stats().parallelism }));
         try {
             await worker.stopped;
-            return { worker: "manifest-validation", status: "stopped" };
+            return { worker: "manifest-validation", status: "stopped", ...worker.stats() };
         } finally {
             process.removeListener("SIGINT", stop);
             process.removeListener("SIGTERM", stop);

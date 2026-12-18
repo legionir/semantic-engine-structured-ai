@@ -14,13 +14,14 @@ function observedOutcome(root, task, accepted) {
     return { taskId: task.id, accepted, attemptId, outcome: attempt?.outcome ?? null, taskStatus: row?.status ?? null };
 }
 
-async function workOnce(root, { start, includeOutcome = false } = {}) {
+async function workOnce(root, { start, includeOutcome = false, onClaim } = {}) {
     const launch = launchOptions(); // A required but unavailable limiter must not consume an attempt.
     const task = queue.claim(root, { worker: `worker-${randomUUID()}` });
     if (!task) return null;
     const token = task.lease.token;
     let proof;
     try {
+        onClaim?.();
         proof = await execute(task, () => queue.heartbeat(root, task.id, token), start, launch);
     } catch (error) {
         queue.finish(root, task.id, token, false);

@@ -129,10 +129,17 @@ module.exports = async function liveConfigurationCases(ctx) {
             ["agent/providers/StreamReaders.js", ["MAX_STREAM_BYTES", "MAX_LINE_CHARS"]],
             // Preview minimum backoffs and maximum bounds prevent tight polling,
             // oversized private snapshots and unbounded retry/lease histories.
+            // Private creator assertion/review protocol and store ceilings.
+            ["agent/os/CreatorDraftStore.js", ["MAX_DRAFTS", "MAX_BYTES"]],
+            ["agent/os/CreatorIdentity.js", ["MAX_TTL"]],
+            ["agent/os/CreatorReviews.js", ["TTL_MS", "MAX_PENDING", "PER_OWNER"]],
             ["agent/os/MemorySummary.js", ["SIZE_LIMIT"]],
             ["agent/os/Notes.js", ["MAX_TEXT_BYTES"]],
             ["agent/os/OwnerDesktop.js", ["MAX_BYTES"]],
             ["agent/os/PlatformStore.js", ["MAX_BYTES"]],
+            // Fixed format/read envelopes, not project runtime tuning.
+            ["agent/os/ProjectSettingsBackup.js", ["MAX_PROFILE", "MAX_PAYLOAD"]],
+            ["agent/os/WidgetMigrationPlan.js", ["MAX_ENTRIES", "WIDGET_LIMIT"]],
             // The fixed validation child has a maximum lifetime and a
             // heartbeat shorter than its fenced lease. Queue background
             // checks have a floor and ceilings when notifications are lost.
@@ -141,12 +148,17 @@ module.exports = async function liveConfigurationCases(ctx) {
             ["agent/os/TaskHistory.js", ["EVIDENCE_VERSION"]],
             ["agent/os/TaskStore.js", ["SCHEMA_VERSION", "MAX_BYTES", "MAX_TASKS", "MAX_PREVIEW_LEASE_MS", "MIN_RETRY_BACKOFF_MS", "MAX_RETRY_BACKOFF_MS"]],
             ["agent/os/WorkerDaemon.js", ["MIN_LOCK_RETRY_MS"]],
+            // The last-check format and sampling semantics are independent
+            // of the per-daemon deployment parallelism setting.
+            ["agent/os/WorkerObservation.js", ["INTERVAL_MS", "FRESH_MS", "MAX_BYTES"]],
             ["bin/agent-os-catalog.js", ["LIMIT"]],
             ["agent/schedule/ScheduleStore.js", ["DELIVERY_TTL_MS", "MAX_RECENT_DELIVERIES"]],
             ["agent/tools/filesystem/BoundedRead.js", ["MAX_READ_BYTES"]],
             ["agent/tools/process/TestReport.js", ["MAX_LINE_LENGTH"]],
             ["agent/tools/search/SearchTools.js", ["MAX_ACTIVE_SEARCHES"]],
             ["web/public/desktop/image.js", ["MAX_PIXELS"]],
+            ["web/public/desktop/file-download.js", ["DOWNLOAD_LIMIT"]],
+            ["web/public/desktop/sdk.js", ["SDK_VERSION", "MAX_NOTE_BYTES"]],
             ["web/server/console/archive-extract.js", ["MAX_ARCHIVE_METADATA_BYTES", "MAX_TAR_RECORD_BYTES"]],
             ["web/server/console/project-jobs.js", ["MAX_TRACKED", "MAX_PENDING_ADMISSIONS"]]
         ]);

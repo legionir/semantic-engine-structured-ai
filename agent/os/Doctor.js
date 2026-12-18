@@ -6,6 +6,7 @@ const tasks = require("./TaskStore");
 const notes = require("./Notes");
 const RunLock = require("../persistence/RunLock");
 const { limits } = require("./ManifestWorkerAdapter");
+const { daemonParallelism } = require("./WorkerDaemon");
 const { workerResourcePolicy } = require("./WorkerKernelLimits");
 
 function diagnostic(root) {
@@ -24,7 +25,8 @@ function diagnostic(root) {
         lockPresent: exists && RunLock.read(root) !== null,
         worker: "one-shot-manifest-validation",
         workerLimits: limits,
-        workerResourcePolicy: workerResourcePolicy()
+        workerResourcePolicy: workerResourcePolicy(),
+        workerDaemonParallelism: daemonParallelism()
     };
 }
 

@@ -30,6 +30,7 @@ const GROUPS = [
             "test/agent-os/worker-lifecycle.test.js",
             "test/agent-os/worker-observation.test.js",
             "test/agent-os/worker-kernel-limits.test.js",
+            "test/agent-os/worker-parallelism.test.js",
             "test/agent-os/cards-api.test.js",
             "test/agent-os/desktop-sdk.test.js",
             "test/agent-os/junit-summary.test.js",
