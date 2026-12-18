@@ -1,0 +1,108 @@
+name: QA-006 reviewed subset (167835b3)
+
+on:
+  push:
+    branches: [qa/windows-167835b3-runner]
+
+permissions:
+  contents: read
+
+env:
+  PRODUCT_SHA: 167835b35371413020a7d86cf9ae3bf32c6ba3ac
+
+jobs:
+  reviewed:
+    if: github.repository == 'legionir/semantic-engine-structured-ai' && github.event.created && !github.event.deleted
+    name: Reviewed subset (${{ matrix.os }}, Node 22)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch trigger and its parent
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify wrapper and detach at pinned product SHA
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$GITHUB_SHA^1")" = "$PRODUCT_SHA"
+          test "$(git show -s --format=%P "$GITHUB_SHA")" = "$PRODUCT_SHA"
+          test "$(git diff --name-status "$PRODUCT_SHA" "$GITHUB_SHA")" = $'A\t.github/workflows/qa-reviewed-167835b3.yml'
+          git checkout --detach "$PRODUCT_SHA"
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          mkdir -p qa-reviewed-results
+          {
+            printf 'Trigger SHA: %s\nTested SHA: %s\n' "$GITHUB_SHA" "$(git rev-parse HEAD)"
+            printf 'Runner: %s %s / image %s (%s)\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+            if [[ "$RUNNER_OS" == Windows ]]; then
+              powershell -NoProfile -NonInteractive -Command '[System.Environment]::OSVersion.VersionString'
+            else
+              uname -sr
+              cat /etc/os-release
+            fi
+            printf '%s\n' 'Scope: fixed reviewed files only. Excluded: existing P0 and Full suites as suites, security reproduction and command-execution controls, browser and coverage jobs, deployment, lifecycle scripts, optional native dependencies, and all files outside the allowlist.'
+          } | tee qa-reviewed-results/environment.txt
+      - name: Set up Node 22
+        id: node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies without scripts or optional packages
+        id: install
+        run: |
+          printf 'Node: %s\nnpm: %s\n' "$(node --version)" "$(npm --version)" | tee -a qa-reviewed-results/environment.txt
+          npm ci --ignore-scripts --omit=optional --no-audit --no-fund 2>&1 | tee qa-reviewed-results/install.txt
+      - name: Run reviewed files individually
+        id: tests
+        run: |
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          tests=(
+            test/agent-os/documentation.test.js
+            test/agent-os/domain-contracts.test.js
+            test/helpers/normalize.test.js
+          )
+          printf 'test_file\texit_code\n' > qa-reviewed-results/tests.tsv
+          result=0
+          for test_file in "${tests[@]}"; do
+            if node --test --test-reporter=tap "$test_file" > "qa-reviewed-results/$(basename "$test_file").tap" 2>&1; then
+              code=0
+            else
+              code=$?
+              result=1
+            fi
+            printf '%s\t%s\n' "$test_file" "$code" | tee -a qa-reviewed-results/tests.tsv
+            cat "qa-reviewed-results/$(basename "$test_file").tap"
+          done
+          exit "$result"
+      - name: Record phase outcomes
+        if: always()
+        env:
+          NODE_OUTCOME: ${{ steps.node.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+        run: |
+          mkdir -p qa-reviewed-results
+          {
+            printf '### QA-006 reviewed subset (%s %s)\n\n' "$RUNNER_OS" "$RUNNER_ARCH"
+            printf '%s\n' 'Partial QA only; see the OS-specific artifact for exact tested SHA, versions and TAP results.'
+            printf '\n- Node setup: %s\n- Locked install: %s\n- Selected tests: %s\n' "$NODE_OUTCOME" "$INSTALL_OUTCOME" "$TESTS_OUTCOME"
+            if [[ "$TESTS_OUTCOME" == skipped ]]; then
+              printf '%s\n' '- Selected tests did not run because an earlier phase did not complete successfully.'
+            fi
+          } | tee qa-reviewed-results/status.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save OS-specific QA evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qa-reviewed-167835b3-${{ matrix.os }}-node22
+          path: qa-reviewed-results/
+          if-no-files-found: error
+          retention-days: 7
