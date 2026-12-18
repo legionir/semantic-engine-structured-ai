@@ -6,6 +6,8 @@ import sys
 from contextlib import ExitStack
 from threading import Thread
 
+PAGE_SIZE = 200
+
 
 def visible(text):
     return ''.join(char if char.isprintable() else char.encode('unicode_escape').decode('ascii') for char in text)
@@ -47,6 +49,10 @@ class Window:
         self.folder = None
         self.path = None
         self.search_mode = False
+        self.listing = ()
+        self.listing_limit = False
+        self.listing_identity = None
+        self.page = 0
         self.history = []
         self.cursor = -1
         self.busy = False
@@ -89,6 +95,14 @@ class Window:
         self.button(self.search_bar, 'Clear search', self.refresh)
 
         self.transfers.add_controls(pad)
+
+        self.pager = gtk.Box(spacing=8)
+        self.pager.set_no_show_all(True)
+        pad.pack_start(self.pager, False, False, 0)
+        self.previous_page = self.button(self.pager, 'Previous page', lambda: self.page_step(-1))
+        self.next_page = self.button(self.pager, 'Next page', lambda: self.page_step(1))
+        self.page_label = gtk.Label(xalign=0, selectable=True)
+        self.pager.pack_start(self.page_label, True, True, 0)
 
         body = gtk.Box(spacing=14)
         pad.pack_start(body, True, True, 0)
@@ -175,6 +189,7 @@ class Window:
         self.back_button.set_sensitive(self.cursor > 0 and not self.busy)
         self.forward_button.set_sensitive(0 <= self.cursor < len(self.history) - 1 and not self.busy)
         self.tree.set_sensitive(not self.busy)
+        self.pager.set_sensitive(not self.busy)
 
     def verify(self, parent=None, path=None):
         opened = self.folder if parent is None else parent
@@ -200,7 +215,7 @@ class Window:
             identity = self.s.node_id(os.fstat(folder))
             if history_cursor is not None and self.history[history_cursor][1] != identity:
                 raise ValueError('The folder in history changed. Enter its path explicitly to open the new folder.')
-            names, extra = self.s.entries(folder)
+            snapshot = self.capture_listing(folder)
             self.selection.close()
             self.selection = pending.pop_all()
             self.folder = folder
@@ -213,7 +228,7 @@ class Window:
         else:
             self.cursor = history_cursor
         self.address.set_text(visible(self.path))
-        self.populate(names, extra)
+        self.start_listing(snapshot)
 
     def history_step(self, delta):
         target = self.cursor + delta
@@ -223,31 +238,83 @@ class Window:
             except FileNotFoundError:
                 raise ValueError('That folder is no longer available. The current folder is unchanged.') from None
 
-    def populate(self, names, extra):
+    def capture_listing(self, folder):
+        before = os.fstat(folder)
+        names, extra = self.s.entries(folder)
+        self.s.check_identity(os.fstat(folder), before)
+        return tuple(names), extra, before
+
+    def start_listing(self, snapshot):
+        self.listing, self.listing_limit, self.listing_identity = snapshot
         self.search_mode = False
         self.query.set_text('')
+        self.show_page(0)
+
+    def page_step(self, delta):
+        if not self.search_mode and self.listing_identity is not None:
+            target = self.page + delta
+            if 0 <= target and target * PAGE_SIZE < len(self.listing):
+                self.show_page(target)
+                if self.listing_identity is not None:
+                    self.tree.grab_focus()
+
+    def invalidate_listing(self, message):
+        self.listing_identity = None
+        self.listing = ()
         self.rows.clear()
         self.names = []
-        for entry in names:
-            try:
-                info = self.s.inspect(self.folder, entry)
-            except FileNotFoundError:
-                continue
-            if self.s.is_directory(info):
-                kind, size = 'Folder', ''
-            elif self.s.is_regular(info):
-                kind, size = 'File', f'{info.st_size:,} bytes'
-            else:
-                kind, size = 'Link or special entry', ''
-            self.names.append(entry)
-            self.rows.append([visible(entry), kind, size])
+        self.pager.hide()
+        self.status.set_text(message)
         self.update_actions()
-        count = len(self.names)
-        self.status.set_text(f'{count} entries shown' + ('. Listing limited to 500 entries; use Search.' if extra else '.'))
+
+    def show_page(self, page):
+        first = page * PAGE_SIZE
+        entries = self.listing[first:first + PAGE_SIZE]
+        data = []
+        try:
+            folder = self.verify()
+            self.s.check_identity(os.fstat(folder), self.listing_identity)
+            for entry in entries:
+                info = self.s.inspect(folder, entry)
+                if self.s.is_directory(info):
+                    kind, size = 'Folder', ''
+                elif self.s.is_regular(info):
+                    kind, size = 'File', f'{info.st_size:,} bytes'
+                else:
+                    kind, size = 'Link or special entry', ''
+                data.append((entry, kind, size))
+            self.verify()
+            self.s.check_identity(os.fstat(folder), self.listing_identity)
+        except (FileNotFoundError, ValueError):
+            self.invalidate_listing('The folder listing changed. Refresh or reopen the folder to see current entries.')
+            return
+        except OSError:
+            self.invalidate_listing('The folder listing could not be read. Refresh or reopen the folder when it is accessible.')
+            return
+        self.page = page
+        self.rows.clear()
+        self.names = [entry for entry, _kind, _size in data]
+        for entry, kind, size in data:
+            self.rows.append([visible(entry), kind, size])
+        total = len(self.listing)
+        pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+        self.previous_page.set_sensitive(page > 0)
+        self.next_page.set_sensitive(page + 1 < pages)
+        self.page_label.set_text(f'Page {page + 1} of {pages} · Showing {first + 1:,}–{first + len(data):,} of {total:,} listed entries')
+        if pages > 1:
+            for widget in self.pager.get_children():
+                widget.show()
+            self.pager.show()
+        else:
+            self.pager.hide()
+        suffix = (f' Listing stopped after {self.s.MAX_LISTING_ENTRIES:,} names; unlisted entries were not checked. Use Search.'
+                  if self.listing_limit else '')
+        summary = f'{total:,} entries shown.' if pages == 1 else 'Showing a page of this folder.'
+        self.status.set_text(summary + suffix)
+        self.update_actions()
 
     def refresh(self):
-        self.verify()
-        self.populate(*self.s.entries(self.folder))
+        self.start_listing(self.capture_listing(self.verify()))
 
     def search(self):
         self.verify()
@@ -255,6 +322,7 @@ class Window:
         def done(result):
             hits, partial = result
             self.search_mode = True
+            self.pager.hide()
             self.rows.clear()
             self.names = list(hits)
             for entry in hits:
@@ -280,10 +348,29 @@ class Window:
                 self.open(self.path.rstrip('/') + '/' + parent)
             else:
                 self.refresh()
+            if self.listing_identity is None or row not in self.listing:
+                self.status.set_text('The matching entry is absent from the current folder listing. Refresh or search again.')
+                return
+            desired_page = self.listing.index(row) // PAGE_SIZE
+            if desired_page != self.page:
+                self.show_page(desired_page)
             if row in self.names:
                 row_path = self.g.TreePath.new_from_indices([self.names.index(row)])
                 self.tree.set_cursor(row_path)
-                self.tree.scroll_to_cell(row_path)
+                self.tree.grab_focus()
+                shown_path, listing = self.path, self.listing
+
+                def reveal():
+                    # GTK needs to lay out the new page before computing its scroll range.
+                    current, column = self.tree.get_cursor()
+                    if (self.path == shown_path and self.listing is listing and not self.search_mode and
+                            current is not None and current.compare(row_path) == 0):
+                        cell = self.tree.get_background_area(row_path, column)
+                        _x, top = self.tree.convert_bin_window_to_tree_coords(0, cell.y)
+                        self.tree.get_vadjustment().clamp_page(top, top + cell.height)
+                    return False
+
+                self.loop.idle_add(reveal)
         elif self.s.is_directory(self.s.inspect(self.folder, entry)):
             self.open(self.path.rstrip('/') + '/' + entry)
         else:

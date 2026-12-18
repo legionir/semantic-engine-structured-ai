@@ -600,6 +600,60 @@ pix.savev(sys.argv[1], 'png', [], [])
                 app.open(str(source))
                 require(storage.list_trash(app.folder)[0][0][1] == new_cross.name, 'The true source folder retains the recovery entry')
                 print('PASS: real-volume file and folder copies, originals kept after cancellation or later copy edit, confirmed Trash, exact restore')
+        many = base / 'Archive listing'
+        many.mkdir()
+        for index in reversed(range(520)):
+            (many / f'Archive item {index + 1:03}.txt').write_text('Fixture file\n', encoding='utf-8')
+        final = many / 'Résumé final.txt'
+        final.write_text('Exact last-page file.\n', encoding='utf-8')
+        app.open(str(many))
+        require(app.pager.get_visible() and not app.previous_page.get_sensitive(), 'Paging opens at the first of three pages')
+        require(len(app.names) == 200 and app.names[0] == 'Archive item 001.txt', 'Only the first sorted page is rendered')
+        app.next_page.grab_focus()
+        app.next_page.emit('clicked')
+        require(app.page_label.get_text() == 'Page 2 of 3 · Showing 201–400 of 521 listed entries', 'Exact second-page range')
+        require(app.names[0] == 'Archive item 201.txt' and app.tree.is_focus(), 'Page navigation moves focus to the new file list')
+        app.next_page.clicked()
+        require(len(app.names) == 121 and app.names[-1] == final.name and not app.next_page.get_sensitive(), 'Last page includes entries after 500')
+        app.previous_page.clicked()
+        require(app.names[-1] == 'Archive item 400.txt', 'Previous page has the original boundary')
+        (many / 'An added file.txt').touch()
+        app.next_page.clicked()
+        require(not app.names and not app.pager.get_visible() and 'folder listing changed' in app.status.get_text(),
+                'A folder mutation invalidates stale page boundaries before selecting another row')
+        require(not button(app, 'Preview').get_sensitive(), 'A stale page leaves no operable selection')
+        button(app, 'Refresh').clicked()
+        require(app.page == 0 and app.names[0] == 'An added file.txt', 'Refresh starts from the newly sorted first page')
+        app.query.set_text('RÉSUMÉ FINAL')
+        app.query.emit('activate')
+        ready(app, '1 match.')
+        require(app.names == [final.name] and not app.pager.get_visible(), 'Search results remain separate from listing pages')
+        choose(app, final.name)
+        app.tree.emit('row-activated', Gtk.TreePath.new_from_indices([0]), app.tree.get_column(0))
+        require(app.page == 2 and app.selected() == final.name, 'Activating the search result selects its exact row on page three')
+        def result_is_in_view():
+            cursor, column = app.tree.get_cursor()
+            if cursor is None:
+                return False
+            area = app.tree.get_background_area(cursor, column)
+            return area.y >= 0 and area.y + area.height <= app.tree.get_visible_rect().height
+        settle(result_is_in_view)
+        settled_page = []
+        def capture_page():
+            snap(app.window, 'native-owner-folder-page')
+            settled_page.append(True)
+            return False
+        GLib.timeout_add(100, capture_page)
+        settle(lambda: bool(settled_page))
+        def check_last_page_preview(widgets):
+            view = next(node for node in widgets if isinstance(node, Gtk.TextView))
+            text = view.get_buffer()
+            require(text.get_text(text.get_start_iter(), text.get_end_iter(), True) == final.read_text(), 'Last-page selection opens only the intended file')
+        respond('File preview', Gtk.ResponseType.CLOSE, validation=check_last_page_preview)
+        button(app, 'Preview').clicked()
+        require(not captured, str(captured))
+        print('PASS: native bounded folder paging, stale-list refusal, exact search result and preview past 500 entries')
+        app.open(str(source))
         choose(app, 'Meeting notes.txt')
         captured_window = []
         def capture_window():

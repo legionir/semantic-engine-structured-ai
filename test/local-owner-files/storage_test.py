@@ -41,6 +41,19 @@ class StorageTest(unittest.TestCase):
         self.assertEqual(s.search(self.src, 'MEETING'), (['Résumé/Meeting.txt'], False))
         self.assertEqual(s.read(self.src, 'Long.txt'), (b'L' * 8192, True))
 
+    def test_listing_returns_sorted_names_and_reports_its_scan_boundary(self):
+        (self.a / s.TRASH).mkdir()
+        (self.a / (s.STAGE + 'fixture')).mkdir()
+        for name in ('batch z.txt', 'batch a.txt', 'batch c.txt', 'batch B.txt'):
+            (self.a / name).touch()
+        expected = ['batch B.txt', 'batch a.txt', 'batch c.txt', 'batch z.txt']
+        self.assertEqual(s.entries(self.src), (expected, False))
+        partial, truncated = s.entries(self.src, maximum=3)
+        self.assertTrue(truncated)
+        self.assertLessEqual(len(partial), 3)
+        self.assertTrue(set(partial).issubset(expected))
+        self.assertEqual(partial, sorted(partial))
+
     def test_create_and_preserve_existing_names(self):
         s.create(self.src, 'Folder π')
         s.create(self.src, 'hello.txt', b'hello')

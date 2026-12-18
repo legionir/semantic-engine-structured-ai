@@ -23,6 +23,7 @@ READ = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC
 NEW = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
 BUFFER = 1024 * 1024
 PREVIEW = 8192
+MAX_LISTING_ENTRIES = 10_000
 EDIT = 65536
 SAFE_TOKEN = re.compile('[0-9a-f]{32}\\Z')
 
@@ -159,14 +160,15 @@ def read(directory, entry, maximum=PREVIEW):
     return payload[:maximum], len(payload) > maximum
 
 
-def entries(directory, maximum=500):
+def entries(directory, maximum=MAX_LISTING_ENTRIES):
     result = []
     with os.scandir(directory) as listing:
-        for item in listing:
+        for index, item in enumerate(listing):
+            # Bound name reads even when most entries are private staging rows.
+            if index == maximum:
+                return sorted(result), True
             if item.name == TRASH or item.name.startswith(STAGE):
                 continue
-            if len(result) == maximum:
-                return sorted(result), True
             result.append(item.name)
     return sorted(result), False
 
