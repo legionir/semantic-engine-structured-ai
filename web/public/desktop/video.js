@@ -68,7 +68,7 @@ export function webmInfo(bytes) {
 }
 
 export async function videoPreview(projectId, row, signal) {
-    const bytes = await fileBytes(projectId, row.path, VIDEO_LIMIT, signal);
+    const bytes = await fileBytes(projectId, row.path, VIDEO_LIMIT, signal, row.revision);
     const info = webmInfo(bytes);
     return info && { ...info, blob: new Blob([bytes], { type: "video/webm" }) };
 }

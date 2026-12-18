@@ -35,6 +35,12 @@ async function seed(base, { id, name: title, dir, contents }) {
     fs.writeFileSync(path.join(nested, name), contents);
 }
 
+function replaceFixture(file, content) {
+    const stage = `${file}.replacement`;
+    fs.writeFileSync(stage, content, { flag: "wx" });
+    fs.renameSync(stage, file);
+}
+
 function observe(page) {
     const requests = [], noteRequests = [], errors = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -122,7 +128,7 @@ async function checkAdmin(browser, base, out, downloadDir) {
         const replacement = fixtureText.replace("Thursday", "Saturday");
         assert.equal(Buffer.byteLength(replacement), Buffer.byteLength(fixtureText));
         const disk = path.join(process.env.PROJECTS_ROOT, "one", "files", folder, name);
-        fs.writeFileSync(disk, replacement);
+        replaceFixture(disk, replacement);
         const stale = page.waitForResponse(response => new URL(response.url()).pathname === "/api/files/download");
         await page.locator(prepareCopy).click();
         assert.equal((await stale).status(), 409);
@@ -157,10 +163,16 @@ async function checkAdmin(browser, base, out, downloadDir) {
         assert.equal(await page.$(saveCopy), null);
         assert.ok(await page.evaluate(url => window.revokedFileCopies.includes(url), preparedBlob), "switching exact projects revokes the old copy link");
         const list = (projectId, path) => ["GET", "/api/files", { projectId, path, view: "desktop-listed" }];
-        const content = projectId => ["GET", "/api/files/content", { projectId, path: `${folder}/${name}`, encoding: "utf8-strict" }];
-        const reads = requests.filter(([, route]) => route !== "/api/files/download");
-        assert.deepEqual(reads, [list(target, "."), list(target, folder), content(target), list(target, folder), content(target),
-            list(sibling, "."), list(sibling, folder), content(sibling)]);
+        const content = request => {
+            if (request[1] !== "/api/files/content") return request;
+            const [method, route, { expected_revision, ...query }] = request;
+            assert.match(expected_revision, /^[a-f0-9]{64}$/);
+            return [method, route, query];
+        };
+        const expectedContent = projectId => ["GET", "/api/files/content", { projectId, path: `${folder}/${name}`, encoding: "utf8-strict" }];
+        const reads = requests.filter(([, route]) => route !== "/api/files/download").map(content);
+        assert.deepEqual(reads, [list(target, "."), list(target, folder), expectedContent(target), list(target, folder), expectedContent(target),
+            list(sibling, "."), list(sibling, folder), expectedContent(sibling)]);
         const copies = requests.filter(([, route]) => route === "/api/files/download");
         assert.equal(copies.length, 2);
         for (const [method, route, fields] of copies) {
@@ -178,6 +190,53 @@ async function checkAdmin(browser, base, out, downloadDir) {
         await checkAppStorage(page, noteRequests, out, downloadDir);
         assert.equal(requests.length, 10);
         assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+}
+
+async function checkChangedPreview(browser, base, out) {
+    const context = await browser.createBrowserContext();
+    try {
+        const page = await context.newPage();
+        await page.setViewport({ width: 1220, height: 840 });
+        await openWindow(page, base, admin);
+        const imageName = "listed fixture.png";
+        const image = path.join(process.env.PROJECTS_ROOT, "one", "files", folder, imageName);
+        fs.writeFileSync(image, "metadata fixture A");
+        await page.select(picker, target);
+        await chooseEntry(page, `${folder}/`);
+        await page.waitForSelector(`${files} li button`);
+        const file = path.join(process.env.PROJECTS_ROOT, "one", "files", folder, name);
+        const before = fs.readFileSync(file, "utf8");
+        const after = before.replace("Saturday", "Thursday");
+        assert.notEqual(after, before);
+        assert.equal(Buffer.byteLength(after), Buffer.byteLength(before));
+        replaceFixture(file, after);
+        const rejected = page.waitForResponse(response => new URL(response.url()).pathname === "/api/files/content");
+        await chooseEntry(page, name);
+        assert.equal((await rejected).status(), 409);
+        await page.waitForFunction(sel => document.querySelector(`${sel} .os-file-content`)?.textContent.includes("preview is no longer current"), {}, files);
+        assert.equal(await page.$(`${files} pre`), null);
+        assert.equal(await page.$(saveCopy), null);
+        assert.equal(await page.$(`${files} a[href*="project-text"]`), null);
+        if (out) {
+            await page.locator('[aria-label="Maximize File Manager"]').click();
+            await page.$eval(files, node => { node.closest(".os-pane").scrollTop = 0; });
+            await page.screenshot({ path: path.join(out, "agent-os-file-manager-stale-preview.png") });
+        }
+        await page.locator(prepareCopy).click();
+        await chooseEntry(page, name);
+        await page.waitForFunction((sel, text) => document.querySelector(`${sel} pre`)?.textContent === text, {}, files, after);
+        replaceFixture(image, "metadata fixture B");
+        const mediaRefused = page.waitForResponse(response => new URL(response.url()).pathname === "/api/files/download", { timeout: 5000 });
+        const imageButton = await page.waitForFunction((sel, text) => [...document.querySelectorAll(`${sel} li button`)].find(button => button.textContent === text), {}, files, imageName);
+        try {
+            await imageButton.asElement().focus();
+            await page.keyboard.press("Enter");
+        } finally { await imageButton.dispose(); }
+        assert.equal((await mediaRefused).status(), 409);
+        await page.waitForFunction(sel => document.querySelector(`${sel} .os-file-content`)?.textContent.includes("preview is no longer current"), {}, files);
+        assert.equal(await page.$(`${files} .os-image-well img`), null);
+        assert.equal(await page.$(saveCopy), null);
     } finally { await context.close(); }
 }
 
@@ -235,8 +294,9 @@ async function main([out]) {
         await seed(app.base, { id: sibling, name: "Calendar", dir: "two", contents: siblingText });
         browser = await launch(puppeteer, exe);
         await checkAdmin(browser, app.base, out, downloadDir);
+        await checkChangedPreview(browser, app.base, out);
         await checkScoped(browser, app.base, out);
-        console.log("Chrome verified the File Manager launcher and pin, exact requested project and folder, exact previews, same-size stale-copy refusal, same-folder refresh, exact prepared bytes, project-switch revocation, no automatic selection, and scoped refusal. App Storage reads only the fixed authorized Notes document on demand, downloads exact bytes, and clears on close.");
+        console.log("Chrome verified the File Manager launcher and pin, exact requested project and folder, exact previews, same-size stale preview and copy refusal, same-folder refresh, exact prepared bytes, project-switch revocation, no automatic selection, and scoped refusal. App Storage reads only the fixed authorized Notes document on demand, downloads exact bytes, and clears on close.");
     } finally {
         try { await browser?.close(); } finally {
             try { await app?.close(); } finally { fs.rmSync(scratch, { recursive: true, force: true }); }

@@ -80,6 +80,12 @@ test("the existing file preview refuses a disposable sibling outside the selecte
     assert.deepEqual(fs.readFileSync(otherFile), bodyBefore);
 });
 
+function replaceFixture(file, content) {
+    const stage = `${file}.replacement`;
+    fs.writeFileSync(stage, content, { flag: "wx" });
+    fs.renameSync(stage, file);
+}
+
 test("a reviewed file copy never uses the same name from another project or a changed revision", async ({ call, roots }) => {
     const name = "selected copy.bin";
     const target = path.join(roots[0], name), sibling = path.join(roots[1], name);
@@ -103,7 +109,7 @@ test("a reviewed file copy never uses the same name from another project or a ch
     assert.equal(good.status, 200);
     assert.equal(good.headers.get("cache-control"), "no-store");
     assert.deepEqual(Buffer.from(await good.arrayBuffer()), original);
-    fs.writeFileSync(target, updated);
+    replaceFixture(target, updated);
     const stale = await expect(copy(first, listed), 409);
     assert.match(stale.error, /Refresh/);
     const current = await choose(first);
@@ -115,6 +121,27 @@ test("a reviewed file copy never uses the same name from another project or a ch
     assert.deepEqual(Buffer.from(await legacy.arrayBuffer()), updated);
     fs.truncateSync(target, 4 * 1024 * 1024 + 1);
     await expect(copy(first, await choose(first)), 413);
+});
+
+test("guarded text preview refuses an old revision and preserves strict UTF-8 and admin checks", async ({ call, roots }) => {
+    const name = "guarded notes.txt", target = path.join(roots[0], name);
+    const list = `/api/files?${new URLSearchParams({ projectId: first, path: ".", view: "desktop-listed" })}`;
+    const revision = async () => (await expect(call(list), 200)).entries.find(row => row.name === name).revision;
+    const preview = (expected, token) => call(`/api/files/content?${new URLSearchParams({ projectId: first, path: name, expected_revision: expected, encoding: "utf8-strict" })}`, { token });
+    fs.writeFileSync(target, "Original fixture content");
+    const old = await revision();
+    assert.equal((await expect(preview(old), 200)).content, "Original fixture content");
+    await expect(preview(old, limited), 403);
+    replaceFixture(target, "Modified fixture content");
+    const changed = await expect(preview(old), 409);
+    assert.doesNotMatch(JSON.stringify(changed), /Modified fixture content/);
+    assert.equal((await expect(preview(await revision()), 200)).content, "Modified fixture content");
+    fs.writeFileSync(target, Buffer.from([255, 128]));
+    const unsupported = await expect(preview(await revision()), 200);
+    assert.equal(unsupported.content, null);
+    assert.equal(unsupported.unsupported_encoding, true);
+    fs.truncateSync(target, 256 * 1024 + 1);
+    await expect(preview(await revision()), 413);
 });
 
 test("a tagged widget read cannot override the normal private-network refusal", async ({ call }) => {

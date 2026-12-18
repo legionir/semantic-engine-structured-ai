@@ -35,7 +35,7 @@ const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const { openConsoleProjectStorage, changeConsoleProjectStorage } = require("../services/project-file-storage");
 const { createZip } = require("../console/archive-create");
-const { validRevision, readReviewedCopy } = require("../console/reviewed-file-copy");
+const { validRevision, readReviewedCopy, readReviewedText } = require("../console/reviewed-file-copy");
 
 
 async function jsonBody(req, maxBytes) {
@@ -63,6 +63,17 @@ function deleteExpectation(query) {
     }
     return { mtimeMs: Number(stamp), type };
 }
+
+function listRevision(query, projectId) {
+    const revisions = query.getAll("expected_revision");
+    if (!revisions.length) return null;
+    if (revisions.length !== 1 || !validRevision(revisions[0]) || !projectId ||
+        query.getAll("projectId").length !== 1 || !query.get("path") || query.getAll("path").length !== 1 || query.has("archive")) {
+        throw Object.assign(new Error("Choose one listed file revision in one exact project."), { status: 400 });
+    }
+    return revisions[0];
+}
+
 
 function contentDisposition(name) {
     const fallback = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
@@ -126,8 +137,11 @@ module.exports = async function FileRoutes(shared, request) {
         if (pathname === "/api/files/content") {
 
             if (req.method === "GET") {
-                const files = openConsoleProjectStorage(shared, query.get("projectId"));
-                sendJson(res, 200, await files.read(query.get("path"), { strictUtf8: query.get("encoding") === "utf8-strict" }));
+                const projectId = query.get("projectId");
+                const revision = listRevision(query, projectId);
+                const files = openConsoleProjectStorage(shared, projectId);
+                if (revision) sendJson(res, 200, await readReviewedText(files, projectId, query.get("path"), revision));
+                else sendJson(res, 200, await files.read(query.get("path"), { strictUtf8: query.get("encoding") === "utf8-strict" }));
                 return true;
             }
 
@@ -233,15 +247,10 @@ module.exports = async function FileRoutes(shared, request) {
             }
 
             const projectId = query.get("projectId");
-            const revisions = query.getAll("expected_revision");
-            if (revisions.length && (revisions.length !== 1 || !validRevision(revisions[0]) || !projectId ||
-                query.getAll("projectId").length !== 1 || !query.get("path") || query.getAll("path").length !== 1 || query.has("archive"))) {
-                sendJson(res, 400, { error: "Choose one listed file revision in one exact project." });
-                return true;
-            }
+            const revision = listRevision(query, projectId);
             const files = openConsoleProjectStorage(shared, projectId);
-            if (revisions.length) {
-                const copy = await readReviewedCopy(files, projectId, query.get("path"), revisions[0]);
+            if (revision) {
+                const copy = await readReviewedCopy(files, projectId, query.get("path"), revision);
                 res.writeHead(200, {
                     "content-type": "application/octet-stream", "content-disposition": contentDisposition(copy.name),
                     "content-length": copy.data.length, "cache-control": "no-store", "x-content-type-options": "nosniff"

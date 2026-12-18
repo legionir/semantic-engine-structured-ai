@@ -89,7 +89,10 @@ export function projectStorage(projectId) {
         const query = new URLSearchParams({ projectId, path });
         if (!endpoint) query.set("view", "desktop-listed");
         if (endpoint === "/content") query.set("encoding", "utf8-strict");
-        if (revision !== undefined) query.set("expected_revision", revision);
+        if (revision !== undefined) {
+            if (!validRevision(revision)) throw badScope();
+            query.set("expected_revision", revision);
+        }
         const timeout = AbortSignal.timeout(8000);
         let response;
         try {
@@ -101,15 +104,15 @@ export function projectStorage(projectId) {
         if (response.ok) return response;
         if (response.status === 401 || response.status === 403) throw failure("STORAGE_FORBIDDEN");
         if (response.status === 404) throw failure("STORAGE_NOT_FOUND");
-        if (endpoint === "/download" && response.status === 413) throw tooLarge();
+        if ((endpoint === "/download" || revision !== undefined) && response.status === 413) throw tooLarge();
         if (revision !== undefined && response.status === 409) throw failure("STORAGE_CHANGED");
         throw unavailable();
     }
     return Object.freeze({
         async list(path = ".", signal) { return listing(await json(await get("", path, signal)), path); },
-        async previewText(path, signal) { return textPreview(await json(await get("/content", path, signal)), path); },
+        async previewText(path, signal, revision) { return textPreview(await json(await get("/content", path, signal, revision)), path); },
         async readBytes(path, limit, signal, revision) {
-            if (!Number.isSafeInteger(limit) || limit < 0 || limit > maxDownload || (revision !== undefined && !validRevision(revision))) throw badScope();
+            if (!Number.isSafeInteger(limit) || limit < 0 || limit > maxDownload) throw badScope();
             return readBounded(await get("/download", path, signal, revision), limit);
         }
     });

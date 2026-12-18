@@ -2,8 +2,12 @@ import { fileBytes } from "./file-bytes.js";
 
 const DOWNLOAD_LIMIT = 4 * 1024 * 1024;
 
+const staleCodes = new Set(["STORAGE_CHANGED", "STORAGE_NOT_FOUND"]);
+
 // Keep one in-memory copy at most for this selection. The final click is a
 // normal browser download, so no credential or project path is in its URL.
+export function isListedFileStale(error) { return staleCodes.has(error?.code); }
+
 export function fileDownload(parent, projectId, row, signal, refreshFolder) {
     const note = document.createElement("p");
     note.className = "os-download-note";
@@ -34,35 +38,47 @@ export function fileDownload(parent, projectId, row, signal, refreshFolder) {
     save.textContent = "Save file copy";
     save.hidden = true;
     parent.append(prepare, save, note);
-    let busy = false;
+    let busy = false, stale = false, copyUrl;
+    function clearCopy() {
+        if (copyUrl) URL.revokeObjectURL(copyUrl);
+        copyUrl = null;
+        save.hidden = true;
+        save.removeAttribute("href");
+    }
+    function markStale() {
+        if (stale || signal.aborted) return;
+        stale = true;
+        const focused = [prepare, save].includes(document.activeElement);
+        clearCopy();
+        prepare.removeAttribute("aria-disabled");
+        prepare.hidden = true;
+        note.textContent = "Download unavailable. The listed file changed or is gone. Refresh this folder and select the file again.";
+        const button = refresh();
+        if (focused) button.focus();
+    }
+    signal.addEventListener("abort", clearCopy, { once: true });
     prepare.onclick = async () => {
-        if (busy || signal.aborted) return;
+        if (busy || stale || signal.aborted) return;
         busy = true;
         prepare.setAttribute("aria-disabled", "true");
         note.textContent = "Preparing download…";
         try {
             const bytes = await fileBytes(projectId, row.path, DOWNLOAD_LIMIT, signal, row.revision);
-            if (signal.aborted) return;
-            const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-            signal.addEventListener("abort", () => URL.revokeObjectURL(url), { once: true });
-            save.href = url;
+            if (stale || signal.aborted) return;
+            copyUrl = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+            save.href = copyUrl;
             save.download = row.name;
             save.hidden = false;
             if (document.activeElement === prepare) save.focus();
             prepare.hidden = true;
             note.textContent = `File copy ready: ${row.name}. Select Save file copy to download it.`;
         } catch (error) {
-            if (signal.aborted) return;
+            if (stale || signal.aborted) return;
+            if (isListedFileStale(error)) { markStale(); return; }
             prepare.removeAttribute("aria-disabled");
-            if (["STORAGE_CHANGED", "STORAGE_NOT_FOUND"].includes(error.code)) {
-                note.textContent = "Download unavailable. The listed file changed or is gone. Refresh this folder and select the file again.";
-                const button = refresh();
-                if (document.activeElement === prepare) button.focus();
-                prepare.hidden = true;
-                return;
-            }
             note.textContent = "Download unavailable. The file may have exceeded 4 MiB or lost access. Try again or use the full Files manager in Console.";
             busy = false;
         }
     };
+    return { markStale };
 }

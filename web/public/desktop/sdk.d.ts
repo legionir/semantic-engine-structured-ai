@@ -36,7 +36,7 @@ export type ProjectStorage = Readonly<{
     list(path?: string, signal?: AbortSignal): Promise<Readonly<{
         path: string; parent: string | null; truncated: boolean; entries: ReadonlyArray<ProjectStorageEntry>;
     }>>;
-    previewText(path: string, signal?: AbortSignal): Promise<Readonly<{
+    previewText(path: string, signal?: AbortSignal, revision?: string): Promise<Readonly<{
         path: string; binary: boolean; too_large: boolean; unsupported_encoding: boolean; content: string | null;
     }>>;
     readBytes(path: string, limit: number, signal?: AbortSignal, revision?: string): Promise<Uint8Array>;

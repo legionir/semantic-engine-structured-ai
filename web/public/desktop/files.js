@@ -1,5 +1,5 @@
 import { OS } from "./sdk.js";
-import { fileDownload } from "./file-download.js";
+import { fileDownload, isListedFileStale } from "./file-download.js";
 import { IMAGE_LIMIT, imagePreview } from "./image.js";
 import { AUDIO_LIMIT, audioPreview } from "./audio.js";
 import { VIDEO_LIMIT, videoPreview } from "./video.js";
@@ -159,7 +159,20 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         lookup = new AbortController();
         preview.hidden = false;
         if (previewName) previewName.textContent = row.name;
-        fileDownload(downloads, projectId, row, lookup.signal, () => folder(requestedFolder, true));
+        const copy = fileDownload(downloads, projectId, row, lookup.signal, () => folder(requestedFolder, true));
+        if (!row.revision) {
+            body.textContent = "Preview unavailable until this folder is refreshed.";
+            showPreview();
+            return;
+        }
+        function previewFailed(error, message) {
+            if (request !== operation) return;
+            if (isListedFileStale(error)) {
+                copy?.markStale();
+                body.textContent = "This preview is no longer current.";
+            } else body.textContent = message;
+            showPreview();
+        }
         const avType = /\.wav$/i.test(row.name) ? audioType : /\.webm$/i.test(row.name) ? videoType : null;
         if (avType) {
             if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > avType.limit) {
@@ -167,7 +180,7 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
                 showPreview();
                 return;
             }
-            await media(row, request, lookup.signal, avType);
+            await media(row, request, lookup.signal, avType, previewFailed);
             return;
         }
         if (/\.(png|jpe?g|webp)$/i.test(row.name)) {
@@ -176,7 +189,7 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
                 showPreview();
                 return;
             }
-            await picture(row, request, lookup.signal);
+            await picture(row, request, lookup.signal, previewFailed);
             return;
         }
         if (!/\.(txt|md|json|csv|log)$/i.test(row.name) || !Number.isSafeInteger(row.size) || row.size > 256 * 1024) {
@@ -186,7 +199,7 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         }
         body.textContent = "Loading text preview…";
         try {
-            const data = await storage.previewText(row.path, lookup.signal);
+            const data = await storage.previewText(row.path, lookup.signal, row.revision);
             if (request !== operation) return;
             body.replaceChildren();
             const output = create(body, "pre");
@@ -200,12 +213,12 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
                 editor.rel = "noopener";
             }
             showPreview();
-        } catch {
-            if (request === operation) { body.textContent = "Text preview unavailable."; showPreview(); }
+        } catch (error) {
+            previewFailed(error, error.code === "STORAGE_TOO_LARGE" ? "Text preview exceeds this Console's file size limit or 256 KiB." : "Text preview unavailable.");
         }
     }
 
-    async function picture(row, request, signal) {
+    async function picture(row, request, signal, previewFailed) {
         body.textContent = "Loading image preview…";
         try {
             const data = await imagePreview(projectId, row, signal);
@@ -235,15 +248,12 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
                 size.textContent = zoomed ? "Fit image" : "Zoom image";
                 picture.style.width = zoomed ? `${data.width * 2}px` : "";
             };
-        } catch {
-            if (request === operation) {
-                body.textContent = "Image unavailable. This view accepts small PNG, JPEG and simple static WebP files.";
-                showPreview();
-            }
+        } catch (error) {
+            previewFailed(error, "Image unavailable. This view accepts small PNG, JPEG and simple static WebP files.");
         }
     }
 
-    async function media(row, request, signal, format) {
+    async function media(row, request, signal, format, previewFailed) {
         body.textContent = `Loading ${format.tag} preview…`;
         try {
             const data = await format.fetch(projectId, row, signal);
@@ -290,11 +300,8 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
             activeMedia = { player, url };
             player.src = url;
             showPreview();
-        } catch {
-            if (request === operation) {
-                body.textContent = `${format.name} unavailable. This view accepts ${format.fileHint}.`;
-                showPreview();
-            }
+        } catch (error) {
+            previewFailed(error, `${format.name} unavailable. This view accepts ${format.fileHint}.`);
         }
     }
 

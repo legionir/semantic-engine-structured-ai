@@ -75,7 +75,7 @@ function webpInfo(bytes) {
 }
 
 export async function imagePreview(projectId, row, signal) {
-    const bytes = await fileBytes(projectId, row.path, IMAGE_LIMIT, signal);
+    const bytes = await fileBytes(projectId, row.path, IMAGE_LIMIT, signal, row.revision);
     const info = /\.webp$/i.test(row.name) ? webpInfo(bytes) : /\.png$/i.test(row.name) ? pngInfo(bytes) : jpegInfo(bytes);
     if (!info) return null;
     let binary = "";

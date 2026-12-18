@@ -21,7 +21,7 @@ export function pcmWav(bytes) {
 }
 
 export async function audioPreview(projectId, row, signal) {
-    const bytes = await fileBytes(projectId, row.path, AUDIO_LIMIT, signal);
+    const bytes = await fileBytes(projectId, row.path, AUDIO_LIMIT, signal, row.revision);
     const info = pcmWav(bytes);
     return info && { ...info, blob: new Blob([bytes], { type: "audio/wav" }) };
 }

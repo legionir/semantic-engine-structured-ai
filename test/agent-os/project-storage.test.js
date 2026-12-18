@@ -42,12 +42,12 @@ test("the trusted shell binds reads to one explicit project and only projects re
     assert(Object.isFrozen(storage));
     assert.deepEqual(Object.keys(storage), ["list", "previewText", "readBytes"]);
     assert.deepEqual(await storage.list(folder), { path: folder, parent: expectedParent, truncated: true, entries: [{ ...entry, revision }] });
-    assert.deepEqual(await storage.previewText(file), { path: file, content: "Fixture", binary: false,
+    assert.deepEqual(await storage.previewText(file, undefined, revision), { path: file, content: "Fixture", binary: false,
         too_large: false, unsupported_encoding: false });
     assert.deepEqual(await storage.readBytes(file, 3, undefined, revision), Uint8Array.from([0, 255, 10]));
     assert.deepEqual(requests.map(item => pathnameAndParams(item.url)), [
         ["/api/files", { projectId: target, path: folder, view: "desktop-listed" }],
-        ["/api/files/content", { projectId: target, path: file, encoding: "utf8-strict" }],
+        ["/api/files/content", { projectId: target, path: file, encoding: "utf8-strict", expected_revision: revision }],
         ["/api/files/download", { projectId: target, path: file, expected_revision: revision }]
     ]);
     assert(requests.every(({ options }) => options.credentials === "same-origin" && options.redirect === "error" && options.cache === "no-store"));
