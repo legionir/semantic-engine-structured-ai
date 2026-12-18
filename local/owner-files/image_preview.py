@@ -10,7 +10,8 @@ MAX_FILE = 5 * 1024 * 1024
 MAX_SIDE = 1024
 _SIGNATURE = b'\x89PNG\r\n\x1a\n'
 _MAX_CHUNKS = 2048
-_UNSUPPORTED = 'Preview supports non-interlaced 8-bit RGB or RGBA PNG images up to 1024 × 1024 pixels and 5 MiB.'
+_UNSUPPORTED = 'Preview supports non-interlaced 8-bit grayscale, indexed, RGB or RGBA PNG images up to 1024 × 1024 pixels and 5 MiB.'
+_INPUT_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 _INVALID = 'The selected file is not a readable PNG image.'
 
 
@@ -80,6 +81,52 @@ def _unfilter(raw, width, height, channels):
     return bytes(result)
 
 
+def _opacity_table(transparent_value):
+    table = bytearray(b'\xff' * 256)
+    table[transparent_value] = 0
+    return bytes(table)
+
+
+def _pixel_planes(raw, colour, palette, transparency):
+    if colour == 6 or (colour == 2 and transparency is None):
+        return _INPUT_CHANNELS[colour], raw
+    if colour == 3:
+        if max(raw) >= len(palette) // 3:
+            raise ValueError(_INVALID)
+        planes = [raw.translate(palette[i::3].ljust(256, b'\x00')) for i in range(3)]
+        if transparency is not None:
+            planes.append(raw.translate(transparency.ljust(256, b'\xff')))
+    elif colour in (0, 4):
+        grey = raw[::2] if colour == 4 else raw
+        planes = [grey, grey, grey]
+        if colour == 4:
+            planes.append(raw[1::2])
+        elif transparency is not None:
+            planes.append(grey.translate(_opacity_table(transparency[0])))
+    else:
+        planes = [raw[i::3] for i in range(3)]
+        # An RGB transparency key applies to the complete sample, not any one channel.
+        r, g, b = transparency
+        alpha = bytes(0 if x == r and y == g and z == b else 255 for x, y, z in zip(*planes))
+        planes.append(alpha)
+    channels = len(planes)
+    pixels = bytearray(len(planes[0]) * channels)
+    for i, plane in enumerate(planes):
+        pixels[i::channels] = plane
+    return channels, bytes(pixels)
+
+
+def _transparency(payload, colour, palette):
+    if colour == 3 and palette is not None and 0 < len(payload) <= len(palette) // 3:
+        return bytes(payload)
+    count = {0: 1, 2: 3}.get(colour, 0)
+    if count and len(payload) == 2 * count:
+        values = struct.unpack('>' + 'H' * count, payload)
+        if all(value < 256 for value in values):
+            return values
+    raise ValueError(_INVALID)
+
+
 def decode_png(data):
     if type(data) is not bytes or len(data) > MAX_FILE:
         raise ValueError(_UNSUPPORTED)
@@ -90,23 +137,27 @@ def decode_png(data):
     if first != b'IHDR' or len(header) != 13:
         raise ValueError(_INVALID)
     width, height, bits, colour, compression, filtering, interlace = struct.unpack('>IIBBBBB', header)
-    if not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE) or (bits, compression, filtering, interlace) != (8, 0, 0, 0) or colour not in (2, 6):
+    if not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE) or (bits, compression, filtering, interlace) != (8, 0, 0, 0) or colour not in _INPUT_CHANNELS:
         raise ValueError(_UNSUPPORTED)
-    channels = 3 if colour == 2 else 4
+    channels = _INPUT_CHANNELS[colour]
     parts = []
     after_data = False
-    palette = False
+    palette, transparency = None, None
     for kind, payload in chunks:
         if kind == b'IDAT':
-            if after_data:
+            if after_data or (colour == 3 and palette is None):
                 raise ValueError(_INVALID)
             parts.append(payload)
         elif kind == b'PLTE':
-            if palette or parts or not 0 < len(payload) <= 768 or len(payload) % 3:
+            if palette is not None or transparency is not None or parts or colour in (0, 4) or not 0 < len(payload) <= 768 or len(payload) % 3:
                 raise ValueError(_INVALID)
-            palette = True  # Suggested palette. It never changes truecolour pixels.
+            palette = bytes(payload)  # A suggested palette never changes truecolour pixels.
+        elif kind == b'tRNS':
+            if transparency is not None or parts:
+                raise ValueError(_INVALID)
+            transparency = _transparency(payload, colour, palette)
         else:
-            if not kind[0] & 32 or kind in (b'acTL', b'fcTL', b'fdAT', b'tRNS'):
+            if not kind[0] & 32 or kind in (b'acTL', b'fcTL', b'fdAT'):
                 raise ValueError(_UNSUPPORTED)
             after_data = bool(parts)
     if not parts:
@@ -119,4 +170,6 @@ def decode_png(data):
         raise ValueError(_INVALID) from None
     if len(raw) != expected or not inflater.eof or inflater.unused_data or inflater.unconsumed_tail:
         raise ValueError(_INVALID)
-    return Image(width, height, channels, _unfilter(raw, width, height, channels))
+    samples = _unfilter(raw, width, height, channels)
+    channels, pixels = _pixel_planes(samples, colour, palette, transparency)
+    return Image(width, height, channels, pixels)

@@ -165,7 +165,7 @@ pix.savev(sys.argv[1], 'png', [], [])
         respond('File preview', Gtk.ResponseType.CLOSE, validation=verify_preview)
         button(app, 'Preview').clicked()
         require(not captured, str(captured))
-        from image_fixtures import sample_png
+        from image_fixtures import indexed_sample, sample_png
         import image_preview
         image_path = source / 'Orbit study.PNG'
         image_original = sample_png()
@@ -193,6 +193,33 @@ pix.savev(sys.argv[1], 'png', [], [])
         ready(app, 'Image preview closed')
         require(not captured, str(captured))
         require(image_path.read_bytes() == image_original, 'Preview leaves the source bytes unchanged')
+        palette_path = source / 'Palette study café.png'
+        palette_original = indexed_sample()
+        palette_path.write_bytes(palette_original)
+        app.refresh()
+        choose(app, palette_path.name)
+
+        def inspect_palette(widgets):
+            image = next(widget for widget in widgets if isinstance(widget, Gtk.Image) and widget.get_pixbuf())
+            labels = [widget.get_text() for widget in widgets if isinstance(widget, Gtk.Label)]
+            require(palette_path.name in labels and '480 × 320 pixels · Zoom 100%' in labels, 'Indexed PNG has the exact name and dimensions')
+            bitmap = image.get_pixbuf()
+            require(bitmap.get_has_alpha() and bitmap.get_n_channels() == 4, 'GTK receives indexed transparency as RGBA pixels')
+            data = bitmap.get_pixels()
+            stride = bitmap.get_rowstride()
+            for (x, y), color in [((0, 0), (0, 0, 0, 0)), ((40, 40), (70, 104, 112, 128)),
+                                  ((170, 162), (88, 202, 185, 255)), ((290, 120), (246, 212, 136, 255))]:
+                at = y * stride + x * 4
+                require(bytes(data[at:at + 4]) == bytes(color), 'Indexed PNG maps the exact palette and alpha value')
+
+        respond('Image preview', Gtk.ResponseType.CLOSE, validation=inspect_palette, shot='native-indexed-png-preview')
+        button(app, 'Preview').clicked()
+        ready(app, 'Image preview closed')
+        require(not captured, str(captured))
+        require(palette_path.read_bytes() == palette_original, 'Indexed preview leaves its original unchanged')
+        palette_path.unlink()
+        app.refresh()
+        choose(app, image_path.name)
         decode = image_preview.decode_png
         def replace_before_display(data):
             pixels = decode(data)
@@ -221,7 +248,7 @@ pix.savev(sys.argv[1], 'png', [], [])
         (source / 'not-an-image.txt').unlink()
         app.refresh()
         choose(app, 'Meeting notes.txt')
-        print('PASS: native PNG pixels, zoom, unchanged bytes, replaced/corrupt/linked input refusal')
+        print('PASS: native RGB and indexed PNG pixels, transparency, zoom, unchanged bytes, replaced/corrupt/linked input refusal')
         if os.environ.get('OWNER_FILES_SMOKE_PDF') == '1':
             from pdf_fixtures import sample_pdf
             sample = source / 'Static document.PDF'

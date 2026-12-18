@@ -9,11 +9,11 @@ def chunk(kind, data):
     return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
 
 
-def png(width, height, scanlines, *, colour=2, interlace=0, prefix=b''):
+def png(width, height, scanlines, *, colour=2, interlace=0, prefix=b'', bits=8, suffix=b''):
     stream = zlib.compress(scanlines)
     mid = len(stream) // 2
-    return (SIGNATURE + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, colour, 0, 0, interlace))
-            + prefix + chunk(b'IDAT', stream[:mid]) + chunk(b'IDAT', stream[mid:]) + chunk(b'IEND', b''))
+    return (SIGNATURE + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, bits, colour, 0, 0, interlace))
+            + prefix + chunk(b'IDAT', stream[:mid]) + chunk(b'IDAT', stream[mid:]) + suffix + chunk(b'IEND', b''))
 
 
 def sample_png():
@@ -34,3 +34,23 @@ def sample_png():
                 red, green, blue = 114, 175, 172
             scanlines.extend((red, green, blue))
     return png(width, height, scanlines)
+
+
+def indexed_sample():
+    width, height = 480, 320
+    colors = bytes.fromhex('000000 466870 1b766e 58cab9 d4eee5 b34d34 f3ab5e f6d488')
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            dist = (x - 240) ** 2 + (y - 162) ** 2
+            if dist < 114 ** 2:
+                value = 2 + min(2, y // 90)
+            else:
+                value = 0 if not (38 < x < width - 38 and 30 < y < height - 30) else 1
+            if (x - 271) ** 2 + (y - 145) ** 2 < 74 ** 2:
+                value = 0
+            if (x - 292) ** 2 + (y - 120) ** 2 < 43 ** 2:
+                value = 5 + min(2, y // 60)
+            rows.append(value)
+    return png(width, height, rows, colour=3, prefix=chunk(b'PLTE', colors) + chunk(b'tRNS', bytes([0, 128])))
