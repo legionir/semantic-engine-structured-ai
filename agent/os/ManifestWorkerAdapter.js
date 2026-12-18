@@ -5,12 +5,15 @@ const path = require("node:path");
 const processEnvironment = require("../config/ProcessEnvironment");
 const { validate } = require("./Contracts");
 const { activeAttempt, digestManifest } = require("./TaskHistory");
+const { workerLaunch } = require("./WorkerKernelLimits");
 
 const workerPath = path.join(__dirname, "ManifestWorker.js");
 const limits = Object.freeze({ deadlineMs: 2500, heartbeatMs: 1000, oldSpaceMiB: 64, semiSpaceMiB: 4 });
 const childArgs = Object.freeze([`--max-old-space-size=${limits.oldSpaceMiB}`, `--max-semi-space-size=${limits.semiSpaceMiB}`]);
 
-function execute(task, renew, start = fork) {
+function launchOptions() { return workerLaunch(childArgs, workerPath); }
+
+function execute(task, renew, start = fork, launch = launchOptions()) {
     const input = validate("workerRequest", { schemaVersion: 1, taskId: task.id,
         attemptId: activeAttempt(task).id, kind: task.kind, worker: task.lease.worker,
         attempt: task.attempt, manifest: task.manifest });
@@ -22,7 +25,7 @@ function execute(task, renew, start = fork) {
     return new Promise((resolve, reject) => {
         // Never derive the entry point, working directory, executable args, or
         // process environment from the queue. This adapter validates data only.
-        const child = start(workerPath, [], { cwd: __dirname, stdio: ["ignore", "ignore", "ignore", "ipc"], env, execArgv: [...childArgs] });
+        const child = start(workerPath, [], { cwd: __dirname, stdio: ["ignore", "ignore", "ignore", "ipc"], env, ...launch });
         let reply = null;
         let stopped = false;
         let controlError = null;
@@ -73,4 +76,4 @@ function execute(task, renew, start = fork) {
     });
 }
 
-module.exports = { execute, limits };
+module.exports = { execute, launchOptions, limits };

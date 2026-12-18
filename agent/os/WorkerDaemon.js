@@ -6,6 +6,7 @@ const queue = require("./TaskStore");
 const { workOnce } = require("./TaskRunner");
 const { requireReady } = require("./StoreGuard");
 const { observeWorker } = require("./WorkerObservation");
+const { launchOptions } = require("./ManifestWorkerAdapter");
 
 const { nextDelay, MIN_TICK_MS, IDLE_CHECK_MS } = require("./QueueWake");
 const MIN_LOCK_RETRY_MS = 350;
@@ -15,6 +16,7 @@ const MIN_LOCK_RETRY_MS = 350;
 function watchQueue(root, { onOutcome = () => {}, onObservationError } = {}) {
     requireReady(root);
     if (!fs.statSync(root).isDirectory()) throw new Error("Expected an initialized private Agent OS directory.");
+    launchOptions(); // Do not advertise readiness without a required launcher.
     const observe = observeWorker(root, { onError: onObservationError });
     let timer;
     let alarm = Infinity;

@@ -8,6 +8,7 @@ function setting(key, description, defaultValue = "0") {
 
 module.exports = [
     setting("AGENT_OS_DECLARATIVE_CATALOG", "Optional absolute path to the operator's private Agent OS catalog. Empty disables the catalog and its dependent views.", ""),
+    setting("AGENT_OS_ENFORCE_LINUX_VALIDATOR_LIMITS", "Set to 1 to require fixed Linux kernel limits for the local manifest validator child."),
     setting("AGENT_OS_ENABLE_NOTES", "Set to 1 to enable operator-only Notes backed by the private catalog."),
     setting("AGENT_OS_ENABLE_OWNER_DESKTOP", "Set to 1 only on a single-owner installation with password-required Console mode and a password known only to its owner."),
     setting("AGENT_OS_OBSERVE_PROJECT_ADMISSION", "Set to 1 for internal aggregate Console project admission counters. No dispatch, storage, or external reporting."),

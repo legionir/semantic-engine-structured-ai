@@ -1,7 +1,7 @@
 "use strict";
 
 const { randomUUID } = require("node:crypto");
-const { execute } = require("./ManifestWorkerAdapter");
+const { execute, launchOptions } = require("./ManifestWorkerAdapter");
 const { activeAttempt } = require("./TaskHistory");
 const queue = require("./TaskStore");
 
@@ -15,12 +15,13 @@ function observedOutcome(root, task, accepted) {
 }
 
 async function workOnce(root, { start, includeOutcome = false } = {}) {
+    const launch = launchOptions(); // A required but unavailable limiter must not consume an attempt.
     const task = queue.claim(root, { worker: `worker-${randomUUID()}` });
     if (!task) return null;
     const token = task.lease.token;
     let proof;
     try {
-        proof = await execute(task, () => queue.heartbeat(root, task.id, token), start);
+        proof = await execute(task, () => queue.heartbeat(root, task.id, token), start, launch);
     } catch (error) {
         queue.finish(root, task.id, token, false);
         throw error;
