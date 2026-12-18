@@ -140,6 +140,8 @@ module.exports = async function liveConfigurationCases(ctx) {
             ["agent/os/Notes.js", ["MAX_TEXT_BYTES"]],
             ["agent/os/OwnerDesktop.js", ["MAX_BYTES"]],
             ["agent/os/PlatformStore.js", ["MAX_BYTES"]],
+            // Bounded private linked admission, not a deployment schedule.
+            ["agent/os/ProjectValidationAdmission.js", ["MAX_LINKED_DELAY_MS"]],
             // Fixed format/read envelopes, not project runtime tuning.
             ["agent/os/ProjectSettingsBackup.js", ["MAX_PROFILE", "MAX_PAYLOAD"]],
             ["agent/os/WidgetMigrationPlan.js", ["MAX_ENTRIES", "WIDGET_LIMIT"]],

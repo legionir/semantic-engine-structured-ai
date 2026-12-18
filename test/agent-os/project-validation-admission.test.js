@@ -52,6 +52,7 @@ test("single-host static validation admission uses only the opt-in exact-project
         assert.equal((await submit(a, submitBody(b))).status, 400);
         assert.equal((await submit(a, { ...submitBody(a), request_key: key + "\n" })).status, 400);
         assert.equal((await submit(a, { ...submitBody(a), root: "not-an-option" })).status, 400);
+        assert.equal((await submit(a, { ...submitBody(a), readyAt: Date.now() + 1000 })).status, 400);
         assert.equal((await submit(a, undefined, { contentType: "text/plain" })).status, 415);
         assert.equal((await submit(a, undefined, { raw: "x".repeat(16 * 1024 + 1) })).status, 413);
         assert.equal((await submit(a, { ...submitBody(a), manifest: { ...submitBody(a).manifest, capabilities: ["sample.request"] } })).status, 400);
@@ -290,4 +291,93 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
         assert.deepEqual(fs.readdirSync(records[b].rootPath), []);
         assert.deepEqual(fs.readdirSync(store), ["tasks.json"]);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("a linked validation retains its due time through scheduler stop and accepts one trusted local wake", { timeout: 15_000 }, async () => {
+    const { execFileSync } = require("node:child_process");
+    const { waitFor } = require("../helpers/wait-for");
+    const { runManager } = require(path.join(distribution, "agent/runtime/RunManager"));
+    const { restrict } = require(path.join(distribution, "agent/runtime/RunProjectAccess"));
+    const { createProjectContext } = require(path.join(distribution, "agent/projects/ProjectContext"));
+    const { load, save } = require(path.join(distribution, "agent/projects/ProjectStore"));
+    const { admitFromCurrentRun } = require(path.join(distribution, "agent/os/ProjectValidationAdmission"));
+    const { watchQueue } = require(path.join(distribution, "agent/os/WorkerDaemon"));
+    const { readWorkerObservation } = require(path.join(distribution, "agent/os/WorkerObservation"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-linked-due-"));
+    let daemon;
+    try {
+        const store = path.join(root, "catalog"), registry = path.join(root, "projects.json"), projectRoot = path.join(root, "workspace");
+        fs.mkdirSync(projectRoot);
+        save({ projects: { [a]: { id: a, rootPath: projectRoot, dataRoot: path.join(root, "data") } } }, registry);
+        const run = () => runManager.createRun({ project: createProjectContext(load(registry).projects[a]), projectAccess: restrict(a) });
+        const local = (...args) => JSON.parse(execFileSync(process.execPath, [path.join(distribution, "bin/agent-os-catalog.js"), store, ...args], { encoding: "utf8", timeout: 5000 }));
+        const file = path.join(store, "tasks.json");
+        const readyAt = Date.now() + 3_600_000, eventId = "fixture-local-ready";
+        const receipt = await runManager.execute(run(), () => {
+            for (const schedule of [{ readyAt: "tomorrow" }, { readyAt, at: 1 }, { readyAt: readyAt + 25 * 3_600_000 }, {}]) {
+                assert.throws(() => admitFromCurrentRun(store, a, submitBody(a), schedule), { code: "OS_PROJECT_VALIDATION_DUE_TIME" });
+            }
+            assert.deepEqual(queue.read(store).tasks, []);
+            const staged = admitFromCurrentRun(store, a, submitBody(a), { readyAt });
+            assert.deepEqual(admitFromCurrentRun(store, a, submitBody(a), { readyAt }), staged);
+            assert.throws(() => admitFromCurrentRun(store, a, submitBody(a), { readyAt: readyAt - 1 }), { code: "OS_TASK_REQUEST_CONFLICT" });
+            return staged;
+        });
+        const id = receipt.task_id;
+        const expected = { at: readyAt, taskId: id, wakeId: id, reason: "ready-at" };
+        assert.deepEqual(queue.nextWake(store), expected);
+        assert.equal(queue.claim(store, { at: readyAt - 1, worker: "fixture-clock" }), null);
+        const preStop = fs.readFileSync(file);
+        daemon = watchQueue(store);
+        await waitFor(() => readWorkerObservation(store), { label: "first durable scheduler check", timeoutMs: 5000 });
+        daemon.stop();
+        await daemon.stopped;
+        daemon = null;
+        assert.deepEqual(fs.readFileSync(file), preStop);
+        assert.deepEqual(local("report", id).nextWake, expected, "cold process sees the original due time after the scheduler stops");
+        assert.equal(local("work-once"), null);
+        assert.equal(local("pause", id).changed, true);
+        const held = fs.readFileSync(file);
+        assert.equal(local("report", id).nextWake, null);
+        assert.deepEqual(local("wake", id, eventId), { changed: false });
+        assert.deepEqual(fs.readFileSync(file), held);
+        assert.equal(local("resume", id).changed, true);
+        assert.deepEqual(local("report", id).nextWake, expected);
+        assert.deepEqual(local("wake", id, eventId), { changed: true });
+        const woken = local("report", id).nextWake;
+        assert.equal(woken.wakeId, eventId);
+        assert.equal(woken.reason, "operator-event");
+        assert.ok(woken.at < readyAt);
+        const afterSignal = fs.readFileSync(file);
+        assert.deepEqual(local("wake", id, eventId), { changed: false });
+        assert.deepEqual(local("wake", id, "different-local-event"), { changed: false });
+        assert.deepEqual(fs.readFileSync(file), afterSignal);
+        assert.deepEqual(local("work-once"), { taskId: id, accepted: true });
+        const trace = local("trace", id);
+        assert.equal(trace.runId, receipt.run_id);
+        assert.equal(trace.correlationId, receipt.correlation_id);
+        assert.equal(trace.attempts.length, 1);
+        assert.equal(trace.attempts[0].outcome, "completed");
+        assert.equal(queue.nextWake(store).reason, "idle");
+        assert.equal(local("work-once"), null);
+        assert.deepEqual(fs.readdirSync(projectRoot), []);
+        await runManager.execute(run(), () => {
+            const past = { readyAt: Date.now() - 1000 };
+            const staged = admitFromCurrentRun(store, a, submitBody(a), past);
+            assert.deepEqual(admitFromCurrentRun(store, a, submitBody(a), past), staged, "overdue replay still returns its receipt");
+            const at = Date.now();
+            const claim = queue.claim(store, { at, worker: "fixture-expiring", leaseMs: 20 });
+            assert.equal(claim.id, staged.task_id);
+            assert.equal(queue.claim(store, { at: at + 20, worker: "fixture-replacement" }), null);
+            const backoff = queue.nextWake(store);
+            assert.equal(backoff.reason, "retry-or-resume");
+            const beforeNoop = fs.readFileSync(file);
+            assert.equal(queue.requestWake(store, staged.task_id, "skip-fixture-retry", at + 21), false);
+            assert.deepEqual(queue.nextWake(store), backoff);
+            assert.deepEqual(fs.readFileSync(file), beforeNoop);
+        });
+    } finally {
+        try { if (daemon) { daemon.stop(); await daemon.stopped; } }
+        finally { fs.rmSync(root, { recursive: true, force: true }); }
+    }
 });

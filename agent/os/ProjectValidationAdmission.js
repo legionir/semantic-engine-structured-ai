@@ -3,11 +3,14 @@
 const { createHash } = require("node:crypto");
 const { ContractError, validate } = require("./Contracts");
 const { enqueue, readForDisplay } = require("./TaskStore");
+const { validTime } = require("./TaskHistory");
 const { runManager } = require("../runtime/RunManager");
 
 const keyPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{15,63}(?![\s\S])/;
 const admissionPattern = /^pval1\.[0-9a-f]{64}$/;
 const taskPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+const MAX_LINKED_DELAY_MS = 24 * 60 * 60 * 1000;
 
 // JSON property order is not a new request when the validated values match.
 function ordered(value) {
@@ -18,7 +21,7 @@ function ordered(value) {
     return value;
 }
 
-function admitted(root, projectId, body, runId) {
+function admitted(root, projectId, body, runId, schedule) {
     if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 2 ||
         !Object.hasOwn(body, "request_key") || !Object.hasOwn(body, "manifest") ||
         typeof body.request_key !== "string" || !keyPattern.test(body.request_key)) {
@@ -36,7 +39,7 @@ function admitted(root, projectId, body, runId) {
     const boundary = runId ? [projectId, runId, body.request_key] : [projectId, body.request_key];
     const correlationId = (runId ? "pvalrun1." : "pval1.") + createHash("sha256").update(JSON.stringify(boundary)).digest("hex");
     // A request becomes acknowledged only after TaskStore durably publishes it.
-    const taskId = enqueue(root, ordered(manifest), { requestId: correlationId, runId });
+    const taskId = enqueue(root, ordered(manifest), { requestId: correlationId, runId, ...schedule });
     return { schemaVersion: 1, project_id: projectId, task_id: taskId, correlation_id: correlationId, ...(runId ? { run_id: runId } : {}) };
 }
 
@@ -46,13 +49,22 @@ function admit(root, projectId, body) {
 
 // Trusted Core adapter only. No Console route, tool or package calls this.
 // It never accepts or resolves a Run ID supplied by a request or by a Worker.
-function admitFromCurrentRun(root, projectId, body) {
+function admitFromCurrentRun(root, projectId, body, schedule) {
     const run = runManager.current();
     if (!runManager.issuedContext(run) || runManager.get(run.runId) !== run || run.status !== "running" || run.cancellation.isCancelled || run.planMode || run.project?.synthetic === true ||
         typeof projectId !== "string" || !projectId || run.projectId !== projectId || (run.projectAccess && run.projectAccess.projectId !== projectId)) {
         throw new ContractError("OS_PROJECT_VALIDATION_RUN_SCOPE", "A current active Run for this exact project is required.");
     }
-    return admitted(root, projectId, body, run.runId);
+    if (schedule === undefined) return admitted(root, projectId, body, run.runId);
+    const at = Date.now();
+    const readyAt = schedule && typeof schedule === "object" && !Array.isArray(schedule) && Object.keys(schedule).length === 1 &&
+        Object.hasOwn(schedule, "readyAt") ? schedule.readyAt : null;
+    if (!validTime(readyAt) || readyAt > at + MAX_LINKED_DELAY_MS) {
+        throw new ContractError("OS_PROJECT_VALIDATION_DUE_TIME", "Use an exact local due time no more than 24 hours ahead.");
+    }
+    // Keep the original absolute due time for idempotent retries, including
+    // after the due time has passed. The caller cannot set the admission clock.
+    return admitted(root, projectId, body, run.runId, { at, readyAt });
 }
 
 async function status(root, projectId, taskId) {
