@@ -7,7 +7,8 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { createHash, generateKeyPairSync, randomUUID, sign } = require("node:crypto");
 const { test } = require("node:test");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
+const { once } = require("node:events");
 // The private pack gate can supply the audited extracted/installed tree.
 // Never fall back to checkout files if an explicit distribution is incomplete.
 assert(process.argv.length <= 3, "Choose at most one private audited distribution path.");
@@ -395,4 +396,46 @@ test("the retained private floor rejects a replay in a different Linux process",
     assert.deepEqual(check(67_003), { available: true, count: 2 });
     assert.equal(JSON.parse(fs.readFileSync(f.file)).sequence, 3);
     assert.deepEqual(fs.readFileSync(f.catalogFile), source);
+});
+
+
+test("an abruptly stopped checkpoint lock holder does not clear the retained withdrawal", linux, async t => {
+    const f = checkpointFixture(t);
+    f.initialize();
+    const original = f.envelope(f.payload(1, f.bindings));
+    f.write(original);
+    const current = f.open();
+    await current.previewExport(f.a, app.id, app.version);
+    f.write(f.envelope(f.payload(2, [])));
+    await assert.rejects(current.previewExport(f.a, app.id, app.version), code("NOT_FOUND"));
+    const recorded = fs.readFileSync(f.file);
+    assert.equal(JSON.parse(recorded).sequence, 2);
+    const probe = path.join(__dirname, "fixtures", "creator-assignment-reader.js");
+    const child = spawn(process.execPath, [probe, distribution, "--hold-test-lock"], { stdio: ["pipe", "pipe", "inherit"] });
+    const closed = once(child, "close");
+    child.stdin.end(JSON.stringify({ directory: f.directory }));
+    const expiry = AbortSignal.timeout(5000);
+    let announced;
+    try {
+        announced = await Promise.race([once(child.stdout, "data", { signal: expiry }), closed]);
+        assert.equal(String(announced[0]), "locked\n");
+    } finally {
+        child.kill("SIGKILL");
+        assert.deepEqual(await closed, [null, "SIGKILL"]);
+    }
+    const lock = path.join(f.directory, "run.lock");
+    const leftover = fs.readFileSync(lock);
+    assert.equal(JSON.parse(leftover).pid, child.pid);
+    f.write(f.envelope(f.payload(3, f.bindings)));
+    await assert.rejects(f.open().previewExport(f.a, app.id, app.version), code("NOT_FOUND"));
+    assert.deepEqual(fs.readFileSync(lock), leftover);
+    assert.deepEqual(fs.readFileSync(f.file), recorded);
+    // No other fixture process accesses this isolated directory after close.
+    fs.unlinkSync(lock);
+    f.write(original);
+    await assert.rejects(f.open().previewExport(f.a, app.id, app.version), code("NOT_FOUND"));
+    assert.deepEqual(fs.readFileSync(f.file), recorded);
+    f.write(f.envelope(f.payload(3, f.bindings)));
+    assert.ok((await f.open().previewExport(f.a, app.id, app.version)).reviewId);
+    assert.equal(JSON.parse(fs.readFileSync(f.file)).sequence, 3);
 });
