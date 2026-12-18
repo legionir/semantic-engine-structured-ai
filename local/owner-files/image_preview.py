@@ -10,7 +10,7 @@ MAX_FILE = 5 * 1024 * 1024
 MAX_SIDE = 1024
 _SIGNATURE = b'\x89PNG\r\n\x1a\n'
 _MAX_CHUNKS = 2048
-_UNSUPPORTED = 'Preview supports non-interlaced 8-bit grayscale, indexed, RGB or RGBA PNG images up to 1024 × 1024 pixels and 5 MiB.'
+_UNSUPPORTED = 'Preview supports non-interlaced 1-, 2-, 4- and 8-bit grayscale or indexed PNGs and 8-bit PNGs with RGB or alpha, up to 1024 × 1024 pixels and 5 MiB.'
 _INPUT_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 _INVALID = 'The selected file is not a readable PNG image.'
 
@@ -52,8 +52,7 @@ def _paeth(a, b, c):
     return b if db <= dc else c
 
 
-def _unfilter(raw, width, height, channels):
-    stride = width * channels
+def _unfilter(raw, stride, height, step):
     result = bytearray(height * stride)
     above = bytearray(stride)
     source = memoryview(raw)
@@ -64,9 +63,9 @@ def _unfilter(raw, width, height, channels):
             raise ValueError(_INVALID)
         row = bytearray(source[at + 1:at + 1 + stride])
         for i in range(stride) if mode else ():
-            left = row[i - channels] if i >= channels else 0
+            left = row[i - step] if i >= step else 0
             up = above[i]
-            corner = above[i - channels] if i >= channels else 0
+            corner = above[i - step] if i >= step else 0
             if mode == 1:
                 prediction = left
             elif mode == 2:
@@ -79,6 +78,17 @@ def _unfilter(raw, width, height, channels):
         result[y * stride:(y + 1) * stride] = row
         above = row
     return bytes(result)
+
+
+def _packed_samples(data, width, stride, bits, expand_grey):
+    maximum = (1 << bits) - 1
+    shifts = range(8 - bits, -1, -bits)
+    scale = 255 // maximum if expand_grey else 1
+    table = tuple(bytes(((value >> shift) & maximum) * scale for shift in shifts) for value in range(256))
+    # High-order pixels come first. Drop padding at the end of each row,
+    # not at the end of the image, before any palette or alpha check.
+    return b''.join(b''.join(table[value] for value in data[start:start + stride])[:width]
+                    for start in range(0, len(data), stride))
 
 
 def _opacity_table(transparent_value):
@@ -116,13 +126,13 @@ def _pixel_planes(raw, colour, palette, transparency):
     return channels, bytes(pixels)
 
 
-def _transparency(payload, colour, palette):
+def _transparency(payload, colour, palette, bits):
     if colour == 3 and palette is not None and 0 < len(payload) <= len(palette) // 3:
         return bytes(payload)
     count = {0: 1, 2: 3}.get(colour, 0)
     if count and len(payload) == 2 * count:
         values = struct.unpack('>' + 'H' * count, payload)
-        if all(value < 256 for value in values):
+        if all(value < (1 << bits) for value in values):
             return values
     raise ValueError(_INVALID)
 
@@ -137,9 +147,13 @@ def decode_png(data):
     if first != b'IHDR' or len(header) != 13:
         raise ValueError(_INVALID)
     width, height, bits, colour, compression, filtering, interlace = struct.unpack('>IIBBBBB', header)
-    if not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE) or (bits, compression, filtering, interlace) != (8, 0, 0, 0) or colour not in _INPUT_CHANNELS:
+    permitted_bits = (1, 2, 4, 8) if colour in (0, 3) else (8,)
+    if (not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE) or bits not in permitted_bits
+            or (compression, filtering, interlace) != (0, 0, 0) or colour not in _INPUT_CHANNELS):
         raise ValueError(_UNSUPPORTED)
-    channels = _INPUT_CHANNELS[colour]
+    pixel_bits = _INPUT_CHANNELS[colour] * bits
+    stride = (width * pixel_bits + 7) // 8
+    filter_step = (pixel_bits + 7) // 8
     parts = []
     after_data = False
     palette, transparency = None, None
@@ -151,18 +165,20 @@ def decode_png(data):
         elif kind == b'PLTE':
             if palette is not None or transparency is not None or parts or colour in (0, 4) or not 0 < len(payload) <= 768 or len(payload) % 3:
                 raise ValueError(_INVALID)
+            if colour == 3 and len(payload) // 3 > (1 << bits):
+                raise ValueError(_INVALID)
             palette = bytes(payload)  # A suggested palette never changes truecolour pixels.
         elif kind == b'tRNS':
             if transparency is not None or parts:
                 raise ValueError(_INVALID)
-            transparency = _transparency(payload, colour, palette)
+            transparency = _transparency(payload, colour, palette, bits)
         else:
             if not kind[0] & 32 or kind in (b'acTL', b'fcTL', b'fdAT'):
                 raise ValueError(_UNSUPPORTED)
             after_data = bool(parts)
     if not parts:
         raise ValueError(_INVALID)
-    expected = (width * channels + 1) * height
+    expected = (stride + 1) * height
     inflater = zlib.decompressobj()
     try:
         raw = inflater.decompress(b''.join(parts), expected + 1)
@@ -170,6 +186,10 @@ def decode_png(data):
         raise ValueError(_INVALID) from None
     if len(raw) != expected or not inflater.eof or inflater.unused_data or inflater.unconsumed_tail:
         raise ValueError(_INVALID)
-    samples = _unfilter(raw, width, height, channels)
+    samples = _unfilter(raw, stride, height, filter_step)
+    if bits < 8:
+        samples = _packed_samples(samples, width, stride, bits, colour == 0)
+        if colour == 0 and transparency is not None:
+            transparency = (transparency[0] * 255 // ((1 << bits) - 1),)
     channels, pixels = _pixel_planes(samples, colour, palette, transparency)
     return Image(width, height, channels, pixels)

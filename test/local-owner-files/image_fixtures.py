@@ -36,12 +36,13 @@ def sample_png():
     return png(width, height, scanlines)
 
 
-def indexed_sample():
+def indexed_sample(bits=8):
     width, height = 480, 320
     colors = bytes.fromhex('000000 466870 1b766e 58cab9 d4eee5 b34d34 f3ab5e f6d488')
     rows = bytearray()
     for y in range(height):
         rows.append(0)
+        indices = bytearray()
         for x in range(width):
             dist = (x - 240) ** 2 + (y - 162) ** 2
             if dist < 114 ** 2:
@@ -52,5 +53,11 @@ def indexed_sample():
                 value = 0
             if (x - 292) ** 2 + (y - 120) ** 2 < 43 ** 2:
                 value = 5 + min(2, y // 60)
-            rows.append(value)
-    return png(width, height, rows, colour=3, prefix=chunk(b'PLTE', colors) + chunk(b'tRNS', bytes([0, 128])))
+            indices.append(value)
+        if bits == 8:
+            rows.extend(indices)
+        elif bits == 4:
+            rows.extend((indices[i] << 4) | indices[i + 1] for i in range(0, width, 2))
+        else:
+            raise ValueError('The sample palette needs 4 or 8 bits.')
+    return png(width, height, rows, bits=bits, colour=3, prefix=chunk(b'PLTE', colors) + chunk(b'tRNS', bytes([0, 128])))

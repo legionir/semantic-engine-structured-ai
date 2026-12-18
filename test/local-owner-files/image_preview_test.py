@@ -48,6 +48,35 @@ class Images(unittest.TestCase):
                                  prefix=part + chunk(b'tRNS', bytes((0, 20, 0, 30, 0, 40)))))
             self.assertEqual((rgb.channels, rgb.pixels), (4, bytes((20, 30, 40, 0, 20, 0, 40, 255, 0, 30, 40, 255))))
 
+    def test_packed_grayscale_scales_samples_and_drops_padding_per_row(self):
+        one = png(3, 2, bytes([0, 0b01011111, 2, 0b10100000]), colour=0, bits=1)
+        out = decode_png(one)
+        self.assertEqual(out.pixels, bytes(value for grey in [0, 255, 0, 255, 255, 255] for value in [grey] * 3))
+        two = png(5, 1, bytes([1, 0b00011011, 0b01100100]), colour=0, bits=2, prefix=chunk(b'tRNS', b'\x00\x02'))
+        pixels = decode_png(two).pixels
+        self.assertEqual(pixels, bytes((0, 0, 0, 255, 85, 85, 85, 255, 170, 170, 170, 0, 255, 255, 255, 255, 85, 85, 85, 255)))
+        grey = decode_png(png(3, 1, bytes([0, 0x18, 0xFF]), colour=0, bits=4))
+        self.assertEqual(grey.pixels, bytes((17, 17, 17, 136, 136, 136, 255, 255, 255)))
+
+    def test_packed_indexed_filters_palette_alpha_and_bounds(self):
+        colors = bytes((21, 31, 41, 51, 61, 71, 81, 91, 101, 111, 121, 131))
+        palette = chunk(b'PLTE', colors)
+        alpha = chunk(b'tRNS', bytes([0, 128]))
+        for bits, scanline, indices in [(1, bytes([0, 0b01011111]), (0, 1, 0)),
+                                       (2, bytes([0, 0b01100011]), (1, 2, 0)),
+                                       (4, bytes([1, 0x12, 0xFD]), (1, 2, 0))]:
+            with self.subTest(depth=bits):
+                size = min(1 << bits, 4)
+                out = decode_png(png(3, 1, scanline, colour=3, bits=bits, prefix=chunk(b'PLTE', colors[:3 * size]) + alpha))
+                expected = b''.join(colors[index * 3:index * 3 + 3] + bytes([0 if index == 0 else 128 if index == 1 else 255]) for index in indices)
+                self.assertEqual((out.channels, out.pixels), (4, expected))
+        for invalid in [png(1, 1, b'\x00\x00', colour=3, bits=1, prefix=palette),
+                        png(1, 1, b'\x00\xc0', colour=3, bits=2, prefix=chunk(b'PLTE', colors[:3])),
+                        png(1, 1, b'\x00\x00', colour=0, bits=2, prefix=chunk(b'tRNS', b'\x00\x04')),
+                        png(9, 1, b'\x00\xff', colour=0, bits=1)]:
+            with self.assertRaisesRegex(ValueError, 'not a readable PNG'):
+                decode_png(invalid)
+
     def test_full_size_indexed_output_is_bounded_and_opaque_padding_is_exact(self):
         colors = chunk(b'PLTE', b'\x00\x00\x00\xaa\xbb\xcc') + chunk(b'tRNS', b'\x00')
         scanline = b'\x00' + b'\x01' * MAX_SIDE
@@ -71,7 +100,7 @@ class Images(unittest.TestCase):
                 decode_png(data)
 
     def test_size_and_format_limits(self):
-        for data in (b'\x00' * (MAX_FILE + 1), png(MAX_SIDE + 1, 1, b''), png(1, 1, b'', bits=4, colour=3),
+        for data in (b'\x00' * (MAX_FILE + 1), png(MAX_SIDE + 1, 1, b''), png(1, 1, b'', bits=4, colour=6),
                      png(1, 1, b'', interlace=1), png(1, 1, b'', prefix=chunk(b'acTL', b'12345678')),
                      png(1, 1, b'', prefix=chunk(b'ABCD', b''))):
             with self.subTest(length=len(data)), self.assertRaisesRegex(ValueError, 'supports non-interlaced'):

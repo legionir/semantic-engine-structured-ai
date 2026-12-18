@@ -194,7 +194,7 @@ pix.savev(sys.argv[1], 'png', [], [])
         require(not captured, str(captured))
         require(image_path.read_bytes() == image_original, 'Preview leaves the source bytes unchanged')
         palette_path = source / 'Palette study café.png'
-        palette_original = indexed_sample()
+        palette_original = indexed_sample(bits=4)
         palette_path.write_bytes(palette_original)
         app.refresh()
         choose(app, palette_path.name)
@@ -212,7 +212,7 @@ pix.savev(sys.argv[1], 'png', [], [])
                 at = y * stride + x * 4
                 require(bytes(data[at:at + 4]) == bytes(color), 'Indexed PNG maps the exact palette and alpha value')
 
-        respond('Image preview', Gtk.ResponseType.CLOSE, validation=inspect_palette, shot='native-indexed-png-preview')
+        respond('Image preview', Gtk.ResponseType.CLOSE, validation=inspect_palette, shot='native-packed-palette-preview')
         button(app, 'Preview').clicked()
         ready(app, 'Image preview closed')
         require(not captured, str(captured))
@@ -248,7 +248,7 @@ pix.savev(sys.argv[1], 'png', [], [])
         (source / 'not-an-image.txt').unlink()
         app.refresh()
         choose(app, 'Meeting notes.txt')
-        print('PASS: native RGB and indexed PNG pixels, transparency, zoom, unchanged bytes, replaced/corrupt/linked input refusal')
+        print('PASS: native RGB and 4-bit indexed PNG pixels, transparency, zoom, unchanged bytes, replaced/corrupt/linked input refusal')
         if os.environ.get('OWNER_FILES_SMOKE_PDF') == '1':
             from pdf_fixtures import sample_pdf
             sample = source / 'Static document.PDF'
