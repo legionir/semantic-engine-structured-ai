@@ -44,7 +44,7 @@ function context(root) {
         TMPDIR: root, TEMP: root, TMP: root, WORKSPACE_ROOT: cwd,
         STRUCTURED_AI_ROOT: path.join(root, "app"), STRUCTURED_AI_DATA_HOME: path.join(root, "data"),
         PROJECTS_ROOT: path.join(root, "projects"), AGENT_OS_DECLARATIVE_CATALOG: store,
-        AGENT_ENV_FILE: "none", AGENT_CONSOLE_TOKEN: token,
+        AGENT_ENV_FILE: "none", AGENT_CONSOLE_TOKEN: token, AGENT_OS_VALIDATOR_MAX_PARALLEL: "1",
         AGENT_BASE_URL: "http://127.0.0.1:9/v1", AGENT_VERBOSE: "0"
     };
     for (const key of ["PATH", "SystemRoot", "WINDIR", "COMSPEC"]) if (process.env[key]) env[key] = process.env[key];
@@ -151,10 +151,15 @@ async function runWorker(ctx, id) {
 
 async function checkObservation(validation) {
     const { daemonObservation } = await validation();
-    assert.deepEqual(Object.keys(daemonObservation).sort(), ["lastCheckedAt", "state"]);
+    assert.deepEqual(Object.keys(daemonObservation).sort(), ["lastCheckedAt", "slots", "state"]);
     assert.ok(["recent", "stale"].includes(daemonObservation.state));
     assert.ok(Number.isSafeInteger(daemonObservation.lastCheckedAt) && daemonObservation.lastCheckedAt > 0);
-    return daemonObservation.lastCheckedAt;
+    const { slots, lastCheckedAt } = daemonObservation;
+    assert.deepEqual(Object.keys(slots).sort(), ["configured", "inUse", "peakObserved"]);
+    assert.equal(slots.configured, 1);
+    assert.ok([0, 1].includes(slots.inUse));
+    assert.ok([0, 1].includes(slots.peakObserved) && slots.inUse <= slots.peakObserved);
+    return { lastCheckedAt, slots };
 }
 
 async function recover(ctx, card, phase, deadline = 10_100) {
@@ -206,13 +211,13 @@ async function main() {
             const second = call(ctx, "queue-validation", card).taskId;
             await health();
             assert.equal(row(ctx, second).status, "queued", "Core does not run the stopped Worker's queue.");
-            assert.equal(await checkObservation(validation), stoppedCheck, "a healthy Core does not refresh a stopped Worker's last check");
+            assert.deepEqual(await checkObservation(validation), stoppedCheck, "a healthy Core does not refresh a stopped Worker's recorded check or slot sample");
             const secondAttempt = await runWorker(ctx, second);
             lastCheck = await checkObservation(validation);
             completed = [[first, firstAttempt], [second, secondAttempt]];
         });
         await core(ctx, async ({ validation }) => {
-            assert.equal(await checkObservation(validation), lastCheck, "Core restart reads the same historical Worker check");
+            assert.deepEqual(await checkObservation(validation), lastCheck, "Core restart reads the same historical Worker check and slot sample");
             for (const [id, attemptId] of completed) {
                 const trace = call(ctx, "trace", id);
                 assert.deepEqual(trace.attempts.map(item => [item.attemptId, item.outcome]), [[attemptId, "completed"]]);
@@ -228,7 +233,7 @@ async function main() {
     console.log(JSON.stringify({ schemaVersion: 1, testedSha, platform: process.platform, arch: process.arch,
         osRelease: os.release(), osVersion: os.version(), node: process.version,
         passed: ["legacy-node-entry", "loopback-core-restart", "owned-worker-start-stop-restart",
-            "unicode-and-space-fixture-paths", "exact-cli-task-attempt-correlation", "historical-worker-check-after-worker-stop-and-core-restart",
+            "unicode-and-space-fixture-paths", "exact-cli-task-attempt-correlation", "historical-worker-check-and-slots-after-worker-stop-and-core-restart",
             "claim-crash-retry", "verified-checkpoint-crash-recovery"],
         stopMode: win ? "owned-process-forced-termination-only" : "graceful-sigterm; forced-crash-fixture",
         notExercised: ["host-service-control", "reboot", "windows-console-ctrl-c", "native-pty", "executable-app-sandbox",
