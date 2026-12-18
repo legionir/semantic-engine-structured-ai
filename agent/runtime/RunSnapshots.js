@@ -49,6 +49,7 @@ const AtomicFile = require("../persistence/AtomicFile");
 const BestEffort = require("./BestEffort");
 
 const REF_ROOT = "refs/structured-ai/runs";
+const recordedGit = { env: { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" } };
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -136,7 +137,7 @@ function hasGitAbove(root) {
 
 
 /* { top, prefix } of the repository holding `root`, or a NOT_A_REPOSITORY error */
-async function repositoryOf(root) {
+async function repositoryOf(root, recordedOnly = false) {
     if (typeof root !== "string" || root === "" || !fs.existsSync(root) || !hasGitAbove(root)) {
         throw notRepository(root);
     }
@@ -144,7 +145,7 @@ async function repositoryOf(root) {
     let output;
 
     try {
-        output = await git(root, ["rev-parse", "--show-toplevel", "--show-prefix", "--git-path", "index"]);
+        output = await git(root, ["rev-parse", "--show-toplevel", "--show-prefix", "--git-path", "index"], recordedOnly ? recordedGit : undefined);
     } catch {
         throw notRepository(root);
     }
@@ -154,6 +155,8 @@ async function repositoryOf(root) {
     if (!top) {
         throw notRepository(root);
     }
+
+    if (recordedOnly && prefix) throw new SnapshotError("SNAPSHOT_ROOT_REQUIRED", "Recorded task changes require the project to be the Git repository root.");
 
     return {
         top: path.resolve(top),
@@ -191,9 +194,9 @@ async function withPrivateIndex(repository, fn) {
     }
 }
 
-async function resolveRef(top, ref) {
+async function resolveRef(top, ref, options) {
     try {
-        return (await git(top, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).trim() || null;
+        return (await git(top, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], options)).trim() || null;
     } catch {
         return null;
     }
@@ -250,9 +253,8 @@ async function capture(root, runId, phase) {
 
 
 /* [{ status, path }] from `git diff --name-status`, paths repository-relative */
-async function changedPaths(repository, from, to) {
-
-    const output = await git(repository.top, ["diff", "--name-status", "--no-renames", "-z", from, to, "--", ...scope(repository)]);
+async function changedPaths(repository, from, to, options) {
+    const output = await git(repository.top, ["diff", "--name-status", "--no-renames", "-z", from, to, "--", ...scope(repository)], options);
     const fields = output.split("\0").filter(item => item !== "");
     const changes = [];
 
@@ -265,9 +267,8 @@ async function changedPaths(repository, from, to) {
 
 
 /* path -> { added, removed } from `git diff --numstat`; a binary file counts 0 / 0 */
-async function lineCounts(repository, from, to) {
-
-    const output = await git(repository.top, ["diff", "--numstat", "--no-renames", "-z", from, to, "--", ...scope(repository)]);
+async function lineCounts(repository, from, to, options) {
+    const output = await git(repository.top, ["diff", "--numstat", "--no-renames", "-z", from, to, "--", ...scope(repository)], options);
     const counts = new Map();
 
     for (const record of output.split("\0").filter(Boolean)) {
@@ -285,19 +286,17 @@ async function lineCounts(repository, from, to) {
     return counts;
 }
 
-async function reviewsFile(repository, runId) {
-
-    const relative = (await git(repository.top, ["rev-parse", "--git-path", `structured-ai/reviews/${runId}.json`])).trim();
+async function reviewsFile(repository, runId, options) {
+    const relative = (await git(repository.top, ["rev-parse", "--git-path", `structured-ai/reviews/${runId}.json`], options)).trim();
 
     return path.resolve(repository.top, relative);
 }
 
 
 /* { <workspace-relative path>: "accepted" | "rejected" } of one run */
-async function readReviews(repository, runId) {
-
+async function readReviews(repository, runId, options) {
     try {
-        const parsed = JSON.parse(fs.readFileSync(await reviewsFile(repository, runId), "utf8"));
+        const parsed = JSON.parse(fs.readFileSync(await reviewsFile(repository, runId, options), "utf8"));
         return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     } catch {
         return {};
@@ -325,12 +324,11 @@ async function recordDecision(repository, runId, paths, decision) {
     return reviews;
 }
 
-async function runCommits(repository, runId) {
-
+async function runCommits(repository, runId, options) {
     assertRunId(runId);
 
-    const before = await resolveRef(repository.top, `${REF_ROOT}/${runId}/before`);
-    const after = await resolveRef(repository.top, `${REF_ROOT}/${runId}/after`);
+    const before = await resolveRef(repository.top, `${REF_ROOT}/${runId}/before`, options);
+    const after = await resolveRef(repository.top, `${REF_ROOT}/${runId}/after`, options);
 
     if (!before) {
         throw new SnapshotError("NO_SNAPSHOT", `run ${runId} has no snapshot in this repository (RUN_SNAPSHOTS was off, or the run predates it)`);
@@ -345,16 +343,17 @@ async function runCommits(repository, runId) {
 | patch, truncated }. A run still in progress (no after snapshot) is
 | compared with the current working tree.
 */
-async function diff(root, runId, { maxChars = 200000 } = {}) {
-
-    const repository = await repositoryOf(root);
-    const { before, after } = await runCommits(repository, runId);
+async function diff(root, runId, { maxChars = 200000, recordedOnly = false } = {}) {
+    const options = recordedOnly ? recordedGit : undefined;
+    const repository = await repositoryOf(root, recordedOnly);
+    const { before, after } = await runCommits(repository, runId, options);
+    if (recordedOnly && !after) throw new SnapshotError("SNAPSHOT_NOT_RECORDED", "This task does not have a finished recorded snapshot.");
     const target = after || await workingTree(repository);
 
-    const files = await changedPaths(repository, before, target);
-    const counts = await lineCounts(repository, before, target);
-    const reviews = await readReviews(repository, runId);
-    const patch = await git(repository.top, ["diff", "--no-color", "--no-renames", before, target, "--", ...scope(repository)]);
+    const files = await changedPaths(repository, before, target, options);
+    const counts = await lineCounts(repository, before, target, options);
+    const reviews = await readReviews(repository, runId, options);
+    const patch = await git(repository.top, ["diff", "--no-color", "--no-renames", before, target, "--", ...scope(repository)], options);
 
     return {
         run_id: runId,
@@ -585,15 +584,14 @@ function removeEmptyParents(directory, top) {
 
 
 /* [{ run_id, before, after, created_at, files }] newest first */
-async function list(root, { limit = 50 } = {}) {
-
-    const repository = await repositoryOf(root);
+async function list(root, { limit = 50, recordedOnly = false } = {}) {
+    const repository = await repositoryOf(root, recordedOnly);
     const output = await git(repository.top, [
         "for-each-ref",
         "--sort=-creatordate",
         "--format=%(refname)%09%(objectname)%09%(creatordate:iso-strict)",
         REF_ROOT
-    ]);
+    ], recordedOnly ? recordedGit : undefined);
 
     const runs = new Map();
 
@@ -603,6 +601,7 @@ async function list(root, { limit = 50 } = {}) {
         const parts = ref.slice(REF_ROOT.length + 1).split("/");
         const phase = parts.pop();
         const runId = parts.join("/");
+        if (recordedOnly && (!RUN_ID.test(runId) || (phase !== "before" && phase !== "after"))) continue;
 
         if (!runs.has(runId)) {
             runs.set(runId, { run_id: runId, before: null, after: null, created_at: date });
@@ -611,7 +610,8 @@ async function list(root, { limit = 50 } = {}) {
         runs.get(runId)[phase] = commit;
     }
 
-    return [...runs.values()].slice(0, limit);
+    const rows = [...runs.values()];
+    return (recordedOnly ? rows.filter(run => run.before && run.after) : rows).slice(0, limit);
 }
 
 

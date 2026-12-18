@@ -53,6 +53,16 @@ function rootFor(shared, projectId) {
 }
 
 
+function snapshotRead(shared, url) {
+    const projectId = url.searchParams.get("projectId");
+    const recordedOnly = url.searchParams.has("recordedOnly");
+    if (recordedOnly && (url.searchParams.getAll("recordedOnly").length !== 1 || url.searchParams.get("recordedOnly") !== "1" ||
+        url.searchParams.getAll("projectId").length !== 1 || !/^[a-z0-9][a-z0-9._-]{0,127}$/i.test(projectId || ""))) {
+        throw Object.assign(new Error("Recorded task changes require one exact project."), { status: 400 });
+    }
+    return { root: rootFor(shared, projectId), recordedOnly };
+}
+
 /* C3-5 / B3: a folder without git is a state of the project, not a failure */
 async function orNoGit(read, fallback) {
 
@@ -69,7 +79,7 @@ function statusOf(error) {
 
     if (error.status) return error.status;
 
-    if (error.code === "NOT_A_REPOSITORY" || error.code === "RUN_NOT_FINISHED") return 409;
+    if (["NOT_A_REPOSITORY", "RUN_NOT_FINISHED", "SNAPSHOT_NOT_RECORDED", "SNAPSHOT_ROOT_REQUIRED"].includes(error.code)) return 409;
 
     if (error.code === "NO_SNAPSHOT") return 404;
 
@@ -108,14 +118,14 @@ module.exports = async function AgentQualityRoutes(shared, request) {
 
         if (pathname === "/api/snapshots" && req.method === "GET") {
 
-            const root = rootFor(shared, url.searchParams.get("projectId"));
+            const { root, recordedOnly } = snapshotRead(shared, url);
 
             /* root travels with the answer so an empty list can say which
                folder was asked about (the dialog is per project) */
             sendJson(res, 200, {
                 enabled: RunSnapshots.enabled(),
-                root,
-                ...await orNoGit(async () => ({ runs: await RunSnapshots.list(root) }), { runs: [] })
+                ...(!recordedOnly ? { root } : {}),
+                ...await orNoGit(async () => ({ runs: await RunSnapshots.list(root, { recordedOnly }) }), { runs: [] })
             });
             return true;
         }
@@ -179,11 +189,11 @@ module.exports = async function AgentQualityRoutes(shared, request) {
 
         if (one && req.method === "GET") {
 
-            const root = rootFor(shared, url.searchParams.get("projectId"));
+            const { root, recordedOnly } = snapshotRead(shared, url);
 
             const runId = decodeURIComponent(one[1]);
 
-            sendJson(res, 200, await orNoGit(() => RunSnapshots.diff(root, runId), {
+            sendJson(res, 200, await orNoGit(() => RunSnapshots.diff(root, runId, { recordedOnly }), {
                 run_id: runId, files: [], patch: "", truncated: false
             }));
             return true;

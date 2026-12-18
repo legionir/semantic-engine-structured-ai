@@ -77,7 +77,7 @@ async function checkProjectWorkspace(browser, base, token, out, { limited, ids }
         const href = (selector, target = logbook) => page.$eval(`${target} ${selector}`, link => link.getAttribute("href"));
         assert.equal(await href("header a:nth-of-type(1)"), `/console?project=${a}`);
         assert.equal(await href("header a:nth-of-type(2)"), `/projects/${a}?tab=overview`);
-        assert.equal(await href(".os-project-git a"), `/console?project=${a}`);
+        assert.equal(await href(".os-project-git a"), `/console?project=${a}&open=project-changes`);
         assert.equal(await href(".os-project-jobs a:nth-of-type(1)"), `/projects/${a}?tab=plan`);
         assert.equal(await href(".os-project-jobs a:nth-of-type(2)"), `/projects/${a}?tab=runs`);
         assert.equal(await href(".os-project-sessions a"), `/projects/${a}?tab=sessions`);

@@ -178,6 +178,10 @@ Export requires an already saved layout and never overwrites an archive. Verify 
 
 On Linux, `export-state`, `verify-state` and `restore-state` in `agent-os-owner-backup.js` handle saved owner Desktop layout and operator Notes together, without copying grants, projects, packages or credentials. The [operator procedure](owner-preview-state-backup.md) explains private directories, key input, checksum review and restoring to a fresh data home with automatic layout restore off. The layout-only commands above are unchanged.
 
+### Recorded Git task changes
+
+In a Project Workspace, expand **Git** and choose **View recorded task changes in Console**. It opens a separate, read-only view for that exact project, using the existing Console admin access. It shows previously recorded, completed task diffs only. The project must be at its own Git repository root; a nested project does not see another project's recorded runs. There is no live working-tree preview, Git initialization, edit, acceptance, or revert in this view. To use the existing interactive Changes tool, open **Changes** from the Console itself.
+
 ### Project Worker tasks
 
 A Desktop project has independent sections for tracked Console jobs and **Manifest Worker tasks**. The latter is read-only for Console administrators with the configured private catalog. It uses the project scope of manifests already queued by the local operator, not a guess based on the current window, the file path, or a similar name. Review and verification outcomes come from the same durable task rows used by `tasks` and survive a Core restart. System-scoped validation remains in the System window; user and other-project tasks are not projected. These are manifest checks only, not production Agent/Run dispatch or a way to approve, pause, run or cancel a task from the browser.

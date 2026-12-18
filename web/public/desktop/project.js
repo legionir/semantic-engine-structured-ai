@@ -134,7 +134,9 @@ export function projectPane(pane, app, pinActivity) {
     projectDirectory(workspace, id, dashboard, signal);
     const git = section(workspace, "git", "Git");
     add(git, "p", app.branch ? `Branch at launch: ${app.branch}` : "No branch is available in this view.");
-    handoff(git, "Open this project in Console", consolePath);
+    const changes = handoff(git, "View recorded task changes in Console", `${consolePath}&open=project-changes`);
+    changes.target = "_blank";
+    changes.rel = "noopener";
 
     const activityPanel = section(workspace, "activity", "Recent activity");
     const pin = add(activityPanel, "button", "Pin activity shortcut");

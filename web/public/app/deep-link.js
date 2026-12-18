@@ -11,6 +11,7 @@
 |   /console?open=files         the authenticated file manager
 |   /console?open=project-text  a small text file in a named project
 |   /console?open=project-folder a verified folder in a named project
+|   /console?open=project-changes a read-only snapshot view of a named project
 |   /console?open=llm-settings  the LLM settings (Home's "Connect a model")
 |
 | Each does what the console's own button does. The parameter is removed
@@ -65,6 +66,17 @@ async function openLinkedFolder(params) {
     notify("Couldn’t open the requested folder in this project. No other folder was opened.");
 }
 
+async function openLinkedChanges(params) {
+    try {
+        if (params.getAll("open").length === 1 && params.getAll("project").length === 1) {
+            const { openProjectChangesPreview } = await import("./project-changes-preview.js");
+            if (openProjectChangesPreview(params.get("project"))) return;
+        }
+    } catch { /* the message does not substitute the remembered project */ }
+    const { notify } = await import("../ui/notify.js");
+    notify("Couldn’t open task changes without one valid project.");
+}
+
 export const DEEP_LINKS = Object.freeze({
     "new-task": () => el("task")?.focus(),
     "new-project": () => el("newProjectButton")?.click(),
@@ -72,6 +84,7 @@ export const DEEP_LINKS = Object.freeze({
     files: () => el("filesButton")?.click(),
     "project-text": params => { void openLinkedText(params); },
     "project-folder": params => { void openLinkedFolder(params); },
+    "project-changes": params => { void openLinkedChanges(params); },
     "llm-settings": () => el("llmSettingsButton")?.click()
 });
 

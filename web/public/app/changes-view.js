@@ -262,7 +262,7 @@ function FileCard({ file, view, sections, actions }) {
         </div>
         ${open ? html`<${DiffBlock} rows=${diffLines(patchFor(sections, file.path))} truncated=${Boolean(view.diff?.truncated)} />` : null}
         ${conflict ? html`<p class="change-conflict" role="alert">Changed again after the task. Rejecting it anyway overwrites those edits.</p>` : null}
-        <div class="change-actions">
+        ${!view.readOnly ? html`<div class="change-actions">
             ${decision === "pending" ? html`<button type="button" class="ghost change-accept" disabled=${busy} onClick=${() => actions.accept([file.path])}>✓ Accept</button>` : null}
             ${decision === "accepted" ? html`<button type="button" class="ghost" disabled=${busy} onClick=${() => actions.undecide([file.path])}>Undo accept</button>` : null}
             ${decision !== "rejected" ? html`<button
@@ -273,7 +273,7 @@ function FileCard({ file, view, sections, actions }) {
                 onClick=${() => actions.reject([file.path], Boolean(conflict))}
             >${conflict ? "Reject anyway" : "✕ Reject"}</button>` : html`<span class="muted change-rejected-note">Put back as it was before the task.</span>`}
             ${canOpen ? html`<button type="button" class="link change-open" onClick=${() => actions.openFile(file.path)}>Open</button>` : null}
-        </div>
+        </div>` : null}
     </article>`;
 }
 
@@ -282,6 +282,10 @@ function FileCard({ file, view, sections, actions }) {
    the real action; the old button was dead because no repository existed */
 function NoRepository({ view, actions }) {
 
+    if (view.readOnly) return html`<section class="changes-empty-git" role="status">
+        <h3>Not a Git repository</h3>
+        <p class="muted">This project has no recorded Git snapshots to show.</p>
+    </section>`;
     return html`<section class="changes-empty-git" role="status">
         <h3>Not a git repository</h3>
         <p class="muted">
@@ -330,12 +334,12 @@ export function ChangesBody({ view, actions }) {
                 ${files.length === 0 ? html`<p class="muted">This task changed no file.</p>` : html`
                     <div class="changes-toolbar">
                         <${Filters} view=${view} totals=${totals} actions=${actions} />
-                        <div class="changes-bulk">
+                        ${!view.readOnly ? html`<div class="changes-bulk">
                             <button type="button" class="ghost" disabled=${pending.length === 0 || view.busy.size > 0} onClick=${() => actions.accept(pending)}>Accept all pending</button>
                             <button type="button" class="ghost danger" disabled=${pending.length === 0 || view.busy.size > 0 || !finished} onClick=${() => actions.reject(pending, false)}>Reject all pending</button>
-                        </div>
+                        </div>` : null}
                     </div>`}
-                ${!finished ? html`<p class="muted">The task is still running: its files can be read and accepted, and rejected once it has finished.</p>` : null}
+                ${!finished ? html`<p class="muted">${view.readOnly ? "The task is still running. This snapshot may be incomplete." : "The task is still running: its files can be read and accepted, and rejected once it has finished."}</p>` : null}
                 ${view.diff.truncated ? html`<p class="muted">The patch was cut; the last files may show no diff.</p>` : null}
                 <div class="change-cards">
                     ${shown.map(file => html`<${FileCard} key=${file.path} file=${file} view=${view} sections=${sections} actions=${actions} />`)}

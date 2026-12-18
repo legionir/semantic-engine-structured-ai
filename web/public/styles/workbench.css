@@ -290,6 +290,8 @@ progress.changes-balance-bar::-moz-progress-bar { background: var(--s-ok); }
 
 .changes-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .changes-filters { display: flex; gap: 6px; overflow-x: auto; }
+.project-changes-preview .changes-filters { flex-wrap: wrap; }
+.project-changes-preview .changes-view > p code { overflow-wrap: anywhere; }
 button.filter-pill {
   flex: 0 0 auto;
   min-height: 36px;
