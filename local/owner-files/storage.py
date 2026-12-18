@@ -34,6 +34,10 @@ class CopyCancelled(Exception):
     """Copy canceled before publication of the destination entry."""
 
 
+class SearchCancelled(Exception):
+    """Filename search canceled before results are shown."""
+
+
 class CopyControl:
     def __init__(self):
         self.stopping = Event()
@@ -175,23 +179,31 @@ def entries(directory, maximum=MAX_LISTING_ENTRIES):
     return sorted(result), False
 
 
-def search(directory, term, max_entries=4000, max_results=100, max_depth=12):
+def search(directory, term, max_entries=4000, max_results=100, max_depth=12, cancel=None):
     if not term:
         raise ValueError('Enter a nonempty search term.')
-    hits, scanned, incomplete = [], 0, False
+    term = term.casefold()
+    hits, scanned, incomplete, stopped = [], 0, False, False
+
+    def check():
+        if cancel is not None and cancel.is_set():
+            raise SearchCancelled()
 
     def walk(current, prefix, depth):
-        nonlocal scanned, incomplete
+        nonlocal scanned, incomplete, stopped
+        check()
         with os.scandir(current) as listing:
             for item in listing:
+                check()
+                if scanned == max_entries or len(hits) == max_results:
+                    incomplete = stopped = True
+                    return
+                # Skipped private names still use the same global scan budget.
+                scanned += 1
                 if item.name == TRASH or item.name.startswith(STAGE):
                     continue
-                if scanned == max_entries or len(hits) == max_results:
-                    incomplete = True
-                    return
-                scanned += 1
                 relative = (*prefix, item.name)
-                if term.casefold() in item.name.casefold():
+                if term in item.name.casefold():
                     hits.append('/'.join(relative))
                 try:
                     if item.is_dir(follow_symlinks=False):
@@ -200,9 +212,12 @@ def search(directory, term, max_entries=4000, max_results=100, max_depth=12):
                         else:
                             with fd(os.open(item.name, DIR, dir_fd=current)) as nested:
                                 walk(nested, relative, depth + 1)
+                            if stopped:
+                                return
                 except OSError:
                     incomplete = True
     walk(directory, (), 0)
+    check()
     return sorted(hits), incomplete
 
 

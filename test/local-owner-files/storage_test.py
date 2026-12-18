@@ -3,6 +3,8 @@ from codecs import BOM_UTF8, BOM_UTF16_BE, BOM_UTF16_LE, BOM_UTF32_BE
 import hashlib
 import os
 from pathlib import Path
+from contextlib import contextmanager
+from threading import Event
 import subprocess
 import sys
 import tempfile
@@ -55,6 +57,45 @@ class StorageTest(unittest.TestCase):
         self.assertLessEqual(len(partial), 3)
         self.assertTrue(set(partial).issubset(expected))
         self.assertEqual(partial, sorted(partial))
+
+    def test_skipped_private_names_count_towards_the_search_budget(self):
+        from types import SimpleNamespace
+        read = []
+
+        @contextmanager
+        def staged(_folder):
+            def rows():
+                for index in range(20):
+                    read.append(index)
+                    yield SimpleNamespace(name=s.STAGE + str(index))
+            yield rows()
+
+        with patch.object(s.os, 'scandir', staged):
+            self.assertEqual(s.search(self.src, 'fixture', max_entries=3), ([], True))
+        self.assertEqual(read, [0, 1, 2, 3])
+
+    def test_search_cancel_closes_the_iterator_and_returns_no_partial_hits(self):
+        cancel = Event()
+        closed = []
+        real = os.scandir
+        (self.a / 'match.txt').write_text('fixture')
+
+        @contextmanager
+        def racing(folder):
+            try:
+                with real(folder) as listing:
+                    def rows():
+                        yield next(listing)
+                        cancel.set()
+                    yield rows()
+            finally:
+                closed.append(True)
+
+        with patch.object(s.os, 'scandir', racing):
+            with self.assertRaises(s.SearchCancelled):
+                s.search(self.src, 'match', cancel=cancel)
+        self.assertEqual(closed, [True])
+        self.assertEqual(s.search(self.src, 'match'), (['match.txt'], False))
 
     def test_create_and_preserve_existing_names(self):
         s.create(self.src, 'Folder π')

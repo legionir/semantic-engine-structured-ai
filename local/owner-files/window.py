@@ -4,7 +4,7 @@ import os
 import re
 import sys
 from contextlib import ExitStack
-from threading import Thread
+from threading import Event, Thread
 
 PAGE_SIZE = 200
 
@@ -49,6 +49,7 @@ class Window:
     def __init__(self, gtk, glib, storage, dialogs, transfers):
         self.g, self.loop, self.s = gtk, glib, storage
         self.copy_control = None
+        self.search_cancel = None
         self.folder = None
         self.path = None
         self.search_mode = False
@@ -144,6 +145,10 @@ class Window:
         self.cancel_copy_button.set_no_show_all(True)
         self.cancel_copy_button.connect('clicked', self.transfers.cancel)
         feedback.pack_start(self.cancel_copy_button, False, False, 0)
+        self.cancel_search_button = gtk.Button(label='Cancel search')
+        self.cancel_search_button.set_no_show_all(True)
+        self.cancel_search_button.connect('clicked', self.cancel_search)
+        feedback.pack_start(self.cancel_search_button, False, False, 0)
         pad.pack_end(feedback, False, False, 0)
         self.update_actions()
 
@@ -206,6 +211,9 @@ class Window:
 
     def on_key(self, _window, event):
         from gi.repository import Gdk
+        if self.search_cancel is not None and event.keyval == Gdk.KEY_Escape:
+            self.cancel_search()
+            return True
         if not self.busy and event.keyval in (Gdk.KEY_l, Gdk.KEY_L) and event.state & Gdk.ModifierType.CONTROL_MASK:
             self.address.grab_focus()
             self.address.select_region(0, -1)
@@ -319,10 +327,27 @@ class Window:
     def refresh(self):
         self.start_listing(self.capture_listing(self.verify()))
 
+    def cancel_search(self, *_args):
+        if self.search_cancel is not None:
+            self.search_cancel.set()
+            self.cancel_search_button.set_sensitive(False)
+            self.status.set_text('Canceling search… Waiting for the current filesystem read.')
+
     def search(self):
-        self.verify()
+        folder = self.verify()
         query = self.query.get_text()
+        cancel = Event()
+        self.search_cancel = cancel
+        self.cancel_search_button.set_sensitive(True)
+        self.cancel_search_button.show()
+        self.cancel_search_button.grab_focus()
+
         def done(result):
+            try:
+                self.verify()
+            except (OSError, ValueError) as error:
+                self.failure(error)
+                return
             hits, partial = result
             self.search_mode = True
             self.pager.hide()
@@ -334,7 +359,7 @@ class Window:
             summary = f'{count} ' + ('match' if count == 1 else 'matches')
             self.status.set_text(summary + '. Activate a result to open its folder.' +
                                  (' Search incomplete: a limit or unreadable folder was reached.' if partial else ''))
-        self.background('Searching names…', lambda: self.s.search(self.folder, query), done)
+        self.background('Searching names…', lambda: self.s.search(folder, query, cancel=cancel), done)
 
     def selected(self):
         model, current = self.tree.get_selection().get_selected()
@@ -536,8 +561,13 @@ class Window:
             self.busy = False
             self.copy_control = None
             self.cancel_copy_button.hide()
+            canceled_search = isinstance(error, self.s.SearchCancelled) or (self.search_cancel is not None and self.search_cancel.is_set())
+            self.search_cancel = None
+            self.cancel_search_button.hide()
             try:
-                if isinstance(error, self.s.CopyCancelled):
+                if canceled_search:
+                    self.status.set_text('Search canceled. The previous view is unchanged.')
+                elif isinstance(error, self.s.CopyCancelled):
                     self.status.set_text('Copy canceled. No destination entry was created.')
                 elif error is not None:
                     self.failure(error)
@@ -545,11 +575,13 @@ class Window:
                     done(result)
             finally:
                 self.update_actions()
+                if canceled_search:
+                    self.query.grab_focus()
             return False
         def worker():
             try:
                 result = operation()
-            except (OSError, ValueError, self.s.CopyCancelled) as error:
+            except (OSError, ValueError, self.s.CopyCancelled, self.s.SearchCancelled) as error:
                 self.loop.idle_add(finish, None, error)
             else:
                 self.loop.idle_add(finish, result, None)
@@ -557,6 +589,8 @@ class Window:
             Thread(target=worker, name='owner-files-local-io').start()
         except RuntimeError:
             self.busy = False
+            self.search_cancel = None
+            self.cancel_search_button.hide()
             self.update_actions()
             raise
 

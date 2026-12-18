@@ -1,6 +1,7 @@
 """Run the real GTK widgets on a disposable local display and synthetic files."""
 import os
 from pathlib import Path
+from threading import Event
 import subprocess
 import sys
 import tempfile
@@ -124,6 +125,36 @@ pix.savev(sys.argv[1], 'png', [], [])
         app.address.set_text(str(source))
         app.address.emit('activate')
         ready(app, '2 entries')
+        previous = list(app.names)
+        started, release = Event(), Event()
+
+        def delayed_search(_folder, _term, cancel):
+            started.set()
+            if not release.wait(3):
+                raise ValueError('The fixture did not release its search.')
+            require(cancel.is_set(), 'GTK sets the cancellation flag')
+            return ['obsolete fixture result'], False
+
+        with patch.object(storage, 'search', delayed_search):
+            app.query.set_text('fixture to cancel')
+            app.query.emit('activate')
+            try:
+                settle(started.is_set)
+                require(app.cancel_search_button.get_visible() and app.cancel_search_button.get_sensitive(), 'Cancellation is available while searching')
+                app.cancel_search_button.clicked()
+                require('Waiting for the current filesystem read' in app.status.get_text(), 'The cancellation has an honest wait state')
+                framed = []
+                def capture_cancel():
+                    snap(app.window, 'native-search-cancel')
+                    framed.append(True)
+                    return False
+                GLib.timeout_add(100, capture_cancel)
+                settle(lambda: bool(framed))
+            finally:
+                release.set()
+            ready(app, 'Search canceled. The previous view is unchanged.')
+        require(app.names == previous and app.path == str(source) and not app.search_mode, 'Canceled or late results did not replace the prior listing')
+        require(not app.cancel_search_button.get_visible() and app.query.has_focus(), 'Cancel returns keyboard focus to search')
         app.query.set_text('2026 SAMPLE')
         app.query.emit('activate')
         ready(app, '1 match.')
