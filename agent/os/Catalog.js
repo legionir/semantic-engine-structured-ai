@@ -1,14 +1,16 @@
 "use strict";
 
+const fs = require("node:fs");
 const { isDeepStrictEqual } = require("util");
 const { ContractError, validate, packageEvent } = require("./Contracts");
 const { installedIdentity, manifestKey, read, transaction } = require("./PlatformStore");
-const { isProducer, isConsumer, makeGrant, staticRole } = require("./CapabilityManifests");
+const { digest, isProducer, isConsumer, makeGrant, staticRole } = require("./CapabilityManifests");
 const { checkCapability, result } = require("./CapabilityService");
 const { SERVICE_READ } = require("./CapabilityCatalog");
 const { opaqueId } = require("./DomainSchemas");
 const { activeLifecycleId, isLifecycleEvent, removalName } = require("./EventCatalog");
 const validEventId = new RegExp(opaqueId.pattern);
+const reviewPattern = /^[a-f0-9]{64}(?![\s\S])/;
 
 function compare(a, b) {
     const aa = a.split(".").map(Number);
@@ -61,12 +63,56 @@ function restoreInactiveStatic(root, input, meta) {
     });
 }
 
-function rollback(root, input, meta, { expectedLifecycle } = {}) {
-    const manifest = validate("manifest", input);
-    validateExpectedLifecycle(expectedLifecycle);
+function rollbackConflict() {
+    return new ContractError("OS_PACKAGE_CONFLICT", "The exact current manifest or its rollback target is unavailable. Inspect the catalog before retrying.");
+}
+
+function rollbackDirectory(root) {
+    let directory, info;
+    try {
+        directory = fs.realpathSync(root);
+        info = fs.lstatSync(directory, { bigint: true });
+    } catch (error) {
+        if (error.code === "ENOENT" || error.code === "ENOTDIR") throw rollbackConflict();
+        throw error;
+    }
+    if (!info.isDirectory()) throw rollbackConflict();
+    return { directory, device: String(info.dev), inode: String(info.ino), birth: String(info.birthtimeNs) };
+}
+
+function reviewRollbackAt(state, manifest, destination) {
     const key = manifestKey(manifest);
-    return transaction(root, state => {
+    const row = state.packages.find(item => manifestKey(item.active) === key);
+    const lifecycleEventId = activeLifecycleId(latestLifecycle(state, key).latest, manifest.version);
+    if (!lifecycleEventId || !row?.previous || !isDeepStrictEqual(row.active, manifest)) throw rollbackConflict();
+    const role = staticRole(row.active);
+    if (!role || staticRole(row.previous) !== role) {
+        throw new ContractError("OS_PACKAGE_INCOMPATIBLE", "A reviewed rollback needs an earlier static manifest with the same renderer contract.");
+    }
+    const previous = { version: row.previous.version, name: row.previous.name, renderer: role, definitionSha256: digest(row.previous) };
+    const status = row.enabled === false ? "disabled" : "installed";
+    const preview = { schemaVersion: 1, packageId: manifest.id, scope: manifest.scope, version: manifest.version, status, lifecycleEventId, previous };
+    return { ...preview, reviewSha256: digest({ action: "static-rollback-v1", destination, preview, activeSha256: digest(row.active) }) };
+}
+
+function previewRollback(root, input) {
+    const manifest = structuredClone(validate("manifest", input));
+    const destination = rollbackDirectory(root);
+    return reviewRollbackAt(read(destination.directory), manifest, destination);
+}
+
+function rollback(root, input, meta, { expectedLifecycle, expectedReview } = {}) {
+    const manifest = structuredClone(validate("manifest", input));
+    validateExpectedLifecycle(expectedLifecycle);
+    const reviewed = expectedReview !== undefined;
+    if (reviewed && (expectedLifecycle !== undefined || typeof expectedReview !== "string" || !reviewPattern.test(expectedReview))) {
+        throw new ContractError("OS_PACKAGE_REVISION_INVALID", "Use one checksum from the exact current rollback preview.");
+    }
+    const key = manifestKey(manifest);
+    const directory = reviewed ? rollbackDirectory(root).directory : root;
+    return transaction(directory, state => {
         const row = state.packages.find(item => manifestKey(item.active) === key);
+        if (reviewed && reviewRollbackAt(state, manifest, rollbackDirectory(directory)).reviewSha256 !== expectedReview) throw rollbackConflict();
         if (expectedLifecycle !== undefined && activeLifecycleId(latestLifecycle(state, key).latest, manifest.version) !== expectedLifecycle) {
             throw new ContractError("OS_PACKAGE_CONFLICT", "The exact catalog lifecycle changed or cannot be verified. Recheck the current and prior versions before rollback.");
         }
@@ -234,4 +280,4 @@ function list(root) {
     return read(root).packages.map(row => row.active);
 }
 
-module.exports = { restoreInactiveStatic, register, remove, rollback, serviceAccess, checkService, setEnabled, status, list };
+module.exports = { restoreInactiveStatic, register, remove, rollback, previewRollback, serviceAccess, checkService, setEnabled, status, list };

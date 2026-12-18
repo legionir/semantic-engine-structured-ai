@@ -64,9 +64,9 @@ const serviceUpgrade = {
         if (rollback) catalog.register(root, replacement, meta);
         for (const item of [consumer, secondConsumer, otherConsumer]) catalog.serviceAccess(root, item, true, meta);
     },
-    act(root, rollback, expectedLifecycle) {
-        if (rollback) return catalog.rollback(root, replacement, meta, { expectedLifecycle });
-        return catalog.register(root, replacement, meta, { expectedLifecycle });
+    act(root, rollback, guard) {
+        if (rollback) return catalog.rollback(root, replacement, meta, guard);
+        return catalog.register(root, replacement, meta, guard);
     }
 };
 

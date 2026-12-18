@@ -86,16 +86,17 @@ async function verifyServiceSnapshot(root, { rollback, published, priorEvents })
 }
 
 async function interruptedServiceUpgrade(root, mode, phase) {
-    const rollback = mode.endsWith("rollback"), guarded = mode.startsWith("guarded-");
+    const rollback = mode.endsWith("rollback"), guarded = mode.startsWith("guarded-"), reviewed = mode === "reviewed-service-rollback";
     const published = phase === "after";
     serviceUpgrade.seed(root, rollback);
     const file = path.join(root, stores.catalog.file);
     const old = fs.readFileSync(file);
     const { events: priorEvents } = stores.catalog.read(root);
     const verify = current => verifyServiceSnapshot(root, { rollback, published: current, priorEvents });
-    const expected = guarded ? registry(root, { q: serviceUpgrade.provider.id, scope: "system" }).packages[0].lifecycleEventId : undefined;
-    if (guarded) assert.ok(expected);
-    const act = () => serviceUpgrade.act(root, rollback, expected);
+    const expected = reviewed ? catalog.previewRollback(root, serviceUpgrade.replacement).reviewSha256 :
+        guarded ? registry(root, { q: serviceUpgrade.provider.id, scope: "system" }).packages[0].lifecycleEventId : undefined;
+    if (guarded || reviewed) assert.ok(expected);
+    const act = () => serviceUpgrade.act(root, rollback, reviewed ? { expectedReview: expected } : { expectedLifecycle: expected });
     const { pid, result: committed } = await interrupt(mode, root, phase, expected, async writer => {
         assert.equal(RunLock.read(root)?.pid, writer);
         await verify(published);
@@ -160,7 +161,7 @@ async function main() {
         }
     }
 
-    for (const mode of ["service-update", "service-rollback", "guarded-service-update", "guarded-service-rollback"]) {
+    for (const mode of ["service-update", "service-rollback", "guarded-service-update", "guarded-service-rollback", "reviewed-service-rollback"]) {
         for (const phase of ["before", "after"]) {
             await test(`${mode}: cut ${phase} publish reconciles the version, audit and bound consumers together`,
                 root => interruptedServiceUpgrade(root, mode, phase));

@@ -19,7 +19,7 @@ const { planWidgetImport } = require("../agent/os/WidgetMigrationPlan");
 const { reviewWidgetCopy, applyWidgetCopy } = require("../agent/os/WidgetReviewedCopy");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|check-service|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true --max-attempts N --retry-base-ms N --retry-max-ms N]; DIRECTORY report|trace|pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup|verify-backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json [--expect-file-sha256 SHA256]; DIRECTORY migrate [--apply]; DIRECTORY registry [--q QUERY --scope KIND --scope-id ID --offset N --limit N]; DIRECTORY register|rollback|remove|enable|disable MANIFEST.json --expect-lifecycle EVENT_ID; DIRECTORY wake TASK_ID EVENT_ID; DIRECTORY import-widget WIDGET.json [--version VERSION]; DIRECTORY plan-widget-import WIDGETS_DIRECTORY [--version VERSION]; DIRECTORY review-widget-copy OFFLINE_WIDGETS VERSION WIDGET_ID [WIDGET_ID ...]; DIRECTORY apply-widget-copy OFFLINE_WIDGETS VERSION REVIEW_SHA256 WIDGET_ID [WIDGET_ID ...]";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|preview-rollback|rollback|remove|enable|disable|check-service|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true --max-attempts N --retry-base-ms N --retry-max-ms N]; DIRECTORY report|trace|pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup|verify-backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json [--expect-file-sha256 SHA256]; DIRECTORY migrate [--apply]; DIRECTORY registry [--q QUERY --scope KIND --scope-id ID --offset N --limit N]; DIRECTORY register|rollback|remove|enable|disable MANIFEST.json --expect-lifecycle EVENT_ID; DIRECTORY rollback MANIFEST.json --expect-review REVIEW_SHA256; DIRECTORY wake TASK_ID EVENT_ID; DIRECTORY import-widget WIDGET.json [--version VERSION]; DIRECTORY plan-widget-import WIDGETS_DIRECTORY [--version VERSION]; DIRECTORY review-widget-copy OFFLINE_WIDGETS VERSION WIDGET_ID [WIDGET_ID ...]; DIRECTORY apply-widget-copy OFFLINE_WIDGETS VERSION REVIEW_SHA256 WIDGET_ID [WIDGET_ID ...]";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -90,10 +90,11 @@ async function main([directory, operation, input, ...rest]) {
     }
     const noArgument = ["list", "status", "tasks", "work-once", "worker", "doctor"];
     const controls = ["report", "trace", "pause", "resume", "cancel", "approve-review", "refuse-review"];
-    const withManifest = ["validate", "register", "rollback", "remove", "enable", "disable", "check-service", "grant-service", "revoke-service"];
+    const withManifest = ["validate", "register", "preview-rollback", "rollback", "remove", "enable", "disable", "check-service", "grant-service", "revoke-service"];
     const guardedLifecycle = ["register", "rollback", "remove", "enable", "disable"].includes(operation) && rest.length === 2 && rest[0] === "--expect-lifecycle";
+    const reviewedRollback = operation === "rollback" && rest.length === 2 && rest[0] === "--expect-review";
     const guardedRestore = operation === "restore" && rest.length === 2 && rest[0] === "--expect-file-sha256" && /^[a-f0-9]{64}$/.test(rest[1]);
-    if (!directory || (rest.length && !guardedLifecycle && !guardedRestore) || ![...noArgument, ...withManifest, ...controls, "backup", "verify-backup", "restore"].includes(operation) || noArgument.includes(operation) === Boolean(input)) throw new Error(usage);
+    if (!directory || (rest.length && !guardedLifecycle && !reviewedRollback && !guardedRestore) || ![...noArgument, ...withManifest, ...controls, "backup", "verify-backup", "restore"].includes(operation) || noArgument.includes(operation) === Boolean(input)) throw new Error(usage);
     const root = path.resolve(directory);
     if (operation === "list") return catalog.list(root);
     if (operation === "status") return catalog.status(root);
@@ -124,8 +125,9 @@ async function main([directory, operation, input, ...rest]) {
     if (controls.includes(operation)) return { changed: queue.control(root, input, operation) };
     const manifest = await loadManifest(input);
     if (operation === "validate") return { valid: Boolean(validate("manifest", manifest)) };
+    if (operation === "preview-rollback") return catalog.previewRollback(root, manifest);
     const meta = { actor: "local-operator", correlationId: randomUUID() };
-    const lifecycle = guardedLifecycle ? { expectedLifecycle: rest[1] } : undefined;
+    const lifecycle = guardedLifecycle ? { expectedLifecycle: rest[1] } : reviewedRollback ? { expectedReview: rest[1] } : undefined;
     if (operation === "remove") return { result: catalog.remove(root, manifest, meta, lifecycle) };
     if (operation === "check-service") return catalog.checkService(root, manifest, meta);
     if (operation === "grant-service" || operation === "revoke-service") return { result: catalog.serviceAccess(root, manifest, operation === "grant-service", meta) };

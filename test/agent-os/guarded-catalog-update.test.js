@@ -22,9 +22,10 @@ function fixture(t) {
     const file = path.join(root, "input.json");
     const bytes = () => fs.readFileSync(path.join(root, "catalog.json"));
     const revision = (scope = "system", scopeId) => registry(root, { q: original.id, scope, scopeId }).packages[0]?.lifecycleEventId;
-    const local = (op, input, expected) => {
+    const local = (op, input, expected, flag = "--expect-lifecycle") => {
         fs.writeFileSync(file, JSON.stringify(input));
-        const result = spawnSync(process.execPath, [cli, root, op, file, "--expect-lifecycle", expected], { encoding: "utf8", timeout: 8000, windowsHide: true });
+        const guard = expected === undefined ? [] : [flag, expected];
+        const result = spawnSync(process.execPath, [cli, root, op, file, ...guard], { encoding: "utf8", timeout: 8000, windowsHide: true });
         assert.ifError(result.error);
         assert.equal(result.signal, null);
         return result;
@@ -83,6 +84,62 @@ test("guarded rollback refuses a later identical reinstall and a second unprovab
     f.refused(f.local("rollback", newer, current));
     assert.deepEqual(f.bytes(), rolled);
     assert.deepEqual(store.read(f.root).packages[0].active, original);
+});
+
+test("reviewed rollback binds the exact prior static definition and private catalog without changing a refusal", t => {
+    const f = fixture(t);
+    for (const manifest of [original, newer, consumer]) catalog.register(f.root, manifest, meta);
+    catalog.serviceAccess(f.root, consumer, true, meta);
+    const existing = f.bytes();
+    const review = f.local("preview-rollback", newer);
+    assert.equal(review.status, 0, review.stderr);
+    const selected = JSON.parse(review.stdout);
+    assert.deepEqual(Object.keys(selected).sort(), ["lifecycleEventId", "packageId", "previous", "reviewSha256", "schemaVersion", "scope", "status", "version"]);
+    assert.deepEqual({ ...selected.previous, definitionSha256: null }, { version: original.version, name: original.name, renderer: "text-service", definitionSha256: null });
+    assert.match(selected.previous.definitionSha256, /^[a-f0-9]{64}$/);
+    assert.match(selected.reviewSha256, /^[a-f0-9]{64}$/);
+    assert.equal(selected.lifecycleEventId, f.revision());
+    assert.doesNotMatch(review.stdout, /serviceGrant|consumerDigest|Newer synthetic text/);
+    assert.deepEqual(f.bytes(), existing);
+
+    const copy = path.join(f.root, "other-installation");
+    fs.mkdirSync(copy);
+    fs.writeFileSync(path.join(copy, "catalog.json"), existing);
+    assert.throws(() => catalog.rollback(copy, newer, meta, { expectedReview: selected.reviewSha256 }), { code: "OS_PACKAGE_CONFLICT" });
+    assert.deepEqual(fs.readFileSync(path.join(copy, "catalog.json")), existing);
+    const checked = store.read(f.root);
+    const current = checked.packages.find(row => row.active.id === newer.id);
+    current.previous.name = "Different retained fixture name";
+    fs.writeFileSync(path.join(f.root, "catalog.json"), JSON.stringify(checked));
+    const changed = f.bytes();
+    f.refused(f.local("rollback", newer, selected.reviewSha256, "--expect-review"));
+    assert.deepEqual(f.bytes(), changed);
+    const next = JSON.parse(f.local("preview-rollback", newer).stdout);
+    assert.notEqual(next.reviewSha256, selected.reviewSha256);
+    assert.notEqual(next.previous.definitionSha256, selected.previous.definitionSha256);
+    assert.equal(next.lifecycleEventId, selected.lifecycleEventId);
+    const prior = { ...original, name: "Different retained fixture name" };
+    assert.deepEqual(f.completed(f.local("rollback", newer, next.reviewSha256, "--expect-review")), prior);
+    const finished = f.bytes(), state = store.read(f.root);
+    f.refused(f.local("rollback", newer, next.reviewSha256, "--expect-review"));
+    assert.deepEqual(f.bytes(), finished);
+    assert.equal(state.events.at(-1).name, "os.package.rolled-back.v1");
+    assert.equal(state.packages.find(row => row.active.id === consumer.id).serviceGrant, undefined);
+});
+
+test("reviewed rollback does not change disabled status and refuses a changed lifecycle", t => {
+    const f = fixture(t);
+    catalog.register(f.root, original, meta);
+    catalog.register(f.root, newer, meta);
+    const active = catalog.previewRollback(f.root, newer);
+    catalog.setEnabled(f.root, newer, false, meta);
+    const disabled = f.bytes();
+    assert.throws(() => catalog.rollback(f.root, newer, meta, { expectedReview: active.reviewSha256 }), { code: "OS_PACKAGE_CONFLICT" });
+    assert.deepEqual(f.bytes(), disabled);
+    const fresh = catalog.previewRollback(f.root, newer);
+    assert.equal(fresh.status, "disabled");
+    assert.deepEqual(catalog.rollback(f.root, newer, meta, { expectedReview: fresh.reviewSha256 }), original);
+    assert.deepEqual(catalog.status(f.root).map(({ version, status }) => [version, status]), [[original.version, "disabled"]]);
 });
 
 test("guarded update cannot create a package or treat an old catalog without an event as reviewed", t => {

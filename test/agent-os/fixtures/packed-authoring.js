@@ -77,9 +77,14 @@ function checkAuthoringWalkthrough({ cli, root, store, cwd, env, catalog }) {
     assert.deepEqual(fs.readFileSync(path.join(store, "catalog.json")), published);
     const reviewedUpdate = current();
     assert.equal(reviewedUpdate.version, update.version);
-    assert.deepEqual(catalog("rollback", replacement, "--expect-lifecycle", reviewedUpdate.lifecycleEventId), { result: card });
+    const reviewedRollback = catalog("preview-rollback", replacement);
+    assert.equal(reviewedRollback.lifecycleEventId, reviewedUpdate.lifecycleEventId);
+    assert.equal(reviewedRollback.previous.version, card.version);
+    assert.equal(reviewedRollback.previous.renderer, "text-card");
+    assert.deepEqual(fs.readFileSync(path.join(store, "catalog.json")), published, "a rollback preview does not write");
+    assert.deepEqual(catalog("rollback", replacement, "--expect-review", reviewedRollback.reviewSha256), { result: card });
     assert.equal(current().version, card.version);
-    console.log("From a blank manifest: checked documented JSON, reviewed validation, exact proof, static registration and guarded updates, rollback and state changes without grants.");
+    console.log("From a blank manifest: checked documented JSON, reviewed validation, exact proof, static registration, guarded updates, reviewed rollback and state changes without grants.");
     return { card, taskId };
 }
 
