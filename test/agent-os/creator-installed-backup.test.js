@@ -294,3 +294,73 @@ test("invalid windows refuse and an expired observed withdrawal cannot restore p
     f.write(original);
     await assert.rejects(api.previewExport(f.a, id, version), code("NOT_FOUND"));
 });
+
+function checkpointFixture(t) {
+    const f = assignmentFixture(t);
+    const directory = fs.mkdtempSync(path.join(f.root, "floor-"));
+    const file = path.join(directory, "installed-assignment-checkpoint.json");
+    const keyDigest = key => createHash("sha256").update(key.export({ type: "spki", format: "der" })).digest("hex");
+    const domain = hash(["agent-os-assignment-checkpoint-v1", privateCatalogStamp(directory), privateCatalogStamp(f.assignment.directory),
+        f.bindings[0].catalogStamp, f.bindings[0].realm, keyDigest(f.cfg.publicKey), keyDigest(f.assignment.publicKey)]);
+    const initialBytes = Buffer.from(JSON.stringify({ schemaVersion: 1, domain, sequence: 0, digest: null }));
+    const open = () => f.open({ assignment: { ...f.assignment, checkpointDirectory: directory } });
+    return { ...f, directory, file, initialBytes, open, initialize: () => fs.writeFileSync(file, initialBytes, { flag: "wx", mode: 0o600 }) };
+}
+
+test("an observed withdrawal cannot be undone by replaying older signed bytes after re-initialization", linux, async t => {
+    const f = checkpointFixture(t), { id, version } = app;
+    const originalCatalog = fs.readFileSync(f.catalogFile);
+    const grant = f.envelope(f.payload(1, f.bindings));
+    f.write(grant);
+    await assert.rejects(f.open().previewExport(f.a, id, version), code("NOT_FOUND"), "missing checkpoint is not initialized by a request");
+    assert.equal(fs.existsSync(f.file), false);
+    f.initialize();
+    const reader = f.open();
+    await reader.previewExport(f.a, id, version);
+    assert.equal(JSON.parse(fs.readFileSync(f.file)).sequence, 1);
+    const withdrawn = f.envelope(f.payload(2, [], { expiresAtMs: 67_002 }));
+    f.write(withdrawn);
+    f.setTime(67_003);
+    await assert.rejects(reader.previewExport(f.a, id, version), code("NOT_FOUND"));
+    const saved = JSON.parse(fs.readFileSync(f.file));
+    assert.equal(saved.sequence, 2, "an authenticated expired withdrawal raises the floor before it is refused");
+    assert.equal(saved.digest, createHash("sha256").update(withdrawn).digest("hex"));
+    f.write(grant);
+    await assert.rejects(f.open().previewExport(f.a, id, version), code("NOT_FOUND"));
+    f.write(f.envelope(f.payload(2, f.bindings)));
+    await assert.rejects(f.open().previewExport(f.a, id, version), code("NOT_FOUND"), "a different signed snapshot cannot reuse the sequence");
+    assert.deepEqual(JSON.parse(fs.readFileSync(f.file)), saved);
+    f.write(f.envelope(f.payload(3, f.bindings)));
+    const refreshed = f.open();
+    const approval = await refreshed.previewExport(f.a, id, version);
+    assert.equal(JSON.parse(await refreshed.exportBackup(f.a, id, version, approval.reviewId)).payload.definition.body, app.view.body);
+    assert.equal(JSON.parse(fs.readFileSync(f.file)).sequence, 3);
+    assert.deepEqual(fs.readFileSync(f.catalogFile), originalCatalog);
+    assert.deepEqual(fs.readdirSync(f.directory), [path.basename(f.file)]);
+});
+
+test("invalid checkpoint, active lock and an identical directory clone never default to an empty floor", linux, async t => {
+    const f = checkpointFixture(t), { id, version } = app;
+    f.initialize();
+    f.write(f.envelope(f.payload(1, f.bindings)));
+    await f.open().previewExport(f.a, id, version);
+    const lastGood = fs.readFileSync(f.file);
+    const api = f.open();
+    for (const corrupt of [Buffer.from("{}"), Buffer.alloc(513), Buffer.from(JSON.stringify({ ...JSON.parse(lastGood), domain: "0".repeat(64) }))]) {
+        f.write(corrupt, f.file);
+        await assert.rejects(api.previewExport(f.a, id, version), code("NOT_FOUND"));
+        assert.deepEqual(fs.readFileSync(f.file), corrupt);
+    }
+    f.write(lastGood, f.file);
+    const lock = path.join(f.directory, "run.lock");
+    fs.writeFileSync(lock, "{}", { mode: 0o600 });
+    await assert.rejects(api.previewExport(f.a, id, version), code("NOT_FOUND"));
+    assert.equal(fs.readFileSync(lock, "utf8"), "{}");
+    fs.unlinkSync(lock);
+    await api.previewExport(f.a, id, version);
+    fs.renameSync(f.directory, `${f.directory}-original`);
+    fs.mkdirSync(f.directory, { mode: 0o700 });
+    fs.writeFileSync(f.file, lastGood, { mode: 0o600 });
+    await assert.rejects(f.open().previewExport(f.a, id, version), code("NOT_FOUND"));
+    assert.deepEqual(fs.readFileSync(f.file), lastGood);
+});
