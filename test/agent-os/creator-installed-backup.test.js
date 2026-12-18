@@ -368,19 +368,23 @@ test("invalid checkpoint, active lock and an identical directory clone never def
 });
 
 
-test("the retained private floor rejects a replay in a different Linux process", linux, t => {
-    const f = checkpointFixture(t);
-    f.initialize();
+function processAssignmentReader(f) {
     const publicPem = key => key.export({ type: "spki", format: "pem" });
     const { catalogStamp, realm } = f.bindings[0];
     const config = { assignment: { directory: f.assignment.directory, publicKey: publicPem(f.assignment.publicKey),
         maxLifetimeMs: f.assignment.maxLifetimeMs, checkpointDirectory: f.directory }, catalogDirectory: f.cfg.directory,
         creatorPublicKey: publicPem(f.cfg.publicKey), realm, catalogStamp };
-    function check(now) {
+    return now => {
         return JSON.parse(execFileSync(process.execPath, [path.join(__dirname, "fixtures", "creator-assignment-reader.js"), distribution], {
             input: JSON.stringify({ ...config, now }), encoding: "utf8", timeout: 5000
         }));
-    }
+    };
+}
+
+test("the retained private floor rejects a replay in a different Linux process", linux, t => {
+    const f = checkpointFixture(t);
+    f.initialize();
+    const check = processAssignmentReader(f);
     const source = fs.readFileSync(f.catalogFile);
     const earlier = f.envelope(f.payload(1, f.bindings));
     f.write(earlier);
@@ -438,4 +442,30 @@ test("an abruptly stopped checkpoint lock holder does not clear the retained wit
     f.write(f.envelope(f.payload(3, f.bindings)));
     assert.ok((await f.open().previewExport(f.a, app.id, app.version)).reviewId);
     assert.equal(JSON.parse(fs.readFileSync(f.file)).sequence, 3);
+});
+
+
+test("a different process with an earlier clock cannot reopen an observed expired assignment", linux, t => {
+    const f = checkpointFixture(t);
+    f.initialize();
+    const check = processAssignmentReader(f);
+    const before = f.envelope(f.payload(1, f.bindings, { expiresAtMs: 67_002 }));
+    f.write(before);
+    assert.deepEqual(check(67_001), { available: true, count: 2 });
+    const { domain, sequence, digest, observedExpired } = JSON.parse(fs.readFileSync(f.file));
+    assert.equal(observedExpired, false);
+    f.write(Buffer.from(JSON.stringify({ schemaVersion: 1, domain, sequence, digest })), f.file);
+    assert.deepEqual(check(67_001), { available: true, count: 2 }, "upgrade a valid pre-existing positive floor");
+    assert.equal(JSON.parse(fs.readFileSync(f.file)).schemaVersion, 2);
+    assert.deepEqual(check(67_002), { available: false });
+    const dead = fs.readFileSync(f.file);
+    assert.equal(JSON.parse(dead).observedExpired, true);
+    assert.deepEqual(check(67_001), { available: false });
+    assert.deepEqual(fs.readFileSync(f.file), dead);
+    // A new authentic sequence is separate from the expired envelope.
+    f.write(f.envelope(f.payload(2, f.bindings)));
+    assert.deepEqual(check(67_003), { available: true, count: 2 });
+    const current = JSON.parse(fs.readFileSync(f.file));
+    assert.equal(current.sequence, 2);
+    assert.equal(current.observedExpired, false);
 });

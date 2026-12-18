@@ -72,21 +72,28 @@ function assignmentCheckpoint(directory, assignmentDirectory, catalogDirectory, 
     const stamp = directoryStamp(directory);
     const domain = hash(JSON.stringify(["agent-os-assignment-checkpoint-v1", stamp, ...context]));
     const name = path.join(directory, CHECKPOINT_FILE);
-    return (sequence, digest) => {
+    return (sequence, digest, expiredAtRead) => {
         if (directoryStamp(directory) !== stamp) throw unusable();
         const release = RunLock.acquire(directory, { owner: "agent-os-assignment-checkpoint" });
         try {
             const saved = decode(bytesAt(directory, stamp, CHECKPOINT_FILE, CHECKPOINT_MAX_BYTES).raw);
-            if (!exact(saved, ["schemaVersion", "domain", "sequence", "digest"]) || saved.schemaVersion !== 1 || saved.domain !== domain ||
-                !Number.isSafeInteger(saved.sequence) || saved.sequence < 0 || (saved.sequence === 0 ? saved.digest !== null :
-                    typeof saved.digest !== "string" || saved.digest.length !== 64 || !hex.test(saved.digest)) || sequence < saved.sequence ||
-                (sequence === saved.sequence && digest !== saved.digest)) throw unusable();
-            if (sequence !== saved.sequence) AtomicFile.writeFile(name, JSON.stringify({ schemaVersion: 1, domain, sequence, digest }), { mode: 0o600 });
+            const fields = ["schemaVersion", "domain", "sequence", "digest"];
+            const previous = saved?.schemaVersion === 1 && exact(saved, fields);
+            const observed = saved?.schemaVersion === 2 && exact(saved, [...fields, "observedExpired"]) &&
+                typeof saved.observedExpired === "boolean" && saved.sequence > 0;
+            if ((!previous && !observed) || saved.domain !== domain || !Number.isSafeInteger(saved.sequence) || saved.sequence < 0 ||
+                (saved.sequence === 0 ? saved.digest !== null : typeof saved.digest !== "string" || saved.digest.length !== 64 || !hex.test(saved.digest)) ||
+                sequence < saved.sequence || (sequence === saved.sequence && digest !== saved.digest)) throw unusable();
+            const observedExpired = expiredAtRead || (sequence === saved.sequence && saved.observedExpired === true);
+            if (previous || sequence !== saved.sequence || observedExpired !== saved.observedExpired) {
+                AtomicFile.writeFile(name, JSON.stringify({ schemaVersion: 2, domain, sequence, digest, observedExpired }), { mode: 0o600 });
+            }
             // Linux fixture: require a successful directory sync before a
             // persisted floor supports access, even if another call advanced it.
             const descriptor = fs.openSync(directory, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
             try { fs.fsyncSync(descriptor); } finally { fs.closeSync(descriptor); }
             if (directoryStamp(directory) !== stamp) throw unusable();
+            return observedExpired;
         } finally { release(); }
     };
 }
@@ -126,12 +133,13 @@ function creatorAssignmentSnapshot({ directory, publicKey, maxLifetimeMs, checkp
             const contentSha = hash(raw);
             if (payload.sequence === maxSequence && contentSha !== accepted) throw unusable();
             const bindings = checkBindings(payload.bindings);
-            persist?.(payload.sequence, contentSha);
+            const expired = current >= payload.expiresAtMs;
+            const persistedExpiry = persist?.(payload.sequence, contentSha, expired);
             maxSequence = payload.sequence;
             accepted = contentSha;
             // An expired higher snapshot may already have withdrawn older
             // authority. Observe its sequence before refusing stale access.
-            if (current >= payload.expiresAtMs) throw unusable();
+            if (expired || persistedExpiry) throw unusable();
             return { bindings, revision: hash(JSON.stringify([root, identity, contentSha])) };
         } catch (error) {
             if (error instanceof ContractError || error instanceof TypeError || error instanceof SyntaxError || error.syscall || error.code === "RUN_LOCKED") throw unusable();
