@@ -2,6 +2,8 @@
 
 This branch is an incremental preview, not a production Agent OS release. The existing `structured-ai` home, CLI, project console, tool permissions and deployment entry points remain in place. See the [baseline](baseline.md), [v1 domain contracts](domain-contracts.md), [package manifest](package-manifest-v1.md) and [acceptance status](status.md). Agent OS opt-ins are deployment-only settings; the Console Settings screen and API cannot read them or change the configured private catalog path. Update the server environment and restart to change them. Only the literal value `1` enables an opt-in.
 
+The [creator portability and marketplace plan addendum](creator-portability-plan.md) tracks the separately requested creator features.
+
 Start with the [usage, access and troubleshooting guide](usage-and-troubleshooting.md) for the shipped Desktop, Console handoffs, and private operator commands.
 
 ## Optional single-owner Desktop storage
