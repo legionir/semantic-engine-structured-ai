@@ -159,7 +159,7 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         lookup = new AbortController();
         preview.hidden = false;
         if (previewName) previewName.textContent = row.name;
-        fileDownload(downloads, projectId, row, lookup.signal);
+        fileDownload(downloads, projectId, row, lookup.signal, () => folder(requestedFolder, true));
         const avType = /\.wav$/i.test(row.name) ? audioType : /\.webm$/i.test(row.name) ? videoType : null;
         if (avType) {
             if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > avType.limit) {

@@ -4,6 +4,7 @@ const maxDownload = 4 * 1024 * 1024;
 const unavailable = () => failure("STORAGE_UNAVAILABLE");
 const badScope = () => failure("STORAGE_INVALID_SCOPE");
 const tooLarge = () => failure("STORAGE_TOO_LARGE");
+const validRevision = value => typeof value === "string" && value.length === 64 && /^[a-f0-9]{64}$/.test(value);
 
 function failure(code) {
     return Object.assign(new Error(code), { code });
@@ -29,7 +30,7 @@ function listing(data, path) {
         if (!relative(child) || typeof name !== "string" || !name || name.includes("/") ||
             child !== (path === "." ? name : `${path}/${name}`) ||
             (type === "file" ? !Number.isSafeInteger(size) || size < 0 : size !== null)) continue;
-        entries.push({ name, path: child, type, size });
+        entries.push({ name, path: child, type, size, ...(type === "file" && validRevision(row.revision) ? { revision: row.revision } : {}) });
     }
     return { path, parent: data.parent, truncated: data.truncated, entries };
 }
@@ -83,10 +84,12 @@ async function readBounded(response, limit) {
 // Console File API; binding a project here creates no server-side grant.
 export function projectStorage(projectId) {
     if (typeof projectId !== "string" || !projectId.length || projectId.length > 200 || projectId.includes("\0")) throw badScope();
-    async function get(endpoint, path, cancel) {
+    async function get(endpoint, path, cancel, revision) {
         if (!relative(path, !endpoint)) throw badScope();
         const query = new URLSearchParams({ projectId, path });
+        if (!endpoint) query.set("view", "desktop-listed");
         if (endpoint === "/content") query.set("encoding", "utf8-strict");
+        if (revision !== undefined) query.set("expected_revision", revision);
         const timeout = AbortSignal.timeout(8000);
         let response;
         try {
@@ -99,14 +102,15 @@ export function projectStorage(projectId) {
         if (response.status === 401 || response.status === 403) throw failure("STORAGE_FORBIDDEN");
         if (response.status === 404) throw failure("STORAGE_NOT_FOUND");
         if (endpoint === "/download" && response.status === 413) throw tooLarge();
+        if (revision !== undefined && response.status === 409) throw failure("STORAGE_CHANGED");
         throw unavailable();
     }
     return Object.freeze({
         async list(path = ".", signal) { return listing(await json(await get("", path, signal)), path); },
         async previewText(path, signal) { return textPreview(await json(await get("/content", path, signal)), path); },
-        async readBytes(path, limit, signal) {
-            if (!Number.isSafeInteger(limit) || limit < 0 || limit > maxDownload) throw badScope();
-            return readBounded(await get("/download", path, signal), limit);
+        async readBytes(path, limit, signal, revision) {
+            if (!Number.isSafeInteger(limit) || limit < 0 || limit > maxDownload || (revision !== undefined && !validRevision(revision))) throw badScope();
+            return readBounded(await get("/download", path, signal, revision), limit);
         }
     });
 }

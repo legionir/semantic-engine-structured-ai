@@ -35,6 +35,7 @@ const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const { openConsoleProjectStorage, changeConsoleProjectStorage } = require("../services/project-file-storage");
 const { createZip } = require("../console/archive-create");
+const { validRevision, readReviewedCopy } = require("../console/reviewed-file-copy");
 
 
 async function jsonBody(req, maxBytes) {
@@ -93,8 +94,14 @@ module.exports = async function FileRoutes(shared, request) {
         if (pathname === "/api/files") {
 
             if (req.method === "GET") {
-                const files = openConsoleProjectStorage(shared, query.get("projectId"));
-                sendJson(res, 200, await files.list(query.get("path") || "."));
+                const projectId = query.get("projectId");
+                const reviewed = query.get("view") === "desktop-listed";
+                if (reviewed && (!projectId || query.getAll("projectId").length !== 1)) {
+                    sendJson(res, 400, { error: "Choose one exact project for the listed file copy." });
+                    return true;
+                }
+                const files = openConsoleProjectStorage(shared, projectId);
+                sendJson(res, 200, await files.list(query.get("path") || ".", { copyProject: reviewed ? projectId : "" }));
                 return true;
             }
 
@@ -225,7 +232,23 @@ module.exports = async function FileRoutes(shared, request) {
                 return true;
             }
 
-            const files = openConsoleProjectStorage(shared, query.get("projectId"));
+            const projectId = query.get("projectId");
+            const revisions = query.getAll("expected_revision");
+            if (revisions.length && (revisions.length !== 1 || !validRevision(revisions[0]) || !projectId ||
+                query.getAll("projectId").length !== 1 || !query.get("path") || query.getAll("path").length !== 1 || query.has("archive"))) {
+                sendJson(res, 400, { error: "Choose one listed file revision in one exact project." });
+                return true;
+            }
+            const files = openConsoleProjectStorage(shared, projectId);
+            if (revisions.length) {
+                const copy = await readReviewedCopy(files, projectId, query.get("path"), revisions[0]);
+                res.writeHead(200, {
+                    "content-type": "application/octet-stream", "content-disposition": contentDisposition(copy.name),
+                    "content-length": copy.data.length, "cache-control": "no-store", "x-content-type-options": "nosniff"
+                });
+                res.end(copy.data);
+                return true;
+            }
 
             /* a folder as a zip: the walk (and its refusals) ends before the first byte */
             if (query.get("archive") === "1") {

@@ -32,7 +32,7 @@ const {
 const { archiveKind, archiveStem, extractArchive } = require("./archive-extract");
 const BestEffort = core.BestEffort;
 const publishWindowsDirectory = require("./windows-directory-publish");
-
+const { listedFileRevision } = require("./reviewed-file-copy");
 
 function failure(status, message, extra = {}) {
     return Object.assign(new Error(message), { status, ...extra });
@@ -107,13 +107,13 @@ class FileManager {
             name: path.basename(target),
             path: this.relative(target),
             type,
-            size: stats.isFile() ? stats.size : null,
-            mtime_ms: Math.trunc(stats.mtimeMs),
-            mode: (stats.mode & 0o777).toString(8)
+            size: stats.isFile() ? Number(stats.size) : null,
+            mtime_ms: typeof stats.mtimeNs === "bigint" ? Number(stats.mtimeNs / 1_000_000n) : Math.trunc(stats.mtimeMs),
+            mode: (Number(stats.mode) & 0o777).toString(8)
         };
     }
 
-    async list(relative) {
+    async list(relative, { copyProject = "" } = {}) {
         const target = this.resolve(relative, { mustExist: true });
         try {
             const stats = await fs.promises.stat(target);
@@ -124,10 +124,10 @@ class FileManager {
             for (const name of names.slice(0, listMax)) {
                 const child = path.join(target, name);
                 /* removed while listing: nothing to describe */
-                const lstats = await fs.promises.lstat(child, { throwIfNoEntry: false });
+                const lstats = await fs.promises.lstat(child, { bigint: Boolean(copyProject), throwIfNoEntry: false });
                 if (!lstats) continue;
-
                 const entry = this.describe(child, lstats);
+                if (copyProject && lstats.isFile()) entry.revision = listedFileRevision(copyProject, this.root, entry.path, lstats);
                 if (lstats.isSymbolicLink()) {
                     entry.target_type = await this.linkTargetType(child);
                 }

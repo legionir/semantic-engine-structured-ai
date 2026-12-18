@@ -19,6 +19,7 @@ const folder = "Daily & weekly/café 東京";
 const name = "read me.txt";
 const file = `${folder}/${name}`;
 const entry = { name, path: file, type: "file", size: 7 };
+const revision = "ab".repeat(32);
 const expectedParent = "Daily & weekly";
 
 function pathnameAndParams(url) {
@@ -30,7 +31,7 @@ test("the trusted shell binds reads to one explicit project and only projects re
     const { OS } = await sdk;
     const requests = intercept(t, [
         Response.json({ root: "ignored drive", path: folder, parent: expectedParent, truncated: true,
-            entries: [{ ...entry, mode: "600", mtime_ms: 42 }, { name: "link", path: `${folder}/link`, type: "symlink", size: null }] }),
+            entries: [{ ...entry, revision, mode: "600", mtime_ms: 42 }, { name: "link", path: `${folder}/link`, type: "symlink", size: null }] }),
         Response.json({ ...entry, content: "Fixture", binary: false, too_large: false, mtime_ms: 42 }),
         new Response(Uint8Array.from([0, 255, 10]), { headers: { "content-type": "application/octet-stream" } })
     ]);
@@ -40,14 +41,14 @@ test("the trusted shell binds reads to one explicit project and only projects re
     const storage = OS.storage.project(target);
     assert(Object.isFrozen(storage));
     assert.deepEqual(Object.keys(storage), ["list", "previewText", "readBytes"]);
-    assert.deepEqual(await storage.list(folder), { path: folder, parent: expectedParent, truncated: true, entries: [entry] });
+    assert.deepEqual(await storage.list(folder), { path: folder, parent: expectedParent, truncated: true, entries: [{ ...entry, revision }] });
     assert.deepEqual(await storage.previewText(file), { path: file, content: "Fixture", binary: false,
         too_large: false, unsupported_encoding: false });
-    assert.deepEqual(await storage.readBytes(file, 3), Uint8Array.from([0, 255, 10]));
+    assert.deepEqual(await storage.readBytes(file, 3, undefined, revision), Uint8Array.from([0, 255, 10]));
     assert.deepEqual(requests.map(item => pathnameAndParams(item.url)), [
-        ["/api/files", { projectId: target, path: folder }],
+        ["/api/files", { projectId: target, path: folder, view: "desktop-listed" }],
         ["/api/files/content", { projectId: target, path: file, encoding: "utf8-strict" }],
-        ["/api/files/download", { projectId: target, path: file }]
+        ["/api/files/download", { projectId: target, path: file, expected_revision: revision }]
     ]);
     assert(requests.every(({ options }) => options.credentials === "same-origin" && options.redirect === "error" && options.cache === "no-store"));
 });
@@ -99,4 +100,14 @@ test("keeps compatible exact registered string IDs and refuses an incomplete byt
     assert.equal((await storage.list()).path, ".");
     await assert.rejects(storage.readBytes(file, 3), { code: "STORAGE_UNAVAILABLE" });
     assert(requests.every(item => pathnameAndParams(item.url)[1].projectId === legacyId));
+});
+
+
+test("a reviewed copy refuses stale revisions and never retries without its project or revision", async t => {
+    const { OS } = await sdk;
+    const requests = intercept(t, [Response.json({ error: "Fixture changed" }, { status: 409 })]);
+    const storage = OS.storage.project(target);
+    await assert.rejects(storage.readBytes(file, 8, undefined, "no revision"), { code: "STORAGE_INVALID_SCOPE" });
+    await assert.rejects(storage.readBytes(file, 8, undefined, revision), { code: "STORAGE_CHANGED" });
+    assert.deepEqual(requests.map(item => pathnameAndParams(item.url)), [["/api/files/download", { projectId: target, path: file, expected_revision: revision }]]);
 });

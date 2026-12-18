@@ -159,7 +159,10 @@ async function checkDownload(page, { base, id, limited, name, original, download
     assert.match(url.href, /^blob:/);
     assert.equal(url.label, name);
     assert.equal(url.focused, true);
-    assert.deepEqual(fileRequests, [[...query]], "an exact project and path with no URL credential");
+    assert.equal(fileRequests.length, 1);
+    assert.deepEqual(fileRequests[0].slice(0, 2), [...query], "an exact project and path with no URL credential");
+    assert.equal(fileRequests[0][2][0], "expected_revision");
+    assert.match(fileRequests[0][2][1], /^[a-f0-9]{64}$/);
     if (out) {
         await page.$eval(link, node => node.closest(".os-file-content").scrollIntoView({ block: "center", behavior: "instant" }));
         await page.screenshot({ path: path.join(out, "agent-os-file-download.png"), captureBeyondViewport: false });
@@ -201,8 +204,10 @@ async function checkDownload(page, { base, id, limited, name, original, download
     await page.click(prepare);
     await waitStatus("Download unavailable");
     assert.equal(await page.$(link), null);
-    assert.equal(await page.$eval(prepare, button => button.hasAttribute("aria-disabled")), false);
-    assert.deepEqual(fileRequests[1], [["projectId", id], ["path", "grown fixture.bin"]]);
+    assert.equal(await page.$eval(prepare, button => button.hidden && !button.hasAttribute("aria-disabled")), true);
+    assert.deepEqual(fileRequests[1].slice(0, 2), [["projectId", id], ["path", "grown fixture.bin"]]);
+    assert.equal(fileRequests[1][2][0], "expected_revision");
+    assert.match(fileRequests[1][2][1], /^[a-f0-9]{64}$/);
 }
 
 module.exports = { checkFileList };

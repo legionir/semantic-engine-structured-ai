@@ -30,7 +30,7 @@ export type NoteSnapshot = Readonly<{
 
 export type ProjectStorageEntry = Readonly<{
     name: string; path: string;
-} & ({ type: "file"; size: number } | { type: "directory"; size: null })>;
+} & ({ type: "file"; size: number; revision?: string } | { type: "directory"; size: null })>;
 
 export type ProjectStorage = Readonly<{
     list(path?: string, signal?: AbortSignal): Promise<Readonly<{
@@ -39,7 +39,7 @@ export type ProjectStorage = Readonly<{
     previewText(path: string, signal?: AbortSignal): Promise<Readonly<{
         path: string; binary: boolean; too_large: boolean; unsupported_encoding: boolean; content: string | null;
     }>>;
-    readBytes(path: string, limit: number, signal?: AbortSignal): Promise<Uint8Array>;
+    readBytes(path: string, limit: number, signal?: AbortSignal, revision?: string): Promise<Uint8Array>;
 }>;
 
 export type PreviewOs = Readonly<{

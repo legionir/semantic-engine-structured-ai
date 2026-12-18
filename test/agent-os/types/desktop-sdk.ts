@@ -21,6 +21,14 @@ export async function projectPaths(signal: AbortSignal): Promise<string[]> {
     return entries.filter(item => item.type === "file" && item.size >= 0).map(item => item.path);
 }
 
+export async function reviewedProjectCopy(signal: AbortSignal): Promise<Uint8Array | null> {
+    const storage = OS.storage.project("prj-fixture");
+    const { entries } = await storage.list(".", signal);
+    const entry = entries.find(item => item.type === "file" && item.revision);
+    if (!entry || entry.type !== "file" || !entry.revision) return null;
+    return storage.readBytes(entry.path, 4 * 1024 * 1024, signal, entry.revision);
+}
+
 // @ts-expect-error A project must be selected explicitly.
 void OS.storage.project();
 // @ts-expect-error This client has no file mutation method.

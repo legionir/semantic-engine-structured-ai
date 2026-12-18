@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
+const { waitFor } = require("../../test/helpers/wait-for");
 
 const admin = "test-file-manager-admin-token";
 const limited = "test-file-manager-scoped-token";
@@ -20,6 +21,9 @@ const appSelector = '[data-built-in="built-in:files"]';
 const picker = '[aria-label="File Manager project"]';
 const files = '[aria-label="Project files"]';
 const notesStorage = ".os-file-manager-app-data";
+const copyPane = `${files} .os-file-download`;
+const prepareCopy = `${copyPane} > button:not([hidden])`;
+const saveCopy = `${copyPane} a[download]:not([hidden])`;
 
 async function seed(base, { id, name: title, dir, contents }) {
     const response = await fetch(`${base}/api/projects`, { method: "POST", headers: {
@@ -74,7 +78,6 @@ async function checkAppStorage(page, noteRequests, out, downloadDir) {
     }
     await page.click(copy);
     const saved = path.join(downloadDir, "Notes.txt");
-    const { waitFor } = require("../../test/helpers/wait-for");
     await waitFor(() => fs.existsSync(saved), { timeoutMs: 2500, label: "the private fixture download" });
     assert.deepEqual(fs.readFileSync(saved), Buffer.from(noteText));
     await page.click(summary);
@@ -92,6 +95,14 @@ async function checkAdmin(browser, base, out, downloadDir) {
     const context = await browser.createBrowserContext({ downloadBehavior: { policy: "allow", downloadPath: downloadDir } });
     try {
         const page = await context.newPage();
+        await page.evaluateOnNewDocument(() => {
+            const revoke = URL.revokeObjectURL;
+            window.revokedFileCopies = [];
+            URL.revokeObjectURL = href => {
+                window.revokedFileCopies.push(href);
+                return revoke.call(URL, href);
+            };
+        });
         await page.setViewport({ width: 1220, height: 840 });
         const { requests, noteRequests, errors } = observe(page);
         await openWindow(page, base, admin);
@@ -107,24 +118,65 @@ async function checkAdmin(browser, base, out, downloadDir) {
             await page.$eval(`${files}`, node => { node.closest(".os-pane").scrollTop = 0; });
             await page.screenshot({ path: path.join(out, "agent-os-file-manager-project.png") });
         }
+        if (out) await page.locator('[aria-label="Maximize File Manager"]').click();
+        const replacement = fixtureText.replace("Thursday", "Saturday");
+        assert.equal(Buffer.byteLength(replacement), Buffer.byteLength(fixtureText));
+        const disk = path.join(process.env.PROJECTS_ROOT, "one", "files", folder, name);
+        fs.writeFileSync(disk, replacement);
+        const stale = page.waitForResponse(response => new URL(response.url()).pathname === "/api/files/download");
+        await page.locator(prepareCopy).click();
+        assert.equal((await stale).status(), 409);
+        await page.waitForFunction(sel => document.querySelector(`${sel} [role=status]`)?.textContent.includes("listed file changed"), {}, copyPane);
+        assert.equal(await page.$(saveCopy), null);
+        if (out) {
+            await page.$eval(copyPane, node => { node.closest(".os-pane").scrollTop = 0; });
+            await page.screenshot({ path: path.join(out, "agent-os-file-manager-stale-copy.png") });
+        }
+        await page.locator(prepareCopy).click();
+        await chooseEntry(page, name);
+        await page.waitForFunction((selector, text) => document.querySelector(`${selector} pre`)?.textContent === text, {}, files, replacement);
+        const accepted = page.waitForResponse(response => new URL(response.url()).pathname === "/api/files/download");
+        await page.locator(prepareCopy).click();
+        assert.equal((await accepted).status(), 200);
+        await page.waitForSelector(saveCopy);
+        const preparedBlob = await page.$eval(saveCopy, anchor => anchor.href);
+        assert.match(preparedBlob, /^blob:/);
+        if (out) {
+            await page.$eval(copyPane, node => { node.closest(".os-pane").scrollTop = 0; });
+            await page.screenshot({ path: path.join(out, "agent-os-file-manager-reviewed-copy.png") });
+        }
+        await page.click(saveCopy);
+        const savedFile = path.join(downloadDir, name);
+        await waitFor(() => fs.existsSync(savedFile) && fs.statSync(savedFile).size === Buffer.byteLength(replacement),
+            { timeoutMs: 3000, label: "the exact reviewed browser download" });
+        assert.deepEqual(fs.readFileSync(savedFile), Buffer.from(replacement));
         await page.select(picker, sibling);
         await chooseEntry(page, `${folder}/`);
         await chooseEntry(page, name);
         await page.waitForFunction((selector, text) => document.querySelector(`${selector} pre`)?.textContent === text, {}, files, siblingText);
-        assert.deepEqual(requests, [target, sibling].flatMap(projectId => [
-            ["GET", "/api/files", { projectId, path: "." }],
-            ["GET", "/api/files", { projectId, path: folder }],
-            ["GET", "/api/files/content", { projectId, path: `${folder}/${name}`, encoding: "utf8-strict" }]
-        ]));
+        assert.equal(await page.$(saveCopy), null);
+        assert.ok(await page.evaluate(url => window.revokedFileCopies.includes(url), preparedBlob), "switching exact projects revokes the old copy link");
+        const list = (projectId, path) => ["GET", "/api/files", { projectId, path, view: "desktop-listed" }];
+        const content = projectId => ["GET", "/api/files/content", { projectId, path: `${folder}/${name}`, encoding: "utf8-strict" }];
+        const reads = requests.filter(([, route]) => route !== "/api/files/download");
+        assert.deepEqual(reads, [list(target, "."), list(target, folder), content(target), list(target, folder), content(target),
+            list(sibling, "."), list(sibling, folder), content(sibling)]);
+        const copies = requests.filter(([, route]) => route === "/api/files/download");
+        assert.equal(copies.length, 2);
+        for (const [method, route, fields] of copies) {
+            assert.match(fields.expected_revision, /^[a-f0-9]{64}$/);
+            assert.deepEqual([method, route, fields], ["GET", "/api/files/download", { projectId: target, path: `${folder}/${name}`, expected_revision: fields.expected_revision }]);
+        }
+        assert.notEqual(copies[0][2].expected_revision, copies[1][2].expected_revision);
         await page.locator('.os-window .os-pin-control').click();
         await page.reload({ waitUntil: "load" });
         await page.locator('[aria-label="Open pinned File Manager"]').click();
         await page.waitForSelector(`${picker}:not(:disabled)`);
         assert.equal(await page.$eval(picker, select => select.value), "");
         assert.equal(await page.$(files), null);
-        assert.equal(requests.length, 6);
+        assert.equal(requests.length, 10);
         await checkAppStorage(page, noteRequests, out, downloadDir);
-        assert.equal(requests.length, 6);
+        assert.equal(requests.length, 10);
         assert.deepEqual(errors, []);
     } finally { await context.close(); }
 }
@@ -143,7 +195,7 @@ async function checkScoped(browser, base, out) {
         await page.waitForFunction(sel => document.querySelector(`${sel} > [role=status]`)?.textContent.includes("File access requires Console admin"), {}, files);
         assert.equal(await page.$(`${files} li`), null);
         assert.equal(await page.$(`${files} a:not([hidden])`), null);
-        assert.deepEqual(requests, [["GET", "/api/files", { projectId: target, path: "." }]]);
+        assert.deepEqual(requests, [["GET", "/api/files", { projectId: target, path: ".", view: "desktop-listed" }]]);
         if (out) {
             await page.$eval('.os-file-manager', node => node.scrollIntoView({ block: "center", behavior: "instant" }));
             await page.screenshot({ path: path.join(out, "agent-os-file-manager-scoped-phone.png") });
@@ -184,7 +236,7 @@ async function main([out]) {
         browser = await launch(puppeteer, exe);
         await checkAdmin(browser, app.base, out, downloadDir);
         await checkScoped(browser, app.base, out);
-        console.log("Chrome verified the File Manager launcher and pin, exact requested project and folder, exact previews, no automatic selection, and scoped refusal. App Storage reads only the fixed authorized Notes document on demand, downloads exact bytes, and clears on close.");
+        console.log("Chrome verified the File Manager launcher and pin, exact requested project and folder, exact previews, same-size stale-copy refusal, same-folder refresh, exact prepared bytes, project-switch revocation, no automatic selection, and scoped refusal. App Storage reads only the fixed authorized Notes document on demand, downloads exact bytes, and clears on close.");
     } finally {
         try { await browser?.close(); } finally {
             try { await app?.close(); } finally { fs.rmSync(scratch, { recursive: true, force: true }); }

@@ -80,6 +80,43 @@ test("the existing file preview refuses a disposable sibling outside the selecte
     assert.deepEqual(fs.readFileSync(otherFile), bodyBefore);
 });
 
+test("a reviewed file copy never uses the same name from another project or a changed revision", async ({ call, roots }) => {
+    const name = "selected copy.bin";
+    const target = path.join(roots[0], name), sibling = path.join(roots[1], name);
+    const original = Buffer.from([0, 1, 2, 3]), updated = Buffer.from([0, 4, 5, 6]), other = Buffer.from([0, 7, 8, 9]);
+    fs.writeFileSync(target, original);
+    fs.writeFileSync(sibling, other);
+    const listing = (projectId, view) => `/api/files?${new URLSearchParams({ projectId, path: ".", ...(view ? { view } : {}) })}`;
+    const choose = async projectId => (await expect(call(listing(projectId, "desktop-listed")), 200)).entries.find(row => row.name === name).revision;
+    const copy = (projectId, revision, token) => call(`/api/files/download?${new URLSearchParams({ projectId, path: name, expected_revision: revision })}`, { token });
+    const listed = await choose(first);
+    assert.match(listed, /^[a-f0-9]{64}$/);
+    assert.notEqual(listed, await choose(second));
+    assert.equal((await expect(call(listing(first)), 200)).entries.find(row => row.name === name).revision, undefined);
+    await expect(call(listing(first, "desktop-listed"), { token: limited }), 403);
+    await expect(copy(first, listed, limited), 403);
+    await expect(copy(second, listed), 409);
+    await expect(copy(first, "wrong"), 400);
+    await expect(copy("", listed), 400);
+    await expect(copy("prj-not-present-file-fixture", listed), 404);
+    const good = await copy(first, listed);
+    assert.equal(good.status, 200);
+    assert.equal(good.headers.get("cache-control"), "no-store");
+    assert.deepEqual(Buffer.from(await good.arrayBuffer()), original);
+    fs.writeFileSync(target, updated);
+    const stale = await expect(copy(first, listed), 409);
+    assert.match(stale.error, /Refresh/);
+    const current = await choose(first);
+    assert.notEqual(current, listed);
+    assert.deepEqual(Buffer.from(await (await copy(first, current)).arrayBuffer()), updated);
+    assert.deepEqual(fs.readFileSync(sibling), other);
+    const legacy = await call(`/api/files/download?${new URLSearchParams({ projectId: first, path: name })}`);
+    assert.equal(legacy.status, 200);
+    assert.deepEqual(Buffer.from(await legacy.arrayBuffer()), updated);
+    fs.truncateSync(target, 4 * 1024 * 1024 + 1);
+    await expect(copy(first, await choose(first)), 413);
+});
+
 test("a tagged widget read cannot override the normal private-network refusal", async ({ call }) => {
     let connections = 0;
     const destination = http.createServer((_request, res) => {

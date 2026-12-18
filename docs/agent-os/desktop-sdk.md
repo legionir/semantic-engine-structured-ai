@@ -16,6 +16,12 @@ The current manifest schema accepts `sdkVersion: 1` for declarative packages; th
 
 Verify using the repository's locked dependencies and a local TypeScript compiler with ES2022 and DOM support:
 
+## Preparing a listed project file copy
+
+The trusted Desktop client asks the existing exact-project Console list for `view=desktop-listed`. Each ordinary file entry can include an opaque `revision` for its currently listed project, relative path, and disk metadata. The Desktop passes that revision to `readBytes(path, limit, signal, revision)` when preparing an explicit download. The guarded server read checks that same revision before and after reading at most 4 MiB and returns no file bytes if it no longer matches. The revision is not a content hash or authorization credential. The existing Console admin/feature gates and legacy Console download behavior do not change. This is a bounded snapshot of one checked file, not a lock on other writers or a guarantee that a previously prepared copy stays current.
+
+If a selected file changes, the File Manager offers **Refresh folder** and asks for a fresh selection. It does not automatically fetch a newer revision or switch projects. Preparing a copy still requires a separate **Save file copy** click. A project switch, file change of selection, or close clears the prepared in-memory copy. Other previews use the existing read behavior and do not grant a new path or scope.
+
 ```sh
 AGENT_ENV_FILE=none bash ci/test-network.sh node --test test/agent-os/desktop-sdk.test.js test/agent-os/project-storage.test.js
 tsc --noEmit --strict --target es2022 --module es2022 --moduleResolution bundler \
