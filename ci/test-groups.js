@@ -36,6 +36,7 @@ const GROUPS = [
             "test/agent-os/openapi-summary.test.js",
             "test/agent-os/ctags-summary.test.js",
             "test/agent-os/sqlite-tables-summary.test.js",
+            "test/agent-os/widget-migration-plan.test.js",
             "test/agent-os/project-storage.test.js",
             "test/agent-os/project-delete.test.js",
             "test/agent-os/portable-package.test.js",

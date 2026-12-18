@@ -58,6 +58,15 @@ async function main() {
         assert.equal(before.queue.entries, 0);
         catalog("register", cardFile);
         const portable = restoreFixture({ distribution, root, store, cwd: workspace, env, card });
+        const widgetCopy = path.join(root, "offline Home widget copy");
+        fs.mkdirSync(widgetCopy, { mode: 0o700 });
+        fs.writeFileSync(path.join(widgetCopy, "sample-note.json"), JSON.stringify({ title: "Headless sample", text: "Fixture text remains private" }), { mode: 0o600 });
+        const registryBefore = fs.readFileSync(path.join(store, "catalog.json"));
+        const widgetPlan = catalog("plan-widget-import", widgetCopy);
+        assert.equal(widgetPlan.kind, "widget-migration-plan");
+        assert.deepEqual(widgetPlan.widgets.map(row => [row.widgetId, row.result]), [["sample-note", "copy-eligible"]]);
+        assert.doesNotMatch(JSON.stringify(widgetPlan), /Fixture text remains private/);
+        assert.deepEqual(fs.readFileSync(path.join(store, "catalog.json")), registryBefore);
         const { taskId } = catalog("queue-validation", cardFile);
         assert.deepEqual(catalog("work-once"), { taskId, accepted: true });
         for (const attempt of [1, 2]) {
