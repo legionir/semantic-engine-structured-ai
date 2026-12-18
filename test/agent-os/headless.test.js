@@ -12,6 +12,7 @@ const { restoreFixture } = require("./fixtures/packed-portability");
 const { checkPackedOwnerState } = require("./fixtures/packed-owner-state");
 const { checkAuthoringWalkthrough } = require("./fixtures/packed-authoring");
 const { checkEditorOnFirstBoot, checkEditorAfterRestart } = require("./fixtures/packed-editor");
+const { checkPackedFileSearch } = require("./fixtures/packed-file-search");
 const distribution = path.resolve(process.argv[2] || path.join(__dirname, "../.."));
 const cli = path.join(distribution, "bin/agent.js");
 const linkedCli = process.argv[3] && path.resolve(process.argv[3]);
@@ -43,7 +44,7 @@ async function main() {
             AGENT_ENV_FILE: "none", WORKSPACE_ROOT: workspace, HOME: root,
             PROJECTS_ROOT: path.join(root, "projects"), AGENT_BASE_URL: "http://127.0.0.1:9/v1", AGENT_CONSOLE_TOKEN: token,
             STRUCTURED_AI_ROOT: path.join(root, "app"), STRUCTURED_AI_DATA_HOME: path.join(root, "data"),
-            AGENT_OS_DECLARATIVE_CATALOG: store, AGENT_OS_ENABLE_NOTES: "1", AGENT_VERBOSE: "0",
+            AGENT_OS_DECLARATIVE_CATALOG: store, AGENT_OS_ENABLE_NOTES: "1", AGENT_VERBOSE: "0", CONSOLE_FILE_LIST_MAX: "100",
             AGENT_CONSOLE_TOKENS: JSON.stringify({ [scoped]: { allowedProjects: [project.id], permissions: ["project:read"] } })
         };
         for (const key of ["PATH", "SystemRoot", "WINDIR", "COMSPEC", "TMP", "TEMP"]) if (process.env[key]) env[key] = process.env[key];
@@ -153,6 +154,7 @@ async function main() {
                     const location = JSON.parse(createdText).project.rootPath;
                     assert.equal(path.resolve(location), path.resolve(root, "projects", project.folder, "files"));
                     savedEdit = await checkEditorOnFirstBoot({ base, location, projectId: project.id, headers, reader: { authorization: `Bearer ${scoped}` }, distribution });
+                    await checkPackedFileSearch({ base, location, projectId: project.id, headers, reader: { authorization: `Bearer ${scoped}` } });
                     const projectCard = path.join(root, "project-card.json");
                     fs.writeFileSync(projectCard, JSON.stringify({ ...card, scope: { kind: "project", id: project.id } }));
                     const { taskId: local } = catalog("queue-validation", projectCard, "--hold-for-review", "true");
