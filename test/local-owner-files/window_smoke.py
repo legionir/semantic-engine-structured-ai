@@ -159,6 +159,24 @@ pix.savev(sys.argv[1], 'png', [], [])
         app.query.emit('activate')
         ready(app, '1 match.')
         require(app.names == ['Archive α/2026 sample.txt'], 'Nested Unicode search result')
+        # A benign replacement after search is not selected from the old result.
+        match = source / 'Archive α' / '2026 sample.txt'
+        newer_match = source / 'Archive α' / '2026 new fixture.txt'
+        newer_match.write_bytes(match.read_bytes())
+        newer_match.replace(match)
+        choose(app, app.names[0])
+        app.tree.emit('row-activated', Gtk.TreePath.new_from_indices([0]), app.tree.get_column(0))
+        require(app.search_mode and app.path == str(source) and 'This search result changed' in app.status.get_text(),
+                'A changed result does not activate or replace the search view')
+        framed_stale = []
+        def capture_stale():
+            snap(app.window, 'native-search-stale')
+            framed_stale.append(True)
+            return False
+        GLib.timeout_add(100, capture_stale)
+        settle(lambda: bool(framed_stale))
+        app.query.emit('activate')
+        ready(app, '1 match.')
         choose(app, app.names[0])
         app.tree.emit('row-activated', Gtk.TreePath.new_from_indices([0]), app.tree.get_column(0))
         require(app.path.endswith('/Archive α'), 'Search result opened the exact folder')

@@ -42,7 +42,12 @@ class StorageTest(unittest.TestCase):
         (self.a / 'Long.txt').write_bytes(b'L' * 10_000)
         self.assertEqual(s.entries(self.src), (['Long.txt', 'Résumé'], False))
         self.assertEqual(s.entries(self.src), (['Long.txt', 'Résumé'], False))
-        self.assertEqual(s.search(self.src, 'MEETING'), (['Résumé/Meeting.txt'], False))
+        hits, partial = s.search(self.src, 'MEETING')
+        self.assertFalse(partial)
+        self.assertEqual([hit.path for hit in hits], ['Résumé/Meeting.txt'])
+        with s.folder(str(self.a / 'Résumé')) as parent:
+            s.check_search_hit(parent, hits[0])
+            self.assertEqual(hits[0].folder_identity, s.node_id(os.fstat(parent)))
         self.assertEqual(s.read(self.src, 'Long.txt'), (b'L' * 8192, True))
 
     def test_listing_returns_sorted_names_and_reports_its_scan_boundary(self):
@@ -95,7 +100,9 @@ class StorageTest(unittest.TestCase):
             with self.assertRaises(s.SearchCancelled):
                 s.search(self.src, 'match', cancel=cancel)
         self.assertEqual(closed, [True])
-        self.assertEqual(s.search(self.src, 'match'), (['match.txt'], False))
+        hits, partial = s.search(self.src, 'match')
+        self.assertEqual([hit.path for hit in hits], ['match.txt'])
+        self.assertFalse(partial)
 
     def test_create_and_preserve_existing_names(self):
         s.create(self.src, 'Folder π')

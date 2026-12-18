@@ -53,6 +53,7 @@ class Window:
         self.folder = None
         self.path = None
         self.search_mode = False
+        self.search_hits = {}
         self.listing = ()
         self.listing_limit = False
         self.listing_identity = None
@@ -220,13 +221,17 @@ class Window:
             return True
         return self.transfers.on_key(event)
 
-    def open(self, path, history_cursor=None):
+    def open(self, path, history_cursor=None, *, search_hit=None):
         with ExitStack() as pending:
             folder = pending.enter_context(self.s.folder(path))
             identity = self.s.node_id(os.fstat(folder))
             if history_cursor is not None and self.history[history_cursor][1] != identity:
                 raise ValueError('The folder in history changed. Enter its path explicitly to open the new folder.')
+            if search_hit is not None:
+                self.s.check_search_hit(folder, search_hit)
             snapshot = self.capture_listing(folder)
+            if search_hit is not None:
+                self.s.check_search_hit(folder, search_hit)
             self.selection.close()
             self.selection = pending.pop_all()
             self.folder = folder
@@ -258,6 +263,7 @@ class Window:
     def start_listing(self, snapshot):
         self.listing, self.listing_limit, self.listing_identity = snapshot
         self.search_mode = False
+        self.search_hits = {}
         self.query.set_text('')
         self.show_page(0)
 
@@ -352,8 +358,9 @@ class Window:
             self.search_mode = True
             self.pager.hide()
             self.rows.clear()
-            self.names = list(hits)
-            for entry in hits:
+            self.search_hits = {hit.path: hit for hit in hits}
+            self.names = list(self.search_hits)
+            for entry in self.names:
                 self.rows.append([visible(entry), 'Search match', ''])
             count = len(hits)
             summary = f'{count} ' + ('match' if count == 1 else 'matches')
@@ -372,10 +379,12 @@ class Window:
         entry = self.selected()
         if self.search_mode:
             parent, row = os.path.split(entry)
-            if parent:
-                self.open(self.path.rstrip('/') + '/' + parent)
-            else:
-                self.refresh()
+            location = self.path.rstrip('/') + '/' + parent if parent else self.path
+            try:
+                self.open(location, search_hit=self.search_hits[entry])
+            except (OSError, ValueError):
+                self.status.set_text('This search result changed or is not available. Search again before selecting it.')
+                return
             if self.listing_identity is None or row not in self.listing:
                 self.status.set_text('The matching entry is absent from the current folder listing. Refresh or search again.')
                 return

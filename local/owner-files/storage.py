@@ -11,6 +11,7 @@ import uuid
 from contextlib import contextmanager
 from hashlib import sha256
 from threading import Event, Lock
+from typing import NamedTuple
 
 from text_encoding import decode_text
 
@@ -179,6 +180,17 @@ def entries(directory, maximum=MAX_LISTING_ENTRIES):
     return sorted(result), False
 
 
+class SearchHit(NamedTuple):
+    path: str
+    folder_identity: tuple
+    entry_identity: tuple
+
+
+def check_search_hit(folder, hit):
+    if node_id(os.fstat(folder)) != hit.folder_identity or identity(inspect(folder, hit.path.rsplit('/', 1)[-1])) != hit.entry_identity:
+        raise ValueError('The search result changed.')
+
+
 def search(directory, term, max_entries=4000, max_results=100, max_depth=12, cancel=None):
     if not term:
         raise ValueError('Enter a nonempty search term.')
@@ -192,6 +204,7 @@ def search(directory, term, max_entries=4000, max_results=100, max_depth=12, can
     def walk(current, prefix, depth):
         nonlocal scanned, incomplete, stopped
         check()
+        containing_folder = None
         with os.scandir(current) as listing:
             for item in listing:
                 check()
@@ -204,7 +217,12 @@ def search(directory, term, max_entries=4000, max_results=100, max_depth=12, can
                     continue
                 relative = (*prefix, item.name)
                 if term in item.name.casefold():
-                    hits.append('/'.join(relative))
+                    try:
+                        if containing_folder is None:
+                            containing_folder = node_id(os.fstat(current))
+                        hits.append(SearchHit('/'.join(relative), containing_folder, identity(inspect(current, item.name))))
+                    except OSError:
+                        incomplete = True
                 try:
                     if item.is_dir(follow_symlinks=False):
                         if depth == max_depth:
