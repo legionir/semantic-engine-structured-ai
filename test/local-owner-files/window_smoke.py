@@ -90,7 +90,7 @@ def session():
         (source / 'Archive α' / '2026 sample.txt').write_text('synthetic archive\n', encoding='utf-8')
         original = b'Synthetic meeting notes.\nFollow up on the sample proposal.\n'
         (source / 'Meeting notes.txt').write_bytes(original)
-        app = window.Window(Gtk, GLib, storage, Dialogs)
+        app = window.Window(Gtk, GLib, storage, Dialogs, Transfers)
         captured = []
         app.window.show_all()
         settle(lambda: app.window.get_window() is not None)
@@ -160,6 +160,44 @@ def session():
         button(app, 'Open Trash…').clicked()
         ready(app, 'Restored from Trash')
         require((source / 'Meeting notes.txt').read_bytes() == original, 'Restore recovered original bytes')
+        if other_volume:
+            with tempfile.TemporaryDirectory(prefix='owner-file-move-', dir=other_volume) as external:
+                target = Path(external)
+                require(target.stat().st_dev != source.stat().st_dev, 'Fixture must use two real filesystems')
+
+                def cross_move(entry, name, result, change=None, shot=None):
+                    choose(app, entry)
+                    respond('Move entry', Gtk.ResponseType.OK, fields=(str(target), name))
+                    GLib.timeout_add(280, lambda: (respond('Move between volumes', Gtk.ResponseType.OK), False)[1])
+                    def check_review(widgets):
+                        require((source / entry).exists(), 'Original stays until the separate confirmation')
+                        require((target / name).read_bytes() == original, 'Copy landed before review')
+                        if change:
+                            change(target / name)
+                    GLib.timeout_add(550, lambda: (respond('Copy complete', result, validation=check_review, shot=shot), False)[1])
+                    button(app, 'Move to…').clicked()
+                    settle(lambda: not app.busy and not any(isinstance(item, Gtk.Dialog) and item.get_visible()
+                                                         for item in Gtk.Window.list_toplevels()))
+
+                cross_move('Meeting notes.txt', 'Canceled move.txt', Gtk.ResponseType.CANCEL)
+                ready(app, 'Copy kept')
+                require((source / 'Meeting notes.txt').read_bytes() == original, 'Canceled cleanup keeps the original')
+                cross_move('Meeting notes.txt', 'Updated copy.txt', Gtk.ResponseType.OK,
+                           change=lambda item: item.write_bytes(b'fixture edit after copy'))
+                ready(app, 'Original kept')
+                require((source / 'Meeting notes.txt').read_bytes() == original, 'Edited destination preserves the original')
+                cross_move('Meeting notes.txt', 'Confirmed move.txt', Gtk.ResponseType.OK, shot='cross-volume-review')
+                ready(app, 'Moved between volumes')
+                require(not (source / 'Meeting notes.txt').exists(), 'Confirmed move trashes the original')
+                require((target / 'Confirmed move.txt').read_bytes() == original, 'Confirmed move left exact destination bytes')
+                app.verify()
+                recovery = storage.list_trash(app.folder)[0]
+                require(len(recovery) == 1 and recovery[0][1] == 'Meeting notes.txt', 'Original has a recovery record')
+                respond('Folder Trash', Gtk.ResponseType.OK)
+                button(app, 'Open Trash…').clicked()
+                ready(app, 'Restored from Trash')
+                require((source / 'Meeting notes.txt').read_bytes() == original, 'Cross-volume original can be restored')
+                print('PASS: real-volume copy, original kept after cancellation or later copy edit, confirmed Trash, exact restore')
         choose(app, 'Meeting notes.txt')
         captured_window = []
         def capture_window():
@@ -174,7 +212,8 @@ def session():
 
 if __name__ == '__main__':
     shots_arg = os.environ.get('OWNER_FILES_SMOKE_SHOTS')
+    other_volume = os.environ.get('OWNER_FILES_SMOKE_OTHER_VOLUME')
     shots = Path(shots_arg) if shots_arg else None
-    Gtk, GLib, storage, Dialogs = window.set_up()
+    Gtk, GLib, storage, Dialogs, Transfers = window.set_up()
     require(session(), 'GTK fixture ran')
     print('PASS: native GTK browse, nested Unicode search, preview, canceled replacement, exact copy, canceled staged copy, Trash and restore')

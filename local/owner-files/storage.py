@@ -271,7 +271,7 @@ def _reject_child(source_info, destination):
         os.close(current)
 
 
-def copy(source, entry, expected, destination, new, control=None):
+def copy(source, entry, expected, destination, new, control=None, *, receipt=False):
     control = control if control is not None else CopyControl()
     control.check()
     name(entry)
@@ -322,7 +322,18 @@ def copy(source, entry, expected, destination, new, control=None):
 
     with _stage(destination) as temp:
         branch(source, entry, expected, temp, 'new', 0)
+        staged = inspect(temp, 'new') if receipt else None
         control.publish(lambda: _rename(temp, 'new', destination, new, RENAME_NOREPLACE))
+        if staged is not None:
+            try:
+                published = inspect(destination, new)
+            except OSError as error:
+                raise ValueError('Copy was published but could not be rechecked. The original was not moved.') from error
+            if (node_id(staged), staged.st_mode, staged.st_size, staged.st_mtime_ns) != (
+                    node_id(published), published.st_mode, published.st_size, published.st_mtime_ns):
+                raise ValueError('The published copy changed. The original was not moved.')
+            return published
+    return None
 
 
 @contextmanager

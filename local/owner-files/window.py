@@ -35,13 +35,14 @@ def set_up():
         raise ValueError('The graphical preview requires system GTK 3 and Python GObject bindings.') from error
     import storage
     from dialogs import Dialogs
+    from transfers import Transfers
     if not Gtk.init_check()[0]:
         raise ValueError('Could not connect to the local graphical desktop.')
-    return Gtk, GLib, storage, Dialogs
+    return Gtk, GLib, storage, Dialogs, Transfers
 
 
 class Window:
-    def __init__(self, gtk, glib, storage, dialogs):
+    def __init__(self, gtk, glib, storage, dialogs, transfers):
         self.g, self.loop, self.s = gtk, glib, storage
         self.copy_control = None
         self.folder = None
@@ -51,6 +52,7 @@ class Window:
         self.selection = ExitStack()
         self.window = gtk.Window(title='Agent OS | Owner File Manager')
         self.dialogs = dialogs(self)
+        self.transfers = transfers(self, visible)
         self.window.set_default_size(980, 645)
         self.window.connect('delete-event', self.close)
         self.window.connect('destroy', lambda _window: gtk.main_quit())
@@ -101,8 +103,8 @@ class Window:
         selection_label.get_style_context().add_class('dim-label')
         self.actions.pack_start(selection_label, False, False, 0)
         self.selected_buttons = [self.button(self.actions, label, callback) for label, callback in (
-            ('Preview', self.preview), ('Edit text…', self.edit), ('Copy to…', lambda: self.transfer('copy')),
-            ('Move to…', lambda: self.transfer('move')), ('Rename…', self.rename), ('Move to Trash…', self.trash),
+            ('Preview', self.preview), ('Edit text…', self.edit), ('Copy to…', lambda: self.transfers.choose('copy')),
+            ('Move to…', lambda: self.transfers.choose('move')), ('Rename…', self.rename), ('Move to Trash…', self.trash),
         )]
         folder_label = gtk.Label(label='This folder', xalign=0, margin_top=6)
         folder_label.get_style_context().add_class('dim-label')
@@ -115,7 +117,7 @@ class Window:
         feedback.pack_start(self.status, True, True, 0)
         self.cancel_copy_button = gtk.Button(label='Cancel copy')
         self.cancel_copy_button.set_no_show_all(True)
-        self.cancel_copy_button.connect('clicked', self.cancel_copy)
+        self.cancel_copy_button.connect('clicked', self.transfers.cancel)
         feedback.pack_start(self.cancel_copy_button, False, False, 0)
         pad.pack_end(feedback, False, False, 0)
         self.update_actions()
@@ -335,59 +337,6 @@ class Window:
         else:
             self.status.set_text('Canceled. No change.')
 
-    def transfer(self, verb):
-        self.verify()
-        entry = self.selected()
-        before = self.s.inspect(self.folder, entry)
-        form = self.dialogs.prompt(verb.title() + ' entry', 'Review destination…', f'From {visible(self.path)}: {visible(entry)}',
-                           fields=(('Absolute destination folder', ''), ('Destination name', entry if entry.isprintable() else '')))
-        if form is None:
-            return
-        path, name = form
-        with self.s.folder(path) as target:
-            if self.dialogs.prompt('Confirm ' + verb, verb.title(), f'{verb.title()} {visible(entry)} to {visible(path)} as {visible(name)}? '
-                           'Existing entries will not be replaced.') is None:
-                self.status.set_text('Canceled. No change.')
-                return
-            self.verify()
-            self.verify(target, path)
-            dest = os.dup(target)
-        control = self.s.CopyControl() if verb == 'copy' else None
-        def work():
-            with self.s.fd(dest):
-                if control is None:
-                    self.s.move(self.folder, entry, before, dest, name)
-                else:
-                    self.s.copy(self.folder, entry, before, dest, name, control)
-        self.copy_control = control
-        try:
-            self.background(verb.title() + ' in progress…', work,
-                            lambda _result: self.changed('Copy complete.' if verb == 'copy' else 'Move complete.'))
-        except RuntimeError:
-            self.copy_control = None
-            os.close(dest)
-            raise ValueError('The background operation could not start. No changes were made.') from None
-        if control is not None:
-            self.cancel_copy_button.set_sensitive(True)
-            self.cancel_copy_button.show()
-            self.loop.timeout_add(150, self.show_progress, control)
-
-    def show_progress(self, control):
-        if self.copy_control is not control:
-            return False
-        if not control.stopping.is_set() and self.cancel_copy_button.get_sensitive():
-            self.status.set_text(f'Copy in progress: {control.copied_bytes:,} bytes staged.')
-        return True
-
-    def cancel_copy(self, *_args):
-        if self.copy_control is None:
-            return
-        self.cancel_copy_button.set_sensitive(False)
-        if self.copy_control.cancel():
-            self.status.set_text('Canceling copy. Waiting for the current write or filesystem call to finish…')
-        else:
-            self.status.set_text('The copy is publishing. Wait for the result.')
-
     def recovery(self):
         self.verify()
         items, extra = self.s.list_trash(self.folder)
@@ -451,11 +400,11 @@ class Window:
 
 def main():
     try:
-        gtk, glib, storage, dialogs = set_up()
+        gtk, glib, storage, dialogs, transfers = set_up()
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 2
-    app = Window(gtk, glib, storage, dialogs)
+    app = Window(gtk, glib, storage, dialogs, transfers)
     app.window.show_all()
     gtk.main()
     return 0
