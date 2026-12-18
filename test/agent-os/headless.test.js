@@ -11,6 +11,7 @@ const { waitFor } = require("../helpers/wait-for");
 const { restoreFixture } = require("./fixtures/packed-portability");
 const { checkPackedOwnerState } = require("./fixtures/packed-owner-state");
 const { checkAuthoringWalkthrough } = require("./fixtures/packed-authoring");
+const { checkEditorOnFirstBoot, checkEditorAfterRestart } = require("./fixtures/packed-editor");
 const distribution = path.resolve(process.argv[2] || path.join(__dirname, "../.."));
 const cli = path.join(distribution, "bin/agent.js");
 const linkedCli = process.argv[3] && path.resolve(process.argv[3]);
@@ -36,7 +37,7 @@ async function main() {
     const workspace = path.join(root, "workspace");
     fs.mkdirSync(workspace);
     fs.mkdirSync(store, { mode: 0o700 });
-    let savedNote, projectTasks;
+    let savedNote, projectTasks, savedEdit;
     try {
         const env = {
             AGENT_ENV_FILE: "none", WORKSPACE_ROOT: workspace, HOME: root,
@@ -151,6 +152,7 @@ async function main() {
                     assert.equal(created.status, 201, createdText);
                     const location = JSON.parse(createdText).project.rootPath;
                     assert.equal(path.resolve(location), path.resolve(root, "projects", project.folder, "files"));
+                    savedEdit = await checkEditorOnFirstBoot({ base, location, projectId: project.id, headers, reader: { authorization: `Bearer ${scoped}` }, distribution });
                     const projectCard = path.join(root, "project-card.json");
                     fs.writeFileSync(projectCard, JSON.stringify({ ...card, scope: { kind: "project", id: project.id } }));
                     const { taskId: local } = catalog("queue-validation", projectCard, "--hold-for-review", "true");
@@ -171,6 +173,7 @@ async function main() {
                     }) + "\n");
                 } else {
                     const reader = { authorization: `Bearer ${scoped}` };
+                    await checkEditorAfterRestart({ base, projectId: project.id, headers, reader, expected: savedEdit });
                     const own = await fetch(`${base}/api/projects/${project.id}/desktop-summary`, { headers: reader, signal: AbortSignal.timeout(5000) });
                     assert.equal(own.status, 200);
                     assert.equal((await own.json()).project_id, project.id);
