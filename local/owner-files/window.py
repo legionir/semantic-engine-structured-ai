@@ -89,6 +89,8 @@ class Window:
         self.button(self.search_bar, 'Search', self.search)
         self.button(self.search_bar, 'Clear search', self.refresh)
 
+        self.transfers.add_controls(pad)
+
         body = gtk.Box(spacing=14)
         pad.pack_start(body, True, True, 0)
         scroll = gtk.ScrolledWindow(shadow_type=gtk.ShadowType.IN)
@@ -162,8 +164,10 @@ class Window:
         if not hasattr(self, 'folder_buttons'):
             return
         selected = self.tree.get_selection().get_selected()[1] is not None
+        can_transfer = self.folder is not None and not self.search_mode and not self.busy
         for button in self.selected_buttons:
-            button.set_sensitive(self.folder is not None and selected and not self.search_mode and not self.busy)
+            button.set_sensitive(can_transfer and selected)
+        self.transfers.update_controls(can_transfer, selected)
         for button in self.folder_buttons:
             button.set_sensitive(self.folder is not None and not self.busy)
         self.search_bar.set_sensitive(self.folder is not None and not self.busy)
@@ -189,7 +193,7 @@ class Window:
             self.address.grab_focus()
             self.address.select_region(0, -1)
             return True
-        return False
+        return self.transfers.on_key(event)
 
     def open(self, path, history_cursor=None):
         with ExitStack() as pending:
