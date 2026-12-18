@@ -304,6 +304,52 @@ test("Console editor conflict review cannot replace a second revision under the 
     assert.ok(!fs.existsSync(file));
 });
 
+test("large folder enumeration stops at one lookahead and closes its directory handle", async ({ roots }) => {
+    const { FileManager } = require("../../web/server/console/file-manager");
+    const root = fs.mkdtempSync(path.join(roots[0], "bounded listing café-"));
+    for (let index = 0; index < 200; index++) fs.writeFileSync(path.join(root, `row-${index}.txt`), "fixture");
+    const opendir = fs.promises.opendir;
+    const lstat = fs.promises.lstat;
+    let read = 0, checked = 0, released = 0, fail = false;
+    fs.promises.opendir = async function (target, ...args) {
+        const directory = await opendir.call(this, target, ...args);
+        return { async *[Symbol.asyncIterator]() {
+            try { for await (const entry of directory) { read++; yield entry; } }
+            finally { released++; }
+        } };
+    };
+    fs.promises.lstat = function (target, ...args) {
+        if (path.dirname(target) === root) {
+            checked++;
+            if (fail) return Promise.reject(Object.assign(new Error("disposable metadata failure"), { code: "EACCES" }));
+        }
+        return lstat.call(this, target, ...args);
+    };
+    try {
+        const files = new FileManager({ root, listMax: () => 5 });
+        for (const options of [{}, { copyProject: first }, { deleteProject: first }]) {
+            read = 0; checked = 0; released = 0;
+            const listed = await files.list(".", options);
+            assert.equal(listed.entries.length, 5);
+            assert.equal(listed.truncated, true);
+            assert.deepEqual([read, checked, released], [6, 5, 1]);
+            if (options.copyProject) assert.ok(listed.entries.every(row => /^[a-f0-9]{64}$/.test(row.revision)));
+            if (options.deleteProject) assert.ok(listed.entries.every(row => /^[a-f0-9]{64}$/.test(row.deletionRevision)));
+        }
+        read = 0; checked = 0; released = 0;
+        const exact = await new FileManager({ root, listMax: () => 200 }).list(".");
+        assert.equal(exact.entries.length, 200);
+        assert.equal(exact.truncated, false);
+        assert.deepEqual([read, checked, released], [200, 200, 1]);
+        read = 0; checked = 0; released = 0; fail = true;
+        await assert.rejects(files.list("."), { status: 403 });
+        assert.deepEqual([read, checked, released], [1, 1, 1]);
+    } finally {
+        fs.promises.opendir = opendir;
+        fs.promises.lstat = lstat;
+    }
+});
+
 test("a tagged widget read cannot override the normal private-network refusal", async ({ call }) => {
     let connections = 0;
     const destination = http.createServer((_request, res) => {

@@ -114,10 +114,10 @@ class FileManager {
         try {
             const stats = await fs.promises.stat(target);
             if (!stats.isDirectory()) throw failure(400, `Not a directory: ${this.relative(target)}`);
-            const names = await fs.promises.readdir(target);
-            const entries = [];
-            const listMax = this.listMax();
-            for (const name of names.slice(0, listMax)) {
+            const entries = [], listMax = this.listMax();
+            let seen = 0;
+            for await (const { name } of await fs.promises.opendir(target)) {
+                if (seen++ >= listMax) break; // One lookahead reports truncation without collecting every name.
                 const child = path.join(target, name);
                 /* removed while listing: nothing to describe */
                 const lstats = await fs.promises.lstat(child, { bigint: Boolean(copyProject) || deleteProject !== undefined, throwIfNoEntry: false });
@@ -137,7 +137,7 @@ class FileManager {
                 root: this.root,
                 path: here,
                 parent: here === "." ? null : posix(path.dirname(here)),
-                truncated: names.length > listMax,
+                truncated: seen > listMax,
                 entries
             };
         } catch (error) {
