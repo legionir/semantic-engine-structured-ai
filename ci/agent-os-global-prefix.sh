@@ -2,8 +2,8 @@
 # Linux fixture only: install the current private tarball into a disposable
 # prefix. npm may read existing public dependencies, with hooks disabled.
 set -euo pipefail
-if [[ $(uname -s) != Linux || $# != 1 || $1 != --public-registry-deps ]]; then
-    printf '%s\n' 'Usage on Linux: bash ci/agent-os-global-prefix.sh --public-registry-deps' >&2
+if [[ $(uname -s) != Linux || $# -lt 1 || $# -gt 2 || $1 != --public-registry-deps || ($# -eq 2 && $2 != --private-candidate) ]]; then
+    printf '%s\n' 'Usage on Linux: bash ci/agent-os-global-prefix.sh --public-registry-deps [--private-candidate]' >&2
     exit 2
 fi
 cd "$(dirname -- "$0")/.."
@@ -18,8 +18,19 @@ fixture_npm() {
         --userconfig "$fixture/user.npmrc" --globalconfig "$fixture/global.npmrc" \
         --cache "$fixture/cache" --no-audit --no-fund --no-update-notifier
 }
-fixture_npm pack . --offline --ignore-scripts --pack-destination "$fixture/pack" --json > "$fixture/inventory.json"
-node ci/agent-os-pack-review.js "$fixture/inventory.json" --verify-preview
+package_root="$source_root"
+review=--verify-preview
+if [[ $# -eq 2 ]]; then
+    if [[ -n $(git status --porcelain) ]]; then
+        printf '%s\n' 'The private candidate requires a clean checkout.' >&2
+        exit 1
+    fi
+    package_root=$(node ci/agent-os-pack-candidate.js "$source_root" "$fixture")
+    review=--verify-private-candidate
+fi
+(cd "$package_root" && fixture_npm pack . --offline --ignore-scripts --pack-destination "$fixture/pack" --json) > "$fixture/inventory.json"
+node ci/agent-os-pack-review.js "$fixture/inventory.json" "$review"
+cmp "$source_root/package.json" "$package_root/package.json"
 archive=$(node -e '
     const item = require(process.argv[1])[0];
     if (item?.name !== "structured-ai" || !/^[a-z0-9][a-z0-9._-]+\.tgz$/.test(item.filename) || !require("./package.json").private) process.exit(1);

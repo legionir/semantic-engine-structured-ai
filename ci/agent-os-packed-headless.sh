@@ -1,17 +1,34 @@
 #!/usr/bin/env bash
 # Local Linux acceptance for the packed file payload, not npm install -g or publish.
+# With --private-candidate, pack a temporary allowlisted runtime tree from Git.
 # Requires dependencies to be cached already. All writes are to a private fixture.
 set -euo pipefail
 cd "$(dirname -- "$0")/.."
 source_root="$PWD"
+if [[ $# -gt 1 || ($# -eq 1 && $1 != --private-candidate) ]]; then
+    printf '%s\n' 'Usage: bash ci/agent-os-packed-headless.sh [--private-candidate]' >&2
+    exit 2
+fi
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/agent os packed headless.XXXXXXXX")
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir "$fixture/archive" "$fixture/extract"
-npm pack . --offline --ignore-scripts --pack-destination "$fixture/archive" --json > "$fixture/manifest.json"
-if ! node ci/agent-os-pack-review.js "$fixture/manifest.json" --verify-preview > "$fixture/pack-review.json"; then
+package_root="$source_root"
+review=--verify-preview
+if [[ $# -eq 1 ]]; then
+    if [[ -n $(git status --porcelain) ]]; then
+        printf '%s\n' 'The private candidate requires a clean checkout.' >&2
+        exit 1
+    fi
+    package_root=$(node ci/agent-os-pack-candidate.js "$source_root" "$fixture")
+    review=--verify-private-candidate
+fi
+cmp "$source_root/package.json" "$package_root/package.json"
+(cd "$package_root" && npm pack . --offline --ignore-scripts --pack-destination "$fixture/archive" --json) > "$fixture/manifest.json"
+if ! node ci/agent-os-pack-review.js "$fixture/manifest.json" "$review" > "$fixture/pack-review.json"; then
     cat "$fixture/pack-review.json"
     exit 1
 fi
+if [[ $review == --verify-private-candidate ]]; then cat "$fixture/pack-review.json"; fi
 archive_name=$(node -e 'const m = require(process.argv[1]); const f = m[0]?.filename; if (m.length !== 1 || !/^[a-z0-9][a-z0-9._-]+\.tgz$/.test(f)) process.exit(1); process.stdout.write(f)' "$fixture/manifest.json")
 tar -xzf "$fixture/archive/$archive_name" -C "$fixture/extract"
 extracted="$fixture/extract/package"
