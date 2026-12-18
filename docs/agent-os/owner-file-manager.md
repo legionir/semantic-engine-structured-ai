@@ -14,7 +14,7 @@ Requires Python 3.10+, system GTK 3 with Python GObject bindings, and an ordinar
 
 To add an optional per-user Applications menu entry from a stable owner-controlled copy, run `python3 -I local/owner-files/register.py --install-local-launcher`. Use `--remove-local-launcher` from that same copy before moving or deleting it. Registration refuses an occupied entry, does not launch anything, and adds no URL handler or file association. A standalone private archive can contain just the files in `local/owner-files`, with no Node Core or repository required.
 
-The app does not start a server, accept a remote request, execute programs or send file contents anywhere. Folder paths still have the behavior of the OS mount they point to. Select a folder by absolute path. The window starts without opening your home, system files or any project; it writes no recent-path history or app configuration.
+The app does not start a server, accept a remote request, execute programs or send file contents anywhere. Folder paths still have the behavior of the OS mount they point to. Select a folder by absolute path. The window starts without opening your home, system files or any project. **Back** and **Forward** visit the last 40 folders only in this window’s memory and never persist them. A changed folder at the same path is refused until you explicitly open that path again. Use **Ctrl+L** to select the address. The app writes no browsing history or app configuration.
 
 ## Available operations
 

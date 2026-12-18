@@ -48,6 +48,8 @@ class Window:
         self.folder = None
         self.path = None
         self.search_mode = False
+        self.history = []
+        self.cursor = -1
         self.busy = False
         self.selection = ExitStack()
         self.window = gtk.Window(title='Agent OS | Owner File Manager')
@@ -55,6 +57,7 @@ class Window:
         self.transfers = transfers(self, visible)
         self.window.set_default_size(980, 645)
         self.window.connect('delete-event', self.close)
+        self.window.connect('key-press-event', self.on_key)
         self.window.connect('destroy', lambda _window: gtk.main_quit())
         pad = gtk.Box(orientation=gtk.Orientation.VERTICAL, spacing=10, margin=16)
         self.window.add(pad)
@@ -67,6 +70,10 @@ class Window:
         pad.pack_start(subtitle, False, False, 0)
         self.bar = gtk.Box(spacing=8)
         pad.pack_start(self.bar, False, False, 0)
+        self.back_button = self.button(self.bar, 'Back', lambda: self.history_step(-1))
+        self.forward_button = self.button(self.bar, 'Forward', lambda: self.history_step(1))
+        self.back_button.set_tooltip_text('Open the previous folder from this window')
+        self.forward_button.set_tooltip_text('Open the next folder from this window')
         self.address = gtk.Entry(placeholder_text='Enter an absolute folder path')
         self.address.connect('activate', self.guard(lambda: self.open(self.address.get_text())))
         self.bar.pack_start(self.address, True, True, 0)
@@ -162,6 +169,8 @@ class Window:
         self.search_bar.set_sensitive(self.folder is not None and not self.busy)
         self.bar.set_sensitive(not self.busy)
         self.up_button.set_sensitive(self.path not in (None, '/') and not self.busy)
+        self.back_button.set_sensitive(self.cursor > 0 and not self.busy)
+        self.forward_button.set_sensitive(0 <= self.cursor < len(self.history) - 1 and not self.busy)
         self.tree.set_sensitive(not self.busy)
 
     def verify(self, parent=None, path=None):
@@ -174,16 +183,42 @@ class Window:
                 raise ValueError('That folder changed. Open it again before continuing.')
         return opened
 
-    def open(self, path):
+    def on_key(self, _window, event):
+        from gi.repository import Gdk
+        if not self.busy and event.keyval in (Gdk.KEY_l, Gdk.KEY_L) and event.state & Gdk.ModifierType.CONTROL_MASK:
+            self.address.grab_focus()
+            self.address.select_region(0, -1)
+            return True
+        return False
+
+    def open(self, path, history_cursor=None):
         with ExitStack() as pending:
             folder = pending.enter_context(self.s.folder(path))
+            identity = self.s.node_id(os.fstat(folder))
+            if history_cursor is not None and self.history[history_cursor][1] != identity:
+                raise ValueError('The folder in history changed. Enter its path explicitly to open the new folder.')
             names, extra = self.s.entries(folder)
             self.selection.close()
             self.selection = pending.pop_all()
             self.folder = folder
             self.path = '/' + '/'.join(part for part in path.split('/') if part)
+        if history_cursor is None:
+            visit = (self.path, identity)
+            if self.cursor < 0 or self.history[self.cursor] != visit:
+                self.history = (self.history[:self.cursor + 1] + [visit])[-40:]
+                self.cursor = len(self.history) - 1
+        else:
+            self.cursor = history_cursor
         self.address.set_text(visible(self.path))
         self.populate(names, extra)
+
+    def history_step(self, delta):
+        target = self.cursor + delta
+        if 0 <= target < len(self.history):
+            try:
+                self.open(self.history[target][0], target)
+            except FileNotFoundError:
+                raise ValueError('That folder is no longer available. The current folder is unchanged.') from None
 
     def populate(self, names, extra):
         self.search_mode = False
