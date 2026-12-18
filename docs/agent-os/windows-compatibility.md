@@ -1,0 +1,37 @@
+# Windows preview evidence and verification
+
+This matrix is for the **private preview**, not a Windows support announcement. The candidate's current Node-based test result is bounded to the exact SHA below. The local process fixture prepares the next check without adding a workflow, service, runtime permission, or dependency.
+
+| Capability | Windows label | Evidence or remaining check |
+| --- | --- | --- |
+| Locked Node 22 install and selected tests | Limited | Windows Server 2025 x64 (build 10.0.26100.0), Node v22.24.0 and npm 10.9.9, passed the three reviewed documentation/lifecycle-schema/output normalization files for `167835b35371413020a7d86cf9ae3bf32c6ba3ac` in [run 50195580211](https://github.com/legionir/semantic-engine-structured-ai/actions/runs/50195580211). That was a repository dependency install with scripts and optional native dependencies omitted, not a global install or service setup. |
+| Console foreground start, loopback health and restart | Limited | Not yet measured on Windows. The fixed fixture exercises the existing Node entry point and checks the same private store after process restart. |
+| Trusted manifest Worker start/stop/restart, crash recovery, and Unicode paths | Limited | Not yet measured on Windows. The fixture checks real subprocesses and durable queue state under paths with spaces, accented and non-Latin characters. It uses a fixture clock to make the two crash boundaries and lease/backoff deterministic. |
+| Windows interactive shutdown / service manager / unattended restart after reboot | Unsupported | No shipped or verified Windows service integration. The fixture only verifies forced termination of owned Windows processes; Node's programmatic stop is not a Windows console Ctrl+C or a service-control test. |
+| Executable app sandbox / hard host resource quotas | Unsupported | No executable app runtime or verified Windows isolation. The manifest validator uses one fixed trusted child and validates data only. IPC, reduced environment and V8 limits do not make it a sandbox. |
+| Optional native terminal and global package installation | Limited | Unverified by the selected run and excluded from the process fixture. Do not use the result to advertise terminal or global install support. |
+
+## Fixed verification on a disposable Windows VM
+
+Use a dedicated least-privilege test account and a local NTFS volume. Start from a clean private checkout of the **exact candidate under review** with Git and Node 22 already installed. Do not use a production machine, mapped drive, real credentials or real project data. Restrict egress to the documented public registry during the locked install, then block external egress while allowing localhost for the process fixture; the script does not configure host networking or claim an isolation boundary.
+
+From that checkout in PowerShell, substitute the independently verified full SHA. Run each command only if the preceding command succeeded. Use the OS-provided npm command shim rather than changing execution policy. Keep the report outside the checkout so the clean-worktree check can verify what ran.
+
+```powershell
+$expected = '<full candidate SHA>'
+if ((git rev-parse HEAD).Trim() -cne $expected) { throw 'Wrong checkout' }
+node --version
+npm.cmd --version
+npm.cmd ci --registry=https://registry.npmjs.org/ --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+if ($LASTEXITCODE) { throw 'Locked install failed' }
+# After the install, block external egress and keep localhost available.
+$report = Join-Path $env:TEMP 'agent-os-windows-platform-smoke.json'
+node ci/agent-os-platform-smoke.js $expected | Tee-Object -FilePath $report
+if ($LASTEXITCODE) { throw 'Platform fixture failed' }
+```
+
+The standalone fixture starts the shipped Core against loopback only. While it stays available, it starts and stops the existing CLI Worker, confirms Core does not take over the stopped Worker's queue, restarts the Worker, and checks that completed tasks do not replay through Core restart. It stops its own fixture controller separately after durable claim and after genuine validator proof, then verifies no early retry, bounded backoff, and recovery of verified proof without replay. It takes no path, target, manifest or executable arguments. It creates and removes its own scratch paths and only controls processes it starts. Retain the install exit status, Node/npm versions and the JSON report together. No pass report is printed if a check fails. Do not rerun on a shared or real store if a fixture fails.
+
+For a separate Linux measurement using the repository's loopback-only namespace, install the same locked dependencies with scripts and native optional dependencies omitted. Then run `bash ci/test-network.sh node ci/agent-os-platform-smoke.js FULL_EXPECTED_SHA` from the clean private checkout. Keep the Linux report separate. Linux uses graceful SIGTERM for idle Worker/Core shutdown and a forced process stop at the two explicit crash boundaries; it cannot prove either Windows console or service controls.
+
+To re-evaluate deployment support, first review the private candidate in the disposable Windows VM. Then verify a proposed service-manager configuration, service identity and data ACLs, explicit start/stop and reboot restart on the intended Windows release. Treat failure or skipped evidence as incomplete, and publish Supported only for the exact capabilities and platform that pass. No production setup or wider CI run is part of these commands.

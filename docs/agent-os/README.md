@@ -145,6 +145,10 @@ A Desktop project has independent sections for tracked Console jobs and **Manife
 
 `bash ci/test-network.sh node ci/agent-os-benchmark.js` runs 16 pure manifest validations against a temporary queue, one child at a time, while a separate loopback Core serves one health request per validation. The report separates an approximately one-second warm idle Core sample (wall time, CPU, RSS), Core under the reference fixture, the queue driver, and the validation child. Validation latency includes claim, child startup, checkpoint, and finalize. Worker CPU covers only validation and hashing. The Worker's recorded RSS is a point sample; on Linux the harness also reads its high-water RSS at the reply and reports the sample count. That high-water mark does not include work after the sample, and missing values are not zero. The report contains no host paths, credentials, or manifest data. See [local measurement scope](performance-baseline.md) for interpretation and release gaps.
 
+### Windows preview compatibility
+
+See the [Windows compatibility matrix and disposable verification procedure](windows-compatibility.md) for the exact tested subset, process fixture and outstanding service checks. The process fixture does not install a service or establish Windows deployment support.
+
 ### Validation
 
 ```sh
