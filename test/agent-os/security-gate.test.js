@@ -9,6 +9,7 @@ const { once } = require("node:events");
 const { createHash } = require("node:crypto");
 const { bootApp } = require("../../ci/visual/harness");
 const { terminalFixture } = require("../../ci/visual/agent-os-terminal");
+const { checkProjectFileCapabilities } = require("./fixtures/project-file-capability-gate");
 const catalog = require("../../agent/os/Catalog");
 const producer = require("../../docs/agent-os/example-service.json");
 const consumer = require("../../docs/agent-os/example-service-card.json");
@@ -80,6 +81,9 @@ test("the existing file preview refuses a disposable sibling outside the selecte
     }
     assert.deepEqual(fs.readFileSync(otherFile), bodyBefore);
 });
+
+test("all Console file capabilities retain the admin and flag gate and archive writes have redacted audit", async ({ call, roots }) =>
+    checkProjectFileCapabilities({ call, expect, project: first, root: roots[0], sibling: roots[1], scoped: limited, admin }));
 
 function replaceFixture(file, content) {
     const stage = `${file}.replacement`;
