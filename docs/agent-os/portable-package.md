@@ -1,6 +1,16 @@
 # One-package backup, local operator preview
 
-This is the first implementation slice of [CREATOR-801](creator-portability-plan.md). It is not a creator account, browser import, executable app backup, or marketplace. It uses the existing private local catalog and the operator's existing filesystem permissions.
+This is the first implementation slice of [CREATOR-801](creator-portability-plan.md). The browser can process files you already hold. The separate operator CLI can explicitly restore a newly disabled catalog entry. Neither verifies creator ownership, restores executable app data, or publishes to a marketplace.
+
+## Package Files window
+
+On Desktop, open **Package Files** and choose a local JSON file. Use a supported static app/widget manifest, a source-free Home text widget definition, or an existing portable backup. The window reads only the file you pick. After reviewing the contents, choose **Prepare** and then **Save** to download the backup or recovered standalone manifest. For a Home text widget file, the restored manifest is a declarative package definition, not a new Home widget. No installed catalog contents are read or changed by this window. You do not need admin rights to process a file you already hold.
+
+Use HTTPS or localhost so the browser can check SHA-256. A failed checksum, damaged JSON, or unsupported app/widget produces no copy. Closing, minimizing, or selecting another file discards the in-memory preview and revokes the prepared download link. The browser does not store a history of these files or upload them to the server.
+
+## Local operator CLI
+
+The CLI uses the existing private local catalog and the operator's existing filesystem permissions.
 
 The v1 artifact contains one source-free declarative text card or packaged text widget. It includes ID, version, name, text, and for widgets the section and order. It includes the declared byte limit when present. It excludes installed state, audit history, other packages, capability/dependency requests, grants, connection fields, detached code and app data. The widget's origin `sourceId` field is not copied; the materialized manifest uses a local `portable` marker. An ID already derived from a widget ID may still identify that widget. Free text is copied verbatim. Inspect it and remove any private material before export or sharing. The checksum detects a changed artifact; it is not a signature or an assertion of authorship.
 

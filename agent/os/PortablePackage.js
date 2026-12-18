@@ -11,40 +11,19 @@ const { staticRole } = require("./CapabilityService");
 const { ContractError, validate } = require("./Contracts");
 const { id: packageSchema, version: versionSchema } = require("./DomainSchemas");
 
-const FORMAT = "agent-os-static-package";
-const MAX_PAYLOAD = 32 * 1024;
-const MAX_BUNDLE = MAX_PAYLOAD + 256;
+const codec = import("../../web/public/shared/portable-package.mjs");
 const packageId = new RegExp(packageSchema.pattern);
 const packageVersion = new RegExp(versionSchema.pattern);
-const keys = (value, allowed) => value && typeof value === "object" && !Array.isArray(value) &&
-    Object.keys(value).length === allowed.length && allowed.every(key => Object.hasOwn(value, key));
 const bad = (code, message) => new ContractError(`OS_PORTABLE_${code}`, message);
 const invalid = () => bad("INVALID", "Not a supported static package backup. No files were imported.");
 const hash = data => createHash("sha256").update(JSON.stringify(data)).digest("hex");
-const kinds = { application: "text-card", widget: "text-widget" };
 
-function manifestFor(payload) {
-    if (!keys(payload, ["schemaVersion", "format", "definition"]) || payload.schemaVersion !== 1 || payload.format !== FORMAT) throw invalid();
-    const value = payload.definition;
-    if (!value || typeof value.type !== "string" || !Object.hasOwn(kinds, value.type)) throw invalid();
-    const widget = value.type === "widget";
-    const fields = ["id", "name", "version", "type", "body", "maxViewBytes"];
-    if (widget) fields.push("section", "order");
-    if (!keys(value, fields) || (widget && !Number.isSafeInteger(value.order))) throw invalid();
-    const kind = kinds[value.type];
-    const view = { kind, body: value.body };
-    // `sourceId` exists only to fit the existing renderer schema. It is not
-    // a source connection, local widget ID or mapping to the original store.
-    if (widget) Object.assign(view, { section: value.section, order: value.order, sourceId: "portable" });
-    const manifest = { schemaVersion: 1, id: value.id, name: value.name, version: value.version, type: value.type,
-        scope: { kind: "system" }, sdkVersion: 1, runtime: { kind: "declarative", entry: kind },
-        capabilities: [], dependencies: [], lifecycle: { mode: "operator-managed", autoStart: false }, view };
-    if (value.maxViewBytes !== null) manifest.resources = { maxViewBytes: value.maxViewBytes };
-    try { return validate("manifest", manifest); }
-    catch (error) { if (error instanceof ContractError) throw invalid(); throw error; }
+function manifestFor(format, payload) {
+    try { return validate("manifest", format.toManifest(payload)); }
+    catch (error) { if (error instanceof ContractError || error instanceof format.PackageFormatError) throw invalid(); throw error; }
 }
 
-function selected(root, id, version) {
+function selected(format, root, id, version) {
     if (typeof id !== "string" || id.length > packageSchema.maxLength || !packageId.test(id) ||
         typeof version !== "string" || !packageVersion.test(version)) {
         throw bad("SELECTION", "Supply one registered system package ID and its exact version.");
@@ -56,26 +35,24 @@ function selected(root, id, version) {
     if (!["text-card", "text-widget"].includes(staticRole(manifest))) {
         throw bad("UNSUPPORTED", "Only source-free text card apps and text widgets with no capability or dependency declarations are portable.");
     }
-    const definition = { id, name: manifest.name, version, type: manifest.type, body: manifest.view.body,
-        maxViewBytes: manifest.resources?.maxViewBytes ?? null };
-    if (manifest.type === "widget") Object.assign(definition, { section: manifest.view.section, order: manifest.view.order });
-    const payload = { schemaVersion: 1, format: FORMAT, definition };
-    manifestFor(payload);
+    let payload;
+    try { payload = format.fromManifest(manifest); }
+    catch (error) { if (error instanceof format.PackageFormatError) throw invalid(); throw error; }
+    manifestFor(format, payload);
     return payload;
 }
 
-function verified(file, { staged = false } = {}) {
+function verified(format, file, { staged = false } = {}) {
     if (typeof file !== "string" || (!staged && !file.endsWith(".agent-os-package.json"))) throw invalid();
     let envelope;
-    try { envelope = readEnvelope(file, MAX_BUNDLE); }
+    try { envelope = readEnvelope(file, format.MAX_BUNDLE); }
     catch (error) { if (error.code === "OS_BACKUP_INVALID") throw invalid(); throw error; }
     const { payload, checksum } = envelope;
-    if (Buffer.byteLength(JSON.stringify(payload)) > MAX_PAYLOAD) throw invalid();
-    return { payload, checksum, manifest: manifestFor(payload) };
+    return { payload, checksum, manifest: manifestFor(format, payload) };
 }
 
 function preview(payload, checksum) {
-    return { schemaVersion: 1, format: FORMAT, sha256: checksum, definition: payload.definition,
+    return { schemaVersion: 1, format: payload.format, sha256: checksum, definition: payload.definition,
         includes: "Only the displayed package definition. Text is copied verbatim, so review it for private material.",
         excludes: "No structured credential fields, grants, installed state, source connections, app data, or other packages. A package ID is retained; the widget’s source ID field is omitted.",
         activation: "none" };
@@ -109,28 +86,29 @@ function blockedOutput(error) {
     throw error;
 }
 
-function previewExport(root, id, version) {
-    const payload = selected(root, id, version);
+async function previewExport(root, id, version) {
+    const payload = selected(await codec, root, id, version);
     return preview(payload, hash(payload));
 }
 
-function exportPackage(root, id, version, file, expected) {
-    const payload = selected(root, id, version);
+async function exportPackage(root, id, version, file, expected) {
+    const format = await codec;
+    const payload = selected(format, root, id, version);
     const digest = hash(payload);
     checkReview(expected, digest);
     checkDestination(file, ".agent-os-package.json");
-    try { publishBackup(file, payload, MAX_PAYLOAD, staged => verified(staged, { staged: true })); }
+    try { publishBackup(file, payload, format.MAX_PAYLOAD, staged => verified(format, staged, { staged: true })); }
     catch (error) { blockedOutput(error); }
     return { packageId: id, version, sha256: digest, exportedFile: file, activation: "none" };
 }
 
-function inspectPackage(file) {
-    const { payload, checksum } = verified(file);
+async function inspectPackage(file) {
+    const { payload, checksum } = verified(await codec, file);
     return preview(payload, checksum);
 }
 
-function restoreManifest(file, target, expected) {
-    const { manifest, checksum } = verified(file);
+async function restoreManifest(file, target, expected) {
+    const { manifest, checksum } = verified(await codec, file);
     checkReview(expected, checksum);
     const parent = checkDestination(target, ".agent-os-manifest.json");
     const staging = fs.mkdtempSync(path.join(parent, ".agent-os-portable-"));
@@ -155,8 +133,8 @@ function catalogDirectory(directory, allowEmpty = false) {
     return { actual, info, state: read(actual) };
 }
 
-function verifiedDestination(file, directory) {
-    const artifact = verified(file);
+function verifiedDestination(format, file, directory) {
+    const artifact = verified(format, file);
     const { actual, info, state } = catalogDirectory(directory, true);
     if (state.packages.some(item => manifestKey(item.active) === manifestKey(artifact.manifest))) {
         throw bad("OCCUPIED", "This system package ID is already registered. Nothing was replaced.");
@@ -165,13 +143,13 @@ function verifiedDestination(file, directory) {
         device: String(info.dev), directoryIdentity: String(info.ino), artifactSha256: artifact.checksum }) };
 }
 
-function previewRestore(file, directory) {
-    const { payload, checksum, actual, reviewSha256 } = verifiedDestination(file, directory);
+async function previewRestore(file, directory) {
+    const { payload, checksum, actual, reviewSha256 } = verifiedDestination(await codec, file, directory);
     return { ...preview(payload, checksum), destination: actual, reviewSha256, restoreAs: "disabled" };
 }
 
-function restoreDisabled(file, directory, expected) {
-    const { manifest, checksum, actual, reviewSha256 } = verifiedDestination(file, directory);
+async function restoreDisabled(file, directory, expected) {
+    const { manifest, checksum, actual, reviewSha256 } = verifiedDestination(await codec, file, directory);
     checkReview(expected, reviewSha256);
     const result = restoreInactiveStatic(actual, manifest, { actor: "local-operator", correlationId: randomUUID() });
     return { packageId: manifest.id, version: manifest.version, sha256: checksum, destination: actual, activation: result };

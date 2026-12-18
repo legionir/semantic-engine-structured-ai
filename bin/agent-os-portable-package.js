@@ -12,7 +12,7 @@ const usage = `Usage: node bin/agent-os-portable-package.js
   preview-restore INPUT.agent-os-package.json CATALOG_DIR
   restore-disabled INPUT.agent-os-package.json CATALOG_DIR --expect-review REVIEW_CHECKSUM`;
 
-function main([operation, ...args]) {
+async function main([operation, ...args]) {
     const [one, two, three, four, five, six] = args;
     if (operation === "preview-export" && args.length === 3) return portable.previewExport(path.resolve(one), two, three);
     if (operation === "export" && args.length === 6 && five === "--expect-sha256") {
@@ -29,8 +29,7 @@ function main([operation, ...args]) {
     throw new Error(usage);
 }
 
-try { console.log(JSON.stringify(main(process.argv.slice(2)), null, 2)); }
-catch (error) {
+main(process.argv.slice(2)).then(result => console.log(JSON.stringify(result, null, 2))).catch(error => {
     console.error(`${error.code || "OS_PORTABLE_ERROR"}: ${error.message}`);
     process.exitCode = 1;
-}
+});

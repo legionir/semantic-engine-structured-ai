@@ -164,3 +164,13 @@
 .os-file-manager-app-data pre { overflow-wrap: anywhere; white-space: pre-wrap; padding: var(--sp-2); background: var(--s-bg); color: var(--s-text); }
 .os-file-manager-app-data section > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .os-file-manager-app-data section a { display: inline-block; min-height: 44px; align-content: center; }
+
+.os-package-files > label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.os-package-files input { min-height: 44px; max-width: 100%; padding-block: var(--sp-2); }
+.os-package-files pre { padding: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--s-bg); color: var(--s-text); }
+.os-package-files section > a:not([hidden]) { display: inline-block; align-content: center; min-height: 44px; }
+
+.os-package-files input::file-selector-button { min-height: 44px; color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); padding-inline: var(--sp-2); margin-inline-end: var(--sp-2); }
+.os-package-files > p:first-child { margin-block-start: 0; }
+.os-package-files section > details { margin-block: var(--sp-2); }
+.os-package-files section > details > summary { min-height: 32px; cursor: pointer; }

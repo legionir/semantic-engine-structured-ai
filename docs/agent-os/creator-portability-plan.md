@@ -4,7 +4,7 @@ This addendum extends the submitted implementation plan. It does not change the 
 
 | ID | Priority | Depends on | Status |
 | --- | --- | --- | --- |
-| CREATOR-801 | P1, first | APP-301 and APP-302 for declarative packages; APP-304, APP-306 and scoped storage before executable artifacts or app-owned data | Partial: [local operator preview](portable-package.md). Creator-owned browser workflow is open. |
+| CREATOR-801 | P1, first | APP-301 and APP-302 for declarative packages; APP-304, APP-306 and scoped storage before executable artifacts or app-owned data | Partial: [browser file-only and local operator workflows](portable-package.md). Selecting verified creator-owned installed items is open. |
 | CREATOR-802 | P2, after CREATOR-801 | The portable artifact contract, authenticated creator ownership, and an approved destination and publication policy | Open |
 
 ## CREATOR-801: Export and restore one app or widget
@@ -20,3 +20,9 @@ This addendum extends the submitted implementation plan. It does not change the 
 - Show the exact package, version, audience, and destination before an explicit, authorized publication action. Separate marketplace review/quarantine, published visibility, version updates, and withdrawal from local export and installation. Unlisted/private and discoverable states must not be confused.
 - A published artifact never conveys local permission, access tokens, credentials or installation grants. Installation remains an independent review and acceptance step. Do not auto-run packages from the marketplace.
 - Verify with synthetic artifacts and an isolated unpublished registry. Live ownership, moderation, reporting and withdrawal policy, and actual distribution service configuration require separate evidence and authorization. No artifact is published or deployed to verify this addendum.
+
+## Creator identity is a release requirement
+
+Existing Console credentials authorize administration or a project scope. They do not name a stable creator, and a package does not own itself. A password-only single-owner installation is not a multi-user identity provider. Do not derive ownership from a token string, project permission, package ID, local file, manifest author field, or who currently has an admin tab open.
+
+The installed-item feature needs a verified principal supplied by the deployment's identity boundary and an explicit ownership record written by the server when a creator creates an item. An import creates a new private item under the verified destination creator; it does not inherit the source subject or permissions. Legacy items without proven ownership stay unassigned until explicitly assigned by the authorized operator. Authorize the record before inspecting or returning its contents, and keep denied/missing behavior from disclosing another creator's inventory. Tests must cover two real isolated creator principals, session expiry, reassignment and resubmission races. Marketplace drafts can depend on those same records; a submitted artifact or its checksum is never proof of ownership.
