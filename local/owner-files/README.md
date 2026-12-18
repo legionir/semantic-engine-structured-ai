@@ -1,0 +1,25 @@
+# Agent OS Owner File Manager for Linux
+
+This standalone preview uses your signed-in Linux desktop and OS permissions. It does not run a server, save browsing history, or grant Agent OS, a browser or an App access to your host files. It needs Python 3.10 or newer, GTK 3 and the Python GObject bindings. Use a regular account in a local graphical desktop session, never `sudo` or SSH.
+
+From the unpacked folder, open it directly:
+
+```sh
+python3 -I window.py --enable-owner-files
+```
+
+Or explicitly add **Agent OS Owner File Manager** to your own Applications menu:
+
+```sh
+python3 -I register.py --install-local-launcher
+```
+
+Keep the unpacked folder in a stable directory that you own. The registration writes one launcher under your per-user XDG applications folder and refuses to replace an existing launcher with the same ID. It does not launch the app, start a service, set file associations, add a URL handler or register an Agent OS App Package.
+
+Before moving or removing the unpacked folder, remove that exact launcher from the same copy:
+
+```sh
+python3 -I register.py --remove-local-launcher
+```
+
+Open an absolute folder path to browse. Create or edit UTF-8 text, copy, rename, move or put files in recoverable Trash. The window asks before replacement or moving an original to Trash. Copies publish only after they finish. Cross-filesystem file moves copy first and let you review whether to move the original to Trash. The preview does not follow links or write in folders other accounts can modify. There is no permanent-delete action, Windows support, or network upload/download in this companion; the existing project Console remains separate.
