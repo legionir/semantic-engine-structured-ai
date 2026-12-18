@@ -7,8 +7,16 @@ const { sha256, listedFileRevision, readReviewedCopy } = require("./reviewed-fil
 const { looksBinary } = require("./file-manager");
 
 const failure = (status, message, extra) => Object.assign(new Error(message), { status, ...extra });
-const conflict = entry => failure(409, "The opened file changed on disk. Reload or review the current file before replacing it.",
-    entry?.editRevision ? { currentEditRevision: entry.editRevision, current_mtime_ms: entry.mtime_ms } : {});
+const excerptLimit = 2048;
+function conflict(entry) {
+    let review;
+    if (entry?.editRevision) {
+        const text = entry.content.slice(0, excerptLimit).replace(/[\ud800-\udbff]$/, "");
+        review = { currentEditRevision: entry.editRevision, current_mtime_ms: entry.mtime_ms,
+            currentTextExcerpt: { text, truncated: text.length < entry.content.length } };
+    }
+    return failure(409, "The opened file changed on disk. Reload or review the current file before replacing it.", review);
+}
 const readRevision = (project, files, target, info) => listedFileRevision(project, files.root, files.relative(target), info);
 const editorRevision = (project, files, target, info, data) => sha256(JSON.stringify(["console-editor-v1", readRevision(project, files, target, info), sha256(data)]));
 

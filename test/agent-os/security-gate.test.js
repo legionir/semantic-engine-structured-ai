@@ -267,6 +267,7 @@ test("Console editor conflict review cannot replace a second revision under the 
     replaceFixture(file, "bravo\r\n");
     const firstReview = await expect(write(first, opened.editRevision), 409);
     assert.notEqual(firstReview.currentEditRevision, opened.editRevision);
+    assert.deepEqual(firstReview.currentTextExcerpt, { text: "bravo\r\n", truncated: false });
     replaceFixture(file, "delta\r\n");
     const secondReview = await expect(write(first, firstReview.currentEditRevision), 409);
     assert.notEqual(secondReview.currentEditRevision, firstReview.currentEditRevision);
@@ -288,9 +289,14 @@ test("Console editor conflict review cannot replace a second revision under the 
     assert.equal(saved.entry.editRevision, (await expect(read(first), 200)).editRevision);
     assert.deepEqual(fs.readFileSync(file), Buffer.from("\uFEFFmine\r\n"));
     assert.equal(fs.readFileSync(sibling, "utf8"), "other\r\n");
+    const boundary = "x".repeat(2047);
+    fs.writeFileSync(file, `${boundary}🙂trailing fixture`);
+    const bounded = await expect(write(first, saved.entry.editRevision), 409);
+    assert.deepEqual(bounded.currentTextExcerpt, { text: boundary, truncated: true });
     fs.writeFileSync(file, Buffer.from([0, 129, 0]));
     const binary = await expect(write(first, saved.entry.editRevision), 409);
     assert.equal(binary.currentEditRevision, undefined);
+    assert.equal(binary.currentTextExcerpt, undefined);
     assert.deepEqual(fs.readFileSync(file), Buffer.from([0, 129, 0]));
     fs.unlinkSync(file);
     const missing = await expect(write(first, saved.entry.editRevision), 409);

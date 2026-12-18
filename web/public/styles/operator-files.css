@@ -131,6 +131,25 @@ button.file-entry-open:hover { background: var(--s-surface-2); transform: none; 
 }
 .files-message { color: var(--s-ok); font-size: 12px; margin: 0; }
 
+.files-editor-conflict-review { display: grid; gap: 12px; margin-top: 12px; }
+.files-editor-conflict-review h3 { margin: 0 0 4px; font-size: var(--fs-sm); }
+.files-editor-conflict-review pre {
+  max-height: 112px;
+  overflow: auto;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-md);
+  background: var(--s-bg);
+  color: var(--s-text);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+.files-editor-conflict-review p { margin: 4px 0 0; font-size: var(--fs-xs); }
+
 .files-textarea {
   flex: 1 1 0;
   min-height: 0;

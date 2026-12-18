@@ -23,6 +23,7 @@ import { openEntryMenu } from "./files-transfer.js";
 import { uploadFiles } from "./files-upload.js";
 import { projectDelete } from "./files-delete.js";
 import { diskText, textFormat } from "./files-text-format.js";
+import { reviewEditorOverwrite } from "./files-editor-review.js";
 
 
 function files() {
@@ -246,9 +247,10 @@ const actions = {
         const key = JSON.stringify([project || "", path]);
         if (writes.has(key)) return false;
         const current = () => files() === target && target.projectId === project && target.open === file && file.path === path;
+        const proposed = diskText(file, draft);
         const write = revision => apiRequest("/api/files/content", {
             method: "PUT",
-            json: scoped({ path, content: diskText(file, draft), expected_edit_revision: revision }, project)
+            json: scoped({ path, content: proposed, expected_edit_revision: revision }, project)
         });
         writes.add(key);
         file.saving = true;
@@ -258,7 +260,7 @@ const actions = {
             let result = await write(editRevision);
             if (!current()) return result.ok;
             if (result.status === 409 && validRevision(result.payload?.currentEditRevision)) {
-                const overwrite = await confirmed(`${path} changed on disk. Save the originally submitted text over it?`, "Overwrite", "danger");
+                const overwrite = await reviewEditorOverwrite(path, project, proposed, result.payload.currentTextExcerpt);
                 if (!current()) return false;
                 if (!overwrite || file.draft !== draft) {
                     file.error = "Not saved: the file changed on disk, or your draft changed during confirmation. Use Save again or Reload from disk.";

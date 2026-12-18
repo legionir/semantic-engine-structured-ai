@@ -494,7 +494,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
     server.on("PUT", "/api/files/content", ({ body }) => {
         const file = disk[body.path];
         if (body.expected_edit_revision !== editorRevision(file.mtime_ms)) return { __status: 409,
-            body: { error: "changed", current_mtime_ms: file.mtime_ms, currentEditRevision: editorRevision(file.mtime_ms) } };
+            body: { error: "changed", current_mtime_ms: file.mtime_ms, currentEditRevision: editorRevision(file.mtime_ms), currentTextExcerpt: { text: file.content, truncated: false } } };
         disk[body.path] = { content: body.content, mtime_ms: file.mtime_ms + 1 };
         return { entry: { name: body.path, path: body.path, type: "file", size: body.content.length, mtime_ms: file.mtime_ms + 1, editRevision: editorRevision(file.mtime_ms + 1) } };
     });
@@ -550,6 +550,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         await settle(10);
         const cancelOverwrite = document.querySelector(".modal.confirm-modal");
         assert.ok(cancelOverwrite, "conflict opened a confirmation modal");
+        assert.deepEqual([...cancelOverwrite.querySelectorAll("pre")].map(node => node.textContent), ["# Demo\nmore\n", "mine\n"]);
         [...cancelOverwrite.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Cancel").dispatch("click");
         await settle(10);
         assert.match(editorModal.querySelector(".files-editor .files-error").textContent, /changed on disk/);

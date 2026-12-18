@@ -8,6 +8,7 @@ async function checkEditor(context, base, id, otherId, link, out, limited) {
     const editor = await context.newPage();
     try {
         await editor.setViewport({ width: 1280, height: 820, deviceScaleFactor: 1 });
+        await editor.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
         const writes = [];
         editor.on("request", request => {
             if (request.method() === "PUT" && new URL(request.url()).pathname === "/api/files/content") writes.push(JSON.parse(request.postData()));
@@ -111,14 +112,26 @@ async function checkTextFormat(page, base, id, otherId, limited, out) {
     await button(".confirm-modal", "Cancel");
     assert.match(await page.$eval(input, node => node.value), /changed safely/);
 
-    fs.writeFileSync(encoded, `${bom}disk update\r\n`);
+    const disk = `${bom}disk update\r\n<sample>Plain text, not markup</sample>\r\n${"Another line in the disk copy.\r\n".repeat(72)}`;
+    fs.writeFileSync(encoded, disk);
     const advanced = new Date(Date.now() + 4000);
     fs.utimesSync(encoded, advanced, advanced);
     await button(modal, "Save");
     await page.waitForFunction(() => document.querySelector(".confirm-modal")?.textContent.includes("changed on disk"));
+    const preview = ".confirm-modal .files-editor-conflict-review";
+    assert.deepEqual(await page.$$eval(`${preview} pre`, nodes => nodes.map(node => node.textContent)), [disk.slice(0, 2048), `${bom}${first}\r\nchanged safely\r\n`]);
+    assert.match(await page.$eval(preview, node => node.innerText), /Only the start is shown.*entire file/);
+    assert.equal(await page.$(`${preview} sample`), null, "The reviewed file remains plain text, never markup");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".confirm-modal")).opacity === "1");
+    if (out) await page.screenshot({ path: path.join(out, "agent-os-editor-confirm-review.png"), captureBeyondViewport: false });
+    await page.setViewport({ width: 360, height: 740, deviceScaleFactor: 1 });
+    assert.equal(await page.$eval(preview, node => node.scrollWidth <= node.clientWidth), true);
+    assert.equal(await page.$eval(".confirm-modal", node => node.scrollWidth <= node.clientWidth), true);
+    if (out) await page.screenshot({ path: path.join(out, "agent-os-editor-confirm-review-phone.png"), captureBeyondViewport: false });
+    await page.setViewport({ width: 1280, height: 820, deviceScaleFactor: 1 });
     await button(".confirm-modal", "Cancel");
     await page.waitForFunction(sel => document.querySelector(`${sel} [role=alert]`)?.textContent.startsWith("Not saved:"), {}, modal);
-    assert.equal(fs.readFileSync(encoded, "utf8"), `${bom}disk update\r\n`);
+    assert.equal(fs.readFileSync(encoded, "utf8"), disk);
     assert.equal(await page.$eval(input, node => node.value), `${first}\nchanged safely\n`);
     if (out) await page.screenshot({ path: path.join(out, "agent-os-editor-kept-draft.png"), captureBeyondViewport: false });
     await button(modal, "Save");

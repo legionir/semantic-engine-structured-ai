@@ -358,7 +358,7 @@ module.exports = async function FileRoutes(shared, request) {
             ...(error.current_mtime_ms !== undefined ? { current_mtime_ms: error.current_mtime_ms } : {}),
             ...(error.exists ? { exists: true } : {}),
             ...(error.uploadRevision ? { uploadRevision: error.uploadRevision } : {}),
-            ...(error.currentEditRevision ? { currentEditRevision: error.currentEditRevision } : {})
+            ...(error.currentEditRevision ? { currentEditRevision: error.currentEditRevision, currentTextExcerpt: error.currentTextExcerpt } : {})
         });
         return true;
     }
