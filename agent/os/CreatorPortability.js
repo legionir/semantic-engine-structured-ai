@@ -4,7 +4,7 @@ const { createHash } = require("node:crypto");
 const { parseEnvelope } = require("./BackupFiles");
 const { ContractError, validate } = require("./Contracts");
 const { creatorReviews } = require("./CreatorReviews");
-const { trustedCreatorIssuer } = require("./CreatorIdentity");
+const { creatorIdentity } = require("./CreatorIdentity");
 const { privateCreatorStore, conflict } = require("./CreatorDraftStore");
 const { id: idSchema, version: versionSchema } = require("./DomainSchemas");
 
@@ -64,8 +64,8 @@ function artifactTarget(format, bytes, targetId) {
 // An opt-in server-side component, not a Console route, catalog installer,
 // token issuer, or marketplace. Its adapter must own configuration and cap
 // request bodies before buffering; clients never supply a store or issuer.
-function creatorPortability({ directory, reviewClock, ...issuerConfig }) {
-    const { authenticate, realm } = trustedCreatorIssuer(issuerConfig);
+function creatorPortability({ directory, reviewClock, identity, ...issuerConfig }) {
+    const { authenticate, checkOwner, realm } = creatorIdentity(identity, issuerConfig);
     const store = privateCreatorStore(directory);
     const prepared = creatorReviews(reviewClock);
     const review = (action, owner, checksum, subject) =>
@@ -78,14 +78,14 @@ function creatorPortability({ directory, reviewClock, ...issuerConfig }) {
         return row;
     }
     function save(format, assertion, owner, payload) {
-        return entry(store.add(owner, payload, item => verifiedPayload(format, item), () => authenticate(assertion)));
+        return entry(store.add(owner, payload, item => verifiedPayload(format, item), () => checkOwner(assertion, owner)));
     }
     return Object.freeze({
         async list(assertion) {
             const format = await codec;
             const owner = authenticate(assertion);
             const drafts = store.list(owner, item => verifiedPayload(format, item));
-            authenticate(assertion);
+            checkOwner(assertion, owner);
             return drafts.map(entry);
         },
         async createDraft(assertion, manifestBytes) {
@@ -98,17 +98,18 @@ function creatorPortability({ directory, reviewClock, ...issuerConfig }) {
             const owner = authenticate(assertion);
             const { payload, revision } = ownDraft(format, owner, id, version);
             const checksum = sha256(payload);
-            authenticate(assertion);
             const binding = review("export", owner, checksum, revision);
-            return { ...preview(payload, checksum, binding, prepared.issue(owner, "export", binding)), destination: "backup-download" };
+            const reviewId = prepared.issue(owner, "export", binding);
+            checkOwner(assertion, owner);
+            return { ...preview(payload, checksum, binding, reviewId), destination: "backup-download" };
         },
         async exportBackup(assertion, id, version, reviewId) {
             const format = await codec;
             const owner = authenticate(assertion);
             const { payload, revision } = ownDraft(format, owner, id, version);
             const checksum = sha256(payload);
-            authenticate(assertion);
             prepared.take(reviewId, owner, "export", review("export", owner, checksum, revision));
+            checkOwner(assertion, owner);
             return Buffer.from(JSON.stringify({ sha256: checksum, payload }) + "\n");
         },
         async previewRestore(assertion, artifactBytes, targetId) {
@@ -116,10 +117,14 @@ function creatorPortability({ directory, reviewClock, ...issuerConfig }) {
             const owner = authenticate(assertion);
             const { payload, checksum, archiveSha256, sourcePackageId } = artifactTarget(format, artifactBytes, targetId);
             const occupied = store.list(owner, item => verifiedPayload(format, item)).some(row => row.payload.definition.id === payload.definition.id);
-            authenticate(assertion);
-            if (occupied) throw conflict();
+            if (occupied) {
+                checkOwner(assertion, owner);
+                throw conflict();
+            }
             const binding = review("restore", owner, archiveSha256, [checksum, payload.definition.id]);
-            return { ...preview(payload, checksum, binding, prepared.issue(owner, "restore", binding)), sourcePackageId, archiveSha256 };
+            const reviewId = prepared.issue(owner, "restore", binding);
+            checkOwner(assertion, owner);
+            return { ...preview(payload, checksum, binding, reviewId), sourcePackageId, archiveSha256 };
         },
         async restoreDraft(assertion, artifactBytes, reviewId, targetId) {
             const format = await codec;

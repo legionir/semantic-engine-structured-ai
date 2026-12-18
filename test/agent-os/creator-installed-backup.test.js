@@ -9,6 +9,7 @@ const { createHash, generateKeyPairSync, randomUUID, sign } = require("node:cryp
 const { test } = require("node:test");
 const { execFileSync, spawn } = require("node:child_process");
 const { once } = require("node:events");
+const { checkCreatorSessions } = require("./fixtures/creator-session-acceptance");
 // The private pack gate can supply the audited extracted/installed tree.
 // Never fall back to checkout files if an explicit distribution is incomplete.
 assert(process.argv.length <= 3, "Choose at most one private audited distribution path.");
@@ -16,7 +17,7 @@ const distribution = fs.realpathSync(process.argv[2] ?? path.join(__dirname, "..
 const component = relative => path.join(distribution, relative);
 const { register, rollback, remove, setEnabled } = require(component("agent/os/Catalog"));
 const { creatorInstalledBackup, privateCatalogStamp } = require(component("agent/os/CreatorInstalledBackup"));
-const { trustedCreatorIssuer } = require(component("agent/os/CreatorIdentity"));
+const { trustedCreatorIssuer, trustedCreatorSession } = require(component("agent/os/CreatorIdentity"));
 const { creatorPortability } = require(component("agent/os/CreatorPortability"));
 const { read } = require(component("agent/os/PlatformStore"));
 const [app, service, widget] = require(component("docs/agent-os/package-manifest-v1-examples.json"));
@@ -129,6 +130,8 @@ test("creator selection lists only assigned current static metadata", linux, asy
     assert.deepEqual(await disabled.list(f.a), []);
     await assert.rejects(disabled.previewExport(f.a, app.id, app.version), code("NOT_FOUND"));
 });
+
+checkCreatorSessions({ linux, fixture, listed, app, widget, actorA, actorB, creatorPortability, creatorInstalledBackup, trustedCreatorSession });
 
 test("lifecycle changes and byte-identical reinstall do not inherit stale assignments", linux, async t => {
     const f = fixture(t);

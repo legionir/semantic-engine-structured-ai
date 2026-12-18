@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { ContractError } = require("./Contracts");
-const { trustedCreatorIssuer } = require("./CreatorIdentity");
+const { creatorIdentity } = require("./CreatorIdentity");
 const { creatorReviews } = require("./CreatorReviews");
 const { creatorAssignmentSnapshot } = require("./CreatorAssignmentSnapshot");
 const { activeLifecycleId, isLifecycleEvent } = require("./EventCatalog");
@@ -54,14 +54,15 @@ function fixtureBindings(bindings, realm, stamp) {
 
 // Unmounted read-only fixture prerequisite. Only trusted composition may set
 // these inputs; this module assigns no creator and has no claim or restore API.
-function creatorInstalledBackup({ directory, bindings, assignment, reviewClock, ...issuerConfig }) {
-    const { authenticate, realm } = trustedCreatorIssuer(issuerConfig);
+function creatorInstalledBackup({ directory, bindings, assignment, reviewClock, identity, ...issuerConfig }) {
+    const { authenticate, checkOwner, realm, assignmentKey } = creatorIdentity(identity, issuerConfig);
     const stamp = privateCatalogStamp(directory);
     if ((bindings === undefined) === (assignment === undefined)) throw new TypeError("Choose one trusted assignment source.");
+    if (assignment !== undefined && assignmentKey === undefined) throw new TypeError("Signed assignment snapshots require the pinned-key creator boundary.");
     const checkBindings = rows => fixtureBindings(rows, realm, stamp);
     const fixed = bindings === undefined ? undefined : Object.freeze({ bindings: checkBindings(bindings), revision: "fixed-fixture" });
     const ownership = fixed ? () => fixed : creatorAssignmentSnapshot(assignment, {
-        catalogDirectory: directory, creatorKey: issuerConfig.publicKey, realm, catalogStamp: stamp, checkBindings
+        catalogDirectory: directory, creatorKey: assignmentKey, realm, catalogStamp: stamp, checkBindings
     });
     const reviews = creatorReviews(reviewClock);
     const action = "installed-backup";
@@ -145,7 +146,7 @@ function creatorInstalledBackup({ directory, bindings, assignment, reviewClock, 
             const owner = authenticate(assertion);
             const { items, revision } = inventory(format, owner);
             checkAssignments(revision);
-            authenticate(assertion);
+            checkOwner(assertion, owner);
             return items;
         },
         async previewExport(assertion, packageId, packageVersion) {
@@ -154,7 +155,7 @@ function creatorInstalledBackup({ directory, bindings, assignment, reviewClock, 
             const { payload, checksum, review, revision } = select(format, owner, packageId, packageVersion);
             const reviewId = reviews.issue(owner, action, review);
             checkAssignments(revision);
-            authenticate(assertion);
+            checkOwner(assertion, owner);
             return { definition: payload.definition, sha256: checksum, reviewId,
                 includes: "Only the displayed definition. Text is copied verbatim, so review it for private material.",
                 activation: "none", destination: "backup-download" };
@@ -165,7 +166,7 @@ function creatorInstalledBackup({ directory, bindings, assignment, reviewClock, 
             const { payload, checksum, review, revision } = select(format, owner, packageId, packageVersion);
             reviews.take(reviewId, owner, action, review);
             checkAssignments(revision);
-            authenticate(assertion);
+            checkOwner(assertion, owner);
             return Buffer.from(JSON.stringify({ sha256: checksum, payload }) + "\n");
         }
     });
