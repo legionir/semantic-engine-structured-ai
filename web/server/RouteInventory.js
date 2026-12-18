@@ -58,6 +58,8 @@ const ROUTES = Object.freeze([
     ["GET", "/api/projects/:projectId/state"],
     ["GET", "/api/projects/:projectId/desktop-summary"],
     ["GET", "/api/projects/:projectId/configuration-summary"],
+    ["POST", "/api/projects/:projectId/manifest-validation"],
+    ["GET", "/api/projects/:projectId/manifest-validation/:taskId"],
     ["GET", "/api/projects/:projectId/sessions"],
     ["GET", "/api/projects/:projectId/memory-summary"],
     ["GET", "/api/projects/:projectId/events"],

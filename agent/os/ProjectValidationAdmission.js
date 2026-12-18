@@ -1,0 +1,52 @@
+"use strict";
+
+const { createHash } = require("node:crypto");
+const { ContractError, validate } = require("./Contracts");
+const { enqueue, readForDisplay } = require("./TaskStore");
+
+const keyPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{15,63}(?![\s\S])/;
+const admissionPattern = /^pval1\.[0-9a-f]{64}$/;
+const taskPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+// JSON property order is not a new request when the validated values match.
+function ordered(value) {
+    if (Array.isArray(value)) return value.map(ordered);
+    if (value && typeof value === "object") {
+        return Object.fromEntries(Object.keys(value).sort().map(key => [key, ordered(value[key])]));
+    }
+    return value;
+}
+
+function admit(root, projectId, body) {
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 2 ||
+        !Object.hasOwn(body, "request_key") || !Object.hasOwn(body, "manifest") ||
+        typeof body.request_key !== "string" || !keyPattern.test(body.request_key)) {
+        throw new ContractError("OS_PROJECT_VALIDATION_INPUT", "Send one manifest and a 16 to 64 character request key.");
+    }
+    const manifest = validate("manifest", body.manifest);
+    if (manifest.scope.kind !== "project" || manifest.scope.id !== projectId) {
+        throw new ContractError("OS_PROJECT_VALIDATION_SCOPE", "The manifest must name this exact project.");
+    }
+    const card = manifest.type === "application" && manifest.view?.kind === "text-card";
+    const widget = manifest.type === "widget" && manifest.view?.kind === "text-widget" && manifest.view.sourceId === "portable";
+    if (!(card || widget) || manifest.runtime.entry !== manifest.view.kind || manifest.capabilities.length || manifest.dependencies.length) {
+        throw new ContractError("OS_PROJECT_VALIDATION_UNSUPPORTED", "Only source-free static text cards and portable text widgets can be submitted.");
+    }
+    const correlationId = "pval1." + createHash("sha256").update(JSON.stringify([projectId, body.request_key])).digest("hex");
+    // A request becomes acknowledged only after TaskStore durably publishes it.
+    const taskId = enqueue(root, ordered(manifest), { requestId: correlationId });
+    return { schemaVersion: 1, project_id: projectId, task_id: taskId, correlation_id: correlationId };
+}
+
+async function status(root, projectId, taskId) {
+    if (typeof taskId !== "string" || !taskPattern.test(taskId)) return null;
+    const { tasks } = await readForDisplay(root);
+    const row = tasks.find(item => item.id === taskId && admissionPattern.test(item.requestId ?? "") &&
+        item.manifest.scope.kind === "project" && item.manifest.scope.id === projectId);
+    if (!row) return null;
+    const attempt = row.attempts.at(-1);
+    return { schemaVersion: 1, project_id: projectId, task_id: row.id, correlation_id: row.requestId,
+        status: row.status, last_attempt_id: attempt?.id ?? null, checkpoint_recorded: Boolean(attempt?.checkpoint) };
+}
+
+module.exports = { admit, status };

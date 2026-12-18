@@ -61,6 +61,7 @@ const GROUPS = [
             "test/agent-os/owner-desktop-api.test.js",
             "test/agent-os/admission-observation.test.js",
             "test/agent-os/isolated-dispatch.test.js",
+            "test/agent-os/project-validation-admission.test.js",
             "test/agent-os/documentation.test.js",
             "test/agent-os/http-contract.test.js",
             "test/agent-os/scoped-configuration.test.js",

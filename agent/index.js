@@ -26,6 +26,7 @@ const MODULES = {
     AgentOsNotes: "./os/Notes",
     AgentOsOwnerDesktop: "./os/OwnerDesktop",
     AgentOsValidation: "./os/ValidationView",
+    AgentOsProjectValidation: "./os/ProjectValidationAdmission",
     AgentOsMemory: "./os/MemorySummary",
     WorkspaceBoundary: "./context/WorkspaceBoundary",
     DirectChat: "./dashboard/DirectChat",

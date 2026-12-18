@@ -50,6 +50,7 @@ if [[ $review == --verify-private-candidate && $(uname -s) == Linux ]]; then
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/creator-installed-backup.test.js" "$extracted"
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/creator-portability.test.js" "$extracted"
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/security-gate.test.js" "$extracted"
+    AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/project-validation-admission.test.js" "$extracted"
     if [[ ${AGENT_OS_PACKED_BROWSER_FILES:-0} == 1 ]]; then
         AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/ci/visual/agent-os-packed-files.js" "$extracted"
     fi

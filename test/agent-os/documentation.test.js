@@ -20,7 +20,7 @@ function routeKeys(routes) {
 
 test("every new Agent OS route is indexed and has a documented contract", () => {
     const projectSurface = new Set(["desktop-summary", "agents", "jobs", "memory-summary", "configuration-summary"]);
-    const shipped = ROUTES.map(({ method, path: route }) => [method, route]).filter(([method, route]) => route.startsWith("/api/agent-os/v1/") || (
+    const shipped = ROUTES.map(({ method, path: route }) => [method, route]).filter(([method, route]) => route.startsWith("/api/agent-os/v1/") || route.startsWith("/api/projects/:projectId/manifest-validation") || (
         method === "GET" && route.startsWith("/api/projects/:projectId/") && projectSurface.has(route.split("/").at(-1))
     ));
     const index = [...guide.matchAll(/`(GET|PUT|POST|DELETE|PATCH) (\/api\/[^`]+)`/g)].map(match => match.slice(1));
@@ -30,6 +30,8 @@ test("every new Agent OS route is indexed and has a documented contract", () => 
         if (route.endsWith("/owner-desktop")) {
             assert.ok(api.includes("`GET /api/agent-os/v1/owner-desktop`"));
             assert.ok(api.includes("`PUT` compares"));
+        } else if (route.startsWith("/api/projects/:projectId/manifest-validation")) {
+            assert.ok(api.includes(`| \`${method} ${route.split("/api/projects/:projectId/")[1]}\` |`), route);
         } else if (route.startsWith("/api/projects/")) {
             assert.ok(api.includes(`| \`${slug}\` |`), route);
         } else {

@@ -18,6 +18,7 @@ const core = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBody } = require("../RequestBody");
 const desktopProject = require("../console/desktop-project");
+const projectValidationRoute = require("./project-validation");
 
 
 async function workerValidation(shared, request, record) {
@@ -237,6 +238,8 @@ module.exports = async function ProjectRecordsRoutes(shared, request, project) {
         });
         return true;
     }
+
+    if ((suffix === "/manifest-validation" || suffix.startsWith("/manifest-validation/")) && await projectValidationRoute(shared, request, project)) return true;
 
     if (suffix === "/configuration-summary" && req.method === "GET") {
         if (request.requireAdmin()) return true;

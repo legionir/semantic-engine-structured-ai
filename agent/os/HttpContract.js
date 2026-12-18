@@ -2,7 +2,7 @@
 
 // Data-only, JSON Schema draft-07. This registry describes the shipped
 // preview; it is not a router, authorizer or grant. See docs/agent-os/api.md.
-const { id, opaqueId, object, oneOf, version, timestamp, ownerDesktopBuiltIns } = require("./DomainSchemas");
+const { domainSchemas, id, opaqueId, object, oneOf, version, timestamp, ownerDesktopBuiltIns } = require("./DomainSchemas");
 const { packageHistoryNames } = require("./EventCatalog");
 const bool = { type: "boolean" };
 const integer = (minimum, maximum) => ({ type: "integer", minimum, ...(maximum === undefined ? {} : { maximum }) });
@@ -79,6 +79,9 @@ const owner = "owner-password-session";
 const catalog = { 403: "OS_CATALOG_FORBIDDEN", 404: "OS_CATALOG_DISABLED", 503: "OS_CATALOG_UNAVAILABLE" };
 const notesErrors = { 403: "OS_NOTES_FORBIDDEN", 404: "OS_CATALOG_DISABLED OS_NOTES_DISABLED", 503: "OS_NOTES_UNAVAILABLE" };
 const ownerErrors = { 400: "OS_OWNER_DESKTOP_INVALID", 403: "OS_OWNER_DESKTOP_FORBIDDEN", 404: "OS_OWNER_DESKTOP_DISABLED", 503: "OS_OWNER_DESKTOP_UNAVAILABLE" };
+const admissionFields = { task_id: taskId, correlation_id: pattern("^pval1\\.[0-9a-f]{64}$") };
+const admissionErrors = { ...scoped, ...versionedErrors({ 400: "OS_PROJECT_VALIDATION_INPUT", 503: "OS_PROJECT_VALIDATION_UNAVAILABLE" }),
+    404: { anyOf: [consoleError, safeError(["OS_PROJECT_VALIDATION_ADMISSION_DISABLED", "OS_PROJECT_VALIDATION_NOT_FOUND"])] } };
 
 const routes = {
     cards: read(operatorPath("cards"), admin, versioned({ cards: array(card, 50), nextOffset: nullable(integer(0)), notesEnabled: bool }),
@@ -113,6 +116,12 @@ const routes = {
         status: oneOf(...workerStates), updated_at: timestamp, checkpoint_recorded: bool, last_attempt_id: nullable(attemptId), review: nullable(object({ decision: oneOf("pending", "approved", "refused", "cancelled"), at: timestamp })) }), 10),
     truncated: bool }), { ...scoped, ...versionedErrors({ 400: "OS_PROJECT_VALIDATION_QUERY", 503: "OS_PROJECT_VALIDATION_UNAVAILABLE" }),
         404: { anyOf: [consoleError, safeError(["OS_PROJECT_VALIDATION_DISABLED"])] } }, object({ view: validationKind })),
+    submitProjectValidation: { ...contract("POST", projectPath("manifest-validation"), "console-admin-and-exact-project-write", projectView(admissionFields),
+        { ...admissionErrors, ...versionedErrors({ 409: "OS_PROJECT_VALIDATION_CONFLICT", 413: "OS_PROJECT_VALIDATION_INPUT", 415: "OS_PROJECT_VALIDATION_INPUT" }) },
+        { body: object({ request_key: pattern("^[a-zA-Z0-9][a-zA-Z0-9_-]{15,63}(?![\\s\\S])"), manifest: domainSchemas.manifest }),
+            query: object({}), maxJsonBytes: 16 * 1024, mode: "durable-project-validation", replay: "same-input-same-task" }), successStatus: 202 },
+    projectValidationTask: read(projectPath("manifest-validation/:taskId"), exactAdmin,
+        projectView({ ...admissionFields, status: oneOf(...workerStates), last_attempt_id: nullable(attemptId), checkpoint_recorded: bool }), admissionErrors, object({})),
     agents: read(projectPath("agents"), exact, projectView({ agents: array(object({ name: text() })) }), scoped),
     jobs: read(projectPath("jobs"), exact, projectView({ jobs: array(object({ job_id: taskId, project_id: opaqueId,
         status: oneOf("queued", "running", "done", "failed", "cancelled", "planned") }), 20), truncated: bool }), scoped),
