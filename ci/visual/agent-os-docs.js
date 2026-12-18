@@ -15,6 +15,11 @@ const readme = "# Alpha project documentation\n\nStart here for the synthetic pr
 const guides = "# Alpha docs folder guide\n\nOnly the selected project can provide this note.\n";
 const other = "# Bravo project documentation\n\nA different file under the same name.\n";
 const panel = ".os-window.is-active .os-project-docs";
+const tests = ".os-window.is-active .os-project-tests";
+const cases = `<?xml version="1.0" encoding="UTF-8"?><testsuite name="Fixture suite" tests="4" failures="1" errors="1" skipped="1">
+<testcase name="passes"/><testcase name="checks résumé &lt;case&gt;"><failure message="Synthetic detail withheld">Synthetic stdout withheld</failure></testcase>
+<testcase name="setup issue"><error>Secret-looking synthetic report log</error></testcase><testcase name="later"><skipped/></testcase></testsuite>`;
+const archived = '<testsuite name="Other project" tests="1" skipped="1"><testcase name="only other"><skipped/></testcase></testsuite>';
 
 async function seed(base, root) {
     for (const [i, id] of projects.entries()) {
@@ -30,7 +35,10 @@ async function seed(base, root) {
             fs.writeFileSync(path.join(directory, "docs", "README.md"), guides);
             fs.writeFileSync(path.join(directory, "CONTRIBUTING.md"), Buffer.alloc(128 * 1024 + 1, 65));
             fs.writeFileSync(path.join(directory, "CHANGELOG.md"), Buffer.from([0x41, 0xfe, 0x42]));
+            fs.mkdirSync(path.join(directory, "reports"));
+            fs.writeFileSync(path.join(directory, "reports", "junit.xml"), '<testsuite tests="9"><testcase name="incomplete"/></testsuite>');
         } else fs.writeFileSync(path.join(directory, "CHANGELOG.md"), "");
+        fs.writeFileSync(path.join(directory, "junit.xml"), i === 0 ? cases : archived);
     }
 }
 
@@ -56,6 +64,51 @@ async function screenshot(page, output, suffix) {
     await page.$eval(panel, element => element.scrollIntoView({ block: "nearest" }));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.screenshot({ path: path.join(output, `agent-os-project-docs-${suffix}.png`) });
+}
+
+async function showReport(page, report, phrase) {
+    await page.select(`${tests} select`, report);
+    await page.click(`${tests} button`);
+    await page.waitForFunction((selector, expected) => document.querySelector(`${selector} [role=status]`)?.textContent.includes(expected), {}, tests, phrase);
+}
+
+async function checkReports(page, size, out, requests) {
+    const before = requests.length;
+    if (size !== "wide") await page.click(`${panel} summary`);
+    await page.click(`${tests} summary`);
+    assert.equal(requests.length, before, "opening Test results does not prefetch a report");
+    if (size === "scoped") {
+        await showReport(page, "junit.xml", "requires Console admin");
+        assert.equal(await page.$(`${tests} .os-project-test-counts`), null);
+        assert.deepEqual(requests.slice(before), [{ method: "GET", projectId: projects[0], path: "junit.xml" }]);
+        return;
+    }
+    if (size === "wide") {
+        await showReport(page, "junit.xml", "1 test case");
+        assert.deepEqual(await page.$$eval(`${tests} .os-project-test-counts strong`, tags => tags.map(node => node.textContent)), ["0", "0", "0", "1"]);
+        await showReport(page, "reports/junit.xml", "not available in this project");
+        assert.equal(await page.$(`${tests} .os-project-test-counts`), null);
+        await page.click('[aria-label="Close Bravo docs"]');
+        await launchProject(page, titles[0]);
+        await page.click(`${panel} summary`); // Minimize cleared the docs text but left the panel expanded.
+        await page.click(`${tests} summary`);
+    }
+    await showReport(page, "junit.xml", "4 test cases");
+    assert.deepEqual(await page.$$eval(`${tests} .os-project-test-counts strong`, tags => tags.map(node => node.textContent)), ["1", "1", "1", "1"]);
+    assert.deepEqual(await page.$$eval(`${tests} .os-project-test-issues li`, tags => tags.map(node => node.textContent)),
+        ["Failed: checks résumé <case> · Fixture suite", "Error: setup issue · Fixture suite"]);
+    const text = await page.$eval(tests, node => node.textContent);
+    assert(!text.includes("withheld") && !text.includes("synthetic report log"));
+    if (out) {
+        await page.$eval(tests, element => element.scrollIntoView({ block: "nearest" }));
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await page.screenshot({ path: path.join(out, `agent-os-project-tests-${size}.png`) });
+    }
+    await showReport(page, "reports/junit.xml", "not a supported, consistent JUnit");
+    assert.equal(await page.$(`${tests} .os-project-test-counts`), null);
+    assert.deepEqual(requests.slice(before).map(item => [item.projectId, item.path]), [
+        ...(size === "wide" ? [[projects[1], "junit.xml"], [projects[1], "reports/junit.xml"]] : []),
+        [projects[0], "junit.xml"], [projects[0], "reports/junit.xml"]]);
 }
 
 async function main([out]) {
@@ -143,11 +196,12 @@ async function main([out]) {
                         ]);
                     }
                 }
+                await checkReports(page, size, out, requests);
                 assert.deepEqual(writes, []);
                 assert.deepEqual(errors, []);
             } finally { await context.close(); }
         }
-        console.log("PASS: real Chrome project documentation stays on demand and exact; admin gates, limits, stale read, two projects and editor handoff verified.");
+        console.log("PASS: real Chrome project documentation stays on demand and exact; admin gates, limits, stale read, two projects, editor handoff, and bounded saved JUnit results verified.");
     } finally {
         if (browser) await browser.close();
         if (app) await app.close();

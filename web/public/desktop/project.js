@@ -3,6 +3,7 @@ import { projectFiles } from "./files.js";
 import { projectDocs } from "./project-docs.js";
 import { projectDirectory } from "./project-directory.js";
 import { projectMemory } from "./project-memory.js";
+import { projectTests } from "./project-tests.js";
 import { projectSettings } from "./project-settings.js";
 
 const statuses = { idle: "Idle", running: "Running", complete: "Complete", completed: "Complete", done: "Complete", error: "Error", failed: "Failed", paused: "Paused", planned: "Planned", cancelled: "Canceled" };
@@ -123,6 +124,7 @@ export function projectPane(pane, app, pinActivity) {
 
     const files = projectFiles(workspace, id);
     const docs = projectDocs(workspace, id);
+    const tests = projectTests(workspace, id);
     projectDirectory(workspace, id, dashboard, signal);
     const git = section(workspace, "git", "Git");
     add(git, "p", app.branch ? `Branch at launch: ${app.branch}` : "No branch is available in this view.");
@@ -139,5 +141,5 @@ export function projectPane(pane, app, pinActivity) {
     add(settings, "p", "The Console applies your existing project permissions to settings.");
     handoff(settings, "Open project settings in Console", dashboard("settings"));
     projectSettings(settings, id, signal);
-    return { hide() { files.hide(); docs.hide(); }, dispose() { controller.abort(); files.dispose(); docs.dispose(); } };
+    return { hide() { files.hide(); docs.hide(); tests.hide(); }, dispose() { controller.abort(); files.dispose(); docs.dispose(); tests.dispose(); } };
 }
