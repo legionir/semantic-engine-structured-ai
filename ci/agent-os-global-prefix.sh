@@ -36,6 +36,9 @@ archive=$(node -e '
     if (item?.name !== "structured-ai" || !/^[a-z0-9][a-z0-9._-]+\.tgz$/.test(item.filename) || !require("./package.json").private) process.exit(1);
     process.stdout.write(item.filename);
 ' "$fixture/inventory.json")
+if [[ $review == --verify-private-candidate ]]; then
+    python3 ci/agent-os-pack-audit.py "$fixture/pack/$archive" "$fixture/inventory.json" "$(git rev-parse HEAD)"
+fi
 cd "$fixture"
 fixture_npm install --global "$fixture/pack/$archive" --prefix "$fixture/prefix" \
     --registry https://registry.npmjs.org/ --ignore-scripts --omit=dev --fetch-retries=0 --fetch-timeout=10000

@@ -30,6 +30,9 @@ if ! node ci/agent-os-pack-review.js "$fixture/manifest.json" "$review" > "$fixt
 fi
 if [[ $review == --verify-private-candidate ]]; then cat "$fixture/pack-review.json"; fi
 archive_name=$(node -e 'const m = require(process.argv[1]); const f = m[0]?.filename; if (m.length !== 1 || !/^[a-z0-9][a-z0-9._-]+\.tgz$/.test(f)) process.exit(1); process.stdout.write(f)' "$fixture/manifest.json")
+if [[ $review == --verify-private-candidate ]]; then
+    python3 ci/agent-os-pack-audit.py "$fixture/archive/$archive_name" "$fixture/manifest.json" "$(git rev-parse HEAD)"
+fi
 tar -xzf "$fixture/archive/$archive_name" -C "$fixture/extract"
 extracted="$fixture/extract/package"
 # npm excludes package-lock.json from archives. Use the exact checkout lock

@@ -18,7 +18,7 @@ function allowed(name) {
     return runtimeFiles.has(name) || runtimeTrees.some(root => name.startsWith(root) && name.length > root.length);
 }
 
-function trackedRuntime(tree) {
+function selectedTree(tree) {
     const rows = new TextDecoder("utf-8", { fatal: true }).decode(tree).split("\0");
     if (rows.pop() !== "") throw new Error("Incomplete tracked file inventory.");
     const selected = [];
@@ -34,11 +34,16 @@ function trackedRuntime(tree) {
             throw new Error("Non-portable tracked entry in private pack candidate.");
         }
         caseFolded.add(key);
-        selected.push(name);
+        const [mode, , blob] = row.slice(0, tab).split(" ");
+        selected.push({ name, mode, blob });
     }
-    if (!Array.from(runtimeFiles).every(name => selected.includes(name))) throw new Error("The candidate is missing a required source file.");
+    if (!Array.from(runtimeFiles).every(name => caseFolded.has(name.toLowerCase()) && selected.some(item => item.name === name))) {
+        throw new Error("The candidate is missing a required source file.");
+    }
     return selected;
 }
+
+function trackedRuntime(tree) { return selectedTree(tree).map(item => item.name); }
 
 function stage(source, area) {
     const run = (command, args, options = {}) => execFileSync(command, args, { cwd: source, timeout: 30000, maxBuffer: 8 * 1024 ** 2, ...options });
@@ -66,7 +71,14 @@ function stage(source, area) {
 if (require.main === module) {
     try {
         const [source, area, ...extra] = process.argv.slice(2);
-        if (!source || !area || extra.length) throw new Error("Usage: node ci/agent-os-pack-candidate.js REPO PRIVATE_FIXTURE_PARENT");
+        if (source === "--inventory" && area && extra.length === 1 && /^[a-f0-9]{40}$/.test(extra[0])) {
+            const tree = execFileSync("git", ["ls-tree", "-rz", "--full-tree", extra[0]], {
+                cwd: path.resolve(area), timeout: 30000, maxBuffer: 8 * 1024 ** 2
+            });
+            console.log(JSON.stringify(selectedTree(tree)));
+            return;
+        }
+        if (!source || source === "--inventory" || !area || extra.length) throw new Error("Usage: node ci/agent-os-pack-candidate.js REPO PRIVATE_FIXTURE_PARENT");
         console.log(stage(path.resolve(source), path.resolve(area)));
     } catch (error) {
         console.error(error.message);
