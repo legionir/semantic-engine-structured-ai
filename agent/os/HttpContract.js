@@ -55,6 +55,10 @@ const workerAttempt = nullable(object({ id: attemptId, worker: workerName,
     hasCheckpoint: bool, metrics: nullable(object({ validationMicros: timestamp, cpuMicros: timestamp, rssBytes: integer(1) })) }));
 const daemonObservation = { oneOf: [
     object({ state: oneOf("recent", "stale"), lastCheckedAt: timestamp }),
+    object({ state: oneOf("recent", "stale"), lastCheckedAt: timestamp, slots: { oneOf:
+        [1, 2, 3, 4].flatMap(configured => Array.from({ length: configured + 1 }, (_, peakObserved) => object({
+            configured: { const: configured }, inUse: integer(0, peakObserved), peakObserved: { const: peakObserved }
+        }))) } }),
     object({ state: oneOf("not-reported", "unavailable"), lastCheckedAt: { type: "null" } })
 ] };
 const safeError = (codes) => versioned({ code: oneOf(...codes), error: text(undefined, 1) });

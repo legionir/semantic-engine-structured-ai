@@ -66,3 +66,7 @@ Use each leg's figures, not a selected fastest run. A faster short corpus in one
 AGENT_ENV_FILE=none bash ci/test-network.sh node --test test/agent-os/core-resources.test.js
 AGENT_ENV_FILE=none bash ci/test-network.sh node ci/visual/agent-os-core-resources-smoke.js /tmp/core-resources.png
 ```
+
+### Historical slot sample in System
+
+The admin-only **Local validation Worker records** panel can include the latest successful queue check from one standalone manifest validator daemon. The record gives its configured slots (1 to 4), claimed slots still in use at that check, and highest in-flight count observed by that daemon since it started. The record is rate-limited and persisted privately. Restart does not merge peaks; stopping preserves the historical sample. Older time-only records remain readable. The panel does not poll, identify which daemon reported, infer liveness, aggregate multiple daemons, or expose any host-wide resource quota. One-shot validation does not write a daemon record. The Linux fixture verifies real idle and saturated two-slot samples, restart and stop, and the existing admin gate.

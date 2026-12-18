@@ -65,7 +65,7 @@ async function main() {
         }
         const stopped = path.join(root, "worker-observation.json");
         const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
-        daemon = spawn(process.execPath, [cli, root, "worker"], { env: { ...process.env, AGENT_ENV_FILE: "none" }, stdio: "ignore" });
+        daemon = spawn(process.execPath, [cli, root, "worker"], { env: { ...process.env, AGENT_ENV_FILE: "none", AGENT_OS_VALIDATOR_MAX_PARALLEL: "2" }, stdio: "ignore" });
         const exited = once(daemon, "exit");
         let seen;
         await waitFor(async () => {
@@ -73,7 +73,8 @@ async function main() {
             seen = report.daemonObservation;
             return seen?.state === "recent";
         }, { label: "a real idle daemon reads and reports the selected queue", timeoutMs: 8000, intervalMs: 40 });
-        assert.deepEqual(Object.keys(seen).sort(), ["lastCheckedAt", "state"]);
+        assert.deepEqual(Object.keys(seen).sort(), ["lastCheckedAt", "slots", "state"]);
+        assert.deepEqual(seen.slots, { configured: 2, inUse: 0, peakObserved: 0 });
         assert(Number.isSafeInteger(seen.lastCheckedAt) && seen.lastCheckedAt <= Date.now());
         if (process.platform !== "win32") {
             assert.equal(fs.statSync(stopped).mode & 0o777, 0o600);
@@ -82,6 +83,23 @@ async function main() {
         } else { daemon.kill(); await exited; }
         const afterStop = await (await get(token)).json();
         assert.deepEqual(afterStop.daemonObservation, seen, "a recent observation is not asserted as liveness or removed by stop");
+        queue.enqueue(root, { ...manifest, id: "fixture.slot-a" });
+        queue.enqueue(root, { ...manifest, id: "fixture.slot-b" });
+        daemon = spawn(process.execPath, [cli, root, "worker"], { env: { ...process.env, AGENT_ENV_FILE: "none", AGENT_OS_VALIDATOR_MAX_PARALLEL: "2" }, stdio: "ignore" });
+        const restartedExit = once(daemon, "exit");
+        let measured;
+        await waitFor(async () => {
+            const value = await (await get(token)).json();
+            if (value.daemonObservation?.slots?.inUse !== 2 || value.counts.completed !== 3) return false;
+            measured = value.daemonObservation;
+            return true;
+        }, { label: "a real two-slot daemon records its historical saturation and drains", timeoutMs: 8000, intervalMs: 40 });
+        assert.deepEqual(measured.slots, { configured: 2, inUse: 2, peakObserved: 2 });
+        assert.equal((await get(scoped)).status, 403);
+        daemon.kill(process.platform === "win32" ? undefined : "SIGTERM");
+        const result = await restartedExit;
+        if (process.platform !== "win32") assert.deepEqual(result, [0, null]);
+        assert.deepEqual((await (await get(token)).json()).daemonObservation, measured);
         fs.writeFileSync(stopped, JSON.stringify({ schemaVersion: 1, lastCheckedAt: Date.now() - 60_000 }));
         assert.equal((await (await get(token)).json()).daemonObservation.state, "stale");
         fs.writeFileSync(stopped, JSON.stringify({ schemaVersion: 1, lastCheckedAt: Date.now() + 60_000 }));

@@ -156,6 +156,16 @@ test("each declared success, auth boundary and write replay is exercised over li
             const body = conforms(routes.validation.success, await response.json(), `validation observation ${expected}`);
             assert.deepEqual(body.daemonObservation, { state: expected, lastCheckedAt: expected === "unavailable" ? null : timestamp });
         }
+        const slots = { configured: 4, inUse: 1, peakObserved: 3 };
+        const lastCheckedAt = Date.now() - 60_000;
+        fs.writeFileSync(observationFile, JSON.stringify({ schemaVersion: 2, lastCheckedAt, slots }), { mode: 0o600 });
+        const measured = await call(routes.validation.path, { headers: auth(admin) });
+        assert.equal(measured.status, 200);
+        const report = conforms(routes.validation.success, await measured.json(), "validation historical slots");
+        assert.deepEqual(report.daemonObservation, { state: "stale", lastCheckedAt, slots });
+        for (const invalid of [{ ...slots, inUse: 4 }, { ...slots, configured: 2 }, { ...slots, pid: 100 }]) {
+            assert.equal(check.validate(routes.validation.success, { ...report, daemonObservation: { ...report.daemonObservation, slots: invalid } }), false);
+        }
         const crossOrigin = await call(routes.saveOwner.path, { method: "PUT", headers: { cookie, origin: "http://fixture.invalid" }, input: inputs.saveOwner });
         assert.equal(crossOrigin.status, 403);
         conforms(middlewareErrors[403], await crossOrigin.json(), "cross-origin middleware refusal");

@@ -54,8 +54,12 @@ function daemonStatus(info) {
         return "The last standalone Worker queue check is unavailable.";
     }
     const last = time(info.lastCheckedAt);
-    if (info.state === "recent") return `Recent standalone Worker queue check: ${last}. A recent check does not prove the Worker is still running.`;
-    if (info.state === "stale") return `Stale standalone Worker queue check: ${last}. No recent check is available.`;
+    const { configured, inUse, peakObserved } = info.slots ?? {};
+    const sample = [configured, inUse, peakObserved].every(Number.isSafeInteger) && configured >= 1 && configured <= 4 && inUse >= 0 &&
+        inUse <= peakObserved && peakObserved <= configured
+        ? ` At that check, one daemon used ${inUse} of ${configured} slots. Its peak since start was ${peakObserved}.` : "";
+    if (info.state === "recent") return `Recent standalone Worker queue check: ${last}.${sample} A recent check does not prove the Worker is still running.`;
+    if (info.state === "stale") return `Stale standalone Worker queue check: ${last}.${sample} No recent check is available.`;
     return "The last standalone Worker queue check is unavailable.";
 }
 

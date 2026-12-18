@@ -60,3 +60,22 @@ test("invalid records never become health and refusal to observe does not modify
         assert.deepEqual(await readWorkerObservation(root, 10), unavailable);
     }
 });
+
+
+test("only the reporting daemon's historical slots survive in a bounded version-two record", async t => {
+    const { root, file } = setup(t);
+    let now = 500;
+    const publish = observeWorker(root, { wall: () => now, monotonic: () => now });
+    const slots = { configured: 4, inUse: 2, peakObserved: 3 };
+    publish(slots);
+    assert.deepEqual(await readWorkerObservation(root, 1600), { state: "recent", lastCheckedAt: 500, slots });
+    assert.deepEqual(await readWorkerObservation(root, 45_501), { state: "stale", lastCheckedAt: 500, slots });
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { schemaVersion: 2, lastCheckedAt: 500, slots });
+    now += 15_000;
+    observeWorker(root, { wall: () => now })({ configured: 1, inUse: 0, peakObserved: 0 });
+    assert.deepEqual((await readWorkerObservation(root, now)).slots, { configured: 1, inUse: 0, peakObserved: 0 });
+    for (const invalid of [{ ...slots, inUse: 4 }, { ...slots, configured: 2 }, { ...slots, peakObserved: -1 }, { ...slots, pid: 17 }]) {
+        fs.writeFileSync(file, JSON.stringify({ schemaVersion: 2, lastCheckedAt: now, slots: invalid }));
+        assert.deepEqual(await readWorkerObservation(root, now), unavailable);
+    }
+});

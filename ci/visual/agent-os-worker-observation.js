@@ -8,6 +8,8 @@ const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
 const { waitFor } = require("../../test/helpers/wait-for");
+const queue = require("../../agent/os/TaskStore");
+const manifest = require("../../docs/agent-os/example-card.json");
 
 const admin = "fixture-admin-worker-observation-only";
 const scoped = "fixture-project-worker-observation-only";
@@ -50,14 +52,16 @@ async function main([output]) {
         await view(page, app.base, admin);
         await phrase(page, observation, "No standalone Worker queue check");
         assert.deepEqual(requests, ["GET"]);
+        for (const id of ["fixture.worker-slot-a", "fixture.worker-slot-b"]) queue.enqueue(root, { ...manifest, id });
         daemon = spawn(process.execPath, [path.resolve(__dirname, "../../bin/agent-os-catalog.js"), root, "worker"],
-            { env: { ...process.env, AGENT_ENV_FILE: "none" }, stdio: "ignore" });
+            { env: { ...process.env, AGENT_ENV_FILE: "none", AGENT_OS_VALIDATOR_MAX_PARALLEL: "2" }, stdio: "ignore" });
         exited = once(daemon, "exit");
-        await waitFor(() => fs.existsSync(file), { label: "real idle daemon observation", timeoutMs: 8000 });
+        await waitFor(() => fs.existsSync(file), { label: "real two-slot daemon observation", timeoutMs: 8000 });
         assert.deepEqual(requests, ["GET"], "the browser does not poll or fetch when a file is written");
         await page.click(`${ui} button`);
         await phrase(page, observation, "does not prove the Worker is still running");
         assert.match(await page.$eval(observation, node => node.textContent), /^Recent standalone Worker queue check/);
+        await phrase(page, observation, "one daemon used 2 of 2 slots");
         if (output) {
             await page.click('[aria-label="Maximize System"]');
             await page.$eval(ui, node => node.scrollIntoView({ block: "nearest" }));
@@ -66,13 +70,17 @@ async function main([output]) {
         }
         daemon.kill("SIGTERM");
         assert.deepEqual(await exited, [0, null]);
-        fs.writeFileSync(file, JSON.stringify({ schemaVersion: 1, lastCheckedAt: Date.now() - 60_000 }));
+        await page.click(`${ui} button`);
+        await phrase(page, observation, "does not prove the Worker is still running");
+        await phrase(page, observation, "one daemon used 2 of 2 slots");
+        fs.writeFileSync(file, JSON.stringify({ schemaVersion: 2, lastCheckedAt: Date.now() - 60_000, slots: { configured: 2, inUse: 2, peakObserved: 2 } }));
         await page.click(`${ui} button`);
         await phrase(page, observation, "Stale standalone Worker queue check");
+        await phrase(page, observation, "one daemon used 2 of 2 slots");
         fs.writeFileSync(file, "malformed observation fixture");
         await page.click(`${ui} button`);
         await phrase(page, observation, "queue check is unavailable");
-        assert.deepEqual(requests, ["GET", "GET", "GET", "GET"]);
+        assert.deepEqual(requests, ["GET", "GET", "GET", "GET", "GET"]);
         assert.deepEqual(errors, []);
         await adminContext.close();
 

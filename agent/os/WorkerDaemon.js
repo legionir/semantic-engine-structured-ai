@@ -98,13 +98,13 @@ function watchQueue(root, { onOutcome = () => {}, onObservationError } = {}) {
         let delay = IDLE_CHECK_MS;
         try {
             let wake = queue.nextWake(root);
-            observe();
             while (!stopping && active < parallelism && wake.at !== null && wake.at <= Date.now() && retryAfter <= Date.now()) {
                 // workOnce claims synchronously before its first IPC await.
                 // Re-read wake state so the same due row is not scheduled twice.
                 void processSlot();
                 wake = queue.nextWake(root);
             }
+            if (!stopping) observe({ configured: parallelism, inUse: running, peakObserved: peakInFlight });
             delay = nextDelay(wake, Date.now());
         } catch (error) {
             handleError(error);

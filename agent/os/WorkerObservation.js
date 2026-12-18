@@ -14,21 +14,28 @@ const MAX_BYTES = 256;
 const safeTime = value => Number.isSafeInteger(value) && value >= 0;
 const unavailable = () => ({ state: "unavailable", lastCheckedAt: null });
 
+function validSlots(slots) {
+    return slots && Object.keys(slots).length === 3 && [slots.configured, slots.inUse, slots.peakObserved].every(Number.isSafeInteger) &&
+        slots.configured >= 1 && slots.configured <= 4 && slots.inUse >= 0 &&
+        slots.inUse <= slots.peakObserved && slots.peakObserved <= slots.configured;
+}
+
 // One bounded observation per queue, without process identity. Multiple
 // daemons can replace it with their last successful queue check. Stopping one
 // daemon must not erase another daemon's observation. This is never a lease.
 function observeWorker(root, { wall = Date.now, monotonic = () => performance.now(), onError = () => {} } = {}) {
     let lastAttempt = -Infinity;
     let warned = false;
-    return () => {
+    return slots => {
         const elapsed = monotonic();
         if (!Number.isFinite(elapsed) || elapsed - lastAttempt < INTERVAL_MS) return;
         lastAttempt = elapsed;
         try {
             const lastCheckedAt = wall();
-            if (!safeTime(lastCheckedAt)) throw new Error("Invalid Worker observation time.");
+            if (!safeTime(lastCheckedAt) || (slots !== undefined && !validSlots(slots))) throw new Error("Invalid Worker observation.");
             requireReady(root);
-            AtomicFile.writeFile(path.join(root, FILE), `${JSON.stringify({ schemaVersion: 1, lastCheckedAt })}\n`, { mode: 0o600 });
+            const snapshot = slots === undefined ? { schemaVersion: 1, lastCheckedAt } : { schemaVersion: 2, lastCheckedAt, slots };
+            AtomicFile.writeFile(path.join(root, FILE), `${JSON.stringify(snapshot)}\n`, { mode: 0o600 });
             warned = false;
         } catch {
             // Observation failures must not affect the queue or a Worker attempt.
@@ -57,8 +64,12 @@ async function readWorkerObservation(root, asOf) {
         if (length !== details.size) return unavailable();
         const row = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, length)));
         const now = asOf ?? Date.now();
-        if (!safeTime(now) || !row || Object.keys(row).length !== 2 || row.schemaVersion !== 1 || !safeTime(row.lastCheckedAt) || row.lastCheckedAt > now) return unavailable();
-        return { state: now - row.lastCheckedAt <= FRESH_MS ? "recent" : "stale", lastCheckedAt: row.lastCheckedAt };
+        if (!safeTime(now) || !row || !safeTime(row.lastCheckedAt) || row.lastCheckedAt > now) return unavailable();
+        const measured = row.schemaVersion === 2 && Object.keys(row).length === 3 && validSlots(row.slots);
+        const timestampOnly = row.schemaVersion === 1 && Object.keys(row).length === 2;
+        if (!measured && !timestampOnly) return unavailable();
+        return { state: now - row.lastCheckedAt <= FRESH_MS ? "recent" : "stale", lastCheckedAt: row.lastCheckedAt,
+            ...(measured ? { slots: row.slots } : {}) };
     } catch (error) {
         return error.code === "ENOENT" ? { state: "not-reported", lastCheckedAt: null } : unavailable();
     } finally { if (source) await BestEffort.settle(source.close()); }
