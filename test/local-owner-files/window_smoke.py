@@ -165,6 +165,38 @@ pix.savev(sys.argv[1], 'png', [], [])
         respond('File preview', Gtk.ResponseType.CLOSE, validation=verify_preview)
         button(app, 'Preview').clicked()
         require(not captured, str(captured))
+        if os.environ.get('OWNER_FILES_SMOKE_PDF') == '1':
+            from pdf_fixtures import sample_pdf
+            sample = source / 'Static document.PDF'
+            sample.write_bytes(sample_pdf())
+            sample_original = sample.read_bytes()
+            app.refresh()
+            choose(app, sample.name)
+
+            def pdf_zoom(widgets):
+                captions = [item for item in widgets if isinstance(item, Gtk.Label)]
+                require(any('Static document.PDF · First page only' == item.get_text() for item in captions), 'PDF window identifies the exact file and scope')
+                image = next(item for item in widgets if isinstance(item, Gtk.Image) and item.get_pixbuf() is not None)
+                require(image.get_pixbuf().get_width() == 768, 'A real static raster is visible at 75%')
+                buttons = {item.get_label(): item for item in widgets if isinstance(item, Gtk.Button)}
+                buttons['+'].clicked()
+                require(image.get_pixbuf().get_width() == 1024 and not buttons['+'].get_sensitive(), 'Zoom preserves the raster bound')
+                buttons['−'].clicked()
+                require(image.get_pixbuf().get_width() == 768, 'Zoom out works without re-reading the PDF')
+
+            respond('PDF preview', Gtk.ResponseType.CLOSE, validation=pdf_zoom, shot='native-pdf-preview')
+            button(app, 'Preview').clicked()
+            ready(app, 'PDF first-page preview closed')
+            require(sample.read_bytes() == sample_original, 'Preview does not modify PDF bytes')
+            sample.write_bytes(b'%PDF-1.4\nSynthetic broken file')
+            app.refresh()
+            choose(app, sample.name)
+            button(app, 'Preview').clicked()
+            ready(app, 'PDF preview could not complete')
+            sample.unlink()
+            app.refresh()
+            choose(app, 'Meeting notes.txt')
+            print('PASS: native first-page PDF preview, raster zoom, unchanged input and readable corrupt-file error')
         edited_text = 'Revised fixture text.\n'
         respond('Edit text file', Gtk.ResponseType.OK, body=edited_text)
         # The follow-up editor and discard dialog each open only after their predecessor closes.

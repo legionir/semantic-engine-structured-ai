@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Local Linux desktop window for the owner-only File Manager preview."""
-import codecs
 import os
 import re
 import sys
@@ -291,17 +290,8 @@ class Window:
             self.preview()
 
     def preview(self):
-        self.verify()
-        entry = self.selected()
-        payload, more = self.s.read(self.folder, entry)
-        try:
-            if b'\x00' in payload:
-                raise ValueError('Binary file')
-            text = codecs.getincrementaldecoder('utf-8')().decode(payload, final=not more)
-        except (UnicodeError, ValueError):
-            text = 'Binary file. First bytes: ' + payload[:32].hex(' ')
-        excerpt = '\n'.join(visible(line) for line in text.split('\n'))
-        self.dialogs.prompt('File preview', None, visible(entry) + (' · First 8 KiB' if more else ''), text=excerpt)
+        from file_preview import preview
+        preview(self, visible)
 
     def edit(self):
         self.verify()

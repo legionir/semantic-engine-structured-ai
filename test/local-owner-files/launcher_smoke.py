@@ -11,7 +11,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME = 'io.agentos.OwnerFiles.desktop'
-BUNDLE_FILES = ('window.py', 'session.py', 'storage.py', 'dialogs.py', 'transfers.py', 'register.py', 'README.md')
+BUNDLE_FILES = ('window.py', 'session.py', 'storage.py', 'dialogs.py', 'transfers.py', 'register.py', 'file_preview.py', 'pdf_preview.py', 'README.md')
 
 
 def check(result, message):
