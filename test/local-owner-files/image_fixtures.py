@@ -16,6 +16,35 @@ def png(width, height, scanlines, *, colour=2, interlace=0, prefix=b'', bits=8, 
             + prefix + chunk(b'IDAT', stream[:mid]) + chunk(b'IDAT', stream[mid:]) + suffix + chunk(b'IEND', b''))
 
 
+# Independent fixture representation from the standard 8-by-8 pass pattern.
+_PASS = ("16462646", "77777777", "56565656", "77777777", "36463646", "77777777", "56565656", "77777777")
+
+
+def adam7_rows(width, height, pixels, bits, *, up_filter=False):
+    cells = [[[] for _ in range(height)] for _ in range(7)]
+    for y in range(height):
+        for x in range(width):
+            cells[int(_PASS[y % 8][x % 8]) - 1][y].append(pixels[y * width + x])
+    result = bytearray()
+    for plane in cells:
+        previous = None
+        for row in filter(None, plane):
+            if bits >= 8:
+                raw = b''.join(row)
+            else:
+                packed = bytearray((len(row) * bits + 7) // 8)
+                for index, sample in enumerate(row):
+                    packed[(index * bits) // 8] |= sample << (8 - bits - (index * bits) % 8)
+                raw = bytes(packed)
+            if previous is None or not up_filter:
+                result.extend(b'\x00' + raw)
+            else:
+                result.append(2)
+                result.extend((a - b) & 255 for a, b in zip(raw, previous))
+            previous = raw
+    return bytes(result)
+
+
 def sample_png(bits=8):
     width, height = 640, 416
     scanlines = bytearray()
@@ -39,10 +68,11 @@ def sample_png(bits=8):
     return png(width, height, scanlines, bits=bits)
 
 
-def indexed_sample(bits=8):
+def indexed_sample(bits=8, interlace=0):
     width, height = 480, 320
     colors = bytes.fromhex('000000 466870 1b766e 58cab9 d4eee5 b34d34 f3ab5e f6d488')
     rows = bytearray()
+    pixels = []
     for y in range(height):
         rows.append(0)
         indices = bytearray()
@@ -57,10 +87,14 @@ def indexed_sample(bits=8):
             if (x - 292) ** 2 + (y - 120) ** 2 < 43 ** 2:
                 value = 5 + min(2, y // 60)
             indices.append(value)
-        if bits == 8:
+        if interlace:
+            pixels.extend(indices if bits == 4 else (bytes([value]) for value in indices))
+        elif bits == 8:
             rows.extend(indices)
         elif bits == 4:
             rows.extend((indices[i] << 4) | indices[i + 1] for i in range(0, width, 2))
         else:
             raise ValueError('The sample palette needs 4 or 8 bits.')
-    return png(width, height, rows, bits=bits, colour=3, prefix=chunk(b'PLTE', colors) + chunk(b'tRNS', bytes([0, 128])))
+    if interlace:
+        rows = adam7_rows(width, height, pixels, bits, up_filter=True)
+    return png(width, height, rows, bits=bits, colour=3, interlace=interlace, prefix=chunk(b'PLTE', colors) + chunk(b'tRNS', bytes([0, 128])))

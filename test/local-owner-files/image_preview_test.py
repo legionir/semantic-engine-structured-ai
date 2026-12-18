@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 import unittest
-from image_fixtures import chunk, png
+from image_fixtures import adam7_rows, chunk, png
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'local' / 'owner-files'))
 from image_preview import MAX_FILE, MAX_SIDE, decode_png
@@ -99,8 +99,31 @@ class Images(unittest.TestCase):
         large = decode_png(png(MAX_SIDE, MAX_SIDE, (b'\x00' + pixels * MAX_SIDE) * MAX_SIDE, bits=16, colour=6))
         self.assertEqual((large.width, large.height, large.channels), (MAX_SIDE, MAX_SIDE, 4))
         self.assertEqual(large.pixels, bytes.fromhex('ab014589') * (MAX_SIDE * MAX_SIDE))
-        with self.assertRaisesRegex(ValueError, 'supports non-interlaced'):
+        with self.assertRaisesRegex(ValueError, 'Preview supports'):
             decode_png(png(1, 1, b'\x00\x00\x00', bits=16, colour=3))
+
+    def test_adam7_odd_dimensions_small_empty_passes_and_independent_filters(self):
+        for width, height in [(1, 1), (3, 1), (1, 7), (5, 7), (13, 9), (33, 25)]:
+            with self.subTest(width=width, height=height):
+                rgb = [bytes((x % 256, y % 256, (x * 7 + y * 9) % 256)) for y in range(height) for x in range(width)]
+                stream = adam7_rows(width, height, rgb, 8, up_filter=True)
+                actual = decode_png(png(width, height, stream, interlace=1))
+                self.assertEqual(actual.pixels, b''.join(rgb))
+                for malformed in (stream[:-1], stream + b'\x00'):
+                    with self.assertRaisesRegex(ValueError, 'not a readable PNG'):
+                        decode_png(png(width, height, malformed, interlace=1))
+
+    def test_adam7_packed_and_full_precision_transparency(self):
+        width, height = 13, 5
+        contrast = [(x + y * 2) % 4 for y in range(height) for x in range(width)]
+        packed = png(width, height, adam7_rows(width, height, contrast, 2, up_filter=True), colour=0, bits=2, interlace=1,
+                     prefix=chunk(b'tRNS', b'\x00\x01'))
+        self.assertEqual(decode_png(packed).pixels, b''.join(bytes([sample * 85] * 3 + [0 if sample == 1 else 255]) for sample in contrast))
+        key = bytes.fromhex('1234 5678 9abc')
+        other = bytes.fromhex('1234 5678 9abd')
+        rgb = [key if value == 2 else other for value in contrast]
+        interlaced = png(width, height, adam7_rows(width, height, rgb, 16, up_filter=True), bits=16, interlace=1, prefix=chunk(b'tRNS', key))
+        self.assertEqual(decode_png(interlaced).pixels, b''.join(bytes.fromhex('12569a00' if value == 2 else '12569aff') for value in contrast))
 
     def test_full_size_indexed_output_is_bounded_and_opaque_padding_is_exact(self):
         colors = chunk(b'PLTE', b'\x00\x00\x00\xaa\xbb\xcc') + chunk(b'tRNS', b'\x00')
@@ -126,9 +149,9 @@ class Images(unittest.TestCase):
 
     def test_size_and_format_limits(self):
         for data in (b'\x00' * (MAX_FILE + 1), png(MAX_SIDE + 1, 1, b''), png(1, 1, b'', bits=4, colour=6),
-                     png(1, 1, b'', interlace=1), png(1, 1, b'', prefix=chunk(b'acTL', b'12345678')),
+                     png(1, 1, b'', interlace=2), png(1, 1, b'', prefix=chunk(b'acTL', b'12345678')),
                      png(1, 1, b'', prefix=chunk(b'ABCD', b''))):
-            with self.subTest(length=len(data)), self.assertRaisesRegex(ValueError, 'supports non-interlaced'):
+            with self.subTest(length=len(data)), self.assertRaisesRegex(ValueError, 'Preview supports'):
                 decode_png(data)
 
     def test_damaged_and_inconsistent_file_rejected(self):

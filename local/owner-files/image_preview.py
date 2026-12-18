@@ -10,8 +10,11 @@ MAX_FILE = 5 * 1024 * 1024
 MAX_SIDE = 1024
 _SIGNATURE = b'\x89PNG\r\n\x1a\n'
 _MAX_CHUNKS = 2048
-_UNSUPPORTED = ('Preview supports non-interlaced 1-, 2-, 4- and 8-bit grayscale or indexed PNGs, plus 8- and 16-bit grayscale or RGB with optional alpha. '
+_UNSUPPORTED = ('Preview supports 1-, 2-, 4- and 8-bit grayscale or indexed PNGs, plus 8- and 16-bit grayscale or RGB with optional alpha. '
                 'The limit is 1024 × 1024 pixels and 5 MiB.')
+# PNG interlace method 1 (Adam7): (x origin, y origin, x step, y step).
+_ADAM7 = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+          (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
 _INPUT_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 _INVALID = 'The selected file is not a readable PNG image.'
 
@@ -155,6 +158,47 @@ def _transparency(payload, colour, palette, bits):
     raise ValueError(_INVALID)
 
 
+def _passes(width, height, pixel_bits, interlace):
+    positions = _ADAM7 if interlace else ((0, 0, 1, 1),)
+    for x, y, dx, dy in positions:
+        across = len(range(x, width, dx))
+        down = len(range(y, height, dy))
+        if across and down:
+            yield x, y, dx, dy, across, down, (across * pixel_bits + 7) // 8
+
+
+def _preview_pixels(raw, width, height, passes, bits, colour, palette, transparency):
+    pixel_step = (_INPUT_CHANNELS[colour] * bits + 7) // 8
+    offset, output = 0, None
+    for x, y, dx, dy, across, down, stride in passes:
+        end = offset + (stride + 1) * down
+        samples = _unfilter(memoryview(raw)[offset:end], stride, down, pixel_step)
+        offset = end
+        if bits == 16:
+            channels, pixels = _display_16bit(samples, colour, transparency)
+        else:
+            key = transparency
+            if bits < 8:
+                samples = _packed_samples(samples, across, stride, bits, colour == 0)
+                if colour == 0 and key is not None:
+                    key = (key[0] * 255 // ((1 << bits) - 1),)
+            channels, pixels = _pixel_planes(samples, colour, palette, key)
+        if len(passes) == 1:
+            return Image(width, height, channels, pixels)
+        if output is None:
+            output = bytearray(width * height * channels)
+        for row in range(down):
+            dest = ((y + row * dy) * width + x) * channels
+            end_dest = dest + (across - 1) * dx * channels + channels
+            start = row * across * channels
+            if dx == 1:
+                output[dest:end_dest] = pixels[start:start + across * channels]
+            else:
+                for channel in range(channels):
+                    output[dest + channel:end_dest:dx * channels] = pixels[start + channel:start + across * channels:channels]
+    return Image(width, height, channels, bytes(output))
+
+
 def decode_png(data):
     if type(data) is not bytes or len(data) > MAX_FILE:
         raise ValueError(_UNSUPPORTED)
@@ -167,11 +211,10 @@ def decode_png(data):
     width, height, bits, colour, compression, filtering, interlace = struct.unpack('>IIBBBBB', header)
     permitted_bits = {0: (1, 2, 4, 8, 16), 3: (1, 2, 4, 8)}.get(colour, (8, 16))
     if (not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE) or bits not in permitted_bits
-            or (compression, filtering, interlace) != (0, 0, 0) or colour not in _INPUT_CHANNELS):
+            or (compression, filtering) != (0, 0) or interlace not in (0, 1) or colour not in _INPUT_CHANNELS):
         raise ValueError(_UNSUPPORTED)
     pixel_bits = _INPUT_CHANNELS[colour] * bits
-    stride = (width * pixel_bits + 7) // 8
-    filter_step = (pixel_bits + 7) // 8
+    passes = list(_passes(width, height, pixel_bits, interlace))
     parts = []
     after_data = False
     palette, transparency = None, None
@@ -196,7 +239,7 @@ def decode_png(data):
             after_data = bool(parts)
     if not parts:
         raise ValueError(_INVALID)
-    expected = (stride + 1) * height
+    expected = sum((stride + 1) * down for _, _, _, _, _, down, stride in passes)
     inflater = zlib.decompressobj()
     try:
         raw = inflater.decompress(b''.join(parts), expected + 1)
@@ -204,13 +247,4 @@ def decode_png(data):
         raise ValueError(_INVALID) from None
     if len(raw) != expected or not inflater.eof or inflater.unused_data or inflater.unconsumed_tail:
         raise ValueError(_INVALID)
-    samples = _unfilter(raw, stride, height, filter_step)
-    if bits == 16:
-        channels, pixels = _display_16bit(samples, colour, transparency)
-        return Image(width, height, channels, pixels)
-    if bits < 8:
-        samples = _packed_samples(samples, width, stride, bits, colour == 0)
-        if colour == 0 and transparency is not None:
-            transparency = (transparency[0] * 255 // ((1 << bits) - 1),)
-    channels, pixels = _pixel_planes(samples, colour, palette, transparency)
-    return Image(width, height, channels, pixels)
+    return _preview_pixels(raw, width, height, passes, bits, colour, palette, transparency)
