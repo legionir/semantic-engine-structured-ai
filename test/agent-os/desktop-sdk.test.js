@@ -36,10 +36,11 @@ function respond(t, queue) {
 
 test("operator SDK v1 matches documented manifests and exposes only existing frozen shell methods", async () => {
     const { OS } = await sdk;
-    assert.deepEqual(Object.keys(OS), ["schemaVersion", "app", "notes"]);
+    assert.deepEqual(Object.keys(OS), ["schemaVersion", "app", "notes", "storage"]);
     assert.deepEqual(Object.keys(OS.app), ["cards"]);
     assert.deepEqual(Object.keys(OS.notes), ["read", "save"]);
-    assert(Object.isFrozen(OS) && Object.isFrozen(OS.app) && Object.isFrozen(OS.notes));
+    assert.deepEqual(Object.keys(OS.storage), ["project"]);
+    assert(Object.isFrozen(OS) && Object.isFrozen(OS.app) && Object.isFrozen(OS.notes) && Object.isFrozen(OS.storage));
     assert.equal(domainSchemas.manifest.properties.sdkVersion.const, OS.schemaVersion);
     assert.equal(domainSchemas.runtime.properties.sdkVersion.const, OS.schemaVersion);
     assert(manifests.length > 0 && manifests.every(manifest => manifest.sdkVersion === OS.schemaVersion));

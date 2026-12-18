@@ -1,4 +1,4 @@
-import { apiFetch } from "../app/auth-transport.js";
+import { OS } from "./sdk.js";
 import { fileDownload } from "./file-download.js";
 import { IMAGE_LIMIT, imagePreview } from "./image.js";
 import { AUDIO_LIMIT, audioPreview } from "./audio.js";
@@ -15,11 +15,13 @@ function create(parent, tag, text) {
     return node;
 }
 
-export function projectFiles(parent, projectId) {
-    const details = create(parent, "details");
+export function projectFiles(parent, projectId, { standalone = false } = {}) {
+    const storage = OS.storage.project(projectId);
+    const details = create(parent, standalone ? "section" : "details");
     details.className = "os-project-files";
-    create(details, "summary", "Files preview");
-    const status = create(details, "p", "Open to browse files for this project.");
+    if (standalone) details.setAttribute("aria-label", "Project files");
+    else create(details, "summary", "Files preview");
+    const status = create(details, "p", standalone ? "" : "Open to browse files for this project.");
     status.setAttribute("role", "status");
     const fullFiles = create(details, "a", "Open this folder in Console Files");
     fullFiles.target = "_blank";
@@ -47,15 +49,18 @@ export function projectFiles(parent, projectId) {
     preview.tabIndex = -1;
     preview.setAttribute("role", "region");
     preview.setAttribute("aria-label", "File preview");
+    const previewName = standalone ? create(preview, "h3") : null;
     const body = create(preview, "div");
     const downloads = create(preview, "div");
     downloads.className = "os-file-download";
     const entries = create(details, "ul");
+    if (standalone) preview.before(entries);
     let current = null;
     let requestedFolder = ".";
     let page = 0;
     let operation = 0;
     let lookup;
+    let disposed = false;
     let activeMedia;
     function clearMedia() {
         if (!activeMedia) return;
@@ -75,21 +80,12 @@ export function projectFiles(parent, projectId) {
         downloads.replaceChildren();
     }
 
-    async function get(endpoint, path, signal) {
-        const query = new URLSearchParams({ projectId, path });
-        if (endpoint === "/api/files/content") query.set("encoding", "utf8-strict");
-        const response = await apiFetch(`${endpoint}?${query}`, {
-            cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([signal, AbortSignal.timeout(8000)])
-        });
-        if (!response.ok) throw new Error("Unavailable");
-        return response.json();
-    }
-
     function draw(focusFirst = false) {
         entries.replaceChildren();
         up.textContent = "Parent folder";
         up.disabled = !current?.parent;
         filter.disabled = !current;
+        if (standalone) { filter.hidden = !current; up.hidden = !current; }
         navigation.hidden = true;
         if (!current) return;
         const term = filter.value.trim().toLowerCase();
@@ -114,6 +110,7 @@ export function projectFiles(parent, projectId) {
     }
 
     async function folder(path, moveFocus = false) {
+        if (disposed) return;
         resetPreview();
         if (path !== requestedFolder) filter.value = "";
         requestedFolder = path;
@@ -126,21 +123,23 @@ export function projectFiles(parent, projectId) {
         current = null;
         draw();
         try {
-            const listing = await get("/api/files", path, lookup.signal);
+            const listing = await storage.list(path, lookup.signal);
             if (request !== operation) return;
-            if (typeof listing.path !== "string" || !Array.isArray(listing.entries)) throw new Error("Unavailable");
             current = listing;
             requestedFolder = listing.path;
             fullFiles.href = `/console?${new URLSearchParams({ project: projectId, open: "project-folder", folder: listing.path })}`;
             fullFiles.hidden = false;
             draw();
             if (moveFocus) filter.focus();
-        } catch {
+        } catch (error) {
             if (request === operation) {
-                status.textContent = "Files are unavailable here. Use the project's console if your session has file access.";
+                status.textContent = error.code === "STORAGE_FORBIDDEN" ? "Files are unavailable here. File access requires Console admin and must be enabled." :
+                    error.code === "STORAGE_NOT_FOUND" ? "Files are unavailable here. This folder or project no longer exists. No other folder was opened." :
+                        "Files are unavailable here. Use the project's console if your session has file access.";
                 retry.hidden = false;
                 if (path !== ".") {
                     up.textContent = "Project root";
+                    up.hidden = false;
                     up.disabled = false;
                 }
                 if (moveFocus) retry.focus();
@@ -154,10 +153,12 @@ export function projectFiles(parent, projectId) {
     }
 
     async function file(row) {
+        if (disposed) return;
         resetPreview();
         const request = operation;
         lookup = new AbortController();
         preview.hidden = false;
+        if (previewName) previewName.textContent = row.name;
         fileDownload(downloads, projectId, row, lookup.signal);
         const avType = /\.wav$/i.test(row.name) ? audioType : /\.webm$/i.test(row.name) ? videoType : null;
         if (avType) {
@@ -185,7 +186,7 @@ export function projectFiles(parent, projectId) {
         }
         body.textContent = "Loading text preview…";
         try {
-            const data = await get("/api/files/content", row.path, lookup.signal);
+            const data = await storage.previewText(row.path, lookup.signal);
             if (request !== operation) return;
             body.replaceChildren();
             const output = create(body, "pre");
@@ -313,7 +314,9 @@ export function projectFiles(parent, projectId) {
     previous.onclick = () => changePage(-1);
     next.onclick = () => changePage(1);
     filter.oninput = () => { resetPreview(); page = 0; draw(); };
-    details.addEventListener("toggle", () => {
+    if (standalone) folder(requestedFolder);
+    else details.addEventListener("toggle", () => {
+        if (disposed) return;
         if (details.open) folder(requestedFolder);
         else {
             resetPreview();
@@ -323,5 +326,5 @@ export function projectFiles(parent, projectId) {
             draw();
         }
     });
-    return { dispose: resetPreview, hide: () => activeMedia?.player.pause() };
+    return { dispose() { disposed = true; resetPreview(); }, hide: () => activeMedia?.player.pause() };
 }

@@ -85,6 +85,12 @@
 .os-pane:has(.os-terminal) { display: flex; flex-direction: column; }
 .os-pane:has(.os-terminal) > .os-pin-control { flex: 0 0 auto; align-self: flex-start; }
 .os-terminal { display: flex; flex: 1 0 auto; min-width: 0; flex-direction: column; gap: 6px; }
+.os-file-manager > p { margin-block-start: 0; }
+.os-file-manager > label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-block-end: var(--sp-2); }
+.os-file-manager > label select { min-height: 44px; max-width: 100%; color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); padding: 0 var(--sp-2); }
+.os-file-manager .os-file-content h3 { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
+.os-file-manager > details { margin-block-start: var(--sp-3); }
+.os-file-manager > details > summary { cursor: pointer; min-height: 32px; width: fit-content; }
 .os-terminal-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .os-terminal select { max-width: min(225px, 55vw); }
 .os-terminal-hint { font-size: var(--fs-xs); margin: 0; }

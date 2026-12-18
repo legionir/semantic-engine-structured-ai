@@ -15,7 +15,17 @@ export async function savedDraft(): Promise<NoteSnapshot> {
     return OS.notes.save(current.revision, current.text);
 }
 
-// @ts-expect-error Host/project file authority is not in this preview SDK.
+export async function projectPaths(signal: AbortSignal): Promise<string[]> {
+    const files = OS.storage.project("prj-fixture");
+    const { entries } = await files.list(".", signal);
+    return entries.filter(item => item.type === "file" && item.size >= 0).map(item => item.path);
+}
+
+// @ts-expect-error A project must be selected explicitly.
+void OS.storage.project();
+// @ts-expect-error This client has no file mutation method.
+void OS.storage.project("prj-fixture").remove("draft.txt");
+// @ts-expect-error No host file authority exists in this preview SDK.
 void OS.files;
 // @ts-expect-error Trusted shell code cannot treat the version as mutable.
 OS.schemaVersion = 2;

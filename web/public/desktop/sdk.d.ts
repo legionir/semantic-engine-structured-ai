@@ -28,9 +28,24 @@ export type NoteSnapshot = Readonly<{
     schemaVersion: SdkVersion; revision: number; text: string; updatedAt: number | null;
 }>;
 
+export type ProjectStorageEntry = Readonly<{
+    name: string; path: string;
+} & ({ type: "file"; size: number } | { type: "directory"; size: null })>;
+
+export type ProjectStorage = Readonly<{
+    list(path?: string, signal?: AbortSignal): Promise<Readonly<{
+        path: string; parent: string | null; truncated: boolean; entries: ReadonlyArray<ProjectStorageEntry>;
+    }>>;
+    previewText(path: string, signal?: AbortSignal): Promise<Readonly<{
+        path: string; binary: boolean; too_large: boolean; unsupported_encoding: boolean; content: string | null;
+    }>>;
+    readBytes(path: string, limit: number, signal?: AbortSignal): Promise<Uint8Array>;
+}>;
+
 export type PreviewOs = Readonly<{
     schemaVersion: SdkVersion;
     app: Readonly<{ cards(offset?: number, term?: string, signal?: AbortSignal): Promise<CardsPage> }>;
+    storage: Readonly<{ project(projectId: string): ProjectStorage }>;
     notes: Readonly<{
         read(): Promise<NoteSnapshot>;
         save(expectedRevision: number, text: string): Promise<NoteSnapshot>;

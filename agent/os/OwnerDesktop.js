@@ -9,7 +9,7 @@ const { resolveDataHome } = require("../projects/ProjectStore");
 const { ContractError } = require("./Contracts");
 
 const MAX_BYTES = 16 * 1024;
-const builtIn = new Set(["welcome", "console", "widgets", "notifications", "system", "terminal"]);
+const builtIn = new Set(["welcome", "console", "widgets", "notifications", "system", "terminal", "files"]);
 const projectTarget = /^(?:project:|resource:project-activity:)([A-Za-z0-9][A-Za-z0-9._-]{0,127})$/;
 const projectIdForTarget = id => typeof id === "string" ? projectTarget.exec(id)?.[1] ?? null : null;
 const target = id => typeof id === "string" && (

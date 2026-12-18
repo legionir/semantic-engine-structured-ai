@@ -1,4 +1,5 @@
 import { apiFetch } from "../app/auth-transport.js";
+import { projectStorage } from "./project-storage.js";
 
 const SDK_VERSION = 1;
 const MAX_NOTE_BYTES = 16 * 1024;
@@ -62,4 +63,4 @@ async function note(input) {
 // This is the trusted operator shell client, not an App grant or a runtime broker.
 export const OS = Object.freeze({ schemaVersion: SDK_VERSION, app: Object.freeze({ cards }), notes: Object.freeze({
     read: () => note(), save: (revision, text) => note({ revision, text })
-}) });
+}), storage: Object.freeze({ project: projectStorage }) });

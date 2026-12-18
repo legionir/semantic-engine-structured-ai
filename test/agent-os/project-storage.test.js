@@ -1,0 +1,89 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const sdk = import("../../web/public/desktop/sdk.js");
+
+function intercept(t, responses) {
+    const requests = [];
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+        requests.push({ url, options });
+        assert(responses.length, "Expected a fixture response for each request");
+        return responses.shift();
+    });
+    return requests;
+}
+
+const target = "prj-timeline";
+const folder = "Daily & weekly/café 東京";
+const name = "read me.txt";
+const file = `${folder}/${name}`;
+const entry = { name, path: file, type: "file", size: 7 };
+const expectedParent = "Daily & weekly";
+
+function pathnameAndParams(url) {
+    const parsed = new URL(url, "https://fixture.invalid");
+    return [parsed.pathname, Object.fromEntries(parsed.searchParams)];
+}
+
+test("the trusted shell binds reads to one explicit project and only projects relative file fields", async t => {
+    const { OS } = await sdk;
+    const requests = intercept(t, [
+        Response.json({ root: "ignored drive", path: folder, parent: expectedParent, truncated: true,
+            entries: [{ ...entry, mode: "600", mtime_ms: 42 }, { name: "link", path: `${folder}/link`, type: "symlink", size: null }] }),
+        Response.json({ ...entry, content: "Fixture", binary: false, too_large: false, mtime_ms: 42 }),
+        new Response(Uint8Array.from([0, 255, 10]), { headers: { "content-type": "application/octet-stream" } })
+    ]);
+    assert.throws(() => OS.storage.project(), { code: "STORAGE_INVALID_SCOPE" });
+    assert.throws(() => OS.storage.project(""), { code: "STORAGE_INVALID_SCOPE" });
+    assert.equal(requests.length, 0);
+    const storage = OS.storage.project(target);
+    assert(Object.isFrozen(storage));
+    assert.deepEqual(Object.keys(storage), ["list", "previewText", "readBytes"]);
+    assert.deepEqual(await storage.list(folder), { path: folder, parent: expectedParent, truncated: true, entries: [entry] });
+    assert.deepEqual(await storage.previewText(file), { path: file, content: "Fixture", binary: false,
+        too_large: false, unsupported_encoding: false });
+    assert.deepEqual(await storage.readBytes(file, 3), Uint8Array.from([0, 255, 10]));
+    assert.deepEqual(requests.map(item => pathnameAndParams(item.url)), [
+        ["/api/files", { projectId: target, path: folder }],
+        ["/api/files/content", { projectId: target, path: file, encoding: "utf8-strict" }],
+        ["/api/files/download", { projectId: target, path: file }]
+    ]);
+    assert(requests.every(({ options }) => options.credentials === "same-origin" && options.redirect === "error" && options.cache === "no-store"));
+});
+
+test("not found, forbidden and unexpected folder responses do not trigger a new or default folder request", async t => {
+    const { OS } = await sdk;
+    const requests = intercept(t, [
+        Response.json({ error: "Fixture permission" }, { status: 403 }),
+        Response.json({ error: "Fixture absent" }, { status: 404 }),
+        Response.json({ path: ".", parent: null, truncated: false, entries: [] }),
+        Response.json({ ...entry, path: "different.txt", content: "Different", binary: false, too_large: false })
+    ]);
+    const storage = OS.storage.project(target);
+    await assert.rejects(storage.list(folder), { code: "STORAGE_FORBIDDEN" });
+    await assert.rejects(storage.list(folder), { code: "STORAGE_NOT_FOUND" });
+    await assert.rejects(storage.list(folder), { code: "STORAGE_UNAVAILABLE" });
+    await assert.rejects(storage.previewText(file), { code: "STORAGE_UNAVAILABLE" });
+    assert.deepEqual(requests.map(item => pathnameAndParams(item.url)[1].path), [folder, folder, folder, file]);
+});
+
+test("the byte reader checks a declared limit and cancels an oversized real stream independently", async t => {
+    const { OS } = await sdk;
+    let canceled = 0;
+    const stream = () => new ReadableStream({
+        start(controller) { controller.enqueue(Uint8Array.from([0, 1, 2, 3])); },
+        cancel() { canceled++; }
+    });
+    const binaryType = { "content-type": "application/octet-stream" };
+    const requests = intercept(t, [
+        new Response(stream(), { headers: { ...binaryType, "content-length": "4" } }),
+        new Response(stream(), { headers: binaryType })
+    ]);
+    const storage = OS.storage.project(target);
+    await assert.rejects(storage.readBytes(file, 4 * 1024 * 1024 + 1), { code: "STORAGE_INVALID_SCOPE" });
+    assert.equal(requests.length, 0);
+    await assert.rejects(storage.readBytes(file, 3), { code: "STORAGE_UNAVAILABLE" });
+    await assert.rejects(storage.readBytes(file, 3), { code: "STORAGE_UNAVAILABLE" });
+    assert.equal(canceled, 2);
+});

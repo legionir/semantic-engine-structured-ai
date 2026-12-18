@@ -1,0 +1,105 @@
+import { apiFetch } from "../app/auth-transport.js";
+
+const maxDownload = 4 * 1024 * 1024;
+const projectKey = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const unavailable = () => failure("STORAGE_UNAVAILABLE");
+const badScope = () => failure("STORAGE_INVALID_SCOPE");
+
+function failure(code) {
+    return Object.assign(new Error(code), { code });
+}
+
+function relative(path, allowRoot = false) {
+    if (allowRoot && path === ".") return true;
+    return typeof path === "string" && path.length > 0 && !/[\\\0]/.test(path) &&
+        path.split("/").every(part => part.length && part !== "." && part !== "..");
+}
+
+function expectedParent(path) {
+    if (path === ".") return null;
+    return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".";
+}
+
+function listing(data, path) {
+    if (data?.path !== path || data.parent !== expectedParent(path) || typeof data.truncated !== "boolean" || !Array.isArray(data.entries)) throw unavailable();
+    const entries = [];
+    for (const row of data.entries) {
+        if (!row || (row.type !== "directory" && row.type !== "file")) continue;
+        const { name, path: child, type, size } = row;
+        if (!relative(child) || typeof name !== "string" || !name || name.includes("/") ||
+            child !== (path === "." ? name : `${path}/${name}`) ||
+            (type === "file" ? !Number.isSafeInteger(size) || size < 0 : size !== null)) continue;
+        entries.push({ name, path: child, type, size });
+    }
+    return { path, parent: data.parent, truncated: data.truncated, entries };
+}
+
+function textPreview(data, path) {
+    if (data?.path !== path || data.type !== "file" || typeof data.binary !== "boolean" || typeof data.too_large !== "boolean" ||
+        (data.unsupported_encoding !== undefined && data.unsupported_encoding !== true) ||
+        (data.content !== null && typeof data.content !== "string") ||
+        (typeof data.content === "string" && (data.binary || data.too_large || data.unsupported_encoding))) throw unavailable();
+    const { binary, too_large, unsupported_encoding, content } = data;
+    return { path, binary, too_large, unsupported_encoding: unsupported_encoding === true, content };
+}
+
+async function json(response) {
+    try { return await response.json(); } catch { throw unavailable(); }
+}
+
+async function readBounded(response, limit) {
+    if (!response.body) throw unavailable();
+    const length = response.headers.get("content-length");
+    if (response.headers.get("content-type") !== "application/octet-stream" ||
+        (length !== null && (!/^\d+$/.test(length) || Number(length) > limit))) {
+        await response.body.cancel();
+        throw unavailable();
+    }
+    const reader = response.body.getReader();
+    // A listing size is a hint. Count the actual stream, even without Content-Length.
+    const output = new Uint8Array(limit);
+    let count = 0;
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) return output.subarray(0, count);
+            if (count + value.length > limit) {
+                await reader.cancel();
+                throw unavailable();
+            }
+            output.set(value, count);
+            count += value.length;
+        }
+    } finally { reader.releaseLock(); }
+}
+
+// Trusted operator shell only. Every call uses the existing authenticated
+// Console File API; binding a project here creates no server-side grant.
+export function projectStorage(projectId) {
+    if (typeof projectId !== "string" || !projectKey.test(projectId)) throw badScope();
+    async function get(endpoint, path, cancel) {
+        if (!relative(path, !endpoint)) throw badScope();
+        const query = new URLSearchParams({ projectId, path });
+        if (endpoint === "/content") query.set("encoding", "utf8-strict");
+        const timeout = AbortSignal.timeout(8000);
+        let response;
+        try {
+            response = await apiFetch(`/api/files${endpoint}?${query}`, {
+                cache: "no-store", credentials: "same-origin", redirect: "error",
+                signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout
+            });
+        } catch { throw unavailable(); }
+        if (response.ok) return response;
+        if (response.status === 401 || response.status === 403) throw failure("STORAGE_FORBIDDEN");
+        if (response.status === 404) throw failure("STORAGE_NOT_FOUND");
+        throw unavailable();
+    }
+    return Object.freeze({
+        async list(path = ".", signal) { return listing(await json(await get("", path, signal)), path); },
+        async previewText(path, signal) { return textPreview(await json(await get("/content", path, signal)), path); },
+        async readBytes(path, limit, signal) {
+            if (!Number.isSafeInteger(limit) || limit < 0 || limit > maxDownload) throw badScope();
+            return readBounded(await get("/download", path, signal), limit);
+        }
+    });
+}

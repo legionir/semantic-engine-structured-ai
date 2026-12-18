@@ -8,6 +8,7 @@ import { widgetsPane } from "./widgets.js";
 import { notificationsPane } from "./notifications.js";
 import { systemPane } from "./system.js";
 import { terminalPane } from "./terminal.js";
+import { fileManagerApp, fileManagerPane } from "./file-manager.js";
 
 const byId = id => document.getElementById(id);
 const status = byId("os-status");
@@ -22,7 +23,8 @@ const builtIns = [
     { id: "built-in:widgets", title: "Widgets", preferredHeight: 410 },
     { id: "built-in:notifications", title: "Notifications", preferredHeight: 410 },
     { id: "built-in:system", title: "System", preferredHeight: 550 },
-    { id: "built-in:terminal", title: "Terminal", preferredHeight: 500 }
+    { id: "built-in:terminal", title: "Terminal", preferredHeight: 500 },
+    fileManagerApp
 ];
 let projects = [];
 let notesEnabled = false;
@@ -110,6 +112,7 @@ async function loadProjects() {
 const projectsReady = loadProjects();
 
 function contents(app, pane) {
+    if (app.id === fileManagerApp.id) return fileManagerPane(pane, projectsReady);
     if (app.id === "built-in:terminal") return terminalPane(pane, projectsReady);
     if (app.id === "built-in:system") return systemPane(pane);
     if (app.id === "built-in:notifications") return notificationsPane(pane, projectsReady, {
