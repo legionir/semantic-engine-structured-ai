@@ -49,13 +49,16 @@ function preview(payload, checksum, binding, reviewId) {
 }
 
 function artifactTarget(format, bytes, targetId) {
-    const { payload, checksum } = readArtifact(format, bytes);
+    if (!Buffer.isBuffer(bytes) || bytes.length > format.MAX_BUNDLE) throw invalid();
+    const reviewedBytes = Buffer.from(bytes);
+    const { payload, checksum } = readArtifact(format, reviewedBytes);
+    const archiveSha256 = createHash("sha256").update(reviewedBytes).digest("hex");
     const sourcePackageId = payload.definition.id;
-    if (targetId === undefined || targetId === sourcePackageId) return { payload, checksum, sourcePackageId };
+    if (targetId === undefined || targetId === sourcePackageId) return { payload, checksum, archiveSha256, sourcePackageId };
     if (typeof targetId !== "string" || targetId.length > idSchema.maxLength || !idPattern.test(targetId)) throw invalid();
     const target = { ...payload, definition: { ...payload.definition, id: targetId } };
     verifiedPayload(format, target);
-    return { payload: target, checksum, sourcePackageId };
+    return { payload: target, checksum, archiveSha256, sourcePackageId };
 }
 
 // An opt-in server-side component, not a Console route, catalog installer,
@@ -111,18 +114,18 @@ function creatorPortability({ directory, reviewClock, ...issuerConfig }) {
         async previewRestore(assertion, artifactBytes, targetId) {
             const format = await codec;
             const owner = authenticate(assertion);
-            const { payload, checksum, sourcePackageId } = artifactTarget(format, artifactBytes, targetId);
+            const { payload, checksum, archiveSha256, sourcePackageId } = artifactTarget(format, artifactBytes, targetId);
             const occupied = store.list(owner, item => verifiedPayload(format, item)).some(row => row.payload.definition.id === payload.definition.id);
             authenticate(assertion);
             if (occupied) throw conflict();
-            const binding = review("restore", owner, checksum, payload.definition.id);
-            return { ...preview(payload, checksum, binding, prepared.issue(owner, "restore", binding)), sourcePackageId };
+            const binding = review("restore", owner, archiveSha256, [checksum, payload.definition.id]);
+            return { ...preview(payload, checksum, binding, prepared.issue(owner, "restore", binding)), sourcePackageId, archiveSha256 };
         },
         async restoreDraft(assertion, artifactBytes, reviewId, targetId) {
             const format = await codec;
             const owner = authenticate(assertion);
-            const { payload, checksum } = artifactTarget(format, artifactBytes, targetId);
-            prepared.take(reviewId, owner, "restore", review("restore", owner, checksum, payload.definition.id));
+            const { payload, checksum, archiveSha256 } = artifactTarget(format, artifactBytes, targetId);
+            prepared.take(reviewId, owner, "restore", review("restore", owner, archiveSha256, [checksum, payload.definition.id]));
             return save(format, assertion, owner, payload);
         }
     });

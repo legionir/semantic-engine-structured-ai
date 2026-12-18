@@ -7,10 +7,13 @@ const path = require("node:path");
 const { createHash, generateKeyPairSync, sign, randomUUID } = require("node:crypto");
 const { fork } = require("node:child_process");
 const { test } = require("node:test");
-const { register, list: installed } = require("../../agent/os/Catalog");
-const { creatorPortability } = require("../../agent/os/CreatorPortability");
-const { creatorReviews } = require("../../agent/os/CreatorReviews");
-const [app,, widget] = require("../../docs/agent-os/package-manifest-v1-examples.json");
+assert(process.argv.length <= 3, "Choose at most one audited private distribution path.");
+const distribution = fs.realpathSync(process.argv[2] ?? path.join(__dirname, "../.."));
+const component = relative => path.join(distribution, relative);
+const { register, list: installed } = require(component("agent/os/Catalog"));
+const { creatorPortability } = require(component("agent/os/CreatorPortability"));
+const { creatorReviews } = require(component("agent/os/CreatorReviews"));
+const [app,, widget] = require(component("docs/agent-os/package-manifest-v1-examples.json"));
 const actorA = "fixture-subject-alpha", actorB = "fixture-subject-bravo", actorC = "fixture-subject-charlie";
 const json = input => Buffer.from(JSON.stringify(input));
 const digest = input => createHash("sha256").update(json(input)).digest("hex");
@@ -173,7 +176,7 @@ test("unsafe storage and another creator's unavailable state do not cause fallba
 
 function worker(input, onReady = child => child.send("commit")) {
     return new Promise((resolve, reject) => {
-        const child = fork(path.join(__dirname, "fixtures", "creator-restore.js"), [], { stdio: ["pipe", "pipe", "pipe", "ipc"], timeout: 10000 });
+        const child = fork(path.join(__dirname, "fixtures", "creator-restore.js"), [distribution], { stdio: ["pipe", "pipe", "pipe", "ipc"], timeout: 10000 });
         let output = "", errors = "";
         child.stdout.on("data", chunk => { output += chunk; });
         child.stderr.on("data", chunk => { errors += chunk; });
@@ -284,4 +287,29 @@ test("the private review budget bounds aggregate memory and never evicts a live 
     store.issue("new-owner", "export", "fixture-binding");
     clock = 90_000;
     for (let i = 0; i < 8; i++) store.issue("new-owner", "export", "fixture-binding");
+});
+
+
+test("reformatted but equivalent archive requires a new restore review, including an alternate destination", linux, async t => {
+    const { api, a, b } = fixture(t);
+    await api.createDraft(a, json(app));
+    const exportReview = await api.previewExport(a, app.id, app.version);
+    const archive = await api.exportBackup(a, app.id, app.version, exportReview.reviewId);
+    const formatted = Buffer.from(JSON.stringify(JSON.parse(archive), null, 2) + "\n");
+    assert.notDeepEqual(formatted, archive);
+    const target = "fixture.exact-alternate";
+    const earlier = await api.previewRestore(b, archive, target);
+    const current = await api.previewRestore(b, formatted, target);
+    assert.deepEqual(earlier.definition, current.definition);
+    assert.equal(earlier.sha256, current.sha256);
+    assert.equal(current.archiveSha256, createHash("sha256").update(formatted).digest("hex"));
+    assert.notEqual(earlier.archiveSha256, current.archiveSha256);
+    assert.notEqual(earlier.reviewSha256, current.reviewSha256);
+    await assert.rejects(api.restoreDraft(b, formatted, earlier.reviewId, target), code("REVIEW"));
+    assert.deepEqual(await api.list(b), []);
+    await assert.rejects(api.restoreDraft(b, formatted, current.archiveSha256, target), code("REVIEW"));
+    const restored = await api.restoreDraft(b, formatted, current.reviewId, target);
+    assert.equal(restored.id, target);
+    assert.equal(restored.state, "private-draft");
+    assert.equal((await api.list(a))[0].id, app.id);
 });

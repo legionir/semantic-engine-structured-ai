@@ -2,7 +2,10 @@
 
 // Fixed two-phase fixture for competing reviewed restores in Linux processes.
 const { createPublicKey } = require("node:crypto");
-const { creatorPortability } = require("../../../agent/os/CreatorPortability");
+const { realpathSync } = require("node:fs");
+const path = require("node:path");
+const target = realpathSync(process.argv[2]);
+const { creatorPortability } = require(path.join(target, "agent/os/CreatorPortability"));
 let body = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", chunk => { body += chunk; });
