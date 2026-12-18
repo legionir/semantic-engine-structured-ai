@@ -6,6 +6,7 @@ import { projectDirectory } from "./project-directory.js";
 import { projectMemory } from "./project-memory.js";
 import { projectTests } from "./project-tests.js";
 import { projectSettings } from "./project-settings.js";
+import { projectSymbols } from "./project-symbols.js";
 
 const statuses = { idle: "Idle", running: "Running", complete: "Complete", completed: "Complete", done: "Complete", error: "Error", failed: "Failed", paused: "Paused", planned: "Planned", cancelled: "Canceled" };
 const activity = new Map([
@@ -127,6 +128,7 @@ export function projectPane(pane, app, pinActivity) {
     const docs = projectDocs(workspace, id);
     const tests = projectTests(workspace, id);
     const api = projectApi(workspace, id);
+    const symbols = projectSymbols(workspace, id);
     projectDirectory(workspace, id, dashboard, signal);
     const git = section(workspace, "git", "Git");
     add(git, "p", app.branch ? `Branch at launch: ${app.branch}` : "No branch is available in this view.");
@@ -143,7 +145,7 @@ export function projectPane(pane, app, pinActivity) {
     add(settings, "p", "The Console applies your existing project permissions to settings.");
     handoff(settings, "Open project settings in Console", dashboard("settings"));
     projectSettings(settings, id, signal);
-    const fileViews = [files, docs, tests, api];
+    const fileViews = [files, docs, tests, api, symbols];
     return { hide() { for (const view of fileViews) view.hide(); },
         dispose() { controller.abort(); for (const view of fileViews) view.dispose(); } };
 }

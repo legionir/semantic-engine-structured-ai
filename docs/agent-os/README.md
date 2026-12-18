@@ -60,6 +60,13 @@ The **Test results** pane reads a saved `junit.xml` or `reports/junit.xml` from 
 
 The **API reference** pane reads `openapi.json` or `docs/openapi.json` from the exact project's existing admin File API, only when you choose **Show operations**. It supports OpenAPI 3.0 and 3.1 JSON up to 256 KiB. It lists inline method/path labels with the saved title, document version and deprecation markers. Filtering and paging use the loaded file only. The pane does not follow local or external references, read credentials or server profiles, open an API destination or send an operation. It is a saved reference, not a live API explorer. YAML, Swagger 2, schemas, examples, components, callbacks and webhooks are outside this view.
 
+### Saved code index
+
+In **Code index**, choose `tags.jsonl` or `reports/tags.jsonl`, then **Show symbols**. The file must be a saved [Universal Ctags JSON Lines index](https://docs.ctags.io/en/latest/man/ctags-json-output.5.html) with project-relative paths. The pane reads only the selected index, using the existing exact-project admin file check. It shows recorded names, relative paths, optional line numbers, kinds and scopes. It filters and pages locally, 25 results at a time. It does not check whether the source still matches the saved index.
+
+The preview accepts up to 256 KiB, 4,096 lines and 2,000 tag records. It supports output version 1.0 when the version marker is present. Unsupported names, paths or line numbers are counted and omitted. The pane never runs an indexer, evaluates tag search patterns, or opens a file mentioned by the index. Absolute paths are not displayed. No symbols stay open when the panel closes or the workspace is hidden.
+
+
 ### Media preview
 
 In a project's **Files preview**, a readable text file offers **Open this file in the Console editor**, in a separate tab. The existing editor opens that exact project and path in View mode. Use Edit and Save in the Console; the Desktop preview makes no write. Existing access, binary/size checks, unsaved-edit protection, and change-on-disk prompts still apply. The editor accepts UTF-8 and preserves an existing UTF-8 byte-order mark and uniform LF, CRLF or CR line endings. Files with mixed line endings can be viewed or downloaded, but editing is disabled to avoid a silent conversion. If bytes cannot be decoded as UTF-8, download the original and use an editor that supports its encoding. A failed save keeps your draft. When the file changed on disk, cancel the overwrite to keep both versions, or explicitly choose Overwrite.

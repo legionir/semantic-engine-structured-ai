@@ -17,6 +17,7 @@ const other = "# Bravo project documentation\n\nA different file under the same 
 const panel = ".os-window.is-active .os-project-docs";
 const tests = ".os-window.is-active .os-project-tests";
 const api = ".os-window.is-active .os-project-api";
+const symbols = ".os-window.is-active .os-project-symbols";
 const cases = `<?xml version="1.0" encoding="UTF-8"?><testsuite name="Fixture suite" tests="4" failures="1" errors="1" skipped="1">
 <testcase name="passes"/><testcase name="checks résumé &lt;case&gt;"><failure message="Synthetic detail withheld">Synthetic stdout withheld</failure></testcase>
 <testcase name="setup issue"><error>Secret-looking synthetic report log</error></testcase><testcase name="later"><skipped/></testcase></testsuite>`;
@@ -31,6 +32,18 @@ function reference(otherProject = false) {
     };
     return JSON.stringify({ openapi: "3.1.0", info: { title: otherProject ? "Bravo API" : "Alpha API reference", version: "2026.1" },
         servers: [{ url: "https://fixture.invalid/not-called" }], paths: inline });
+}
+
+function symbolIndex(otherProject) {
+    const definition = (name, path, line, extra = {}) => ({ _type: "tag", name, path, line, kind: "function", ...extra });
+    const records = otherProject ? [definition("bravoOnly", "src/calendar.js", 12)] : [
+        definition("loadRecord", "src/records/load.js", 22, { scope: "RecordStore", pattern: "https://fixture.invalid/not-followed" }),
+        definition("saveRecord", "src/records/save.js", 47, { scope: "RecordStore" }),
+        definition("Model<record>", "src/records/model.ts", 86, { kind: "class" }),
+        definition("outside", "/fixture-private-path/do-not-display.js", 1),
+        ...Array.from({ length: 27 }, (_, index) => definition(`task${String(index).padStart(2, "0")}`, "src/tasks.js", index + 1))
+    ];
+    return [{ _type: "ptag", name: "JSON_OUTPUT_VERSION", path: "1.0" }, ...records].map(row => JSON.stringify(row)).join("\n") + "\n";
 }
 
 async function seed(base, root) {
@@ -49,10 +62,12 @@ async function seed(base, root) {
             fs.writeFileSync(path.join(directory, "CONTRIBUTING.md"), Buffer.alloc(128 * 1024 + 1, 65));
             fs.writeFileSync(path.join(directory, "CHANGELOG.md"), Buffer.from([0x41, 0xfe, 0x42]));
             fs.mkdirSync(path.join(directory, "reports"));
+            fs.writeFileSync(path.join(directory, "reports", "tags.jsonl"), "{invalid json fixture}");
             fs.writeFileSync(path.join(directory, "reports", "junit.xml"), '<testsuite tests="9"><testcase name="incomplete"/></testsuite>');
         } else fs.writeFileSync(path.join(directory, "CHANGELOG.md"), "");
         fs.writeFileSync(path.join(directory, "junit.xml"), i === 0 ? cases : archived);
         fs.writeFileSync(path.join(directory, "openapi.json"), reference(i !== 0));
+        fs.writeFileSync(path.join(directory, "tags.jsonl"), symbolIndex(i !== 0));
     }
 }
 
@@ -175,6 +190,59 @@ async function checkReference(page, size, out, requests) {
         ...(size === "wide" ? [[projects[1], "openapi.json"], [projects[1], "docs/openapi.json"]] : [])]);
 }
 
+async function checkSymbols(page, size, out, requests) {
+    await launchProject(page, titles[0]);
+    const before = requests.length;
+    await page.click(`${symbols} summary`);
+    assert.equal(requests.length, before, "opening Code index does not scan or prefetch files");
+    const show = async (file, phrase) => {
+        await page.select(`${symbols} select`, file);
+        await page.click(`${symbols} .os-project-file-controls button`);
+        await page.waitForFunction((panel, text) => document.querySelector(`${panel} [role=status]`)?.textContent.includes(text), {}, symbols, phrase);
+    };
+    const shown = () => page.$$eval(`${symbols} li code`, nodes => nodes.map(node => node.textContent));
+    if (size === "scoped") {
+        await show("tags.jsonl", "requires Console admin");
+        assert.deepEqual(await shown(), []);
+        assert.deepEqual(requests.slice(before), [{ method: "GET", projectId: projects[0], path: "tags.jsonl" }]);
+        return;
+    }
+    await show("tags.jsonl", "Saved code index");
+    assert.equal((await shown()).length, 25);
+    assert.deepEqual((await shown()).slice(0, 3), ["loadRecord", "saveRecord", "Model<record>"]);
+    assert.match(await page.$eval(symbols, el => el.textContent), /1 record was omitted.*src\/records\/load\.js:22/s);
+    assert.doesNotMatch(await page.$eval(symbols, el => el.textContent), /fixture\.invalid|fixture-private-path|bravoOnly/);
+    assert.equal(await page.$(`${symbols} a`), null);
+    assert.equal(await page.$(`${symbols} record`), null);
+    const next = await page.waitForFunction(panel => [...document.querySelectorAll(`${panel} button`)].find(node => node.textContent === "Next symbols"), {}, symbols);
+    await next.asElement().click();
+    assert.equal((await shown()).length, 5);
+    await page.type(`${symbols} input`, "RECORD");
+    assert.deepEqual(await shown(), ["loadRecord", "saveRecord", "Model<record>"]);
+    assert.equal(requests.length, before + 1, "paging and filtering never read referenced files");
+    if (out) {
+        await page.$eval(symbols, el => el.scrollIntoView({ block: "center" }));
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await page.screenshot({ path: path.join(out, `agent-os-project-symbols-${size}.png`) });
+    }
+    await show("reports/tags.jsonl", "not a supported, bounded Ctags");
+    assert.deepEqual(await shown(), []);
+    if (size === "wide") {
+        await launchProject(page, titles[1]);
+        await page.click(`${symbols} summary`);
+        await show("tags.jsonl", "Saved code index");
+        assert.deepEqual(await shown(), ["bravoOnly"]);
+        await page.click('[aria-label="Minimize Bravo docs"]');
+        assert.equal(await page.$('.os-project-symbols li code'), null, "hidden workspace discards symbols");
+        await launchProject(page, titles[1]);
+        await show("reports/tags.jsonl", "not available in this project");
+        assert.deepEqual(await shown(), []);
+    }
+    assert.deepEqual(requests.slice(before).map(item => [item.projectId, item.path]), [
+        [projects[0], "tags.jsonl"], [projects[0], "reports/tags.jsonl"],
+        ...(size === "wide" ? [[projects[1], "tags.jsonl"], [projects[1], "reports/tags.jsonl"]] : [])]);
+}
+
 async function main([out]) {
     const puppeteer = loadModule(["puppeteer-core"]), executable = findBrowser();
     assert.ok(puppeteer && executable, "The docs fixture requires optional puppeteer-core and local Chrome.");
@@ -263,12 +331,13 @@ async function main([out]) {
                 }
                 await checkReports(page, size, out, requests);
                 await checkReference(page, size, out, requests);
+                await checkSymbols(page, size, out, requests);
                 assert.deepEqual(externalApi, []);
                 assert.deepEqual(writes, []);
                 assert.deepEqual(errors, []);
             } finally { await context.close(); }
         }
-        console.log("PASS: real Chrome verified exact project Documentation, saved JUnit results and offline OpenAPI reference, including file gates, limits, stale reads and no writes or API calls.");
+        console.log("PASS: real Chrome verified exact project Documentation, saved JUnit results, offline OpenAPI reference and saved code indexes, including file gates, limits, stale reads and no writes or API calls.");
     } finally {
         if (browser) await browser.close();
         if (app) await app.close();
