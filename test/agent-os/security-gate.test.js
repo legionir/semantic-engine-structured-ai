@@ -91,7 +91,7 @@ test("the existing file preview refuses a disposable sibling outside the selecte
     assert.deepEqual(fs.readFileSync(otherFile), bodyBefore);
 });
 
-test("all Console file capabilities retain the admin and flag gate and archive writes have redacted audit", async ({ call, roots }) =>
+test("all Console file capabilities retain the admin and flag gate and content operations have redacted audit", async ({ call, roots }) =>
     checkProjectFileCapabilities({ call, expect, project: first, root: roots[0], sibling: roots[1], scoped: limited, admin }));
 
 function replaceFixture(file, content) {

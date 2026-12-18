@@ -35,20 +35,44 @@ async function checkProjectFileCapabilities({ call, expect, project, root, sibli
     assert.deepEqual(state(sibling), untouched);
     assert.deepEqual(await fileAudits(), []);
 
+    const listing = await expect(call(query("", ".", { view: "desktop-listed" })), 200);
+    assert.deepEqual(await fileAudits(), [], "folder metadata is not in the file content audit");
     const selected = await expect(call(query("/content", "memo.txt")), 200);
     assert.equal(selected.content, "authorized fixture text");
-    assert.deepEqual(await fileAudits(), [], "an authorized read is intentionally outside the mutation audit");
+    await expect(call(query("/content", "missing read fixture.txt")), 404);
+    const expected_revision = listing.entries.find(entry => entry.name === "memo.txt").revision;
+    const stream = await call(query("/download", "memo.txt", { expected_revision }));
+    assert.equal(stream.status, 200);
+    assert.equal(await stream.text(), selected.content);
+    const openStream = await call(query("/download", "memo.txt"));
+    assert.equal(openStream.status, 200);
+    assert.equal(await openStream.text(), selected.content);
+    await expect(call(query("/download", "missing download fixture.txt")), 404);
+    const folder = "fixture folder copy";
+    fs.mkdirSync(path.join(root, folder));
+    fs.writeFileSync(path.join(root, folder, "record.txt"), fixtureText);
+    const zip = await call(query("/download", folder, { archive: "1" }));
+    assert.equal(zip.status, 200);
+    assert.equal(zip.headers.get("content-type"), "application/zip");
+    assert.equal(Buffer.from(await zip.arrayBuffer()).subarray(0, 4).toString("hex"), "504b0304");
     await expect(call("/api/files/extract", extract), 201);
     assert.equal(fs.readFileSync(path.join(root, expanded), "utf8"), fixtureText);
     await expect(call("/api/files/extract", { ...extract, input: { ...extract.input, path: "missing fixture.gz" } }), 404);
     const records = await fileAudits();
     assert.deepEqual(records.map(({ details }) => [details.tool, details.project_id, details.outcome, details.actor]), [
+        ["console_files_read", project, "done", "Console admin credential"],
+        ["console_files_read", project, "failed", "Console admin credential"],
+        ["console_files_download", project, "prepared", "Console admin credential"],
+        ["console_files_download", project, "prepared", "Console admin credential"],
+        ["console_files_download", project, "failed", "Console admin credential"],
+        ["console_files_download", project, "prepared", "Console admin credential"],
         ["console_files_extract", project, "done", "Console admin credential"],
         ["console_files_extract", project, "failed", "Console admin credential"]
     ]);
     const serialized = JSON.stringify(records);
-    for (const value of [archive, expanded, fixtureText, root, sibling, scoped, admin, "missing fixture.gz"]) assert(!serialized.includes(value));
+    for (const value of [archive, expanded, fixtureText, root, sibling, scoped, admin, "memo.txt", "missing read fixture.txt", "missing download fixture.txt", "missing fixture.gz", selected.content, expected_revision, folder, "record.txt"]) assert(!serialized.includes(value));
     assert.deepEqual(state(sibling), untouched);
+    fs.rmSync(path.join(root, folder), { recursive: true });
     fs.unlinkSync(path.join(root, archive));
     fs.unlinkSync(path.join(root, expanded));
 }

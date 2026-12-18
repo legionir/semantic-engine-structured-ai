@@ -19,7 +19,7 @@ function openConsoleProjectStorage(shared, projectId) {
 // Best-effort operational audit. No paths, contents, request bodies or
 // credential identities. Unauthenticated, disabled and unresolved requests
 // never reach an opened project adapter. This is not a transaction log.
-async function changeConsoleProjectStorage(shared, projectId, action, passwordSession, change) {
+async function auditConsoleProjectStorage(shared, projectId, action, passwordSession, operation) {
     const storage = openConsoleProjectStorage(shared, projectId);
     const record = outcome => core.AuditLog.recordAudit(shared.logs, {
         tool: `console_files_${action}`, decision: "allow",
@@ -27,13 +27,14 @@ async function changeConsoleProjectStorage(shared, projectId, action, passwordSe
     }, { actor: passwordSession ? "Console password session" : "Console admin credential", outcome });
     let result;
     try {
-        result = await change(storage);
+        result = await operation(storage);
     } catch (error) {
         record(error.status === 403 ? "refused" : "failed");
         throw error;
     }
-    record("done");
+    // Preparing a source or archive does not prove that the client received it.
+    record(action === "download" ? "prepared" : "done");
     return result;
 }
 
-module.exports = { openConsoleProjectStorage, changeConsoleProjectStorage };
+module.exports = { openConsoleProjectStorage, auditConsoleProjectStorage };

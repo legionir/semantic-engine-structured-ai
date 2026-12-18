@@ -33,7 +33,7 @@ const { pipeline } = require("stream/promises");
 
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
-const { openConsoleProjectStorage, changeConsoleProjectStorage } = require("../services/project-file-storage");
+const { openConsoleProjectStorage, auditConsoleProjectStorage } = require("../services/project-file-storage");
 const { createZip } = require("../console/archive-create");
 const { readEditor, writeEditor } = require("../console/reviewed-text-edit");
 const { searchFolder } = require("../console/file-name-search");
@@ -134,7 +134,7 @@ module.exports = async function FileRoutes(shared, request) {
     }
 
     const query = url.searchParams;
-    const change = (projectId, action, edit) => changeConsoleProjectStorage(shared, projectId, action, request.passwordSessionAuthenticated, edit);
+    const audited = (projectId, action, run) => auditConsoleProjectStorage(shared, projectId, action, request.passwordSessionAuthenticated, run);
     const maxBody = () => (Number(shared.runtime.settings.get("CONSOLE_FILE_MAX_BYTES")) || 2 * 1024 * 1024) * 6 + 65536;
 
     try {
@@ -164,13 +164,13 @@ module.exports = async function FileRoutes(shared, request) {
 
             if (req.method === "POST") {
                 const body = await jsonBody(req, maxBody());
-                const entry = await change(body.projectId, "create", files => files.create(body.path, body.type, body.content ?? ""));
+                const entry = await audited(body.projectId, "create", files => files.create(body.path, body.type, body.content ?? ""));
                 sendJson(res, 201, { entry });
                 return true;
             }
 
             if (req.method === "DELETE") {
-                const removed = await change(query.get("projectId"), "delete", files =>
+                const removed = await audited(query.get("projectId"), "delete", files =>
                     files.remove(query.get("path"), query.get("recursive") === "1", deleteExpectation(query)));
                 sendJson(res, 200, { removed });
                 return true;
@@ -185,13 +185,18 @@ module.exports = async function FileRoutes(shared, request) {
             if (req.method === "GET") {
                 const projectId = query.get("projectId");
                 const revision = listRevision(query, projectId);
-                const files = openConsoleProjectStorage(shared, projectId);
-                if (query.get("view") === "console-editor") {
-                    if (revision || !query.get("path") || query.getAll("path").length !== 1 || query.getAll("projectId").length > 1 || projectId === "") {
-                        sendJson(res, 400, { error: "Open one exact file in the Console editor." });
-                    } else sendJson(res, 200, await readEditor(files, projectId, query.get("path")));
-                } else if (revision) sendJson(res, 200, await readReviewedText(files, projectId, query.get("path"), revision));
-                else sendJson(res, 200, await files.read(query.get("path"), { strictUtf8: query.get("encoding") === "utf8-strict" }));
+                const selected = query.get("path");
+                const editor = query.get("view") === "console-editor";
+                if (editor && (revision || !selected || query.getAll("path").length !== 1 || query.getAll("projectId").length > 1 || projectId === "")) {
+                    sendJson(res, 400, { error: "Open one exact file in the Console editor." });
+                    return true;
+                }
+                const result = await audited(projectId, "read", files => {
+                    if (editor) return readEditor(files, projectId, selected);
+                    if (revision) return readReviewedText(files, projectId, selected, revision);
+                    return files.read(selected, { strictUtf8: query.get("encoding") === "utf8-strict" });
+                });
+                sendJson(res, 200, result);
                 return true;
             }
 
@@ -202,7 +207,7 @@ module.exports = async function FileRoutes(shared, request) {
                     sendJson(res, 400, { error: "Save requires the opened file revision in the exact workspace." });
                     return true;
                 }
-                const entry = await change(body.projectId, "save", files => reviewed
+                const entry = await audited(body.projectId, "save", files => reviewed
                     ? writeEditor(files, body.projectId ?? null, body.path, body.content, body.expected_edit_revision)
                     : files.write(body.path, body.content, body.expected_mtime_ms));
                 sendJson(res, 200, { entry });
@@ -221,7 +226,7 @@ module.exports = async function FileRoutes(shared, request) {
             }
 
             const body = await jsonBody(req, 16 * 1024);
-            const entry = await change(body.projectId, "move", files => files.rename(body.from, body.to));
+            const entry = await audited(body.projectId, "move", files => files.rename(body.from, body.to));
             sendJson(res, 200, { entry });
             return true;
         }
@@ -234,7 +239,7 @@ module.exports = async function FileRoutes(shared, request) {
             }
 
             const body = await jsonBody(req, 16 * 1024);
-            const entry = await change(body.projectId, "copy", files => files.copy(body.from, body.to));
+            const entry = await audited(body.projectId, "copy", files => files.copy(body.from, body.to));
             sendJson(res, 201, { entry });
             return true;
         }
@@ -251,7 +256,7 @@ module.exports = async function FileRoutes(shared, request) {
             const body = await jsonBody(req, 16 * 1024);
             const uploadMax = Number(shared.runtime.settings.get("CONSOLE_FILE_UPLOAD_MAX_BYTES"));
             const listMax = Number(shared.runtime.settings.get("CONSOLE_FILE_LIST_MAX"));
-            const extracted = await change(body.projectId, "extract", files => files.extract(body.path, {
+            const extracted = await audited(body.projectId, "extract", files => files.extract(body.path, {
                 maxBytes: uploadMax * 4,
                 maxEntries: Math.max(listMax, 1000) * 10
             }));
@@ -281,7 +286,7 @@ module.exports = async function FileRoutes(shared, request) {
             try {
                 const overwrite = query.get("overwrite") === "1";
                 const review = uploadReview(query, overwrite);
-                const entry = await change(query.get("projectId"), "upload", files => files.upload(query.get("path"), req, { overwrite, maxBytes: limit, review }));
+                const entry = await audited(query.get("projectId"), "upload", files => files.upload(query.get("path"), req, { overwrite, maxBytes: limit, review }));
                 sendJson(res, entry.created ? 201 : 200, { entry });
             } catch (error) {
                 if (error.status === 413) {
@@ -310,10 +315,12 @@ module.exports = async function FileRoutes(shared, request) {
                 sendJson(res, 400, { error: "Preview and copy review require the listed revision and a valid checksum if supplied." });
                 return true;
             }
-            const files = openConsoleProjectStorage(shared, projectId);
             if (revision) {
-                const copy = await readReviewedCopy(files, projectId, query.get("path"), revision);
-                requirePreviewBytes(copy.data, expectedPreview);
+                const copy = await audited(projectId, "download", async files => {
+                    const selected = await readReviewedCopy(files, projectId, query.get("path"), revision);
+                    requirePreviewBytes(selected.data, expectedPreview);
+                    return selected;
+                });
                 res.writeHead(200, {
                     "content-type": "application/octet-stream", "content-disposition": contentDisposition(copy.name),
                     "content-length": copy.data.length, "cache-control": "no-store", "x-content-type-options": "nosniff",
@@ -330,12 +337,13 @@ module.exports = async function FileRoutes(shared, request) {
                 res.once("close", closed);
                 try {
                     if (res.destroyed) return true;
-                    const folder = await files.openFolderForDownload(query.get("path"));
-                    const exclude = [path.join(files.root, ".agent")]; /* legacy private state */
-                    const projectId = query.get("projectId");
-                    const record = projectId ? shared.runtime.projects.registry().get(projectId) : null;
-                    if (record?.dataRoot) exclude.push(record.dataRoot);
-                    const zip = await createZip(folder.target, { signal: abort.signal, exclude });
+                    const { folder, zip } = await audited(projectId, "download", async files => {
+                        const folder = await files.openFolderForDownload(query.get("path"));
+                        const exclude = [path.join(files.root, ".agent")]; /* legacy private state */
+                        const record = projectId ? shared.runtime.projects.registry().get(projectId) : null;
+                        if (record?.dataRoot) exclude.push(record.dataRoot);
+                        return { folder, zip: await createZip(folder.target, { signal: abort.signal, exclude }) };
+                    });
                     res.writeHead(200, {
                         "content-type": "application/zip",
                         "content-disposition": contentDisposition(`${folder.name}.zip`),
@@ -352,7 +360,7 @@ module.exports = async function FileRoutes(shared, request) {
                 return true;
             }
 
-            const file = await files.openForDownload(query.get("path"));
+            const file = await audited(projectId, "download", files => files.openForDownload(query.get("path")));
             res.writeHead(200, {
                 "content-type": "application/octet-stream",
                 "content-disposition": contentDisposition(file.name),
