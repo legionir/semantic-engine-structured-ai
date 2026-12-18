@@ -450,12 +450,30 @@ pix.savev(sys.argv[1], 'png', [], [])
             (source / 'Meeting notes.txt').write_bytes(b'External update in the fixture.\n')
         GLib.timeout_add(300, lambda: (respond('Confirm replacement', Gtk.ResponseType.OK, validation=alter_source), False)[1])
         GLib.timeout_add(580, lambda: (respond('Edit text file', Gtk.ResponseType.OK, validation=keep_draft), False)[1])
-        GLib.timeout_add(860, lambda: (respond('Save draft as new file', Gtk.ResponseType.OK, fields=('Recovered edit.txt',)), False)[1])
+        occupied = source / 'Occupied recovery.txt'
+        occupied.write_bytes(b'Keep this separately saved file.')
+
+        def check_copy_review(widgets):
+            views = [item for item in widgets if isinstance(item, Gtk.TextView)]
+            require(len(views) == 1 and not views[0].get_editable(), 'Copy review shows a read-only draft')
+            buffer = views[0].get_buffer()
+            require(buffer.get_text(*buffer.get_bounds(), True) == edited_text, 'Copy review shows exactly what will be saved')
+
+        GLib.timeout_add(860, lambda: (respond('Save draft as new file', Gtk.ResponseType.CANCEL,
+                                              fields=(occupied.name,), validation=check_copy_review), False)[1])
+        GLib.timeout_add(1140, lambda: (respond('Edit text file', Gtk.ResponseType.OK, validation=keep_draft), False)[1])
+        GLib.timeout_add(1420, lambda: (respond('Save draft as new file', Gtk.ResponseType.OK,
+                                               fields=(occupied.name,), validation=check_copy_review), False)[1])
+        GLib.timeout_add(1700, lambda: (respond('Edit text file', Gtk.ResponseType.OK, validation=keep_draft), False)[1])
+        GLib.timeout_add(1980, lambda: (respond('Save draft as new file', Gtk.ResponseType.OK,
+                                               fields=('Recovered edit.txt',), validation=check_copy_review, shot='saved-draft-copy-review'), False)[1])
         button(app, 'Edit text…').clicked()
         ready(app, 'Draft saved as a new file')
         require((source / 'Recovered edit.txt').read_text(encoding='utf-8') == edited_text, 'Draft saved exactly under new name')
         require((source / 'Meeting notes.txt').read_bytes() == b'External update in the fixture.\n', 'Newer file was not overwritten')
         require(storage.list_trash(app.folder) == ([], False), 'An already stale edit creates no incomplete Trash item')
+        require(occupied.read_bytes() == b'Keep this separately saved file.', 'The occupied copy destination was never overwritten')
+        occupied.unlink()
         (source / 'Recovered edit.txt').unlink()
         (source / 'Meeting notes.txt').write_bytes(original)
         app.refresh()

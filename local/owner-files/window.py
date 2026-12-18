@@ -444,7 +444,7 @@ class Window:
             if copy_only:
                 target = self.dialogs.prompt('Save draft as new file', 'Create copy',
                                              f'Save a new {encoding.label} file in {visible(self.path)}. Nothing existing will be replaced.',
-                                             fields=(('New name', ''),))
+                                             fields=(('New name', ''),), text=draft, cancel_label='Keep editing')
                 if target is None:
                     continue
                 try:
