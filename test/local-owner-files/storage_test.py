@@ -144,6 +144,19 @@ class StorageTest(unittest.TestCase):
         self.assertEqual(s.restore(self.src, token), target.name)
         self.assertEqual(target.read_bytes(), b'old draft\n')
 
+    def test_restore_alternate_name_keeps_both_versions_and_refuses_replacement(self):
+        current = self.a / 'Draft.txt'
+        current.write_bytes(b'previous draft')
+        token = s.replace_text(self.src, current.name, s.inspect(self.src, current.name), b'new draft')
+        occupied = self.a / 'Occupied.txt'
+        occupied.write_bytes(b'already here')
+        with self.assertRaises(FileExistsError):
+            s.restore(self.src, token, occupied.name)
+        self.assertEqual(occupied.read_bytes(), b'already here')
+        self.assertEqual(s.restore(self.src, token, 'Previous draft.txt'), 'Previous draft.txt')
+        self.assertEqual((self.a / 'Previous draft.txt').read_bytes(), b'previous draft')
+        self.assertEqual(current.read_bytes(), b'new draft')
+
     def test_interrupted_edit_staging_is_not_offered_as_recovery(self):
         target = self.a / 'Draft.txt'
         target.write_bytes(b'original')

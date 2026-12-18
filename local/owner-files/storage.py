@@ -358,6 +358,7 @@ def _recoverable(directory, entry, expected, content=None):
         raise ValueError('Only ordinary files and folders can be moved to Trash.')
     if content is not None and (not is_regular(expected) or expected.st_size > EDIT or len(content) > EDIT):
         raise ValueError('Editing is limited to ordinary text files up to 64 KiB.')
+    check_identity(inspect(directory, entry), expected)
     token = uuid.uuid4().hex
     with _trash(directory, True) as holding:
         os.mkdir(token, 0o700, dir_fd=holding)
@@ -430,13 +431,14 @@ def list_trash(directory):
     return result, extra
 
 
-def restore(directory, token):
+def restore(directory, token, new_name=None):
     if not SAFE_TOKEN.fullmatch(token):
         raise ValueError('Select a recovery ID from the Trash listing.')
     mutable_parent(directory)
     with _trash(directory) as holding:
         with fd(os.open(token, DIR, dir_fd=holding)) as slot:
-            entry = _slot_entry(slot)
+            original = _slot_entry(slot)
+            entry = original if new_name is None else name(new_name)
             _rename(slot, RECOVERY_ENTRY, directory, entry, RENAME_NOREPLACE)
             os.unlink(RECOVERY_RECORD, dir_fd=slot)
         os.rmdir(token, dir_fd=holding)

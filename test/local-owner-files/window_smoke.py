@@ -78,9 +78,18 @@ pix.savev(sys.argv[1], 'png', [], [])
                     view.get_buffer().set_text(body)
                 if validation:
                     validation(all_widgets)
-                if shot:
-                    snap(dlg, shot)
-                dlg.response(confirmation)
+                if shot and shots:
+                    def capture_and_reply():
+                        try:
+                            snap(dlg, shot)
+                        except (RuntimeError, subprocess.SubprocessError) as error:
+                            captured.append(error)
+                        finally:
+                            dlg.response(confirmation)
+                        return False
+                    GLib.timeout_add(100, capture_and_reply)
+                else:
+                    dlg.response(confirmation)
             except (AssertionError, RuntimeError, StopIteration, TypeError, ValueError) as error:
                 captured.append(error)
                 for item in Gtk.Window.list_toplevels():
@@ -148,6 +157,7 @@ pix.savev(sys.argv[1], 'png', [], [])
         ready(app, 'Draft saved as a new file')
         require((source / 'Recovered edit.txt').read_text(encoding='utf-8') == edited_text, 'Draft saved exactly under new name')
         require((source / 'Meeting notes.txt').read_bytes() == b'External update in the fixture.\n', 'Newer file was not overwritten')
+        require(storage.list_trash(app.folder) == ([], False), 'An already stale edit creates no incomplete Trash item')
         (source / 'Recovered edit.txt').unlink()
         (source / 'Meeting notes.txt').write_bytes(original)
         app.refresh()
@@ -188,10 +198,24 @@ pix.savev(sys.argv[1], 'png', [], [])
         button(app, 'Move to Trash…').clicked()
         ready(app, 'Moved to Trash')
         require(not (source / 'Meeting notes.txt').exists(), 'Trash removed the entry from its original folder')
-        respond('Folder Trash', Gtk.ResponseType.OK)
+        respond('Folder Trash', Gtk.ResponseType.OK, fields=('',))
         button(app, 'Open Trash…').clicked()
         ready(app, 'Restored from Trash')
         require((source / 'Meeting notes.txt').read_bytes() == original, 'Restore recovered original bytes')
+        choose(app, 'Meeting notes.txt')
+        respond('Confirm Move to Trash', Gtk.ResponseType.OK)
+        button(app, 'Move to Trash…').clicked()
+        ready(app, 'Moved to Trash')
+        (source / 'Meeting notes.txt').write_bytes(b'Newer fixture after Trash.\n')
+        app.refresh()
+        respond('Folder Trash', Gtk.ResponseType.OK, fields=('Recovered original.txt',), shot='trash-restore-alternate')
+        button(app, 'Open Trash…').clicked()
+        ready(app, 'Restored from Trash')
+        require((source / 'Recovered original.txt').read_bytes() == original, 'Alternate restore retained previous bytes')
+        require((source / 'Meeting notes.txt').read_bytes() == b'Newer fixture after Trash.\n', 'Alternate restore did not overwrite')
+        (source / 'Recovered original.txt').unlink()
+        (source / 'Meeting notes.txt').write_bytes(original)
+        app.refresh()
         if other_volume:
             with tempfile.TemporaryDirectory(prefix='owner-file-move-', dir=other_volume) as external:
                 target = Path(external)
@@ -225,7 +249,7 @@ pix.savev(sys.argv[1], 'png', [], [])
                 app.verify()
                 recovery = storage.list_trash(app.folder)[0]
                 require(len(recovery) == 1 and recovery[0][1] == 'Meeting notes.txt', 'Original has a recovery record')
-                respond('Folder Trash', Gtk.ResponseType.OK)
+                respond('Folder Trash', Gtk.ResponseType.OK, fields=('',))
                 button(app, 'Open Trash…').clicked()
                 ready(app, 'Restored from Trash')
                 require((source / 'Meeting notes.txt').read_bytes() == original, 'Cross-volume original can be restored')

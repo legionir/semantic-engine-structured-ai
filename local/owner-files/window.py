@@ -397,11 +397,14 @@ class Window:
             else:
                 dlg.set_response_sensitive(self.g.ResponseType.OK, False)
             content.pack_start(listing, False, False, 0)
+            content.pack_start(self.g.Label(label='Restore under a different name (optional)', xalign=0), False, False, 0)
+            alternate = self.g.Entry(placeholder_text='Use the original name', width_chars=52)
+            content.pack_start(alternate, False, False, 0)
             dlg.show_all()
             if dlg.run() == self.g.ResponseType.OK:
                 self.verify()
-                self.s.restore(self.folder, listing.get_active_id())
-                self.changed('Restored from Trash.')
+                restored = self.s.restore(self.folder, listing.get_active_id(), alternate.get_text() or None)
+                self.changed(f'Restored from Trash: {visible(restored)}.')
         finally:
             dlg.destroy()
 
