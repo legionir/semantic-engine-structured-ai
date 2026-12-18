@@ -46,7 +46,7 @@ def button(app, title):
 
 def session():
     def snap(widget, key):
-        if not shots:
+        if not shots or (shot_filter and key != shot_filter):
             return
         native = widget.get_window()
         x, y = native.get_root_origin()
@@ -66,10 +66,15 @@ pix.savev(sys.argv[1], 'png', [], [])
 
 
     def respond(title, confirmation, fields=(), body=None, validation=None, shot=None):
+        deadline = time.monotonic() + 4
         def action():
             try:
-                dlg = next(item for item in Gtk.Window.list_toplevels()
-                           if isinstance(item, Gtk.Dialog) and item.get_visible() and item.get_title() == title)
+                dlg = next((item for item in Gtk.Window.list_toplevels()
+                            if isinstance(item, Gtk.Dialog) and item.get_visible() and item.get_title() == title), None)
+                if dlg is None:
+                    if time.monotonic() < deadline:
+                        return True
+                    raise AssertionError('Expected dialog did not open: ' + title)
                 all_widgets = list(tree(dlg))
                 for entry, text in zip((widget for widget in all_widgets if isinstance(widget, Gtk.Entry)), fields, strict=True):
                     entry.set_text(text)
@@ -78,7 +83,7 @@ pix.savev(sys.argv[1], 'png', [], [])
                     view.get_buffer().set_text(body)
                 if validation:
                     validation(all_widgets)
-                if shot and shots:
+                if shot and shots and (not shot_filter or shot_filter == shot):
                     def capture_and_reply():
                         try:
                             snap(dlg, shot)
@@ -221,15 +226,27 @@ pix.savev(sys.argv[1], 'png', [], [])
                 target = Path(external)
                 require(target.stat().st_dev != source.stat().st_dev, 'Fixture must use two real filesystems')
 
-                def cross_move(entry, name, result, change=None, shot=None):
+                def cross_move(entry, name, result, change=None, shot=None, child=None, cancel_check=False):
                     choose(app, entry)
                     respond('Move entry', Gtk.ResponseType.OK, fields=(str(target), name))
                     GLib.timeout_add(280, lambda: (respond('Move between volumes', Gtk.ResponseType.OK), False)[1])
                     def check_review(widgets):
                         require((source / entry).exists(), 'Original stays until the separate confirmation')
-                        require((target / name).read_bytes() == original, 'Copy landed before review')
+                        source_entry, copy_entry = source / entry, target / name
+                        if child:
+                            source_entry, copy_entry = source_entry / child, copy_entry / child
+                        require(copy_entry.read_bytes() == source_entry.read_bytes(), 'Copy landed before review')
                         if change:
-                            change(target / name)
+                            change(copy_entry)
+                        if cancel_check:
+                            def cancel_when_running():
+                                control = app.copy_control
+                                if control is None or not app.transfers.checking or not control.copied_bytes:
+                                    return True
+                                require(app.cancel_copy_button.get_label() == 'Cancel check', 'Verification has a separate cancel action')
+                                app.cancel_copy_button.clicked()
+                                return False
+                            GLib.timeout_add(100, cancel_when_running)
                     GLib.timeout_add(550, lambda: (respond('Copy complete', result, validation=check_review, shot=shot), False)[1])
                     button(app, 'Move to…').clicked()
                     settle(lambda: not app.busy and not any(isinstance(item, Gtk.Dialog) and item.get_visible()
@@ -253,7 +270,39 @@ pix.savev(sys.argv[1], 'png', [], [])
                 button(app, 'Open Trash…').clicked()
                 ready(app, 'Restored from Trash')
                 require((source / 'Meeting notes.txt').read_bytes() == original, 'Cross-volume original can be restored')
-                print('PASS: real-volume copy, original kept after cancellation or later copy edit, confirmed Trash, exact restore')
+                directory, leaf = 'Archive α', '2026 sample.txt'
+                folder_original = (source / directory / leaf).read_bytes()
+                cross_move(directory, 'Edited folder copy', Gtk.ResponseType.OK,
+                           change=lambda item: item.write_bytes(b'changed child'), child=leaf)
+                ready(app, 'Original kept')
+                require((source / directory / leaf).read_bytes() == folder_original, 'A changed child of the copy leaves the original folder intact')
+                cross_move(directory, 'Canceled folder move', Gtk.ResponseType.CANCEL, child=leaf)
+                ready(app, 'Copy kept')
+                require((source / directory / leaf).read_bytes() == folder_original, 'Canceled confirmation leaves the original folder intact')
+                original_verify = storage.verify_copied_tree
+                def delay_check(src, entry, dest, copy, receipt, control):
+                    next_chunk = control.advance
+                    def hold(count):
+                        next_chunk(count)
+                        if not control.stopping.wait(4):
+                            raise ValueError('Cancellation did not reach the check')
+                        control.check()
+                    control.advance = hold
+                    return original_verify(src, entry, dest, copy, receipt, control)
+                with patch.object(storage, 'verify_copied_tree', delay_check):
+                    cross_move(directory, 'Canceled check copy', Gtk.ResponseType.OK, child=leaf, cancel_check=True)
+                    ready(app, 'Check canceled')
+                require((source / directory / leaf).read_bytes() == folder_original, 'Canceled content check preserves original')
+                require((target / 'Canceled check copy' / leaf).read_bytes() == folder_original, 'Canceled content check keeps published copy')
+                cross_move(directory, 'Confirmed folder copy', Gtk.ResponseType.OK, shot='cross-volume-folder-review', child=leaf)
+                ready(app, 'Moved between volumes')
+                require(not (source / directory).exists(), 'Confirmed original folder went to Trash')
+                require((target / 'Confirmed folder copy' / leaf).read_bytes() == folder_original, 'Confirmed copy contains exact child bytes')
+                respond('Folder Trash', Gtk.ResponseType.OK, fields=('',))
+                button(app, 'Open Trash…').clicked()
+                ready(app, 'Restored from Trash')
+                require((source / directory / leaf).read_bytes() == folder_original, 'Recovery restored the original folder and child bytes')
+                print('PASS: real-volume file and folder copies, originals kept after cancellation or later copy edit, confirmed Trash, exact restore')
         choose(app, 'Meeting notes.txt')
         captured_window = []
         def capture_window():
@@ -267,6 +316,7 @@ pix.savev(sys.argv[1], 'png', [], [])
 
 
 if __name__ == '__main__':
+    shot_filter = os.environ.get('OWNER_FILES_SMOKE_SHOT_FILTER')
     shots_arg = os.environ.get('OWNER_FILES_SMOKE_SHOTS')
     other_volume = os.environ.get('OWNER_FILES_SMOKE_OTHER_VOLUME')
     shots = Path(shots_arg) if shots_arg else None

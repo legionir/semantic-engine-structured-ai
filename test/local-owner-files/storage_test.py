@@ -103,6 +103,44 @@ class StorageTest(unittest.TestCase):
             s.copy(self.src, 'Tree', stats, self.dst, 'Tree copy')
         self.assertEqual(list(self.b.iterdir()), [self.b / 'Tree copy'])
 
+    def test_receipt_rechecks_nested_source_and_destination(self):
+        (self.a / 'Tree' / 'Nested').mkdir(parents=True)
+        original = self.a / 'Tree' / 'Nested' / 'File.txt'
+        original.write_bytes(b'fixture first')
+        stats = s.inspect(self.src, 'Tree')
+        receipt = s.copy(self.src, 'Tree', stats, self.dst, 'Copy', receipt=True)
+        self.assertEqual(len(receipt), 3)
+        s.verify_copied_tree(self.src, 'Tree', self.dst, 'Copy', receipt)
+        copied = self.b / 'Copy' / 'Nested' / 'File.txt'
+        self.assertEqual(copied.read_bytes(), original.read_bytes())
+        before = original.stat()
+        original.write_bytes(b'fixture after')  # same length, mtime reset; ctime changes
+        os.utime(original, ns=(before.st_atime_ns, before.st_mtime_ns))
+        # Model an OS reporting the same change time. The byte check still refuses.
+        coarse_time = lambda info: (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns)
+        with patch.object(s, 'identity', coarse_time), self.assertRaisesRegex(ValueError, 'File bytes changed'):
+            s.verify_copied_tree(self.src, 'Tree', self.dst, 'Copy', receipt)
+        self.assertEqual(s.identity(s.inspect(self.src, 'Tree')), s.identity(stats))  # child-only change
+        copied_path = self.b / 'Fresh' / 'Nested' / 'File.txt'
+        fresh = s.copy(self.src, 'Tree', stats, self.dst, 'Fresh', receipt=True)
+        copied_path.write_bytes(b'changed destination')
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            s.verify_copied_tree(self.src, 'Tree', self.dst, 'Fresh', fresh)
+        self.assertEqual(original.read_bytes(), b'fixture after')
+
+    def test_tree_with_local_recovery_state_is_not_published_for_move(self):
+        (self.a / 'Tree').mkdir()
+        (self.a / 'Tree' / 'file').write_bytes(b'keep recovery')
+        with s.folder(str(self.a / 'Tree')) as child:
+            s.trash(child, 'file', s.inspect(child, 'file'))
+            self.assertEqual(s.list_trash(child)[0][0][1], 'file')
+        stats = s.inspect(self.src, 'Tree')
+        with self.assertRaisesRegex(ValueError, 'Trash or staging'):
+            s.copy(self.src, 'Tree', stats, self.dst, 'Skip existing Trash', receipt=True)
+        self.assertEqual(list(self.b.iterdir()), [])
+        s.copy(self.src, 'Tree', stats, self.dst, 'Separate copy')
+        self.assertEqual(list((self.b / 'Separate copy').iterdir()), [])
+
     def test_move_and_rename_never_replace(self):
         (self.a / 'first').write_bytes(b'one')
         (self.b / 'existing').write_bytes(b'two')

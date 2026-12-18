@@ -9,6 +9,7 @@ import re
 import stat
 import uuid
 from contextlib import contextmanager
+from hashlib import sha256
 from threading import Event, Lock
 
 TRASH = '.agent-os-owner-trash'
@@ -282,26 +283,39 @@ def copy(source, entry, expected, destination, new, control=None, *, receipt=Fal
         _reject_child(expected, destination)
     if not (is_regular(expected) or is_directory(expected)):
         raise ValueError('Only ordinary files and folders can be copied.')
+    if receipt:
+        mutable_parent(source)
+        if expected.st_dev != os.fstat(source).st_dev:
+            raise ValueError('Mounted folder roots cannot be moved between volumes.')
     remaining = 10000
+    checked = {} if receipt else None
 
-    def branch(origin, key, before, target, out, depth):
+    def branch(origin, key, before, target, out, route):
         nonlocal remaining
         control.check()
         remaining -= 1
-        if remaining < 0 or depth > 32:
+        if remaining < 0 or len(route) > 32:
             raise ValueError('Copy limit reached (10,000 entries or 32 folder levels).')
+        if receipt and (before.st_dev != expected.st_dev or before.st_mode & 0o022):
+            raise ValueError('Cross-volume moves cannot include mounted or shared-writable entries.')
+        digest = None
         if is_directory(before):
             os.mkdir(out, 0o700, dir_fd=target)
             with fd(os.open(key, DIR, dir_fd=origin)) as left, fd(os.open(out, DIR, dir_fd=target)) as right:
                 check_identity(os.fstat(left), before)
+                if receipt:
+                    mutable_parent(left)
                 with os.scandir(left) as listing:
                     for item in listing:
                         child = item.name
                         if child == TRASH or child.startswith(STAGE):
+                            if receipt:
+                                raise ValueError('This folder contains local Trash or staging data. Keep the original and use a separate Copy.')
                             continue
-                        branch(left, child, inspect(left, child), right, child, depth + 1)
+                        branch(left, child, inspect(left, child), right, child, (*route, child))
                 check_identity(os.fstat(left), before)
         elif is_regular(before):
+            digest = sha256() if receipt else None
             with file_for_read(origin, key, before) as src:
                 with os.fdopen(os.open(out, NEW, 0o600, dir_fd=target), 'wb') as sink:
                     to_copy = before.st_size
@@ -310,6 +324,8 @@ def copy(source, entry, expected, destination, new, control=None, *, receipt=Fal
                         if not block:
                             raise ValueError('The source changed during the copy.')
                         sink.write(block)
+                        if digest is not None:
+                            digest.update(block)
                         to_copy -= len(block)
                         control.advance(len(block))
                     if src.read(1):
@@ -319,10 +335,12 @@ def copy(source, entry, expected, destination, new, control=None, *, receipt=Fal
                     os.fsync(sink.fileno())
         else:
             raise ValueError('The folder contains a link or a special file. Nothing was published.')
+        if checked is not None:
+            checked[route] = (before, inspect(target, out), digest.digest() if digest is not None else None)
 
     with _stage(destination) as temp:
-        branch(source, entry, expected, temp, 'new', 0)
-        staged = inspect(temp, 'new') if receipt else None
+        branch(source, entry, expected, temp, 'new', ())
+        staged = checked[()][1] if receipt else None
         control.publish(lambda: _rename(temp, 'new', destination, new, RENAME_NOREPLACE))
         if staged is not None:
             try:
@@ -332,8 +350,59 @@ def copy(source, entry, expected, destination, new, control=None, *, receipt=Fal
             if (node_id(staged), staged.st_mode, staged.st_size, staged.st_mtime_ns) != (
                     node_id(published), published.st_mode, published.st_size, published.st_mtime_ns):
                 raise ValueError('The published copy changed. The original was not moved.')
-            return published
+            checked[()] = (expected, published, checked[()][2])
+            return checked
     return None
+
+
+def verify_copied_tree(source, entry, destination, copied, receipt, control=None):
+    """Recheck bounded entry identities and exact file bytes before Trash.
+
+    This is not a lock against concurrent writers running as this OS user.
+    The original, including any last-minute writes, remains recoverable.
+    """
+    control = control if control is not None else CopyControl()
+
+    def verify_file(parent, child, expected, digest):
+        checksum = sha256()
+        with file_for_read(parent, child, expected) as content:
+            remaining = expected.st_size
+            while remaining:
+                data = content.read(min(remaining, BUFFER))
+                if not data:
+                    raise ValueError('File size changed since the copy.')
+                checksum.update(data)
+                remaining -= len(data)
+                control.advance(len(data))
+            if content.read(1) or checksum.digest() != digest:
+                raise ValueError('File bytes changed since the copy.')
+            check_identity(os.fstat(content.fileno()), expected)
+
+    def verify(parent, key, side):
+        visited = 0
+        def branch(directory, child, route):
+            nonlocal visited
+            control.check()
+            pair = receipt.get(route)
+            if pair is None:
+                raise ValueError('A folder gained an entry since the copy.')
+            expected = pair[side]
+            check_identity(inspect(directory, child), expected)
+            visited += 1
+            if is_directory(expected):
+                with fd(os.open(child, DIR, dir_fd=directory)) as opened:
+                    check_identity(os.fstat(opened), expected)
+                    with os.scandir(opened) as contents:
+                        for row in contents:
+                            branch(opened, row.name, (*route, row.name))
+                    check_identity(os.fstat(opened), expected)
+            else:
+                verify_file(directory, child, expected, pair[2])
+        branch(parent, key, ())
+        if visited != len(receipt):
+            raise ValueError('A folder lost an entry since the copy.')
+    verify(source, entry, 0)
+    verify(destination, copied, 1)
 
 
 @contextmanager
