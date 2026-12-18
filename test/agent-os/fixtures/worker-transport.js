@@ -1,12 +1,17 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
+const { getHeapStatistics } = require("node:v8");
 const scenario = process.argv[2];
 
 process.once("message", input => {
     // Fixture-only guard: the controller's normal environment stays outside IPC.
     if (process.env.AGENT_OS_WORKER_PRIVATE_FIXTURE ||
         Object.keys(input).sort().join(",") !== "attempt,attemptId,kind,manifest,schemaVersion,taskId,worker") process.exit(9);
+    if (scenario === "heap-limits") {
+        const heap = getHeapStatistics().heap_size_limit / 2 ** 20;
+        if (process.env.NODE_OPTIONS || heap < 64 || heap > 96 || Buffer.byteLength(input.manifest.view.body) !== 8000) process.exit(10);
+    }
     if (scenario === "disconnect") {
         process.disconnect();
         setInterval(() => {}, 1000);

@@ -7,8 +7,8 @@ const { validate } = require("./Contracts");
 const { activeAttempt, digestManifest } = require("./TaskHistory");
 
 const workerPath = path.join(__dirname, "ManifestWorker.js");
-const DEADLINE_MS = 2500;
-const HEARTBEAT_MS = 1000;
+const limits = Object.freeze({ deadlineMs: 2500, heartbeatMs: 1000, oldSpaceMiB: 64, semiSpaceMiB: 4 });
+const childArgs = Object.freeze([`--max-old-space-size=${limits.oldSpaceMiB}`, `--max-semi-space-size=${limits.semiSpaceMiB}`]);
 
 function execute(task, renew, start = fork) {
     const input = validate("workerRequest", { schemaVersion: 1, taskId: task.id,
@@ -22,7 +22,7 @@ function execute(task, renew, start = fork) {
     return new Promise((resolve, reject) => {
         // Never derive the entry point, working directory, executable args, or
         // process environment from the queue. This adapter validates data only.
-        const child = start(workerPath, [], { cwd: __dirname, stdio: ["ignore", "ignore", "ignore", "ipc"], env, execArgv: [] });
+        const child = start(workerPath, [], { cwd: __dirname, stdio: ["ignore", "ignore", "ignore", "ipc"], env, execArgv: [...childArgs] });
         let reply = null;
         let stopped = false;
         let controlError = null;
@@ -36,14 +36,14 @@ function execute(task, renew, start = fork) {
             if (child.pid && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
         }
 
-        const deadline = setTimeout(abort, DEADLINE_MS);
+        const deadline = setTimeout(abort, limits.deadlineMs);
         const pulse = setInterval(() => {
             try { if (!renew()) abort(); }
             catch (error) {
                 // A busy writer did not renew the lease. Do not assume ownership after expiry.
                 if (error.code !== "RUN_LOCKED") abort(error);
             }
-        }, HEARTBEAT_MS);
+        }, limits.heartbeatMs);
 
         child.on("error", () => abort());
         child.on("disconnect", () => { if (!reply) abort(); });
@@ -73,4 +73,4 @@ function execute(task, renew, start = fork) {
     });
 }
 
-module.exports = { execute };
+module.exports = { execute, limits };

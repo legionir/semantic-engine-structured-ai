@@ -115,7 +115,7 @@ Set `--max-attempts` (1 to 4 including the first attempt), `--retry-base-ms` (at
 
 The store is capped at 200 entries and 1 MiB; there is no automatic pruning. Catalog mutations and queue claims coordinate via the existing process lock. If a command reports a live `RUN_LOCKED`, wait and retry the operator command. For an abandoned lock, stop all processes using the private store and confirm that none still own it before following [the existing lock recovery procedure](../contracts/run-lifecycle.md#leftover-project-run-lock). A lost controller is not evidence of an expired lease until the clock and persisted state confirm it. Use a local filesystem that supports hard links and atomic rename; don't share the store between hosts.
 
-The Linux lifecycle fixture stops and restarts the standalone `worker` on the same store while the existing Console health route stays available. It also verifies retry after a dropped IPC channel and a reply received before a stranded process expires. It does not test Windows service control, run untrusted binaries, give the Worker a filesystem sandbox or impose host-level CPU/memory quotas.
+The Linux lifecycle fixture stops and restarts the standalone `worker` on the same store while the existing Console health route stays available. It also verifies retry after a dropped IPC channel and a reply received before a stranded process expires. The child uses fixed V8 settings of 64 MiB old space and 4 MiB semi-space, independent of parent `NODE_OPTIONS`; `doctor` reports those values and the deadline and heartbeat. It does not test Windows service control, run untrusted binaries, give the Worker a filesystem sandbox or impose host-level CPU/memory quotas.
 
 ### Preview backup and restore
 

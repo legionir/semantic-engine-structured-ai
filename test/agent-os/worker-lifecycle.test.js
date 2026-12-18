@@ -25,7 +25,7 @@ function injected(scenario, observe, extra = {}) {
     return (entry, args, options) => {
         assert.equal(path.basename(entry), "ManifestWorker.js");
         assert.deepEqual(args, []);
-        assert.deepEqual(options.execArgv, []);
+        assert.deepEqual(options.execArgv, ["--max-old-space-size=64", "--max-semi-space-size=4"]);
         assert.ok(Object.keys(options.env).every(key => process.platform === "win32" && key === "SystemRoot"));
         const child = fork(childFixture, [scenario], { ...options, ...extra });
         child.once("close", observe);
@@ -66,6 +66,26 @@ test("a matching clean child can validate without inheriting the parent's enviro
         assert.equal(closed, true);
         assert.equal(queue.list(root)[0].attempts[0].outcome, "completed");
     } finally { delete process.env.AGENT_OS_WORKER_PRIVATE_FIXTURE; }
+}));
+
+test("the fixed V8 limits are effective and still allow the maximum static view", () => scratch(async root => {
+    const savedOptions = process.env.NODE_OPTIONS;
+    const body = "\u{1f642}".repeat(2000);
+    assert.equal(Buffer.byteLength(body), 8000);
+    const large = { ...manifest, type: "widget", resources: { maxViewBytes: 8000 },
+        runtime: { kind: "declarative", entry: "text-widget" },
+        view: { kind: "text-widget", body, sourceId: "heap-fixture", section: "Test", order: 0 } };
+    process.env.NODE_OPTIONS = "--max-old-space-size=256";
+    try {
+        const first = queue.enqueue(root, large);
+        assert.deepEqual(await workOnce(root, { start: injected("heap-limits", () => {}) }), { taskId: first, accepted: true });
+        const second = queue.enqueue(root, { ...large, id: "fixture.maximum-view" });
+        assert.deepEqual(await workOnce(root), { taskId: second, accepted: true });
+        assert.ok(queue.list(root).every(task => task.attempts.length === 1 && task.status === "completed"));
+    } finally {
+        if (savedOptions === undefined) delete process.env.NODE_OPTIONS;
+        else process.env.NODE_OPTIONS = savedOptions;
+    }
 }));
 
 test("a revoked lease fences a still-started child and ignores its otherwise valid reply", () => scratch(async root => {

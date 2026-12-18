@@ -224,6 +224,7 @@ test("independent CLI and worker processes publish the validated result after re
     const before = run(["doctor"]);
     assert.equal(before.queue.entries, 0);
     assert.equal(before.worker, "one-shot-manifest-validation");
+    assert.deepEqual(before.workerLimits, { deadlineMs: 2500, heartbeatMs: 1000, oldSpaceMiB: 64, semiSpaceMiB: 4 });
     const future = String(Date.now() + 60_000);
     const inputs = ["queue-validation", manifestPath, "--ready-at-ms", future, "--priority", "0", "--request-id", "job-fixture", "--hold-for-review", "true",
         "--max-attempts", "2", "--retry-base-ms", "300", "--retry-max-ms", "400"];

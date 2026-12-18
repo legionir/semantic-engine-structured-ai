@@ -10,6 +10,7 @@ const { performance } = require("node:perf_hooks");
 const { setTimeout: delay } = require("node:timers/promises");
 const queue = require("../agent/os/TaskStore");
 const { workOnce } = require("../agent/os/TaskRunner");
+const { limits: workerLimits } = require("../agent/os/ManifestWorkerAdapter");
 const manifest = require("../docs/agent-os/example-card.json");
 const token = "local-benchmark-core-fixture-token";
 let reported = false;
@@ -166,11 +167,11 @@ async function main() {
         assert.ok(started.cpuMicros <= idle.cpuMicros && idle.cpuMicros <= loaded.cpuMicros);
         report = {
             kind: "local-manifest-driver-fixture", platform: process.platform, architecture: process.arch, node: process.versions.node, count,
-            ...corpus,
+            workerLimits, ...corpus,
             core: { warmupMs: round(coreWarmupMs), idleElapsedMs: round(idleElapsedMs), idleCpuMs: round((idle.cpuMicros - started.cpuMicros) / 1000),
                 idleRssMiB: mib(idle.rssBytes), loadedRssMiB: mib(loaded.rssBytes), loadedPeakRssMiB: mib(loaded.peakRssBytes),
                 corpusCpuMs: round((loaded.cpuMicros - idle.cpuMicros) / 1000) },
-            limits: "Linux worker high-water RSS is observed at reply; a child that exits before sampling or cannot be inspected may be missing. Worker validation CPU excludes startup. This fixture is not a reference VPS, quota, or release threshold."
+            limits: "Linux worker high-water RSS is observed at reply; a child that exits before sampling or cannot be inspected may be missing. Worker validation CPU excludes startup. The fixed V8 settings are not an RSS or CPU quota. This fixture is not a reference VPS or release threshold."
         };
     } finally {
         try { if (core) await core.stop(); }
