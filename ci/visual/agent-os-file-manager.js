@@ -15,9 +15,11 @@ const folder = "Planning café 東京";
 const name = "Agenda.txt";
 const fixtureText = "Thursday planning\n- Review the draft\n- Send the meeting agenda";
 const siblingText = "Calendar archive; different fixture";
+const noteText = "Saved Notes fixture café 東京\nRead-only from File Manager.";
 const appSelector = '[data-built-in="built-in:files"]';
 const picker = '[aria-label="File Manager project"]';
 const files = '[aria-label="Project files"]';
+const notesStorage = ".os-file-manager-app-data";
 
 async function seed(base, { id, name: title, dir, contents }) {
     const response = await fetch(`${base}/api/projects`, { method: "POST", headers: {
@@ -30,14 +32,15 @@ async function seed(base, { id, name: title, dir, contents }) {
 }
 
 function observe(page) {
-    const requests = [], errors = [];
+    const requests = [], noteRequests = [], errors = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("request", request => {
         const url = new URL(request.url());
+        if (url.pathname === "/api/agent-os/v1/notes") noteRequests.push([request.method(), url.search]);
         if (!/^\/api\/files(?:\/|$)/.test(url.pathname)) return;
         requests.push([request.method(), url.pathname, Object.fromEntries(url.searchParams)]);
     });
-    return { requests, errors };
+    return { requests, noteRequests, errors };
 }
 
 function chooseEntry(page, label) {
@@ -52,12 +55,45 @@ async function openWindow(page, base, token) {
     assert.equal(await page.$(files), null);
 }
 
-async function checkAdmin(browser, base, out) {
-    const context = await browser.createBrowserContext();
+async function checkAppStorage(page, noteRequests, out, downloadDir) {
+    const read = `${notesStorage} > button`;
+    const summary = `${notesStorage} > summary`;
+    const preview = `${notesStorage} section`;
+    assert.deepEqual(noteRequests, []);
+    await page.click(summary);
+    assert.deepEqual(noteRequests, []);
+    await page.locator(read).click();
+    await page.waitForFunction((selector, text) => document.querySelector(`${selector} pre`)?.textContent === text, {}, preview, noteText);
+    assert.deepEqual(noteRequests, [["GET", ""]]);
+    const copy = `${preview} a[download="Notes.txt"]`;
+    const blob = await page.$eval(copy, a => a.href);
+    assert.match(blob, /^blob:/);
+    if (out) {
+        await page.$eval(preview, node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+        await page.screenshot({ path: path.join(out, "agent-os-file-manager-app-storage.png") });
+    }
+    await page.click(copy);
+    const saved = path.join(downloadDir, "Notes.txt");
+    const { waitFor } = require("../../test/helpers/wait-for");
+    await waitFor(() => fs.existsSync(saved), { timeoutMs: 2500, label: "the private fixture download" });
+    assert.deepEqual(fs.readFileSync(saved), Buffer.from(noteText));
+    await page.click(summary);
+    await page.waitForFunction(sel => !document.querySelector(`${sel} section pre`).textContent, {}, notesStorage);
+    assert.equal(await page.evaluate(url => fetch(url).then(() => true, () => false), blob), false, "closing revokes the previously prepared copy");
+    assert.deepEqual(noteRequests, [["GET", ""]]);
+    await page.click(summary);
+    await page.locator(read).click();
+    await page.locator(`${preview} button`).click();
+    await page.waitForFunction(text => document.querySelector(".os-notes textarea")?.value === text, {}, noteText);
+    assert.deepEqual(noteRequests, [["GET", ""], ["GET", ""], ["GET", ""]]);
+}
+
+async function checkAdmin(browser, base, out, downloadDir) {
+    const context = await browser.createBrowserContext({ downloadBehavior: { policy: "allow", downloadPath: downloadDir } });
     try {
         const page = await context.newPage();
         await page.setViewport({ width: 1220, height: 840 });
-        const { requests, errors } = observe(page);
+        const { requests, noteRequests, errors } = observe(page);
         await openWindow(page, base, admin);
         assert.deepEqual(requests, []);
         await page.select(picker, target);
@@ -68,7 +104,7 @@ async function checkAdmin(browser, base, out) {
         const link = await page.$eval(`${files} > a`, node => ({ href: node.getAttribute("href"), target: node.target, rel: node.rel }));
         assert.deepEqual(link, { href: expected, target: "_blank", rel: "noopener" });
         if (out) {
-            await page.$eval(`${files} pre`, node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+            await page.$eval(`${files}`, node => { node.closest(".os-pane").scrollTop = 0; });
             await page.screenshot({ path: path.join(out, "agent-os-file-manager-project.png") });
         }
         await page.select(picker, sibling);
@@ -87,6 +123,8 @@ async function checkAdmin(browser, base, out) {
         assert.equal(await page.$eval(picker, select => select.value), "");
         assert.equal(await page.$(files), null);
         assert.equal(requests.length, 6);
+        await checkAppStorage(page, noteRequests, out, downloadDir);
+        assert.equal(requests.length, 6);
         assert.deepEqual(errors, []);
     } finally { await context.close(); }
 }
@@ -96,7 +134,7 @@ async function checkScoped(browser, base, out) {
     try {
         const page = await context.newPage();
         await page.setViewport({ width: 390, height: 830 });
-        const { requests, errors } = observe(page);
+        const { requests, noteRequests, errors } = observe(page);
         await openWindow(page, base, limited);
         assert.deepEqual(await page.$eval(picker, select => Array.from(select.options, item => item.value)), ["", target]);
         const denied = page.waitForResponse(item => new URL(item.url()).pathname === "/api/files");
@@ -110,6 +148,14 @@ async function checkScoped(browser, base, out) {
             await page.$eval('.os-file-manager', node => node.scrollIntoView({ block: "center", behavior: "instant" }));
             await page.screenshot({ path: path.join(out, "agent-os-file-manager-scoped-phone.png") });
         }
+        assert.deepEqual(noteRequests, []);
+        await page.click(`${notesStorage} > summary`);
+        const refusedNote = page.waitForResponse(item => new URL(item.url()).pathname === "/api/agent-os/v1/notes");
+        await page.locator(`${notesStorage} > button`).click();
+        assert.equal((await refusedNote).status(), 403);
+        await page.waitForFunction(sel => document.querySelector(`${sel} > [role=status]`)?.textContent.includes("cannot read Notes"), {}, notesStorage);
+        assert.equal(await page.$(`${notesStorage} a[href]`), null);
+        assert.deepEqual(noteRequests, [["GET", ""]]);
         assert.deepEqual(errors, []);
     } finally { await context.close(); }
 }
@@ -121,17 +167,24 @@ async function main([out]) {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-file-manager-"));
     Object.assign(process.env, {
         AGENT_ENV_FILE: "none", PROJECTS_ROOT: path.join(scratch, "projects"), STRUCTURED_AI_ROOT: path.join(scratch, "system"),
+        AGENT_OS_DECLARATIVE_CATALOG: path.join(scratch, "catalog"), AGENT_OS_ENABLE_NOTES: "1",
         AGENT_CONSOLE_TOKENS: JSON.stringify({ [limited]: { allowedProjects: [target], permissions: ["project:read"] } })
     });
     let app, browser;
     try {
+        fs.mkdirSync(process.env.AGENT_OS_DECLARATIVE_CATALOG, { mode: 0o700 });
+        const downloadDir = fs.mkdtempSync(path.join(scratch, "downloads-"));
         app = await bootApp(admin);
+        const stored = await fetch(`${app.base}/api/agent-os/v1/notes`, { method: "PUT", headers: {
+            authorization: `Bearer ${admin}`, "content-type": "application/json"
+        }, body: JSON.stringify({ revision: 0, text: noteText }) });
+        assert.equal(stored.status, 200, await stored.text());
         await seed(app.base, { id: target, name: "Logbook", dir: "one", contents: fixtureText });
         await seed(app.base, { id: sibling, name: "Calendar", dir: "two", contents: siblingText });
         browser = await launch(puppeteer, exe);
-        await checkAdmin(browser, app.base, out);
+        await checkAdmin(browser, app.base, out, downloadDir);
         await checkScoped(browser, app.base, out);
-        console.log("Chrome verified the File Manager launcher and pin, exact requested project and folder, exact previews, no automatic selection, and scoped refusal.");
+        console.log("Chrome verified the File Manager launcher and pin, exact requested project and folder, exact previews, no automatic selection, and scoped refusal. App Storage reads only the fixed authorized Notes document on demand, downloads exact bytes, and clears on close.");
     } finally {
         try { await browser?.close(); } finally {
             try { await app?.close(); } finally { fs.rmSync(scratch, { recursive: true, force: true }); }

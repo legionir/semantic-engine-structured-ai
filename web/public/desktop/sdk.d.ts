@@ -45,7 +45,10 @@ export type ProjectStorage = Readonly<{
 export type PreviewOs = Readonly<{
     schemaVersion: SdkVersion;
     app: Readonly<{ cards(offset?: number, term?: string, signal?: AbortSignal): Promise<CardsPage> }>;
-    storage: Readonly<{ project(projectId: string): ProjectStorage }>;
+    storage: Readonly<{
+        project(projectId: string): ProjectStorage;
+        app: Readonly<{ notes(signal?: AbortSignal): Promise<Readonly<{ name: "Notes.txt"; revision: number; text: string }>> }>;
+    }>;
     notes: Readonly<{
         read(): Promise<NoteSnapshot>;
         save(expectedRevision: number, text: string): Promise<NoteSnapshot>;

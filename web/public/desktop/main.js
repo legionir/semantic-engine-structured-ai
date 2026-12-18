@@ -17,6 +17,7 @@ const pendingProjectPins = new Set();
 const activityPrefix = "resource:project-activity:";
 const pendingCards = new Set();
 const query = byId("os-search");
+const notesApp = Object.freeze({ id: "built-in:notes", title: "Notes", preferredHeight: 410 });
 const builtIns = [
     { id: "built-in:welcome", title: "Getting started", description: "The desktop previews a new way to open more than one workspace. Start with a project or open the existing console.", link: "/", action: "Back to Home" },
     { id: "built-in:console", title: "Console", description: "Chat, files, terminal, and settings remain in the existing console. This preview does not change permissions or start any process.", link: "/console", action: "Open console" },
@@ -112,7 +113,7 @@ async function loadProjects() {
 const projectsReady = loadProjects();
 
 function contents(app, pane) {
-    if (app.id === fileManagerApp.id) return fileManagerPane(pane, projectsReady);
+    if (app.id === fileManagerApp.id) return fileManagerPane(pane, projectsReady, trigger => openWindow(windowEntry(notesApp), trigger));
     if (app.id === "built-in:terminal") return terminalPane(pane, projectsReady);
     if (app.id === "built-in:system") return systemPane(pane);
     if (app.id === "built-in:notifications") return notificationsPane(pane, projectsReady, {
@@ -227,7 +228,7 @@ function matchesLauncher(entry, filter) {
 
 function render() {
     const filter = query.value.trim().toLowerCase();
-    for (const [target, apps] of [[byId("os-apps"), notesEnabled ? [...builtIns, { id: "built-in:notes", title: "Notes", preferredHeight: 410 }] : builtIns], [byId("os-cards"), cards], [byId("os-projects"), projects]]) {
+    for (const [target, apps] of [[byId("os-apps"), notesEnabled ? [...builtIns, notesApp] : builtIns], [byId("os-cards"), cards], [byId("os-projects"), projects]]) {
         const buttons = apps.filter(app => target === byId("os-cards") || matchesLauncher(app, filter)).map(app => {
             const entry = document.createElement("button");
             entry.type = "button";

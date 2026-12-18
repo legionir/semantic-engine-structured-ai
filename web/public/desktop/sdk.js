@@ -49,18 +49,26 @@ async function cards(offset = 0, term = "", cancel) {
     return { schemaVersion, cards: rows.map(projectCard), nextOffset, notesEnabled };
 }
 
-async function note(input) {
-    const request = { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000) };
+async function note(input, cancel) {
+    const timeout = AbortSignal.timeout(8000);
+    const request = { cache: "no-store", credentials: "same-origin", signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout };
     if (input !== undefined) Object.assign(request, { method: "PUT", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
     const response = await apiFetch("/api/agent-os/v1/notes", request);
     const data = await response.json();
-    if (!response.ok) throw Object.assign(new Error("Notes request failed"), { code: typeof data?.code === "string" ? data.code : undefined });
+    if (!response.ok) throw Object.assign(new Error("Notes request failed"), { status: response.status, code: typeof data?.code === "string" ? data.code : undefined });
     if (!isNote(data)) throw new Error("Unexpected Notes response");
     const { schemaVersion, revision, text, updatedAt } = data;
     return { schemaVersion, revision, text, updatedAt };
 }
 
+// A single logical App Storage document. This is a projection of the existing
+// Notes endpoint, not a file path or a capability usable by any package.
+async function notesDocument(signal) {
+    const { revision, text } = await note(undefined, signal);
+    return { name: "Notes.txt", revision, text };
+}
+
 // This is the trusted operator shell client, not an App grant or a runtime broker.
 export const OS = Object.freeze({ schemaVersion: SDK_VERSION, app: Object.freeze({ cards }), notes: Object.freeze({
     read: () => note(), save: (revision, text) => note({ revision, text })
-}), storage: Object.freeze({ project: projectStorage }) });
+}), storage: Object.freeze({ project: projectStorage, app: Object.freeze({ notes: notesDocument }) }) });

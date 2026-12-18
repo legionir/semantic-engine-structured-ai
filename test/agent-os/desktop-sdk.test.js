@@ -39,8 +39,9 @@ test("operator SDK v1 matches documented manifests and exposes only existing fro
     assert.deepEqual(Object.keys(OS), ["schemaVersion", "app", "notes", "storage"]);
     assert.deepEqual(Object.keys(OS.app), ["cards"]);
     assert.deepEqual(Object.keys(OS.notes), ["read", "save"]);
-    assert.deepEqual(Object.keys(OS.storage), ["project"]);
-    assert(Object.isFrozen(OS) && Object.isFrozen(OS.app) && Object.isFrozen(OS.notes) && Object.isFrozen(OS.storage));
+    assert.deepEqual(Object.keys(OS.storage), ["project", "app"]);
+    assert(Object.isFrozen(OS) && Object.isFrozen(OS.app) && Object.isFrozen(OS.notes) && Object.isFrozen(OS.storage) && Object.isFrozen(OS.storage.app));
+    assert.deepEqual(Object.keys(OS.storage.app), ["notes"]);
     assert.equal(domainSchemas.manifest.properties.sdkVersion.const, OS.schemaVersion);
     assert.equal(domainSchemas.runtime.properties.sdkVersion.const, OS.schemaVersion);
     assert(manifests.length > 0 && manifests.every(manifest => manifest.sdkVersion === OS.schemaVersion));
@@ -86,6 +87,17 @@ test("notes keep compare-and-save conflicts and reject an incompatible revision 
         [{ ...original, schemaVersion: 2 }], [{ ...original, revision: -1 }], [{ ...original, updatedAt: "yesterday" }]]);
     await assert.rejects(OS.notes.save(0, "Updated note"), error => error.code === "OS_NOTES_CONFLICT");
     for (let i = 0; i < 3; i++) await assert.rejects(OS.notes.read(), /Unexpected Notes response/);
+});
+
+
+test("App Storage projects one fixed logical Notes document via its existing read gate", async t => {
+    const { OS } = await sdk;
+    const calls = respond(t, [[{ schemaVersion: 1, revision: 1, text: "Fixture café", updatedAt: 100, path: "not projected" }],
+        [{ code: "OS_NOTES_FORBIDDEN" }, 403], [{ code: "OS_NOTES_DISABLED" }, 404]]);
+    assert.deepEqual(await OS.storage.app.notes(), { name: "Notes.txt", revision: 1, text: "Fixture café" });
+    await assert.rejects(OS.storage.app.notes(), { code: "OS_NOTES_FORBIDDEN", status: 403 });
+    await assert.rejects(OS.storage.app.notes(), { code: "OS_NOTES_DISABLED", status: 404 });
+    assert(calls.every(item => item.url === routes.notes.path && !item.options.method));
 });
 
 

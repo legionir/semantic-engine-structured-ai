@@ -1,6 +1,6 @@
 # Local owner File Manager (Linux preview)
 
-The local owner window manages ordinary Linux files and folders. It is separate from Agent OS Desktop and Console. It does not grant a web client, Agent, Worker or installed App access to host files. In the web Desktop, the separate built-in **File Manager** requires explicit selection of an existing project; it offers scoped project listing, filtering, preview, bounded download, and an exact-folder handoff to the Console for changes. It uses the existing Console admin gate and cannot select a system or app-private root. Nothing launches on install or boot.
+The local owner window manages ordinary Linux files and folders. It is separate from Agent OS Desktop and Console. It does not grant a web client, Agent, Worker or installed App access to host files. In the web Desktop, the separate built-in **File Manager** requires explicit selection of an existing project; it offers scoped project listing, filtering, preview, bounded download, and an exact-folder handoff to the Console for changes. It uses existing Console admin gates. The separate App Storage section can read only the fixed saved Notes document when Notes is enabled; it cannot select an arbitrary app or host root. Nothing launches on install or boot.
 
 ## Open it
 

@@ -161,3 +161,6 @@
 }
 
 .os-project-setting-values { overflow-wrap: anywhere; }
+.os-file-manager-app-data pre { overflow-wrap: anywhere; white-space: pre-wrap; padding: var(--sp-2); background: var(--s-bg); color: var(--s-text); }
+.os-file-manager-app-data section > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.os-file-manager-app-data section a { display: inline-block; min-height: 44px; align-content: center; }

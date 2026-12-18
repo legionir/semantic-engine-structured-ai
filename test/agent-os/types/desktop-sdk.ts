@@ -25,6 +25,12 @@ export async function projectPaths(signal: AbortSignal): Promise<string[]> {
 void OS.storage.project();
 // @ts-expect-error This client has no file mutation method.
 void OS.storage.project("prj-fixture").remove("draft.txt");
+export async function fixedAppDocument(signal: AbortSignal): Promise<"Notes.txt"> {
+    return (await OS.storage.app.notes(signal)).name;
+}
+
+// @ts-expect-error No arbitrary App Storage identity or path can be supplied.
+void OS.storage.app.notes("some-app");
 // @ts-expect-error No host file authority exists in this preview SDK.
 void OS.files;
 // @ts-expect-error Trusted shell code cannot treat the version as mutable.

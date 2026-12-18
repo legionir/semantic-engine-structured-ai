@@ -1,4 +1,5 @@
 import { projectFiles } from "./files.js";
+import { appStoragePane } from "./file-manager-app-data.js";
 
 function add(parent, tag, text) {
     const node = document.createElement(tag);
@@ -9,7 +10,7 @@ function add(parent, tag, text) {
 
 export const fileManagerApp = Object.freeze({ id: "built-in:files", title: "File Manager", preferredHeight: 645 });
 
-export function fileManagerPane(parent, projectsReady) {
+export function fileManagerPane(parent, projectsReady, openNotes) {
     const pane = add(parent, "section");
     pane.className = "os-file-manager";
     add(pane, "p", "Browse and preview project files. Open the exact folder in Console to upload or make changes.");
@@ -21,9 +22,10 @@ export function fileManagerPane(parent, projectsReady) {
     const status = add(pane, "p", "Loading projects…");
     status.setAttribute("role", "status");
     const browser = add(pane, "div");
+    const appStorage = appStoragePane(pane, openNotes);
     const boundary = add(pane, "details");
     add(boundary, "summary", "Files outside a project");
-    add(boundary, "p", "The web Desktop cannot open local system folders or app-private storage. Open the separate Owner File Manager from your Linux Applications menu if you registered it, or from your private local checkout. It does not use this web session.");
+    add(boundary, "p", "The web Desktop cannot open local system folders or private data from other apps. Open the separate Owner File Manager from your Linux Applications menu if you registered it, or from your private local checkout. It does not use this web session.");
     let closed = false;
     let selected = null;
     let ids = new Set();
@@ -50,7 +52,7 @@ export function fileManagerPane(parent, projectsReady) {
         }
     };
     return {
-        hide() { selected?.hide(); },
-        dispose() { closed = true; selected?.dispose(); }
+        hide() { selected?.hide(); appStorage.clear(); },
+        dispose() { closed = true; selected?.dispose(); appStorage.dispose(); }
     };
 }
