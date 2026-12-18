@@ -105,3 +105,38 @@ test("damaged, oversized, unknown-format, and extra-field artifacts never reach 
     assert.equal(fs.existsSync(f.target), false);
     assert.deepEqual(fs.readdirSync(f.area).sort(), ["chosen.agent-os-package.json", "source catalog café"].sort());
 });
+
+test("a reviewed restore goes only to the exact catalog as a fresh disabled row", t => {
+    const f = fixture(t);
+    const { read } = require("../../agent/os/PlatformStore");
+    const sourceBytes = fs.readFileSync(f.catalog);
+    const sibling = path.join(f.area, "sibling catalog 東京");
+    const destination = path.join(f.area, "destination catalog");
+    fs.mkdirSync(destination, { mode: 0o700 });
+    fs.mkdirSync(sibling, { mode: 0o700 });
+    const artifact = exportFrom(f, sampleApp);
+    const plan = okay(f.call("preview-restore", f.exportPath, destination));
+    assert.equal(plan.restoreAs, "disabled");
+    assert.equal(plan.destination, fs.realpathSync(destination));
+    assert.equal(plan.sha256, artifact.sha256);
+    assert.notEqual(plan.reviewSha256, plan.sha256);
+    assert.deepEqual(fs.readdirSync(destination), []);
+    failed(f.call("restore-disabled", f.exportPath, sibling, "--expect-review", plan.reviewSha256), /OS_PORTABLE_REVIEW/);
+    assert.deepEqual(fs.readdirSync(sibling), []);
+    fs.renameSync(destination, path.join(f.area, "previous destination"));
+    fs.mkdirSync(destination, { mode: 0o700 });
+    failed(f.call("restore-disabled", f.exportPath, destination, "--expect-review", plan.reviewSha256), /OS_PORTABLE_REVIEW/);
+    assert.deepEqual(fs.readdirSync(destination), []);
+    const fresh = okay(f.call("preview-restore", f.exportPath, destination));
+    const restored = okay(f.call("restore-disabled", f.exportPath, destination, "--expect-review", fresh.reviewSha256));
+    assert.equal(restored.activation, "restored-disabled");
+    const { packages, events } = read(destination);
+    assert.deepEqual(packages, [{ active: sampleApp, enabled: false, previous: null }]);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].actor, "local-operator");
+    assert.equal(events[0].payload.packageId, sampleApp.id);
+    const destinationBytes = fs.readFileSync(path.join(destination, "catalog.json"));
+    failed(f.call("restore-disabled", f.exportPath, destination, "--expect-review", fresh.reviewSha256), /OS_PORTABLE_OCCUPIED/);
+    assert.deepEqual(fs.readFileSync(path.join(destination, "catalog.json")), destinationBytes);
+    assert.deepEqual(fs.readFileSync(f.catalog), sourceBytes);
+});

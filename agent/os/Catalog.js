@@ -40,6 +40,23 @@ function register(root, input, meta) {
     });
 }
 
+// Restore a reviewed static artifact as a new, disabled registry row. This
+// path cannot update even an identical catalog entry, or copy old grants.
+function restoreInactiveStatic(root, input, meta) {
+    const manifest = structuredClone(validate("manifest", input));
+    if (!["text-card", "text-widget"].includes(staticRole(manifest))) {
+        throw new ContractError("OS_PACKAGE_INCOMPATIBLE", "Only source-free static apps and widgets can be restored this way.");
+    }
+    return transaction(root, state => {
+        if (state.packages.some(item => manifestKey(item.active) === manifestKey(manifest))) {
+            throw new ContractError("OS_PACKAGE_CONFLICT", "This package ID is already registered. The existing entry was not changed.");
+        }
+        state.packages.push({ active: manifest, previous: null, enabled: false });
+        state.events.push(packageEvent("registered", manifest, meta));
+        return "restored-disabled";
+    });
+}
+
 function rollback(root, input, meta) {
     const manifest = validate("manifest", input);
     return transaction(root, state => {
@@ -168,4 +185,4 @@ function list(root) {
     return read(root).packages.map(row => row.active);
 }
 
-module.exports = { register, remove, rollback, serviceAccess, checkService, setEnabled, status, list };
+module.exports = { restoreInactiveStatic, register, remove, rollback, serviceAccess, checkService, setEnabled, status, list };
