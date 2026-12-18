@@ -409,6 +409,13 @@ pix.savev(sys.argv[1], 'png', [], [])
         def assert_bom_review(widgets):
             labels = [item.get_text() for item in widgets if isinstance(item, Gtk.Label)]
             require(any(marked.name in text and 'UTF-16 LE (BOM)' in text and 'Trash' in text for text in labels), 'Review names the exact encoding and recovery')
+            require('Opened version' in labels and 'Your draft' in labels, 'Comparison labels distinguish the source and draft')
+            views = [item for item in widgets if isinstance(item, Gtk.TextView)]
+            require(len(views) == 2 and all(not view.get_editable() for view in views), 'Both comparison views are read-only')
+            texts = [view.get_buffer().get_text(*view.get_buffer().get_bounds(), True) for view in views]
+            require(texts == [marked_text, edit_text], 'Review shows exact opened and draft text, including CRLF')
+            keep_editing = next(item for item in widgets if isinstance(item, Gtk.Button) and item.get_label() == 'Keep editing')
+            require(keep_editing.has_default(), 'Keep editing is the default review action')
             require(marked.read_bytes() == marked_original, 'No bytes changed before approval')
 
         GLib.timeout_add(420, lambda: (respond('Confirm replacement', Gtk.ResponseType.OK, validation=assert_bom_review, shot='native-utf16-review'), False)[1])

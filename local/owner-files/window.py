@@ -455,9 +455,9 @@ class Window:
                     continue
                 self.changed('Draft saved as a new file. The original was not replaced.')
                 return
-            if self.dialogs.prompt('Confirm replacement', 'Replace file',
-                                   f'Replace {visible(entry)} in {visible(self.path)} using {encoding.label}? The previous version will stay in Trash.',
-                                   cancel_label='Keep editing') is None:
+            if not self.dialogs.review_text_replacement(
+                    f'Replace {visible(entry)} in {visible(self.path)} using {encoding.label}? The previous version will stay in Trash.',
+                    original, draft):
                 feedback = 'Replacement canceled. Your draft is still here.'
                 continue
             try:

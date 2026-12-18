@@ -17,6 +17,35 @@ class Dialogs:
             dlg.add_button('Close', self.g.ResponseType.CLOSE)
         return dlg
 
+    def review_text_replacement(self, message, original, draft):
+        gtk = self.g
+        dlg = self.dialog('Confirm replacement', 'Replace file', 'Keep editing')
+        try:
+            dlg.set_default_size(820, 415)
+            dlg.set_default_response(gtk.ResponseType.CANCEL)
+            content = dlg.get_content_area()
+            content.pack_start(gtk.Label(label=message, xalign=0, wrap=True, max_width_chars=86, selectable=True), False, False, 0)
+            columns = gtk.Paned(orientation=gtk.Orientation.HORIZONTAL, wide_handle=True)
+            content.pack_start(columns, True, True, 0)
+            for first, label, text in ((True, 'Opened version', original), (False, 'Your draft', draft)):
+                column = gtk.Box(orientation=gtk.Orientation.VERTICAL, spacing=6)
+                caption = gtk.Label(label=label, xalign=0)
+                column.pack_start(caption, False, False, 0)
+                field = gtk.TextView(editable=False, cursor_visible=False, monospace=True, wrap_mode=gtk.WrapMode.WORD_CHAR,
+                                     left_margin=8, right_margin=8, top_margin=6, bottom_margin=6)
+                field.get_buffer().set_text(text)
+                field.get_accessible().set_name(label)
+                scroll = gtk.ScrolledWindow(shadow_type=gtk.ShadowType.IN, min_content_height=190, min_content_width=180)
+                scroll.add(field)
+                column.pack_start(scroll, True, True, 0)
+                (columns.pack1 if first else columns.pack2)(column, True, False)
+            dlg.show_all()
+            columns.set_position(390)
+            dlg.get_widget_for_response(gtk.ResponseType.CANCEL).grab_focus()
+            return dlg.run() == gtk.ResponseType.OK
+        finally:
+            dlg.destroy()
+
     def prompt(self, title, action, message, fields=(), text=None, editable=False, *, retain_dismissed=False, cancel_label="Cancel"):
         dlg = self.dialog(title, action, cancel_label)
         try:
