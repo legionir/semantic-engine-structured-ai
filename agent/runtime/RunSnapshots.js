@@ -49,7 +49,7 @@ const AtomicFile = require("../persistence/AtomicFile");
 const BestEffort = require("./BestEffort");
 
 const REF_ROOT = "refs/structured-ai/runs";
-const recordedGit = { env: { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" } };
+const recordedGit = { env: { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", GIT_NO_REPLACE_OBJECTS: "1" } };
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -59,7 +59,6 @@ const IDENTITY = {
     GIT_COMMITTER_NAME: "structured-ai",
     GIT_COMMITTER_EMAIL: "structured-ai@localhost"
 };
-
 
 class SnapshotError extends Error {
     constructor(code, message) {
@@ -343,11 +342,13 @@ async function runCommits(repository, runId, options) {
 | patch, truncated }. A run still in progress (no after snapshot) is
 | compared with the current working tree.
 */
-async function diff(root, runId, { maxChars = 200000, recordedOnly = false } = {}) {
+async function diff(root, runId, { maxChars = 200000, recordedOnly = false, expectedPair } = {}) {
     const options = recordedOnly ? recordedGit : undefined;
     const repository = await repositoryOf(root, recordedOnly);
     const { before, after } = await runCommits(repository, runId, options);
     if (recordedOnly && !after) throw new SnapshotError("SNAPSHOT_NOT_RECORDED", "This task does not have a finished recorded snapshot.");
+    if (expectedPair && (!recordedOnly || expectedPair.before !== before || expectedPair.after !== after))
+        throw new SnapshotError("SNAPSHOT_REVIEW_CHANGED", "The recorded snapshot changed. Refresh the recorded list before viewing it.");
     const target = after || await workingTree(repository);
 
     const files = await changedPaths(repository, before, target, options);
@@ -581,7 +582,6 @@ function removeEmptyParents(directory, top) {
         current = path.dirname(current);
     }
 }
-
 
 /* [{ run_id, before, after, created_at, files }] newest first */
 async function list(root, { limit = 50, recordedOnly = false } = {}) {

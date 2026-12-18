@@ -115,6 +115,56 @@ async function checkBrowser(browser, base, out) {
     } finally { await admin.close(); await restricted.close(); }
 }
 
+async function checkRefreshed(browser, base, root, out) {
+    const context = await browser.createBrowserContext();
+    try {
+        const page = await context.newPage();
+        await page.setDefaultTimeout(8000);
+        await page.setViewport({ width: 1280, height: 850 });
+        await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+        await page.goto(`${base}${link(a)}&token=${token}`, { waitUntil: "load" });
+        const row = `${modal} button[title="${sameRun}"]`;
+        await page.locator(row).click();
+        await assertReadOnly(page, a, "Recorded Logbook change");
+        const replacement = "Re-recorded Logbook fixture";
+        fs.writeFileSync(path.join(root, "shared.txt"), `${replacement}\n`);
+        const { capture } = require("../../agent/runtime/RunSnapshots");
+        const published = await capture(root, sameRun, "after");
+        const onDisk = repositoryState(root);
+        const match = result => new URL(result.url()).pathname === `/api/snapshots/${sameRun}`;
+        const stale = page.waitForResponse(match);
+        await page.locator(row).click();
+        const refusal = await stale;
+        assert.equal(refusal.status(), 409);
+        const oldPair = new URL(refusal.url()).searchParams;
+        assert.notEqual(oldPair.get("expected_after"), published.commit);
+        assert.match(oldPair.get("expected_before"), /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
+        await assertReadOnly(page, a, "The listed snapshot changed or is unavailable");
+        assert.doesNotMatch(await page.$eval(modal, el => el.innerText), /Re-recorded Logbook fixture|Recorded Logbook change/);
+        const refresh = await page.waitForFunction(sel => [...document.querySelectorAll(`${sel} button`)].find(button => button.textContent === "Refresh recorded tasks"), {}, modal);
+        if (out) {
+            await page.screenshot({ path: path.join(out, "agent-os-git-stale-record.png"), captureBeyondViewport: false });
+        }
+        const listedAgain = page.waitForResponse(response => new URL(response.url()).pathname === "/api/snapshots");
+        try {
+            await refresh.asElement().focus();
+            await page.keyboard.press("Enter");
+        } finally { await refresh.dispose(); }
+        assert.equal((await listedAgain).status(), 200);
+        await page.waitForSelector(row);
+        await assertReadOnly(page, a, "Recorded tasks refreshed. Choose a task");
+        assert.equal(await page.$eval(modal, el => el.querySelector('[role="tab"]') === document.activeElement), true);
+        assert.doesNotMatch(await page.$eval(modal, el => el.innerText), /Re-recorded Logbook fixture/);
+        const selected = page.waitForResponse(match);
+        await page.locator(row).click();
+        const fresh = await selected;
+        assert.equal(fresh.status(), 200);
+        assert.equal(new URL(fresh.url()).searchParams.get("expected_after"), published.commit);
+        await assertReadOnly(page, a, replacement);
+        assert.deepEqual(repositoryState(root), onDisk);
+    } finally { await context.close(); }
+}
+
 async function main([out]) {
     const puppeteer = loadModule(["puppeteer-core"]), executable = findBrowser();
     assert.ok(puppeteer && executable, "Puppeteer and Chrome are required for the exact-project Git handoff fixture.");
@@ -127,7 +177,8 @@ async function main([out]) {
         assert.deepEqual([repositoryState(first), repositoryState(other)], before, "The handoff did not change working files, objects or refs.");
         assert.equal(fs.existsSync(path.join(first, ".git", "structured-ai", "reviews")), false);
         assert.equal(fs.existsSync(path.join(noGit, ".git")), false);
-        console.log("Chrome: exact-project read-only Git handoff, same-run sibling separation, recorded-only reads, missing/nested/scoped fences, unchanged normal Changes and 360px layout passed.");
+        await checkRefreshed(browser, app.base, first, out);
+        console.log("Chrome: stale recorded pair recovery, exact-project read-only Git handoff, same-run sibling separation, recorded-only reads, missing/nested/scoped fences, unchanged normal Changes and 360px layout passed.");
     } finally {
         if (browser) await browser.close();
         await close();

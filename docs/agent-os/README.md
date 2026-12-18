@@ -195,7 +195,7 @@ On Linux, `export-state`, `verify-state` and `restore-state` in `agent-os-owner-
 
 ### Recorded Git task changes
 
-In a Project Workspace, expand **Git** and choose **View recorded task changes in Console**. It opens a separate, read-only view for that exact project, using the existing Console admin access. It shows previously recorded, completed task diffs only. The project must be at its own Git repository root; a nested project does not see another project's recorded runs. There is no live working-tree preview, Git initialization, edit, acceptance, or revert in this view. To use the existing interactive Changes tool, open **Changes** from the Console itself.
+In a Project Workspace, expand **Git** and choose **View recorded task changes in Console**. It opens a separate, read-only view for that exact project, using the existing Console admin access. It shows previously recorded, completed task diffs only. The view requests the exact before-and-after commits listed for the selected run. If a run is re-recorded, choose **Refresh recorded tasks**, then select it again. The view does not silently show the newer diff. The project must be at its own Git repository root; a nested project does not see another project's recorded runs. There is no live working-tree preview, Git initialization, edit, acceptance, or revert in this view. To use the existing interactive Changes tool, open **Changes** from the Console itself.
 
 ### Project Worker tasks
 

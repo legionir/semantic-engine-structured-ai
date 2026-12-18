@@ -63,6 +63,18 @@ function snapshotRead(shared, url) {
     return { root: rootFor(shared, projectId), recordedOnly };
 }
 
+function reviewedPair(url, recordedOnly) {
+    const before = url.searchParams.getAll("expected_before");
+    const after = url.searchParams.getAll("expected_after");
+    if (!before.length && !after.length) return undefined;
+    const commit = value => typeof value === "string" && /^[a-f0-9]{40}(?:[a-f0-9]{24})?(?![\s\S])/.test(value);
+    if (!recordedOnly || before.length !== 1 || after.length !== 1 || !commit(before[0]) || !commit(after[0]) || before[0].length !== after[0].length) {
+        throw Object.assign(new Error("Recorded snapshot review requires one exact before and after commit in a named project."), { status: 400 });
+    }
+    return { before: before[0], after: after[0] };
+}
+
+
 /* C3-5 / B3: a folder without git is a state of the project, not a failure */
 async function orNoGit(read, fallback) {
 
@@ -79,7 +91,7 @@ function statusOf(error) {
 
     if (error.status) return error.status;
 
-    if (["NOT_A_REPOSITORY", "RUN_NOT_FINISHED", "SNAPSHOT_NOT_RECORDED", "SNAPSHOT_ROOT_REQUIRED"].includes(error.code)) return 409;
+    if (["NOT_A_REPOSITORY", "RUN_NOT_FINISHED", "SNAPSHOT_NOT_RECORDED", "SNAPSHOT_ROOT_REQUIRED", "SNAPSHOT_REVIEW_CHANGED"].includes(error.code)) return 409;
 
     if (error.code === "NO_SNAPSHOT") return 404;
 
@@ -192,8 +204,9 @@ module.exports = async function AgentQualityRoutes(shared, request) {
             const { root, recordedOnly } = snapshotRead(shared, url);
 
             const runId = decodeURIComponent(one[1]);
+            const expectedPair = reviewedPair(url, recordedOnly);
 
-            sendJson(res, 200, await orNoGit(() => RunSnapshots.diff(root, runId, { recordedOnly }), {
+            sendJson(res, 200, await orNoGit(() => RunSnapshots.diff(root, runId, { recordedOnly, expectedPair }), {
                 run_id: runId, files: [], patch: "", truncated: false
             }));
             return true;
