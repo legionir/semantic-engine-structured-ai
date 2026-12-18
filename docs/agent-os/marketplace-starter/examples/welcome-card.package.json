@@ -1,0 +1,15 @@
+{
+  "sha256": "648d868ebb181aaa0ee9c9792f914c4af5d5b2178d00e70631f2a814ed16dfaa",
+  "payload": {
+    "schemaVersion": 1,
+    "format": "agent-os-static-package",
+    "definition": {
+      "id": "sample.welcome-card",
+      "name": "Welcome Card (synthetic example)",
+      "version": "1.0.0",
+      "type": "application",
+      "body": "This sample text is for the offline catalog rehearsal. It does not open files, run code or contact a service.",
+      "maxViewBytes": null
+    }
+  }
+}

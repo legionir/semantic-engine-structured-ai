@@ -1,0 +1,9 @@
+{
+  "catalogId": "sample.welcome-card",
+  "packageId": "sample.welcome-card",
+  "version": "1.0.0",
+  "name": "Welcome Card (synthetic example)",
+  "type": "application",
+  "artifactSha256": "f02056a9c07aa4ed0a0f03f0efeb34b3ea3882eb099fc9e29b06b1ed9b1ce1cb",
+  "path": "entries/sample.welcome-card/1.0.0/package.json"
+}
