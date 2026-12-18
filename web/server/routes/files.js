@@ -33,10 +33,9 @@ const { pipeline } = require("stream/promises");
 
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
-const { openConsoleProjectStorage, auditConsoleProjectStorage } = require("../services/project-file-storage");
+const { consoleFileStorageForRequest } = require("../services/project-file-storage");
 const { createZip } = require("../console/archive-create");
 const { readEditor, writeEditor } = require("../console/reviewed-text-edit");
-const { searchFolder } = require("../console/file-name-search");
 const { sha256, validRevision, readReviewedCopy, readReviewedText, requirePreviewBytes } = require("../console/reviewed-file-copy");
 
 
@@ -97,14 +96,14 @@ function uploadReview(query, overwrite) {
 }
 
 
-async function sendFolderSearch(res, files, projectId, folder, term) {
+async function sendFolderSearch(res, search) {
     const abort = new AbortController();
     const closed = () => { if (!res.writableFinished) abort.abort(); };
     res.once("close", closed);
     try {
         if (res.destroyed) return;
         res.setHeader("cache-control", "no-store");
-        const result = await searchFolder(files, projectId, folder, term, abort.signal);
+        const result = await search(abort.signal);
         if (!res.destroyed && !abort.signal.aborted) sendJson(res, 200, result);
     } catch (error) {
         if (!res.destroyed && !abort.signal.aborted) throw error;
@@ -126,15 +125,10 @@ module.exports = async function FileRoutes(shared, request) {
         return false;
     }
 
-    if (request.requireAdmin()) return true;
-
-    if (!shared.runtime.settings.get("CONSOLE_FILE_MANAGER_ENABLED")) {
-        sendJson(res, 403, { error: "The file manager is disabled (CONSOLE_FILE_MANAGER_ENABLED=false)." });
-        return true;
-    }
-
+    const storage = consoleFileStorageForRequest(shared, request);
+    if (!storage) return true;
+    const { audited } = storage;
     const query = url.searchParams;
-    const audited = (projectId, action, run) => auditConsoleProjectStorage(shared, projectId, action, request.passwordSessionAuthenticated, run);
     const maxBody = () => (Number(shared.runtime.settings.get("CONSOLE_FILE_MAX_BYTES")) || 2 * 1024 * 1024) * 6 + 65536;
 
     try {
@@ -155,10 +149,9 @@ module.exports = async function FileRoutes(shared, request) {
                     sendJson(res, 400, { error: "Search one exact project folder by name." });
                     return true;
                 }
-                const files = openConsoleProjectStorage(shared, projectId);
                 const folder = query.get("path");
-                if (search.length) await sendFolderSearch(res, files, projectId, folder, search[0]);
-                else sendJson(res, 200, await files.list(folder || ".", { copyProject: reviewed ? projectId : "", deleteProject: deleteView ? projectId : undefined }));
+                if (search.length) await sendFolderSearch(res, signal => storage.search(projectId, folder, search[0], signal));
+                else sendJson(res, 200, await storage.list(projectId, folder || ".", { reviewed, deleteView }));
                 return true;
             }
 

@@ -161,3 +161,50 @@ test("canonical PCM WAVE accounts for pad and rejects nonmatching audio structur
         assert.equal(pcmWav(invalid), null, `Unexpected PCM format byte at ${offset}`);
     }
 });
+
+test("the server storage entry point binds the existing Console gate before resolving a root", async () => {
+    const fs = require("node:fs");
+    const os = require("node:os");
+    const path = require("node:path");
+    const service = require("../../web/server/services/project-file-storage");
+    assert.deepEqual(Object.keys(service), ["consoleFileStorageForRequest"], "there is no raw storage-service opener");
+    const open = service.consoleFileStorageForRequest;
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "console-request-storage-"));
+    try {
+        const project = path.join(root, "exact"), fallback = path.join(root, "legacy");
+        fs.mkdirSync(project);
+        fs.mkdirSync(fallback);
+        fs.writeFileSync(path.join(project, "exact.txt"), "Exact fixture");
+        fs.writeFileSync(path.join(fallback, "legacy.txt"), "Legacy fixture");
+        const resolved = [], responses = [];
+        let enabled = false;
+        let checks = 0;
+        const shared = { runtime: { settings: { get(key) { return key === "CONSOLE_FILE_MANAGER_ENABLED" && enabled; } } },
+            projectRoot(id) {
+                resolved.push(id);
+                if (id === "exact-fixture") return project;
+                if (id == null) return fallback;
+                throw Object.assign(new Error("Missing project fixture."), { status: 404 });
+            } };
+        const res = { writeHead(status) { responses.push(status); }, end() {} };
+        const request = refuse => ({ requireAdmin() { checks++; return refuse; }, res });
+        assert.equal(open(shared, request(true)), null);
+        assert.equal(open(shared, request(undefined)), null, "an unchecked result cannot issue an interface");
+        assert.equal(open(shared, request(false)), null);
+        assert.deepEqual(responses, [403]);
+        assert.deepEqual(resolved, [], "permission and feature checks happen before any root lookup");
+        enabled = true;
+        const operator = open(shared, request(false));
+        assert.ok(Object.isFrozen(operator));
+        assert.deepEqual(Object.keys(operator).sort(), ["audited", "list", "search"]);
+        assert.throws(() => operator.list(null, ".", { reviewed: true }), { status: 400 });
+        assert.throws(() => operator.search(null, ".", "fixture"), { status: 400 });
+        await assert.rejects(operator.audited("exact-fixture", "unsupported", () => assert.fail("unexpected operation")), { status: 403 });
+        assert.deepEqual(resolved, []);
+        assert.deepEqual((await operator.list("exact-fixture", ".", { reviewed: true })).entries.map(item => item.name), ["exact.txt"]);
+        assert.throws(() => operator.list("missing-fixture", ".", { reviewed: true }), { status: 404 });
+        assert.deepEqual((await operator.list(null, ".")).entries.map(item => item.name), ["legacy.txt"]);
+        assert.deepEqual(resolved, ["exact-fixture", "missing-fixture", null], "a missing explicit project never falls back to the legacy root");
+        assert.equal(checks, 4);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
