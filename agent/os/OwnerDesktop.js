@@ -57,7 +57,14 @@ function privateDirectory(directory, create = false) {
     }
 }
 
-function root() { return path.join(resolveDataHome(), "agent-os-owner"); }
+function atDataHome(dataHome) { return path.join(dataHome, "agent-os-owner"); }
+function root() { return atDataHome(resolveDataHome()); }
+
+function checked(data) {
+    if (!keys(data, ["schemaVersion", "revision", "updatedAt", "layout", "restoreOnSignIn"]) || data.schemaVersion !== 1 || !validRevision(data.revision) || data.revision === 0 ||
+        !Number.isSafeInteger(data.updatedAt) || data.updatedAt < 0 || typeof data.restoreOnSignIn !== "boolean") throw corrupt();
+    return { ...data, layout: layoutOf(data.layout) };
+}
 
 function read(directory = root()) {
     if (!privateDirectory(directory)) return blank();
@@ -79,9 +86,7 @@ function read(directory = root()) {
         }
         if (info.size !== length) throw corrupt();
         const data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, length)));
-        if (!keys(data, ["schemaVersion", "revision", "updatedAt", "layout", "restoreOnSignIn"]) || data.schemaVersion !== 1 || !validRevision(data.revision) || data.revision === 0 ||
-            !Number.isSafeInteger(data.updatedAt) || data.updatedAt < 0 || typeof data.restoreOnSignIn !== "boolean") throw corrupt();
-        return { ...data, layout: layoutOf(data.layout) };
+        return checked(data);
     } catch (error) {
         if (error instanceof SyntaxError || error.code === "ERR_ENCODING_INVALID_ENCODED_DATA" || error.code === "OS_OWNER_DESKTOP_INVALID") throw corrupt();
         throw error;
@@ -106,4 +111,4 @@ function save(input, directory = root()) {
     } finally { release(); }
 }
 
-module.exports = { read, save, projectIdForTarget, MAX_BYTES };
+module.exports = { read, save, projectIdForTarget, atDataHome, checked, MAX_BYTES };

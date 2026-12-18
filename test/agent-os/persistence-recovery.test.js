@@ -9,6 +9,8 @@ const { createHash } = require("node:crypto");
 const { once } = require("node:events");
 const { stores, manifest, serviceUpgrade } = require("./fixtures/recovery-scenarios");
 const backup = require("../../agent/os/Backup");
+const ownerBackup = require("../../agent/os/OwnerLayoutBackup");
+const { atDataHome } = require("../../agent/os/OwnerDesktop");
 const queue = require("../../agent/os/TaskStore");
 const { restoreMarker } = require("../../agent/os/StoreGuard");
 const catalog = require("../../agent/os/Catalog");
@@ -284,6 +286,95 @@ async function main() {
         assert.ok(!fs.readdirSync(root).some(name => name.startsWith("agent-os-restored-")));
         assert.equal(backup.verifyBackup(target).checksum, checksum);
         assert.equal(queue.read(source).tasks[0].status, "queued");
+    });
+
+    await test("separate owner layout export/verify/restore retains the exact usable state without activating it", async root => {
+        const sourceHome = path.join(root, "source home");
+        const source = atDataHome(sourceHome);
+        const archive = path.join(root, "owner.agent-os-owner-backup.json");
+        assert.throws(() => ownerBackup.exportLayout(sourceHome, archive), { code: "OS_OWNER_LAYOUT_NOT_SAVED" });
+        assert.equal(fs.existsSync(archive), false);
+        stores.owner.seed(source);
+        stores.owner.update(source);
+        const prior = fs.readFileSync(path.join(source, "desktop.json"));
+        const cli = path.resolve(__dirname, "../../bin/agent-os-owner-backup.js");
+        const run = (...args) => JSON.parse(execFileSync(process.execPath, [cli, ...args], { encoding: "utf8", timeout: 8000 }));
+        const { checksum } = run("export", sourceHome, archive);
+        const bytes = fs.readFileSync(archive);
+        const fingerprint = { format: "agent-os-owner-desktop", bundleVersion: 1, checksum, desktopVersion: 1, revision: 2 };
+        assert.deepEqual(run("verify", archive), fingerprint);
+        assert.throws(() => ownerBackup.exportLayout(sourceHome, archive), { code: "EEXIST" });
+        assert.deepEqual(fs.readFileSync(archive), bytes);
+        assert.throws(() => backup.verifyBackup(archive), { code: "OS_BACKUP_INVALID" });
+        const restored = run("restore", root, archive);
+        const { dataHome, ...summary } = restored;
+        assert.deepEqual(summary, fingerprint);
+        assert.notEqual(dataHome, sourceHome);
+        assert.deepEqual(fs.readdirSync(dataHome), ["agent-os-owner"]);
+        assert.deepEqual(fs.readFileSync(path.join(atDataHome(dataHome), "desktop.json")), prior);
+        assert.deepEqual(fs.readFileSync(path.join(source, "desktop.json")), prior);
+        assert.deepEqual(stores.owner.read(atDataHome(dataHome)), stores.owner.read(source));
+        if (process.platform !== "win32") {
+            for (const name of [archive, dataHome, atDataHome(dataHome), path.join(atDataHome(dataHome), "desktop.json")]) assert.equal(fs.statSync(name).mode & 0o077, 0);
+        }
+        const { payload } = JSON.parse(bytes);
+        const future = { ...payload, desktop: { ...payload.desktop, schemaVersion: 2 } };
+        const invalidArchive = path.join(root, "invalid.agent-os-owner-backup.json");
+        const dirs = () => fs.readdirSync(root).filter(name => name.startsWith("agent-os-restored-layout-"));
+        const only = dirs();
+        for (const invalid of [bytes.subarray(0, 50), Buffer.alloc(20 * 1024), JSON.stringify({ payload: future,
+            sha256: createHash("sha256").update(JSON.stringify(future)).digest("hex") })]) {
+            fs.writeFileSync(invalidArchive, invalid);
+            assert.throws(() => ownerBackup.verifyLayout(invalidArchive), { code: "OS_BACKUP_INVALID" });
+            assert.throws(() => ownerBackup.restoreLayout(root, invalidArchive), { code: "OS_BACKUP_INVALID" });
+            assert.deepEqual(dirs(), only);
+        }
+    });
+
+    await test("an owner restore only appears to the Core after the checked directory publish", async root => {
+        const sourceHome = path.join(root, "source");
+        const source = atDataHome(sourceHome);
+        stores.owner.seed(source);
+        const target = path.join(root, "test.agent-os-owner-backup.json");
+        ownerBackup.exportLayout(sourceHome, target);
+        const used = new Set();
+        for (const phase of ["before", "after"]) {
+            const { result } = await interrupt("restore-owner", root, phase, target, () => {
+                const name = fs.readdirSync(root).find(item => item.startsWith("agent-os-restored-layout-") && !used.has(item));
+                assert.ok(name);
+                used.add(name);
+                const restored = atDataHome(path.join(root, name));
+                assert.equal(fs.existsSync(restored), phase === "after");
+                return restored;
+            });
+            const read = stores.owner.read(result);
+            if (phase === "before") assert.equal(read.revision, 0);
+            else assert.deepEqual(read, stores.owner.read(source));
+        }
+    });
+
+    await test("owner restore never publishes a changed staging file", async root => {
+        const sourceHome = path.join(root, "source");
+        const source = atDataHome(sourceHome);
+        stores.owner.seed(source);
+        const file = path.join(root, "test.agent-os-owner-backup.json");
+        ownerBackup.exportLayout(sourceHome, file);
+        const saved = stores.owner.read(source);
+        const rename = fs.renameSync;
+        let changed = false;
+        fs.renameSync = (from, target) => {
+            rename(from, target);
+            if (path.basename(target) !== "desktop.json") return;
+            const data = fs.readFileSync(target, "utf8").replace('"revision":1', '"revision":2');
+            assert.match(data, /"revision":2/);
+            fs.writeFileSync(target, data);
+            changed = true;
+        };
+        try { assert.throws(() => ownerBackup.restoreLayout(root, file), { code: "OS_BACKUP_READBACK" }); }
+        finally { fs.renameSync = rename; }
+        assert.equal(changed, true);
+        assert.equal(fs.readdirSync(root).some(name => name.startsWith("agent-os-restored-layout-")), false);
+        assert.deepEqual(stores.owner.read(source), saved);
     });
 
     console.log(`${outcomes.filter(Boolean).length}/${outcomes.length} passed`);

@@ -8,6 +8,7 @@ const net = require("node:net");
 const { once } = require("node:events");
 const { spawn } = require("node:child_process");
 const { waitFor } = require("../helpers/wait-for");
+const { exportLayout, restoreLayout } = require("../../agent/os/OwnerLayoutBackup");
 const master = "test-owner-desktop-master";
 const scoped = "test-owner-desktop-scoped";
 const password = "owner-desktop-fixture-test-password";
@@ -22,7 +23,7 @@ async function freePort() {
     return port;
 }
 
-async function attempt(root, enabled, run, passwordMode = true) {
+async function attempt(root, enabled, run, passwordMode = true, dataHome = path.join(root, "data")) {
     const port = await freePort();
     const base = `http://127.0.0.1:${port}`;
     const workspace = path.join(root, "workspace");
@@ -30,7 +31,7 @@ async function attempt(root, enabled, run, passwordMode = true) {
         AGENT_ENV_FILE: "none", WORKSPACE_ROOT: workspace, HOME: root, AGENT_VERBOSE: "0",
         AGENT_BASE_URL: "http://127.0.0.1:9/v1", AGENT_CONSOLE_TOKEN: master,
         AGENT_CONSOLE_TOKENS: JSON.stringify({ [scoped]: { allowedProjects: ["*"], permissions: ["project:read", "project:write"] } }),
-        STRUCTURED_AI_ROOT: path.join(root, "app"), STRUCTURED_AI_DATA_HOME: path.join(root, "data"), PROJECTS_ROOT: path.join(root, "projects"),
+        STRUCTURED_AI_ROOT: path.join(root, "app"), STRUCTURED_AI_DATA_HOME: dataHome, PROJECTS_ROOT: path.join(root, "projects"),
         AGENT_CONSOLE_PASSWORD_REQUIRED: String(passwordMode), AGENT_CONSOLE_PASSWORD: password, AGENT_OS_ENABLE_OWNER_DESKTOP: enabled ? "1" : "0"
     };
     for (const key of ["PATH", "SystemRoot", "WINDIR", "COMSPEC", "TMP", "TEMP"]) if (process.env[key]) env[key] = process.env[key];
@@ -137,6 +138,23 @@ async function main() {
             assert.deepEqual(fs.readFileSync(stateFile), bytes);
         });
         assert.ok(fs.existsSync(stateFile));
+        const archive = path.join(root, "owner.agent-os-owner-backup.json");
+        exportLayout(path.dirname(path.dirname(stateFile)), archive);
+        const { dataHome } = restoreLayout(root, archive);
+        const freshRoot = fs.mkdtempSync(path.join(root, "fresh-installation-"));
+        fs.mkdirSync(path.join(freshRoot, "workspace"));
+        await attempt(freshRoot, true, async (base, login) => {
+            const get = headers => fetch(base + target, { headers });
+            assert.equal((await get({ cookie: firstCookie })).status, 401);
+            for (const token of [master, scoped]) assert.equal((await get({ authorization: `Bearer ${token}` })).status, 403);
+            const response = await get({ cookie: await login() });
+            assert.equal(response.status, 200);
+            const restored = await response.json();
+            assert.equal(restored.revision, 1);
+            assert.equal(restored.restoreOnSignIn, true);
+            assert.deepEqual(restored.layout, layout);
+            assert.deepEqual(restored.targets, { projects: [], cards: [] }, "restoring layout grants no project or package access");
+        }, true, dataHome);
         if (process.platform !== "win32") assert.equal(fs.statSync(stateFile).mode & 0o077, 0);
         await attempt(root, true, async (base, login) => {
             assert.equal((await fetch(base + target, { headers: { cookie: firstCookie } })).status, 401);

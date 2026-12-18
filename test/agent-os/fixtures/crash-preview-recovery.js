@@ -5,6 +5,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const backup = require("../../../agent/os/Backup");
+const ownerBackup = require("../../../agent/os/OwnerLayoutBackup");
 const { stores, serviceUpgrade } = require("./recovery-scenarios");
 const [, , mode, root, boundary, backupPath] = process.argv;
 
@@ -22,6 +23,14 @@ if (mode === "restore-commit") {
         checkpoint();
     };
     backup.restoreBackup(root, backupPath);
+} else if (mode === "restore-owner") {
+    const original = fs.renameSync.bind(fs);
+    fs.renameSync = (from, to) => {
+        if (path.basename(to) !== "agent-os-owner" || !path.basename(path.dirname(to)).startsWith("agent-os-restored-layout-")) return original(from, to);
+        if (boundary === "after") original(from, to);
+        checkpoint();
+    };
+    ownerBackup.restoreLayout(root, backupPath);
 } else if (mode === "export") {
     const original = fs.linkSync.bind(fs);
     fs.linkSync = (from, to) => to === backupPath ? checkpoint() : original(from, to);

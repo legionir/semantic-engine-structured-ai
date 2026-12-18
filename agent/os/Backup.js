@@ -2,7 +2,6 @@
 
 const fs = require("fs");
 const path = require("path");
-const { createHash, randomUUID } = require("crypto");
 const { ContractError } = require("./Contracts");
 const RunLock = require("../persistence/RunLock");
 const AtomicFile = require("../persistence/AtomicFile");
@@ -10,54 +9,14 @@ const catalog = require("./PlatformStore");
 const queue = require("./TaskStore");
 const notes = require("./Notes");
 const { requireReady, restoreMarker } = require("./StoreGuard");
+const { checkedBytes, invalid, privateMode, publishBackup, readEnvelope } = require("./BackupFiles");
 
 const MAX_PAYLOAD_BYTES = catalog.MAX_BYTES + queue.MAX_BYTES + notes.MAX_FILE_BYTES + 1024;
 const MAX_FILE_BYTES = MAX_PAYLOAD_BYTES + 512;
-const sha256 = text => createHash("sha256").update(text).digest("hex");
-
-function invalid() { return new ContractError("OS_BACKUP_INVALID", "Invalid Agent OS backup; nothing was restored."); }
 
 function noActiveTasks(snapshot) {
     if (snapshot.tasks.some(row => row.status === "running")) {
         throw new ContractError("OS_BACKUP_ACTIVE_TASKS", "Stop processing and wait for active manifest tasks before copying the store.");
-    }
-}
-
-function writeNewFile(target, content) {
-    const staged = path.join(path.dirname(target), `.agent-os-backup-${randomUUID()}.tmp`);
-    AtomicFile.writeFile(staged, content, { mode: 0o600, fsync: true, syncDir: true });
-    try {
-        checkedBytes(staged, Buffer.from(content));
-        readBackup(staged);
-        // Exclusive publication keeps any existing backup intact.
-        fs.linkSync(staged, target);
-    } finally {
-        fs.unlinkSync(staged);
-    }
-}
-
-function boundedBytes(file, cap) {
-    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
-    try {
-        const info = fs.fstatSync(fd);
-        if (!info.isFile() || info.size > cap) throw invalid();
-        const bytes = Buffer.alloc(info.size + 1);
-        let length = 0;
-        while (length < bytes.length) {
-            const n = fs.readSync(fd, bytes, length, bytes.length - length, length);
-            if (n === 0) break;
-            length += n;
-        }
-        if (length !== info.size) throw invalid();
-        return bytes.subarray(0, length);
-    } finally {
-        fs.closeSync(fd);
-    }
-}
-
-function checkedBytes(file, expected) {
-    if (!boundedBytes(file, expected.length).equals(expected)) {
-        throw new ContractError("OS_BACKUP_READBACK", "The staged copy could not be verified; it was not published.");
     }
 }
 
@@ -76,25 +35,13 @@ function exportBackup(root, target) {
     } finally {
         release();
     }
-    const content = JSON.stringify(payload);
-    if (Buffer.byteLength(content) > MAX_PAYLOAD_BYTES) throw invalid();
-    const checksum = sha256(content);
-    writeNewFile(target, `{"sha256":"${checksum}","payload":${content}}\n`);
-    return { checksum };
+    return publishBackup(target, payload, MAX_PAYLOAD_BYTES, readBackup);
 }
 
 function readBackup(file) {
-    let outer;
-    try { outer = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(boundedBytes(file, MAX_FILE_BYTES))); }
-    catch (error) {
-        if (error instanceof SyntaxError || error.code === "ERR_ENCODING_INVALID_ENCODED_DATA") throw invalid();
-        throw error;
-    }
-    const { payload, sha256: checksum } = outer ?? {};
-    if (!outer || Object.keys(outer).length !== 2 || !Object.hasOwn(outer, "sha256") || !Object.hasOwn(outer, "payload") ||
-        payload?.bundleVersion !== 1 || !Object.hasOwn(payload, "packages") || !Object.hasOwn(payload, "tasks") ||
-        Object.keys(payload).some(key => !["bundleVersion", "packages", "tasks", "notes"].includes(key)) ||
-        typeof checksum !== "string" || !/^[a-f0-9]{64}$/.test(checksum) || sha256(JSON.stringify(payload)) !== checksum) throw invalid();
+    const { payload, checksum } = readEnvelope(file, MAX_FILE_BYTES);
+    if (payload.bundleVersion !== 1 || !Object.hasOwn(payload, "packages") || !Object.hasOwn(payload, "tasks") ||
+        Object.keys(payload).some(key => !["bundleVersion", "packages", "tasks", "notes"].includes(key))) throw invalid();
     const packages = catalog.migrate(payload.packages);
     const tasks = queue.verify(payload.tasks);
     const catalogLine = `${JSON.stringify(packages)}\n`;
@@ -114,12 +61,11 @@ function restoreBackup(parent, file) {
     const root = fs.mkdtempSync(path.join(parent, "agent-os-restored-"));
     try {
         // Reserve a new directory; never write into a live or named old store.
-        const mode = { mode: 0o600, fsync: true, syncDir: true };
         const marker = restoreMarker(root);
-        AtomicFile.writeFile(marker, "1\n", mode);
+        AtomicFile.writeFile(marker, "1\n", privateMode);
         const files = [["catalog.json", snapshot.catalogLine], ["tasks.json", snapshot.taskLine], ["notes.json", snapshot.noteLine]]
             .filter(([, content]) => content !== null).map(([name, content]) => [path.join(root, name), Buffer.from(content)]);
-        for (const [target, bytes] of files) AtomicFile.writeFile(target, bytes, mode);
+        for (const [target, bytes] of files) AtomicFile.writeFile(target, bytes, privateMode);
         // Readers still refuse this directory throughout validation. Release
         // the marker only after every published file matches its checked input.
         for (const [target, bytes] of files) checkedBytes(target, bytes);

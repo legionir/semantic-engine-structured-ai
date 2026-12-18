@@ -47,6 +47,13 @@ test("operator entry points and deployment-only flags appear in the guide", () =
         assert.ok(group, `unrecognized catalog usage: ${section}`);
         for (const command of group.split("|")) assert.ok(guide.includes(`\`${command}\``), `undocumented operator command: ${command}`);
     }
+    const ownerUsage = read("bin/agent-os-owner-backup.js").match(/^const usage = "Usage: ([^"\n]+)";/m)?.[1];
+    assert.ok(ownerUsage);
+    assert.ok(guide.includes("`agent-os-owner-backup.js`"));
+    for (const section of ownerUsage.split(" | ")) {
+        const operation = section.trim().split(" ").find(word => ["export", "verify", "restore"].includes(word));
+        assert.ok(operation && guide.includes(`\`${operation}\``), section);
+    }
     for (const { key } of definitions) assert.ok(guide.includes(key), `undocumented deployment flag: ${key}`);
 });
 

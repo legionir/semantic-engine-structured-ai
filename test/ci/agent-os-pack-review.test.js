@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { review } = require("../../ci/agent-os-pack-review");
 
-const runtime = ["package.json", "bin/agent.js", "bin/agent-os-catalog.js", "agent/os/ManifestWorker.js",
+const runtime = ["package.json", "bin/agent.js", "bin/agent-os-catalog.js", "bin/agent-os-owner-backup.js", "agent/os/ManifestWorker.js",
     "web/public/desktop.html", "web/public/desktop/main.js", "docs/agent-os/example-card.json"];
 const inventory = names => [{ name: "structured-ai", version: "0.1.0", size: 101, unpackedSize: 201,
     entryCount: names.length, files: names.map(path => ({ path, size: 1 })) }];
