@@ -38,6 +38,22 @@ function restoreFixture({ distribution, root, store, cwd, env, card }) {
     const sourceBefore = fs.readFileSync(sourceFile);
     const targetFile = path.join(store, "catalog.json");
     const targetBefore = fs.readFileSync(targetFile);
+    const catalogArchive = path.join(root, "reviewed snapshot.agent-os-backup.json");
+    const restoreParent = path.join(root, "fresh catalog restores");
+    fs.mkdirSync(restoreParent, { mode: 0o700 });
+    cmd(packedCatalog, [source, "backup", catalogArchive]);
+    const first = cmd(packedCatalog, [source, "verify-backup", catalogArchive]);
+    assert.equal(first.fileSha256, createHash("sha256").update(fs.readFileSync(catalogArchive)).digest("hex"));
+    fs.appendFileSync(catalogArchive, " ");
+    const attempt = [restoreParent, "restore", catalogArchive, "--expect-file-sha256"];
+    cmd(packedCatalog, [...attempt, first.fileSha256], /^OS_BACKUP_REVIEW:/);
+    assert.deepEqual(fs.readdirSync(restoreParent), []);
+    const current = cmd(packedCatalog, [source, "verify-backup", catalogArchive]);
+    assert.equal(current.checksum, first.checksum);
+    const restoredCatalog = cmd(packedCatalog, [...attempt, current.fileSha256]);
+    assert.equal(path.dirname(restoredCatalog.root), restoreParent);
+    assert.deepEqual(fs.readFileSync(path.join(restoredCatalog.root, "catalog.json")), sourceBefore);
+    console.log("Packed reviewed plaintext restore refused a changed file and restored only the exactly re-verified snapshot to a fresh directory.");
     const archive = path.join(root, "reviewed item.agent-os-package.json");
     const preview = cmd(packedPortability, ["preview-export", source, manifest.id, manifest.version]);
     const definition = { id: manifest.id, name: manifest.name, version: manifest.version, type: manifest.type,

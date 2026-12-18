@@ -6,8 +6,9 @@ const { exportLayout, verifyLayout, restoreLayout } = require("../agent/os/Owner
 const { exportState, verifyState, restoreState, readOwnerStateKey } = require("../agent/os/OwnerStateBackup");
 
 const [command, first, second, ...extra] = process.argv.slice(2);
-const usage = "Usage: node bin/agent-os-owner-backup.js export DATA_HOME FILE | verify FILE | restore PARENT FILE";
+const usage = "Usage: node bin/agent-os-owner-backup.js export DATA_HOME FILE | verify FILE | restore PARENT FILE [--expect-file-sha256 SHA256]";
 const stateUsage = "Encrypted preview state: export-state DATA_HOME CATALOG_DIR FILE --key-stdin | verify-state FILE --key-stdin | restore-state PARENT FILE --expect-sha256 CHECKSUM --key-stdin";
+const guardedRestore = command === "restore" && extra.length === 2 && extra[0] === "--expect-file-sha256" && /^[a-f0-9]{64}$/.test(extra[1]);
 let key;
 function stateCommand(operation, args) {
     const [a, b, c, d] = args;
@@ -29,12 +30,13 @@ try {
     if (["export-state", "verify-state", "restore-state"].includes(command)) {
         const result = stateCommand(command, process.argv.slice(3));
         if (result) console.log(JSON.stringify(result, null, 2));
-    } else if (!first || extra.length || !["export", "verify", "restore"].includes(command) || (command === "verify") === Boolean(second)) {
+    } else if (!first || (extra.length && !guardedRestore) || !["export", "verify", "restore"].includes(command) || (command === "verify") === Boolean(second)) {
         console.error(usage);
         process.exitCode = 2;
     } else {
         const target = path.resolve(first);
-        const result = command === "verify" ? verifyLayout(target) : (command === "export" ? exportLayout : restoreLayout)(target, path.resolve(second));
+        const result = command === "verify" ? verifyLayout(target) : command === "export" ? exportLayout(target, path.resolve(second)) :
+            restoreLayout(target, path.resolve(second), guardedRestore ? extra[1] : undefined);
         console.log(JSON.stringify(result, null, 2));
     }
 } catch (error) {

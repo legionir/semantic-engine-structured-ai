@@ -86,6 +86,26 @@ test("exact two-layer export contains only canonical tunings, restores into a ne
     assert.equal(fs.readFileSync(archive, "utf8"), raw);
 });
 
+test("the reviewed plaintext CLI rejects a valid different project's backup before creating a workspace", t => {
+    const { archive, output, call } = fixture(t);
+    approved(call("export", source, archive));
+    const initial = approved(call("verify", archive));
+    assert.equal(initial.fileSha256, createHash("sha256").update(fs.readFileSync(archive)).digest("hex"));
+    const other = path.join(path.dirname(archive), "other.agent-os-project-settings.json");
+    approved(call("export", sibling, other));
+    fs.renameSync(other, archive);
+    const swapped = call("restore", output, archive, "--expect-file-sha256", initial.fileSha256);
+    assert.equal(swapped.status, 1);
+    assert.match(swapped.stderr, /^OS_BACKUP_REVIEW:/);
+    assert.deepEqual(fs.readdirSync(output), []);
+    const checked = approved(call("verify", archive));
+    assert.notEqual(checked.fileSha256, initial.fileSha256);
+    assert.equal(checked.sourceProjectId, sibling);
+    const restored = approved(call("restore", output, archive, "--expect-file-sha256", checked.fileSha256));
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(restored.restoredWorkspace, ".agent", "project.json"))),
+        { version: "1", settings: { MAX_ITERATIONS: 99 } });
+});
+
 test("no default-project fallback or publication from a damaged profile, invalid override or damaged archive", t => {
     const { floor, cap, archive, output, call } = fixture(t);
     const noProject = call("export", "missing-fixture", archive);

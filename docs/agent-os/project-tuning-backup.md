@@ -9,10 +9,10 @@ Use the same data-home and workspace environment as the project registry. The co
 ```sh
 node bin/agent-os-project-backup.js export EXACT_PROJECT_ID /private/tunings.agent-os-project-settings.json
 node bin/agent-os-project-backup.js verify /private/tunings.agent-os-project-settings.json
-node bin/agent-os-project-backup.js restore /private/new-workspaces /private/tunings.agent-os-project-settings.json
+node bin/agent-os-project-backup.js restore /private/new-workspaces /private/tunings.agent-os-project-settings.json --expect-file-sha256 FILE_SHA256
 ```
 
-The restore parent must already exist. The command allocates a new, private workspace below it, checks the archive and its allowed keys, verifies the staged file, and only then publishes `.agent/project.json`. It does not alter or register a current project. Inspect the new `restoredWorkspace` from the successful response and register it through the existing project flow if you want to use it. That project's selected values apply only when the existing project-file setting is enabled. No file tree, project permissions or trust status is restored. A directory left from an interrupted restore before publication has no active profile; do not register unfinished output. Use a private path and a fresh restore instead of cleaning up an old staged directory in place.
+Use the `fileSha256` value from `verify` for `FILE_SHA256`, not the payload `checksum`. The optional check refuses different bytes before creating the restore directory, even if the replacement is itself valid. It does not authenticate who created the archive. The restore parent must already exist. The command allocates a new, private workspace below it, checks the archive and its allowed keys, verifies the staged file, and only then publishes `.agent/project.json`. It does not alter or register a current project. Inspect the new `restoredWorkspace` from the successful response and register it through the existing project flow if you want to use it. That project's selected values apply only when the existing project-file setting is enabled. No file tree, project permissions or trust status is restored. A directory left from an interrupted restore before publication has no active profile; do not register unfinished output. Use a private path and a fresh restore instead of cleaning up an old staged directory in place.
 
 ## Optional encrypted project tuning backup (Linux)
 

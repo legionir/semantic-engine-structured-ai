@@ -38,8 +38,8 @@ function exportBackup(root, target) {
     return publishBackup(target, payload, MAX_PAYLOAD_BYTES, readBackup);
 }
 
-function readBackup(file) {
-    const { payload, checksum } = readEnvelope(file, MAX_FILE_BYTES);
+function readBackup(file, expectedFileSha256) {
+    const { payload, checksum, fileSha256 } = readEnvelope(file, MAX_FILE_BYTES, expectedFileSha256);
     if (payload.bundleVersion !== 1 || !Object.hasOwn(payload, "packages") || !Object.hasOwn(payload, "tasks") ||
         Object.keys(payload).some(key => !["bundleVersion", "packages", "tasks", "notes"].includes(key))) throw invalid();
     const packages = catalog.migrate(payload.packages);
@@ -50,14 +50,14 @@ function readBackup(file) {
     noActiveTasks(tasks);
     const note = payload.notes === undefined ? null : notes.checked(payload.notes);
     const noteLine = note === null ? null : `${JSON.stringify(note)}\n`;
-    const summary = { bundleVersion: 1, checksum, contents: {
+    const summary = { bundleVersion: 1, checksum, fileSha256, contents: {
         catalogVersion: payload.packages.schemaVersion, queueVersion: payload.tasks.schemaVersion, notesVersion: note?.schemaVersion ?? null
     } };
     return { catalogLine, taskLine, noteLine, summary };
 }
 
-function restoreBackup(parent, file) {
-    const snapshot = readBackup(file);
+function restoreBackup(parent, file, expectedFileSha256) {
+    const snapshot = readBackup(file, expectedFileSha256);
     const root = fs.mkdtempSync(path.join(parent, "agent-os-restored-"));
     try {
         // Reserve a new directory; never write into a live or named old store.

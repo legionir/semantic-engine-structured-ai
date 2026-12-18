@@ -48,7 +48,16 @@ function parseEnvelope(bytes, cap) {
     return { payload, checksum };
 }
 
-function readEnvelope(file, cap) { return parseEnvelope(boundedBytes(file, cap), cap); }
+function readEnvelope(file, cap, expectedFileSha256) {
+    // Read the file once. The same bytes checked against the review are the
+    // bytes parsed for restore, never a second path lookup after verification.
+    const bytes = boundedBytes(file, cap);
+    const fileSha256 = sha256(bytes);
+    if (expectedFileSha256 !== undefined && expectedFileSha256 !== fileSha256) {
+        throw new ContractError("OS_BACKUP_REVIEW", "This backup file does not match the file you verified. Verify it again before restoring.");
+    }
+    return { ...parseEnvelope(bytes, cap), fileSha256 };
+}
 
 function publishCheckedBytes(target, bytes, verify) {
     const staged = path.join(path.dirname(target), `.agent-os-backup-${randomUUID()}.tmp`);

@@ -95,20 +95,20 @@ function tuning(settings, canonical) {
     return Object.fromEntries(entries);
 }
 
-function readProjectTuning({ payload, checksum }) {
+function readProjectTuning({ payload, checksum, fileSha256 }) {
     const expected = ["bundleVersion", "kind", "profileVersion", "settings", "sourceProjectId"];
     if (!object(payload) || Object.keys(payload).length !== expected.length || !expected.every(key => Object.hasOwn(payload, key)) ||
         payload.bundleVersion !== 1 || payload.kind !== BUNDLE_KIND || payload.profileVersion !== PROJECT_VERSION || !id(payload.sourceProjectId)) {
         throw invalidBundle();
     }
     const settings = tuning(payload.settings, true);
-    const summary = { bundleVersion: 1, kind: BUNDLE_KIND, profileVersion: PROJECT_VERSION, checksum,
+    const summary = { bundleVersion: 1, kind: BUNDLE_KIND, profileVersion: PROJECT_VERSION, checksum, ...(fileSha256 ? { fileSha256 } : {}),
         sourceProjectId: payload.sourceProjectId, settingCount: Object.keys(settings).length };
     return { settings, summary };
 }
 
-function readProjectSettingsBackup(file) {
-    return readProjectTuning(readEnvelope(file, MAX_ENVELOPE));
+function readProjectSettingsBackup(file, expectedFileSha256) {
+    return readProjectTuning(readEnvelope(file, MAX_ENVELOPE, expectedFileSha256));
 }
 
 function readSealedSettings(file, key) {
@@ -171,7 +171,9 @@ function writeNewWorkspace(parent, { settings, summary }) {
     }
 }
 
-function restoreProjectSettings(parent, file) { return writeNewWorkspace(parent, readProjectSettingsBackup(file)); }
+function restoreProjectSettings(parent, file, expectedFileSha256) {
+    return writeNewWorkspace(parent, readProjectSettingsBackup(file, expectedFileSha256));
+}
 
 function restoreSealedProjectSettings(parent, file, key, expected) {
     encrypted.fileName(file);

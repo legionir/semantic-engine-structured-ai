@@ -12,8 +12,8 @@ const maxEnvelope = maxPayload + 512;
 const format = "agent-os-owner-desktop";
 const suffix = ".agent-os-owner-backup.json";
 
-function snapshot(file) {
-    const { payload, checksum } = readEnvelope(file, maxEnvelope);
+function snapshot(file, expectedFileSha256) {
+    const { payload, checksum, fileSha256 } = readEnvelope(file, maxEnvelope, expectedFileSha256);
     if (Object.keys(payload).length !== 3 || payload.format !== format || payload.bundleVersion !== 1 || !Object.hasOwn(payload, "desktop")) throw invalid();
     let data;
     try { data = desktop.checked(payload.desktop); }
@@ -23,7 +23,7 @@ function snapshot(file) {
     }
     const bytes = Buffer.from(`${JSON.stringify(data)}\n`);
     if (bytes.length > desktop.MAX_BYTES) throw invalid();
-    return { bytes, summary: { format, bundleVersion: 1, checksum, desktopVersion: data.schemaVersion, revision: data.revision } };
+    return { bytes, summary: { format, bundleVersion: 1, checksum, fileSha256, desktopVersion: data.schemaVersion, revision: data.revision } };
 }
 
 function exportLayout(dataHome, file) {
@@ -35,8 +35,8 @@ function exportLayout(dataHome, file) {
 
 function verifyLayout(file) { return snapshot(file).summary; }
 
-function restoreLayout(parent, file) {
-    const { bytes, summary } = snapshot(file);
+function restoreLayout(parent, file, expectedFileSha256) {
+    const { bytes, summary } = snapshot(file, expectedFileSha256);
     const dataHome = fs.mkdtempSync(path.join(parent, "agent-os-restored-layout-"));
     try {
         // Until the final rename, the Core can only see that no saved

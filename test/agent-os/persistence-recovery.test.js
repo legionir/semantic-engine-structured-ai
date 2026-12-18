@@ -293,7 +293,7 @@ async function main() {
         const original = fs.readFileSync(target);
         const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
         const checked = JSON.parse(execFileSync(process.execPath, [cli, source, "verify-backup", target], { encoding: "utf8", timeout: 8000 }));
-        assert.deepEqual(checked, { bundleVersion: 1, checksum, contents: { catalogVersion: 1, queueVersion: 3, notesVersion: 1 } });
+        assert.deepEqual(checked, { bundleVersion: 1, checksum, fileSha256: createHash("sha256").update(original).digest("hex"), contents: { catalogVersion: 1, queueVersion: 3, notesVersion: 1 } });
         assert.deepEqual(fs.readFileSync(target), original);
         assert.throws(() => backup.exportBackup(source, target), { code: "EEXIST" });
         assert.deepEqual(fs.readFileSync(target), original);
@@ -355,7 +355,7 @@ async function main() {
         const run = (...args) => JSON.parse(execFileSync(process.execPath, [cli, ...args], { encoding: "utf8", timeout: 8000 }));
         const { checksum } = run("export", sourceHome, archive);
         const bytes = fs.readFileSync(archive);
-        const fingerprint = { format: "agent-os-owner-desktop", bundleVersion: 1, checksum, desktopVersion: 1, revision: 2 };
+        const fingerprint = { format: "agent-os-owner-desktop", bundleVersion: 1, checksum, fileSha256: createHash("sha256").update(bytes).digest("hex"), desktopVersion: 1, revision: 2 };
         assert.deepEqual(run("verify", archive), fingerprint);
         assert.throws(() => ownerBackup.exportLayout(sourceHome, archive), { code: "EEXIST" });
         assert.deepEqual(fs.readFileSync(archive), bytes);
