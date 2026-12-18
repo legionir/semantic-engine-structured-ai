@@ -2,7 +2,8 @@
 
 const path = require("node:path");
 const AtomicFile = require("../../../agent/persistence/AtomicFile");
-const { restoreProjectSettings } = require("../../../agent/os/ProjectSettingsBackup");
+const { restoreProjectSettings, restoreSealedProjectSettings } = require("../../../agent/os/ProjectSettingsBackup");
+const { readTuningKey } = require("../../../agent/os/ProjectTuningEncryption");
 const original = AtomicFile.writeFile;
 AtomicFile.writeFile = (target, ...rest) => {
     const result = original(target, ...rest);
@@ -14,4 +15,9 @@ AtomicFile.writeFile = (target, ...rest) => {
     }
     return result;
 };
-restoreProjectSettings(...process.argv.slice(2));
+const [parent, file, reviewed] = process.argv.slice(2);
+if (reviewed) {
+    const key = readTuningKey(0);
+    try { restoreSealedProjectSettings(parent, file, key, reviewed); }
+    finally { key.fill(0); }
+} else restoreProjectSettings(parent, file);

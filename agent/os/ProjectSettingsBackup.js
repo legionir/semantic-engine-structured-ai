@@ -9,7 +9,8 @@ const { diagnosticKeys, parse } = require("../config/ScopedSettings");
 const { filterProjectSettings } = require("../projects/WorkspaceTrust");
 const { registry, createProjectContext } = require("../projects");
 const { PROJECT_VERSION, overlayFor } = require("../projects/WorkspaceProfile");
-const { checkedBytes, privateMode, publishBackup, readEnvelope } = require("./BackupFiles");
+const { checkedBytes, privateMode, publishBackup, publishCheckedBytes, readEnvelope } = require("./BackupFiles");
+const encrypted = require("./ProjectTuningEncryption");
 
 const BUNDLE_KIND = "project-tuning";
 const FILE_SUFFIX = ".agent-os-project-settings.json";
@@ -94,10 +95,9 @@ function tuning(settings, canonical) {
     return Object.fromEntries(entries);
 }
 
-function readProjectSettingsBackup(file) {
-    const { payload, checksum } = readEnvelope(file, MAX_ENVELOPE);
+function readProjectTuning({ payload, checksum }) {
     const expected = ["bundleVersion", "kind", "profileVersion", "settings", "sourceProjectId"];
-    if (Object.keys(payload).length !== expected.length || !expected.every(key => Object.hasOwn(payload, key)) ||
+    if (!object(payload) || Object.keys(payload).length !== expected.length || !expected.every(key => Object.hasOwn(payload, key)) ||
         payload.bundleVersion !== 1 || payload.kind !== BUNDLE_KIND || payload.profileVersion !== PROJECT_VERSION || !id(payload.sourceProjectId)) {
         throw invalidBundle();
     }
@@ -107,8 +107,15 @@ function readProjectSettingsBackup(file) {
     return { settings, summary };
 }
 
-function exportProjectSettings(projectId, target) {
-    if (!path.basename(target).endsWith(FILE_SUFFIX)) throw bad("BACKUP_NAME", `Use a backup file ending in ${FILE_SUFFIX}.`);
+function readProjectSettingsBackup(file) {
+    return readProjectTuning(readEnvelope(file, MAX_ENVELOPE));
+}
+
+function readSealedSettings(file, key) {
+    return readProjectTuning(encrypted.openSealed(file, key));
+}
+
+function captureProjectTuning(projectId) {
     const first = exactProject(projectId);
     const items = first.files.map(capture);
     const selected = {};
@@ -119,15 +126,33 @@ function exportProjectSettings(projectId, target) {
     const second = exactProject(projectId);
     if (JSON.stringify(first) !== JSON.stringify(second) ||
         second.files.some((file, index) => capture(file).stamp !== items[index].stamp)) throw changed();
-    const payload = { bundleVersion: 1, kind: BUNDLE_KIND, profileVersion: PROJECT_VERSION, sourceProjectId: projectId, settings };
+    return { bundleVersion: 1, kind: BUNDLE_KIND, profileVersion: PROJECT_VERSION, sourceProjectId: projectId, settings };
+}
+
+function exportProjectSettings(projectId, target) {
+    if (!path.basename(target).endsWith(FILE_SUFFIX)) throw bad("BACKUP_NAME", `Use a backup file ending in ${FILE_SUFFIX}.`);
+    const payload = captureProjectTuning(projectId);
     const { checksum } = publishBackup(target, payload, MAX_PAYLOAD, readProjectSettingsBackup);
-    return { kind: BUNDLE_KIND, checksum, sourceProjectId: projectId, settingCount: Object.keys(settings).length };
+    return { kind: BUNDLE_KIND, checksum, sourceProjectId: projectId, settingCount: Object.keys(payload.settings).length };
+}
+
+function exportSealedProjectSettings(projectId, target, key) {
+    encrypted.fileName(target);
+    encrypted.privateDirectory(path.dirname(target));
+    const payload = captureProjectTuning(projectId);
+    const bytes = encrypted.seal(payload, key);
+    publishCheckedBytes(target, bytes, staged => readSealedSettings(staged, key));
+    return { ...readProjectTuning({ payload, checksum: encrypted.sha256(bytes) }).summary, encryption: "AES-256-GCM/HKDF-SHA256-v1" };
 }
 
 function verifyProjectSettings(file) { return readProjectSettingsBackup(file).summary; }
 
-function restoreProjectSettings(parent, file) {
-    const { settings, summary } = readProjectSettingsBackup(file);
+function verifySealedProjectSettings(file, key) {
+    encrypted.fileName(file);
+    return { ...readSealedSettings(file, key).summary, encryption: "AES-256-GCM/HKDF-SHA256-v1" };
+}
+
+function writeNewWorkspace(parent, { settings, summary }) {
     const workspace = fs.mkdtempSync(path.join(parent, "agent-os-tunings-restored-"));
     try {
         const agent = path.join(workspace, ".agent");
@@ -146,4 +171,15 @@ function restoreProjectSettings(parent, file) {
     }
 }
 
-module.exports = { exportProjectSettings, verifyProjectSettings, restoreProjectSettings };
+function restoreProjectSettings(parent, file) { return writeNewWorkspace(parent, readProjectSettingsBackup(file)); }
+
+function restoreSealedProjectSettings(parent, file, key, expected) {
+    encrypted.fileName(file);
+    encrypted.privateDirectory(parent);
+    const verified = readSealedSettings(file, key);
+    if (expected !== verified.summary.checksum) throw bad("SEALED_REVIEW", "This is not the encrypted backup you verified. Verify it again before restoring.");
+    return writeNewWorkspace(parent, { ...verified, summary: { ...verified.summary, encryption: "AES-256-GCM/HKDF-SHA256-v1" } });
+}
+
+module.exports = { exportProjectSettings, verifyProjectSettings, restoreProjectSettings,
+    exportSealedProjectSettings, verifySealedProjectSettings, restoreSealedProjectSettings };

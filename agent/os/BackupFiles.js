@@ -50,11 +50,7 @@ function parseEnvelope(bytes, cap) {
 
 function readEnvelope(file, cap) { return parseEnvelope(boundedBytes(file, cap), cap); }
 
-function publishBackup(target, payload, maxPayload, verify) {
-    const text = JSON.stringify(payload);
-    if (Buffer.byteLength(text) > maxPayload) throw invalid();
-    const checksum = sha256(text);
-    const bytes = Buffer.from(`{"sha256":"${checksum}","payload":${text}}\n`);
+function publishCheckedBytes(target, bytes, verify) {
     const staged = path.join(path.dirname(target), `.agent-os-backup-${randomUUID()}.tmp`);
     AtomicFile.writeFile(staged, bytes, privateMode);
     try {
@@ -62,7 +58,15 @@ function publishBackup(target, payload, maxPayload, verify) {
         verify(staged);
         fs.linkSync(staged, target); // Never replace an older backup.
     } finally { fs.unlinkSync(staged); }
+}
+
+function publishBackup(target, payload, maxPayload, verify) {
+    const text = JSON.stringify(payload);
+    if (Buffer.byteLength(text) > maxPayload) throw invalid();
+    const checksum = sha256(text);
+    const bytes = Buffer.from(`{"sha256":"${checksum}","payload":${text}}\n`);
+    publishCheckedBytes(target, bytes, verify);
     return { checksum };
 }
 
-module.exports = { checkedBytes, invalid, parseEnvelope, privateMode, publishBackup, readEnvelope };
+module.exports = { checkedBytes, invalid, parseEnvelope, privateMode, publishBackup, publishCheckedBytes, readEnvelope };
