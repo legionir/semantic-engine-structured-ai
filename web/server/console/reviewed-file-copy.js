@@ -6,6 +6,7 @@ const { createHash } = require("node:crypto");
 const { isUtf8 } = require("node:buffer");
 
 const COPY_LIMIT = 4 * 1024 * 1024;
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const revisionPattern = /^[a-f0-9]{64}$/;
 const validRevision = value => typeof value === "string" && value.length === 64 && revisionPattern.test(value);
 const changed = () => Object.assign(new Error("The listed file changed. Refresh this folder and choose it again."), { status: 409 });
@@ -53,7 +54,11 @@ async function readReviewedText(files, projectId, relative, expected) {
     const base = { ...description, binary: false, too_large: false, content: null };
     if (data.subarray(0, Math.min(data.length, files.probeBytes())).includes(0)) return { ...base, binary: true };
     if (!isUtf8(data)) return { ...base, unsupported_encoding: true };
-    return { ...base, content: data.toString("utf8") };
+    return { ...base, content: data.toString("utf8"), textSha256: sha256(data) };
 }
 
-module.exports = { validRevision, listedFileRevision, readReviewedCopy, readReviewedText };
+function requirePreviewBytes(data, expected) {
+    if (expected !== undefined && sha256(data) !== expected) throw changed();
+}
+
+module.exports = { validRevision, listedFileRevision, readReviewedCopy, readReviewedText, requirePreviewBytes };

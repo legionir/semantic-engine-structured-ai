@@ -8,7 +8,7 @@ const staleCodes = new Set(["STORAGE_CHANGED", "STORAGE_NOT_FOUND"]);
 // normal browser download, so no credential or project path is in its URL.
 export function isListedFileStale(error) { return staleCodes.has(error?.code); }
 
-export function fileDownload(parent, projectId, row, signal, refreshFolder) {
+export function fileDownload(parent, projectId, row, signal, refreshFolder, pending = false) {
     const note = document.createElement("p");
     note.className = "os-download-note";
     note.setAttribute("role", "status");
@@ -38,7 +38,14 @@ export function fileDownload(parent, projectId, row, signal, refreshFolder) {
     save.textContent = "Save file copy";
     save.hidden = true;
     parent.append(prepare, save, note);
-    let busy = false, stale = false, copyUrl;
+    let busy = false, stale = false, copyUrl, previewSha256;
+    if (pending) prepare.setAttribute("aria-disabled", "true");
+    function finishTextPreview(checksum) {
+        if (stale || signal.aborted) return;
+        previewSha256 = checksum;
+        pending = false;
+        prepare.removeAttribute("aria-disabled");
+    }
     function clearCopy() {
         if (copyUrl) URL.revokeObjectURL(copyUrl);
         copyUrl = null;
@@ -58,12 +65,12 @@ export function fileDownload(parent, projectId, row, signal, refreshFolder) {
     }
     signal.addEventListener("abort", clearCopy, { once: true });
     prepare.onclick = async () => {
-        if (busy || stale || signal.aborted) return;
+        if (busy || pending || stale || signal.aborted) return;
         busy = true;
         prepare.setAttribute("aria-disabled", "true");
         note.textContent = "Preparing download…";
         try {
-            const bytes = await fileBytes(projectId, row.path, DOWNLOAD_LIMIT, signal, row.revision);
+            const bytes = await fileBytes(projectId, row.path, DOWNLOAD_LIMIT, signal, row.revision, previewSha256);
             if (stale || signal.aborted) return;
             copyUrl = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
             save.href = copyUrl;
@@ -71,7 +78,7 @@ export function fileDownload(parent, projectId, row, signal, refreshFolder) {
             save.hidden = false;
             if (document.activeElement === prepare) save.focus();
             prepare.hidden = true;
-            note.textContent = `File copy ready: ${row.name}. Select Save file copy to download it.`;
+            note.textContent = `File copy ready: ${row.name}. ${previewSha256 ? "Matches the text preview. " : ""}Select Save file copy to download it.`;
         } catch (error) {
             if (stale || signal.aborted) return;
             if (isListedFileStale(error)) { markStale(); return; }
@@ -80,5 +87,5 @@ export function fileDownload(parent, projectId, row, signal, refreshFolder) {
             busy = false;
         }
     };
-    return { markStale };
+    return { markStale, finishTextPreview };
 }

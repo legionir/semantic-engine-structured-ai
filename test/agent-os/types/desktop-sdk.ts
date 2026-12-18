@@ -26,7 +26,8 @@ export async function reviewedProjectCopy(signal: AbortSignal): Promise<Uint8Arr
     const { entries } = await storage.list(".", signal);
     const entry = entries.find(item => item.type === "file" && item.revision);
     if (!entry || entry.type !== "file" || !entry.revision) return null;
-    return storage.readBytes(entry.path, 4 * 1024 * 1024, signal, entry.revision);
+    const preview = await storage.previewText(entry.path, signal, entry.revision);
+    return storage.readBytes(entry.path, 4 * 1024 * 1024, signal, entry.revision, preview.textSha256);
 }
 
 // @ts-expect-error A project must be selected explicitly.

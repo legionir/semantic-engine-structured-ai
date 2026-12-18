@@ -6,6 +6,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { once } = require("node:events");
+const { createHash } = require("node:crypto");
 const { bootApp } = require("../../ci/visual/harness");
 const { terminalFixture } = require("../../ci/visual/agent-os-terminal");
 const catalog = require("../../agent/os/Catalog");
@@ -21,8 +22,8 @@ const cases = [];
 const test = (name, run) => cases.push({ name, run });
 
 function getResponse(base) {
-    return function call(route, { token = admin, method = "GET", input } = {}) {
-        const headers = {};
+    return function call(route, { token = admin, method = "GET", input, headers: extra } = {}) {
+        const headers = { ...extra };
         if (token) headers.authorization = `Bearer ${token}`;
         if (input !== undefined) headers["content-type"] = "application/json";
         return fetch(base + route, { method, headers, body: input === undefined ? undefined : JSON.stringify(input), signal: AbortSignal.timeout(5000) });
@@ -130,16 +131,34 @@ test("guarded text preview refuses an old revision and preserves strict UTF-8 an
     const preview = (expected, token) => call(`/api/files/content?${new URLSearchParams({ projectId: first, path: name, expected_revision: expected, encoding: "utf8-strict" })}`, { token });
     fs.writeFileSync(target, "Original fixture content");
     const old = await revision();
-    assert.equal((await expect(preview(old), 200)).content, "Original fixture content");
+    const original = await expect(preview(old), 200);
+    assert.equal(original.content, "Original fixture content");
+    assert.equal(original.textSha256, createHash("sha256").update(original.content).digest("hex"));
     await expect(preview(old, limited), 403);
     replaceFixture(target, "Modified fixture content");
     const changed = await expect(preview(old), 409);
     assert.doesNotMatch(JSON.stringify(changed), /Modified fixture content/);
-    assert.equal((await expect(preview(await revision()), 200)).content, "Modified fixture content");
+    const currentRev = await revision();
+    const current = await expect(preview(currentRev), 200);
+    assert.equal(current.content, "Modified fixture content");
+    assert.notEqual(current.textSha256, original.textSha256);
+    const read = (digest, expected = currentRev, token) => call(`/api/files/download?${new URLSearchParams({ projectId: first, path: name, ...(expected ? { expected_revision: expected } : {}) })}`,
+        { token, headers: { "x-agent-os-text-sha256": digest } });
+    const wrongBytes = await expect(read(original.textSha256), 409);
+    assert.doesNotMatch(JSON.stringify(wrongBytes), /Modified fixture content/);
+    assert.equal(await (await read(current.textSha256)).text(), current.content);
+    await expect(read(current.textSha256, null), 400);
+    await expect(read(current.textSha256, currentRev, limited), 403);
     fs.writeFileSync(target, Buffer.from([255, 128]));
     const unsupported = await expect(preview(await revision()), 200);
     assert.equal(unsupported.content, null);
     assert.equal(unsupported.unsupported_encoding, true);
+    assert.equal(unsupported.textSha256, undefined);
+    const withMark = Buffer.from("\uFEFFFixture café\r\n");
+    replaceFixture(target, withMark);
+    const marked = await expect(preview(await revision()), 200);
+    assert.equal(marked.textSha256, createHash("sha256").update(withMark).digest("hex"));
+    assert.equal(marked.content, withMark.toString("utf8"));
     fs.truncateSync(target, 256 * 1024 + 1);
     await expect(preview(await revision()), 413);
 });

@@ -159,7 +159,8 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         lookup = new AbortController();
         preview.hidden = false;
         if (previewName) previewName.textContent = row.name;
-        const copy = fileDownload(downloads, projectId, row, lookup.signal, () => folder(requestedFolder, true));
+        const textEligible = /\.(txt|md|json|csv|log)$/i.test(row.name) && Number.isSafeInteger(row.size) && row.size <= 256 * 1024;
+        const copy = fileDownload(downloads, projectId, row, lookup.signal, () => folder(requestedFolder, true), textEligible);
         if (!row.revision) {
             body.textContent = "Preview unavailable until this folder is refreshed.";
             showPreview();
@@ -192,7 +193,7 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
             await picture(row, request, lookup.signal, previewFailed);
             return;
         }
-        if (!/\.(txt|md|json|csv|log)$/i.test(row.name) || !Number.isSafeInteger(row.size) || row.size > 256 * 1024) {
+        if (!textEligible) {
             body.textContent = "This file type or size has no preview here.";
             showPreview();
             return;
@@ -212,9 +213,11 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
                 editor.target = "_blank";
                 editor.rel = "noopener";
             }
+            copy?.finishTextPreview(data.textSha256);
             showPreview();
         } catch (error) {
             previewFailed(error, error.code === "STORAGE_TOO_LARGE" ? "Text preview exceeds this Console's file size limit or 256 KiB." : "Text preview unavailable.");
+            copy?.finishTextPreview();
         }
     }
 

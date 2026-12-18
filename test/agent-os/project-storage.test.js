@@ -20,6 +20,7 @@ const name = "read me.txt";
 const file = `${folder}/${name}`;
 const entry = { name, path: file, type: "file", size: 7 };
 const revision = "ab".repeat(32);
+const textSha256 = "cd".repeat(32);
 const expectedParent = "Daily & weekly";
 
 function pathnameAndParams(url) {
@@ -32,7 +33,7 @@ test("the trusted shell binds reads to one explicit project and only projects re
     const requests = intercept(t, [
         Response.json({ root: "ignored drive", path: folder, parent: expectedParent, truncated: true,
             entries: [{ ...entry, revision, mode: "600", mtime_ms: 42 }, { name: "link", path: `${folder}/link`, type: "symlink", size: null }] }),
-        Response.json({ ...entry, content: "Fixture", binary: false, too_large: false, mtime_ms: 42 }),
+        Response.json({ ...entry, content: "Fixture", binary: false, too_large: false, textSha256, mtime_ms: 42 }),
         new Response(Uint8Array.from([0, 255, 10]), { headers: { "content-type": "application/octet-stream" } })
     ]);
     assert.throws(() => OS.storage.project(), { code: "STORAGE_INVALID_SCOPE" });
@@ -43,13 +44,14 @@ test("the trusted shell binds reads to one explicit project and only projects re
     assert.deepEqual(Object.keys(storage), ["list", "previewText", "readBytes"]);
     assert.deepEqual(await storage.list(folder), { path: folder, parent: expectedParent, truncated: true, entries: [{ ...entry, revision }] });
     assert.deepEqual(await storage.previewText(file, undefined, revision), { path: file, content: "Fixture", binary: false,
-        too_large: false, unsupported_encoding: false });
-    assert.deepEqual(await storage.readBytes(file, 3, undefined, revision), Uint8Array.from([0, 255, 10]));
+        too_large: false, unsupported_encoding: false, textSha256 });
+    assert.deepEqual(await storage.readBytes(file, 3, undefined, revision, textSha256), Uint8Array.from([0, 255, 10]));
     assert.deepEqual(requests.map(item => pathnameAndParams(item.url)), [
         ["/api/files", { projectId: target, path: folder, view: "desktop-listed" }],
         ["/api/files/content", { projectId: target, path: file, encoding: "utf8-strict", expected_revision: revision }],
         ["/api/files/download", { projectId: target, path: file, expected_revision: revision }]
     ]);
+    assert.deepEqual(requests[2].options.headers, { "x-agent-os-text-sha256": textSha256 });
     assert(requests.every(({ options }) => options.credentials === "same-origin" && options.redirect === "error" && options.cache === "no-store"));
 });
 
@@ -107,6 +109,7 @@ test("a reviewed copy refuses stale revisions and never retries without its proj
     const { OS } = await sdk;
     const requests = intercept(t, [Response.json({ error: "Fixture changed" }, { status: 409 })]);
     const storage = OS.storage.project(target);
+    await assert.rejects(storage.readBytes(file, 8, undefined, undefined, textSha256), { code: "STORAGE_INVALID_SCOPE" });
     await assert.rejects(storage.readBytes(file, 8, undefined, "no revision"), { code: "STORAGE_INVALID_SCOPE" });
     await assert.rejects(storage.readBytes(file, 8, undefined, revision), { code: "STORAGE_CHANGED" });
     assert.deepEqual(requests.map(item => pathnameAndParams(item.url)), [["/api/files/download", { projectId: target, path: file, expected_revision: revision }]]);

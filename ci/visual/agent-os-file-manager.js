@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
 const { waitFor } = require("../../test/helpers/wait-for");
 
@@ -42,15 +43,16 @@ function replaceFixture(file, content) {
 }
 
 function observe(page) {
-    const requests = [], noteRequests = [], errors = [];
+    const requests = [], noteRequests = [], errors = [], copyChecksums = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("request", request => {
         const url = new URL(request.url());
         if (url.pathname === "/api/agent-os/v1/notes") noteRequests.push([request.method(), url.search]);
         if (!/^\/api\/files(?:\/|$)/.test(url.pathname)) return;
         requests.push([request.method(), url.pathname, Object.fromEntries(url.searchParams)]);
+        if (url.pathname === "/api/files/download") copyChecksums.push(request.headers()["x-agent-os-text-sha256"]);
     });
-    return { requests, noteRequests, errors };
+    return { requests, noteRequests, errors, copyChecksums };
 }
 
 function chooseEntry(page, label) {
@@ -110,7 +112,7 @@ async function checkAdmin(browser, base, out, downloadDir) {
             };
         });
         await page.setViewport({ width: 1220, height: 840 });
-        const { requests, noteRequests, errors } = observe(page);
+        const { requests, noteRequests, errors, copyChecksums } = observe(page);
         await openWindow(page, base, admin);
         assert.deepEqual(requests, []);
         await page.select(picker, target);
@@ -180,6 +182,7 @@ async function checkAdmin(browser, base, out, downloadDir) {
             assert.deepEqual([method, route, fields], ["GET", "/api/files/download", { projectId: target, path: `${folder}/${name}`, expected_revision: fields.expected_revision }]);
         }
         assert.notEqual(copies[0][2].expected_revision, copies[1][2].expected_revision);
+        assert.deepEqual(copyChecksums, [fixtureText, replacement].map(text => createHash("sha256").update(text).digest("hex")));
         await page.locator('.os-window .os-pin-control').click();
         await page.reload({ waitUntil: "load" });
         await page.locator('[aria-label="Open pinned File Manager"]').click();

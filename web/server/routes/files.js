@@ -35,7 +35,7 @@ const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const { openConsoleProjectStorage, changeConsoleProjectStorage } = require("../services/project-file-storage");
 const { createZip } = require("../console/archive-create");
-const { validRevision, readReviewedCopy, readReviewedText } = require("../console/reviewed-file-copy");
+const { validRevision, readReviewedCopy, readReviewedText, requirePreviewBytes } = require("../console/reviewed-file-copy");
 
 
 async function jsonBody(req, maxBytes) {
@@ -248,9 +248,15 @@ module.exports = async function FileRoutes(shared, request) {
 
             const projectId = query.get("projectId");
             const revision = listRevision(query, projectId);
+            const expectedText = req.headers["x-agent-os-text-sha256"];
+            if (expectedText !== undefined && (!revision || !validRevision(expectedText))) {
+                sendJson(res, 400, { error: "Text copy review requires the listed revision and one preview checksum." });
+                return true;
+            }
             const files = openConsoleProjectStorage(shared, projectId);
             if (revision) {
                 const copy = await readReviewedCopy(files, projectId, query.get("path"), revision);
+                requirePreviewBytes(copy.data, expectedText);
                 res.writeHead(200, {
                     "content-type": "application/octet-stream", "content-disposition": contentDisposition(copy.name),
                     "content-length": copy.data.length, "cache-control": "no-store", "x-content-type-options": "nosniff"
