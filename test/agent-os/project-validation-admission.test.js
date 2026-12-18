@@ -131,6 +131,7 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
     const { createProjectContext } = require(path.join(distribution, "agent/projects/ProjectContext"));
     const { load, save } = require(path.join(distribution, "agent/projects/ProjectStore"));
     const { admitFromCurrentRun, status } = require(path.join(distribution, "agent/os/ProjectValidationAdmission"));
+    const { report } = require(path.join(distribution, "agent/os/TaskReport"));
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-linked-validation-"));
     try {
         const store = path.join(root, "catalog");
@@ -181,6 +182,13 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
             const held = queue.claim(store, { at: since, worker: "fixture-held", leaseMs: 10_000 });
             assert.equal(held.id, row.id);
             firstAttempt = activeAttempt(held).id;
+            const active = report(store, row.id);
+            assert.equal(active.phase, "validating");
+            assert.equal(active.attempt.id, firstAttempt);
+            assert.equal(active.evidence, null);
+            assert.deepEqual(active.changedFiles, []);
+            assert.equal(active.nextWake.reason, "lease-expiry");
+            assert.throws(() => queue.finish(store, row.id, held.lease.token, true, since + 1), { code: "OS_TASK_EVIDENCE_MISSING" });
             // Admission in a real sibling Run does not wait for the first claim.
             await runManager.execute(runB, () => { second = admitFromCurrentRun(store, b, submitBody(b)); });
             assert.equal(second.run_id, runB.runId);
@@ -191,6 +199,11 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
                 taskStatus: "completed", projectId: b, runId: runB.runId, correlationId: second.correlation_id });
             assert.match(outcome.attemptId, /^attempt-/);
             assert.equal(queue.checkpoint(store, row.id, held.lease.token, { attemptId: firstAttempt, digest: digestManifest(held.manifest) }, since + 1), true);
+            const proved = report(store, row.id);
+            assert.equal(proved.status, "running");
+            assert.equal(proved.phase, "proof-recorded");
+            assert.deepEqual(proved.remaining, ["finalize-task"]);
+            assert.equal(proved.evidence.binding, "task-and-attempt-v1");
             const replacement = execFileSync(process.execPath, ["-e", `
                 const [modulePath, root, at] = process.argv.slice(1);
                 const result = require(modulePath).claim(root, { at: Number(at), worker: "fixture-replacement" });
@@ -201,7 +214,9 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
         });
 
         // A fresh process has no live Run context but can read the durable, redacted trace.
-        const trace = id => JSON.parse(execFileSync(process.execPath, [path.join(distribution, "bin/agent-os-catalog.js"), store, "trace", id], { encoding: "utf8" }));
+        const local = (command, id) => JSON.parse(execFileSync(process.execPath, [path.join(distribution, "bin/agent-os-catalog.js"), store, command, id], { encoding: "utf8" }));
+        const trace = id => local("trace", id);
+        const before = fs.readFileSync(path.join(store, "tasks.json"));
         for (const receipt of [first, second]) {
             const diagnostic = trace(receipt.task_id);
             assert.equal(diagnostic.runId, receipt.run_id);
@@ -211,7 +226,19 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
             assert.equal(diagnostic.attempts.length, 1);
             assert.equal(diagnostic.attempts[0].checkpointRecorded, true);
             assert.doesNotMatch(JSON.stringify(diagnostic), /synthetic-request-key01|fixture private Run input|lease|digest/i);
+            const completed = local("report", receipt.task_id);
+            assert.equal(completed.schemaVersion, 1);
+            assert.equal(completed.taskId, diagnostic.taskId);
+            assert.deepEqual(completed.scope, diagnostic.scope);
+            assert.equal(completed.attempt.id, diagnostic.attempts[0].attemptId);
+            assert.equal(completed.attempt.outcome, diagnostic.attempts[0].outcome);
+            assert.equal(completed.phase, "complete");
+            assert.equal(completed.evidence.binding, "task-and-attempt-v1");
+            assert.deepEqual(completed.changedFiles, []);
+            assert.deepEqual(completed.remaining, []);
+            assert.equal(completed.nextWake, null);
         }
+        assert.deepEqual(fs.readFileSync(path.join(store, "tasks.json")), before);
         const [recovered] = trace(first.task_id).attempts;
         assert.equal(recovered.attemptId, firstAttempt);
         assert.equal(recovered.outcome, "recovered");

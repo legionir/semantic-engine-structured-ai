@@ -59,7 +59,8 @@ test("validated reports distinguish review, due time, active proof, and complete
     assert.deepEqual(done.remaining, []);
     assert.deepEqual(done.changedFiles, []);
     assert.equal(done.nextWake, null);
-    for (const invalid of [{ ...done, evidence: null }, { ...done, changedFiles: ["src/example"] }, { ...blocked, blocker: null }, { ...done, manifest }]) {
+    for (const invalid of [{ ...done, evidence: null }, { ...done, attempt: { ...done.attempt, outcome: "running" } },
+        { ...done, attempt: { ...done.attempt, outcome: "paused" } }, { ...done, changedFiles: ["src/example"] }, { ...blocked, blocker: null }, { ...done, manifest }]) {
         assert.throws(() => validate("workerReport", invalid), { code: "OS_INVALID_CONTRACT" });
     }
     assert.doesNotMatch(JSON.stringify(done), /leaseToken|consumerDigest|text-card|fixture-secret/);
