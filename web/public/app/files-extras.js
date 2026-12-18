@@ -1,6 +1,6 @@
 /*
 |--------------------------------------------------------------------------
-| Files: the composer link and the dialog
+| Files: the composer link, dialog and download
 |--------------------------------------------------------------------------
 |
 |   insertMention   "@path " into the composer at its caret (at the end
@@ -49,6 +49,19 @@ export async function copyText(text) {
     } catch {
         return false;
     }
+}
+
+
+/* a GET the browser downloads: an anchor click, nothing navigates away */
+export function triggerDownload(url) {
+
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "";
+    anchor.rel = "noopener";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
 }
 
 

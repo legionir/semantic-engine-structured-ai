@@ -18,7 +18,7 @@
 import { state, touch } from "./store.js";
 import { createFilesState, downloadUrl, FileEditorBody, FileEditorFooter, fileEditorSubtitle, fileEditorTitle, FilesBody, FilesFooter, FilesHead, isDirty } from "./files-view.js";
 import { apiRequest, confirmDialog, promptDialog, query } from "./operator-api.js";
-import { copyText, insertMention, openWithFooter } from "./files-extras.js";
+import { copyText, insertMention, openWithFooter, triggerDownload } from "./files-extras.js";
 import { openEntryMenu } from "./files-transfer.js";
 import { uploadFiles } from "./files-upload.js";
 import { diskText, textFormat } from "./files-text-format.js";
@@ -29,19 +29,6 @@ function files() {
     if (!state.files) state.files = createFilesState();
 
     return state.files;
-}
-
-
-/* a GET the browser downloads: an anchor click, nothing navigates away */
-function triggerDownload(url) {
-
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "";
-    anchor.rel = "noopener";
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
 }
 
 
