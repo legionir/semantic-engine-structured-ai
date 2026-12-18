@@ -39,3 +39,32 @@ test("damaged, malformed and oversized inventories are refused", async () => {
     const max = Array.from({ length: 1000 }, (_, i) => ({ ...row, name: `r${i}` }));
     assert.equal(summarizeSQLiteTables(bytes(max)).tables.length, 1000);
 });
+
+
+test("the optional versioned inventory projects bounded, declared column flags without SQL, defaults or rows", async () => {
+    const { summarizeSQLiteTables } = await parser;
+    const extended = require("./fixtures/sqlite-columns.json");
+    const result = summarizeSQLiteTables(bytes(extended));
+    assert.deepEqual(result.tables.find(item => item.name === "samples").columnInfo, { entries: [
+        { position: 0, name: "id", notNull: false, primaryKey: 1, generated: false },
+        { position: 1, name: "display", notNull: true, primaryKey: 0, generated: false },
+        { position: 2, name: "derived", notNull: false, primaryKey: 0, generated: true }
+    ], truncated: false });
+    assert.equal(result.tables.find(item => item.name === "published").columnInfo, undefined);
+    assert.doesNotMatch(JSON.stringify(result), /fixture default|dflt_value|INTEGER|TEXT/);
+    const plain = summarizeSQLiteTables(bytes(extended.tables));
+    assert.ok(plain.tables.every(item => item.columnInfo === undefined), "extra fields in a legacy inventory remain ignored");
+});
+
+test("versioned column counts, duplicate names and output caps fail closed or report limits", async () => {
+    const { summarizeSQLiteTables } = await parser;
+    const columns = Array.from({ length: 31 }, (_, cid) => ({ cid, name: `Column${cid}`, notnull: 0, pk: 0, hidden: 0 }));
+    const report = (overrides = {}) => ({ format: "agent-os-sqlite-inventory", schemaVersion: 1, tables: [{ ...row, ncol: columns.length, columns, ...overrides }] });
+    const info = summarizeSQLiteTables(bytes(report())).tables[0].columnInfo;
+    assert.equal(info.entries.length, 30);
+    assert.equal(info.truncated, true);
+    for (const bad of [report({ ncol: 3 }), report({ columns: [...columns.slice(0, 30), { ...columns[30], name: "COLUMN0" }] }),
+        report({ columns: [{ ...columns[0], hidden: 1 }, ...columns.slice(1)] }), { ...report(), schemaVersion: 2 }]) {
+        assert.throws(() => summarizeSQLiteTables(bytes(bad)), invalid);
+    }
+});

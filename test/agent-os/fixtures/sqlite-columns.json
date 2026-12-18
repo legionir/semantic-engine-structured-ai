@@ -1,0 +1,59 @@
+{
+  "format": "agent-os-sqlite-inventory",
+  "schemaVersion": 1,
+  "tables": [
+    {
+      "schema": "main",
+      "name": "published",
+      "type": "view",
+      "ncol": 1,
+      "wr": 0,
+      "strict": 0
+    },
+    {
+      "schema": "main",
+      "name": "samples",
+      "type": "table",
+      "ncol": 3,
+      "wr": 0,
+      "strict": 1,
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "display",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'fixture default omitted'",
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "derived",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 3
+        }
+      ]
+    },
+    {
+      "schema": "main",
+      "name": "sqlite_schema",
+      "type": "table",
+      "ncol": 5,
+      "wr": 0,
+      "strict": 0
+    }
+  ]
+}

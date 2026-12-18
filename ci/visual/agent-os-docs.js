@@ -76,11 +76,14 @@ async function seed(base, root) {
         fs.writeFileSync(path.join(directory, "openapi.json"), reference(i !== 0));
         fs.writeFileSync(path.join(directory, "tags.jsonl"), symbolIndex(i !== 0));
         const table = sqliteInventory.find(row => row.name === "records");
-        const sqlite = i ? [{ ...table, name: "calendar_items" }] : [...sqliteInventory,
+        const sqlite = i ? [{ ...table, name: "calendar_items" }] : [...sqliteInventory.map(row => row.name === "records" ? { ...row, columns: [
+            { cid: 0, name: "record_id", notnull: 1, pk: 1, hidden: 0 },
+            { cid: 1, name: "display name", notnull: 0, pk: 0, hidden: 3, dflt_value: "fixture default withheld" }
+        ] } : row),
             { ...table, schema: "temp", name: "temporary-table-fixture" },
             ...Array.from({ length: 27 }, (_, idx) => ({ ...table, name: `synthetic_table_${idx + 1}` }))];
         sqlite[0] = { ...sqlite[0], rowData: "must not display fixture rows", sql: "https://fixture.invalid/unused" };
-        fs.writeFileSync(path.join(directory, "sqlite-tables.json"), JSON.stringify(sqlite));
+        fs.writeFileSync(path.join(directory, "sqlite-tables.json"), JSON.stringify(i ? sqlite : { format: "agent-os-sqlite-inventory", schemaVersion: 1, tables: sqlite }));
     }
 }
 
@@ -286,7 +289,7 @@ async function checkDatabase(page, size, out, requests) {
         await page.click(`${database} .os-project-file-controls button`);
         await page.waitForFunction((panel, text) => document.querySelector(`${panel} [role=status]`)?.textContent.includes(text), {}, database, phrase);
     };
-    const shown = () => page.$$eval(`${database} li code`, nodes => nodes.map(node => node.textContent));
+    const shown = () => page.$$eval(`${database} .os-project-api-operations > li > code`, nodes => nodes.map(node => node.textContent));
     if (size === "scoped") {
         await show("sqlite-tables.json", "requires Console admin");
         assert.deepEqual(await shown(), []);
@@ -305,8 +308,15 @@ async function checkDatabase(page, size, out, requests) {
     await page.type(`${database} input`, "RECORD");
     assert.deepEqual(await shown(), ["record_keys", "record_index", "records"]);
     assert.equal(requests.length, before + 1, "paging and filtering stay local");
+    const columnPanel = `${database} .os-project-db-columns`;
+    await page.click(`${columnPanel} summary`);
+    const flags = await page.$eval(columnPanel, el => el.innerText);
+    assert.match(flags, /record_id · Primary key 1 · Declared NOT NULL/);
+    assert.match(flags, /display name · Generated/);
+    assert.doesNotMatch(flags, /default withheld/);
+    assert.equal(requests.length, before + 1, "opening column metadata does not fetch anything");
     if (out) {
-        await page.$eval(database, el => el.scrollIntoView({ block: "center" }));
+        await page.$eval(columnPanel, el => el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }));
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await page.screenshot({ path: path.join(out, `agent-os-project-database-${size}.png`) });
     }
