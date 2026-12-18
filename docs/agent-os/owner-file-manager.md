@@ -41,6 +41,10 @@ The optional preview was tested on Ubuntu 22.04.5 LTS x86-64 with system Bubblew
 
 Only the bytes of the file you selected are sent to the renderer, not its folder or filename. The app uses anonymous memory files and shows only validated RGB pixels and a bounded numeric page count inside GTK. It does not display or retain other PDF metadata; it does not write a cache or persistent raster. The source is capped at 4 MiB, the raster at 1024 × 1024 pixels, and each renderer or page-count process at 3 CPU seconds, 384 MiB of virtual address space, and 8 seconds elapsed after sandbox launch. The subprocess gets a private read-only filesystem view containing only its vetted executable, loader, libraries and three system fonts; it gets no host home/project mounts, display, inherited environment, or network access. Seccomp denies process creation in the renderer and blocks network and mount operations. On a damaged or password-protected file, unsupported input or unavailable sandbox, the window shows an error without sending the file elsewhere. This is a tested local containment policy, not a general-purpose app sandbox or a guarantee for untested distributions or kernel/renderer versions.
 
+## Build an exact private Linux fixture archive
+
+From a clean Linux checkout, run `python3 ci/agent-os-native-owner-pack.py /path/to/a/new/owner-files.tar.gz` with an existing output folder you own outside the source checkout. The command ships only the fixed 11 native source files, verifies every compressed member against the exact committed source and mode, and prints the source commit and archive SHA-256. The archive is a mode-0600 file and an existing output is never replaced. Repeating the build on the same source produces the same bytes. No tests or npm payload are included, nothing is installed, and this is not authorization to publish or distribute it.
+
 ## Verification and open acceptance
 
 From a disposable Linux development session as an ordinary user, run:
