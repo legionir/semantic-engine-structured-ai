@@ -43,7 +43,7 @@ Only the bytes of the file you selected are sent to the renderer, not its folder
 
 ## Build an exact private Linux fixture archive
 
-From a clean Linux checkout, run `python3 ci/agent-os-native-owner-pack.py /path/to/a/new/owner-files.tar.gz` with an existing output folder you own outside the source checkout. The command ships only the fixed 11 native source files, verifies every compressed member against the exact committed source and mode, and prints the source commit and archive SHA-256. The archive is a mode-0600 file and an existing output is never replaced. Repeating the build on the same source produces the same bytes. No tests or npm payload are included, nothing is installed, and this is not authorization to publish or distribute it.
+From a clean Linux checkout, run `python3 ci/agent-os-native-owner-pack.py /path/to/a/new/owner-files.tar.gz` with an existing output folder you own outside the source checkout. The command ships only the fixed 11 native source files, verifies every compressed member against the exact committed source and mode, and prints the source commit and archive SHA-256. The archive is a mode-0600 file and an existing output is never replaced. Repeating the build on the same source produces the same bytes. No tests or npm payload are included, nothing is installed, and this is not authorization to publish or distribute it. Run `python3 ci/agent-os-native-owner-pack.py --verify /path/to/owner-files.tar.gz` from the exact clean source to check an existing archive produced by this builder. Verify-only compares bounded bytes and never parses, extracts or writes the supplied archive. An older archive made with different metadata will not match even if it includes the same source files.
 
 ## Verification and open acceptance
 

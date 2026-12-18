@@ -38,8 +38,8 @@ class NativeArchive(unittest.TestCase):
         self.git('add', '.')
         self.git('-c', 'user.name=Local fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Synthetic native fixture')
 
-    def build(self, target):
-        return subprocess.run([sys.executable, '-B', self.checkout / PACK, target], cwd=self.checkout, text=True, capture_output=True, timeout=20)
+    def build(self, target, *options):
+        return subprocess.run([sys.executable, '-B', self.checkout / PACK, *options, target], cwd=self.checkout, text=True, capture_output=True, timeout=20)
 
     def test_exact_bytes_and_modes_are_reproducible_without_replacement(self):
         first = self.output / 'first.tar.gz'
@@ -65,6 +65,22 @@ class NativeArchive(unittest.TestCase):
         self.assertNotEqual(refused.returncode, 0)
         self.assertEqual(first.read_bytes(), second.read_bytes())
         self.assertEqual(sorted(item.name for item in self.output.iterdir()), ['first.tar.gz', 'second.tar.gz'])
+
+    def test_verify_only_checks_exact_bytes_without_extracting_or_overwriting(self):
+        original = self.output / 'generated.tar.gz'
+        self.assertEqual(self.build(original).returncode, 0)
+        before = original.read_bytes()
+        check = self.build(original, '--verify')
+        self.assertEqual(check.returncode, 0, check.stderr)
+        self.assertIs(json.loads(check.stdout)['verified'], True)
+        altered = self.output / 'altered.tar.gz'
+        altered.write_bytes(before[:-1] + bytes([before[-1] ^ 1]))
+        self.assertNotEqual(self.build(altered, '--verify').returncode, 0)
+        alias = self.output / 'alias.tar.gz'
+        alias.symlink_to(original.name)
+        self.assertNotEqual(self.build(alias, '--verify').returncode, 0)
+        self.assertEqual(original.read_bytes(), before)
+        self.assertEqual(sorted(item.name for item in self.output.iterdir()), ['alias.tar.gz', 'altered.tar.gz', 'generated.tar.gz'])
 
     def test_refuses_dirty_or_unexpected_source_and_untrusted_output(self):
         target = self.output / 'should-not-exist.tar.gz'

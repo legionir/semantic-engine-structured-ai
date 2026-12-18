@@ -71,20 +71,41 @@ def verify(candidate, entries):
                 raise ValueError('Native archive content or mode does not match the exact Git source.')
 
 
-def main(output):
+def require_exact_archive(archive, entries):
+    reference = BytesIO()
+    build(reference, entries)
+    expected = reference.getvalue()
+    # Compare bounded raw bytes. Do not parse or extract the supplied archive.
+    descriptor = os.open(archive, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    with os.fdopen(descriptor, 'rb') as source:
+        first = os.fstat(source.fileno())
+        if not stat.S_ISREG(first.st_mode) or first.st_size != len(expected) or source.read(len(expected) + 1) != expected:
+            raise ValueError('This archive does not match the native payload from this checkout.')
+        final = archive.lstat()
+        identity = lambda row: (row.st_dev, row.st_ino, row.st_mode, row.st_size, row.st_mtime_ns, row.st_ctime_ns)
+        if identity(first) != identity(os.fstat(source.fileno())) or identity(first) != identity(final):
+            raise ValueError('The supplied archive changed during verification.')
+    return sha256(expected).hexdigest()
+
+
+def main(output, check_only=False):
     root = Path(__file__).resolve().parents[1]
     if sys.platform != 'linux' or git(root, 'status', '--porcelain'):
         raise ValueError('Use a clean Linux checkout.')
     revision = git(root, 'rev-parse', '--verify', 'HEAD').decode('ascii').strip()
     if not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
         raise ValueError('Could not identify the checked source revision.')
+    entries = source_files(root, revision)
+    if check_only:
+        digest = require_exact_archive(output, entries)
+        print(json.dumps({'sourceCommit': revision, 'files': len(entries), 'sha256': digest, 'verified': True}))
+        return
     parent = output.parent.resolve(strict=True)
     if parent == root or root in parent.parents or not output.name.endswith('.tar.gz'):
         raise ValueError('Choose a new .tar.gz file outside the source checkout.')
     details = parent.stat()
     if not stat.S_ISDIR(details.st_mode) or details.st_uid != os.getuid() or details.st_mode & 0o022:
         raise ValueError('Use a trusted output folder you own that other users cannot write to.')
-    entries = source_files(root, revision)
     with tempfile.TemporaryDirectory(prefix='.native-build-', dir=parent) as staging:
         candidate = Path(staging) / 'candidate.tar.gz'
         with candidate.open('xb') as target:
@@ -100,8 +121,10 @@ def main(output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('output', type=Path, help='New private .tar.gz output outside the checkout')
+    parser.add_argument('--verify', action='store_true', help='Compare an existing archive without extracting or writing it')
+    parser.add_argument('output', type=Path, help='New private .tar.gz output, or existing archive with --verify')
     try:
-        main(parser.parse_args().output)
+        args = parser.parse_args()
+        main(args.output, args.verify)
     except (ValueError, OSError, subprocess.SubprocessError, tarfile.TarError) as error:
-        parser.exit(1, f'Native fixture not built: {error}\n')
+        parser.exit(1, f'Native archive check failed: {error}\n')
