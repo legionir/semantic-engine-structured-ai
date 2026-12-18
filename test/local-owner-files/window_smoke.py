@@ -1,0 +1,153 @@
+"""Run the real GTK widgets on a disposable local display and synthetic files."""
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / 'local' / 'owner-files'))
+import window
+
+
+def require(value, detail):
+    if not value:
+        raise AssertionError(detail)
+
+
+def tree(widget):
+    yield widget
+    if isinstance(widget, Gtk.Container):
+        for child in widget.get_children():
+            yield from tree(child)
+
+
+def settle(predicate, seconds=4):
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        while Gtk.events_pending():
+            Gtk.main_iteration_do(False)
+        if predicate():
+            return
+        time.sleep(0.01)
+    raise AssertionError('Window state did not settle')
+
+
+def choose(app, row):
+    app.tree.set_cursor(Gtk.TreePath.new_from_indices([app.names.index(row)]))
+
+
+def button(app, title):
+    return next(item for item in tree(app.window) if isinstance(item, Gtk.Button) and item.get_label() == title)
+
+
+def session():
+    def snap(widget, key):
+        if not shots:
+            return
+        from gi.repository import Gdk
+        native = widget.get_window()
+        pix = Gdk.pixbuf_get_from_window(native, 0, 0, native.get_width(), native.get_height())
+        require(pix is not None, 'The native window must have rendered pixels')
+        pix.savev(str(shots / (key + '.png')), 'png', [], [])
+
+    def respond(title, confirmation, fields=(), body=None, validation=None, shot=None):
+        def action():
+            try:
+                dlg = next(item for item in Gtk.Window.list_toplevels()
+                           if isinstance(item, Gtk.Dialog) and item.get_visible() and item.get_title() == title)
+                all_widgets = list(tree(dlg))
+                for entry, text in zip((widget for widget in all_widgets if isinstance(widget, Gtk.Entry)), fields, strict=True):
+                    entry.set_text(text)
+                if body is not None:
+                    view = next(widget for widget in all_widgets if isinstance(widget, Gtk.TextView))
+                    view.get_buffer().set_text(body)
+                if validation:
+                    validation(all_widgets)
+                if shot:
+                    snap(dlg, shot)
+                dlg.response(confirmation)
+            except (AssertionError, RuntimeError, StopIteration, TypeError, ValueError) as error:
+                captured.append(error)
+                for item in Gtk.Window.list_toplevels():
+                    if isinstance(item, Gtk.Dialog) and item.get_visible():
+                        item.response(Gtk.ResponseType.CANCEL)
+            return False
+        GLib.timeout_add(150, action)
+
+    def ready(app, expected):
+        require(not captured, f'Dialog checks failed: {captured}')
+        settle(lambda: not app.busy and expected in app.status.get_text())
+
+    with tempfile.TemporaryDirectory(prefix='file-manager-demo-') as home:
+        base = Path(home)
+        source, destination = base / 'Notes', base / 'Backup'
+        source.mkdir(mode=0o700)
+        destination.mkdir(mode=0o700)
+        (source / 'Archive α').mkdir()
+        (source / 'Archive α' / '2026 sample.txt').write_text('synthetic archive\n', encoding='utf-8')
+        original = b'Synthetic meeting notes.\nFollow up on the sample proposal.\n'
+        (source / 'Meeting notes.txt').write_bytes(original)
+        app = window.Window(Gtk, GLib, storage)
+        captured = []
+        app.window.show_all()
+        settle(lambda: app.window.get_window() is not None)
+        require(app.path is None and 'No folders have been read' in app.status.get_text(), 'Opens without a folder')
+        app.address.set_text(str(source))
+        app.address.emit('activate')
+        ready(app, '2 entries')
+        app.query.set_text('2026 SAMPLE')
+        app.query.emit('activate')
+        ready(app, '1 match.')
+        require(app.names == ['Archive α/2026 sample.txt'], 'Nested Unicode search result')
+        choose(app, app.names[0])
+        app.tree.emit('row-activated', Gtk.TreePath.new_from_indices([0]), app.tree.get_column(0))
+        require(app.path.endswith('/Archive α'), 'Search result opened the exact folder')
+        app.up_button.clicked()
+        choose(app, 'Meeting notes.txt')
+        def verify_preview(widgets):
+            text = next(widget for widget in widgets if isinstance(widget, Gtk.TextView)).get_buffer()
+            require('Synthetic meeting notes.' in text.get_text(text.get_start_iter(), text.get_end_iter(), True), 'Real preview shows the file')
+        respond('File preview', Gtk.ResponseType.CLOSE, validation=verify_preview)
+        button(app, 'Preview').clicked()
+        require(not captured, str(captured))
+        respond('Edit text file', Gtk.ResponseType.OK, body='Revised fixture text.\n')
+        # The second callback must run after the first modal closes.
+        GLib.timeout_add(300, lambda: (respond('Confirm replacement', Gtk.ResponseType.CANCEL, shot='replacement-confirmation'), False)[1])
+        button(app, 'Edit text…').clicked()
+        ready(app, 'Canceled')
+        require((source / 'Meeting notes.txt').read_bytes() == original, 'Canceled replacement changed no bytes')
+        choose(app, 'Meeting notes.txt')
+        respond('Copy entry', Gtk.ResponseType.OK, fields=(str(destination), 'Local copy.txt'))
+        GLib.timeout_add(300, lambda: (respond('Confirm copy', Gtk.ResponseType.OK), False)[1])
+        button(app, 'Copy to…').clicked()
+        ready(app, 'Copy complete')
+        require((destination / 'Local copy.txt').read_bytes() == original, 'Copy matches selected source')
+        choose(app, 'Meeting notes.txt')
+        respond('Confirm Move to Trash', Gtk.ResponseType.OK)
+        button(app, 'Move to Trash…').clicked()
+        ready(app, 'Moved to Trash')
+        require(not (source / 'Meeting notes.txt').exists(), 'Trash removed the entry from its original folder')
+        respond('Folder Trash', Gtk.ResponseType.OK)
+        button(app, 'Open Trash…').clicked()
+        ready(app, 'Restored from Trash')
+        require((source / 'Meeting notes.txt').read_bytes() == original, 'Restore recovered original bytes')
+        choose(app, 'Meeting notes.txt')
+        captured_window = []
+        def capture_window():
+            snap(app.window, 'owner-file-manager')
+            captured_window.append(True)
+            return False
+        GLib.timeout_add(100, capture_window)
+        settle(lambda: bool(captured_window))
+        app.selection.close()
+        return True
+
+
+if __name__ == '__main__':
+    shots_arg = os.environ.get('OWNER_FILES_SMOKE_SHOTS')
+    shots = Path(shots_arg) if shots_arg else None
+    Gtk, GLib, storage = window.set_up()
+    require(session(), 'GTK fixture ran')
+    print('PASS: native GTK browse, nested Unicode search, preview, canceled replacement, exact copy, Trash and restore')

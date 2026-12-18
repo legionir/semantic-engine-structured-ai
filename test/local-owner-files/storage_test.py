@@ -1,0 +1,197 @@
+"""Benign owner File Manager acceptance on disposable fixtures only."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / 'local' / 'owner-files'
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(APP))
+import storage as s
+
+
+class StorageTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='owner-files-fixture-')
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.a = self.root / 'Documents α'
+        self.b = self.root / 'Destination β'
+        self.a.mkdir(mode=0o700)
+        self.b.mkdir(mode=0o700)
+        self.src = self.enterContext(s.folder(str(self.a)))
+        self.dst = self.enterContext(s.folder(str(self.b)))
+
+    def enterContext(self, context):  # Python 3.10 compatibility.
+        result = context.__enter__()
+        self.addCleanup(context.__exit__, None, None, None)
+        return result
+
+    def test_browse_search_and_truncated_preview(self):
+        (self.a / 'Résumé').mkdir()
+        (self.a / 'Résumé' / 'Meeting.txt').write_text('fixture notes\n', encoding='utf-8')
+        (self.a / 'Long.txt').write_bytes(b'L' * 10_000)
+        self.assertEqual(s.entries(self.src), (['Long.txt', 'Résumé'], False))
+        self.assertEqual(s.entries(self.src), (['Long.txt', 'Résumé'], False))
+        self.assertEqual(s.search(self.src, 'MEETING'), (['Résumé/Meeting.txt'], False))
+        self.assertEqual(s.read(self.src, 'Long.txt'), (b'L' * 8192, True))
+
+    def test_create_and_preserve_existing_names(self):
+        s.create(self.src, 'Folder π')
+        s.create(self.src, 'hello.txt', b'hello')
+        self.assertTrue((self.a / 'Folder π').is_dir())
+        self.assertEqual((self.a / 'hello.txt').read_bytes(), b'hello')
+        self.assertEqual((self.a / 'hello.txt').stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(FileExistsError):
+            s.create(self.src, 'hello.txt', b'new')
+        self.assertEqual((self.a / 'hello.txt').read_bytes(), b'hello')
+        self.assertEqual(s.entries(self.src)[0], ['Folder π', 'hello.txt'])
+
+    def test_copy_streams_64_mib_and_keeps_source(self):
+        source = self.a / 'Large image fixture.bin'
+        block = bytes(range(256)) * 4096
+        expected_hash = hashlib.sha256()
+        with source.open('wb') as handle:
+            for _ in range(64):
+                handle.write(block)
+                expected_hash.update(block)
+        stats = s.inspect(self.src, source.name)
+        s.copy(self.src, source.name, stats, self.dst, 'Local export.bin')
+        dest = self.b / 'Local export.bin'
+        self.assertEqual(dest.stat().st_size, 64 * 1024 * 1024)
+        with dest.open('rb') as handle:
+            actual = hashlib.sha256()
+            while chunk := handle.read(1024 * 1024):
+                actual.update(chunk)
+        self.assertEqual(actual.hexdigest(), expected_hash.hexdigest())
+        self.assertEqual(source.stat().st_size, dest.stat().st_size)
+
+    def test_copy_folder_and_refuse_existing_destination(self):
+        (self.a / 'Tree' / 'Nested').mkdir(parents=True)
+        (self.a / 'Tree' / 'Nested' / 'File.txt').write_bytes(b'from the tree')
+        stats = s.inspect(self.src, 'Tree')
+        s.copy(self.src, 'Tree', stats, self.dst, 'Tree copy')
+        self.assertEqual((self.b / 'Tree copy' / 'Nested' / 'File.txt').read_bytes(), b'from the tree')
+        with self.assertRaises(FileExistsError):
+            s.copy(self.src, 'Tree', stats, self.dst, 'Tree copy')
+        self.assertEqual(list(self.b.iterdir()), [self.b / 'Tree copy'])
+
+    def test_move_and_rename_never_replace(self):
+        (self.a / 'first').write_bytes(b'one')
+        (self.b / 'existing').write_bytes(b'two')
+        stats = s.inspect(self.src, 'first')
+        with self.assertRaises(FileExistsError):
+            s.move(self.src, 'first', stats, self.dst, 'existing')
+        self.assertEqual((self.b / 'existing').read_bytes(), b'two')
+        s.move(self.src, 'first', stats, self.dst, 'moved')
+        s.move(self.dst, 'moved', s.inspect(self.dst, 'moved'), self.dst, 'renamed')
+        self.assertEqual((self.b / 'renamed').read_bytes(), b'one')
+        self.assertFalse((self.a / 'first').exists())
+
+    def test_trash_restores_directory_without_overwrite(self):
+        (self.a / 'Old folder').mkdir()
+        (self.a / 'Old folder' / 'note.txt').write_bytes(b'recover me')
+        token = s.trash(self.src, 'Old folder', s.inspect(self.src, 'Old folder'))
+        self.assertEqual(s.list_trash(self.src), ([(token, 'Old folder')], False))
+        self.assertEqual(s.entries(self.src), ([], False))
+        (self.a / 'Old folder').mkdir()
+        with self.assertRaises(FileExistsError):
+            s.restore(self.src, token)
+        self.assertEqual(list((self.a / 'Old folder').iterdir()), [])
+        (self.a / 'Old folder').rmdir()
+        self.assertEqual(s.restore(self.src, token), 'Old folder')
+        self.assertEqual((self.a / 'Old folder' / 'note.txt').read_bytes(), b'recover me')
+        self.assertEqual(s.list_trash(self.src), ([], False))
+
+    def test_text_replace_keeps_revision_for_recovery(self):
+        target = self.a / 'Draft.txt'
+        target.write_bytes(b'old draft\n')
+        target.chmod(0o640)
+        token = s.replace_text(self.src, target.name, s.inspect(self.src, target.name), b'new draft\n')
+        self.assertEqual(target.read_bytes(), b'new draft\n')
+        self.assertEqual(target.stat().st_mode & 0o777, 0o640)
+        self.assertIn((token, target.name), s.list_trash(self.src)[0])
+        with self.assertRaises(FileExistsError):
+            s.restore(self.src, token)
+        s.move(self.src, target.name, s.inspect(self.src, target.name), self.src, 'New draft.txt')
+        self.assertEqual(s.restore(self.src, token), target.name)
+        self.assertEqual(target.read_bytes(), b'old draft\n')
+
+    def test_interrupted_edit_staging_is_not_offered_as_recovery(self):
+        target = self.a / 'Draft.txt'
+        target.write_bytes(b'original')
+        with patch.object(s, '_rename', side_effect=InterruptedError('fixture before commit')):
+            with self.assertRaises(InterruptedError):
+                s.replace_text(self.src, target.name, s.inspect(self.src, target.name), b'staged')
+        self.assertEqual(target.read_bytes(), b'original')
+        self.assertEqual(s.list_trash(self.src), ([], True))
+
+    def test_interruption_after_swap_keeps_original_recoverable(self):
+        target = self.a / 'Draft.txt'
+        target.write_bytes(b'original')
+        rename_now = s._rename
+        def after_swap(*args):
+            rename_now(*args)
+            raise InterruptedError('fixture after commit')
+        with patch.object(s, '_rename', side_effect=after_swap):
+            with self.assertRaises(InterruptedError):
+                s.replace_text(self.src, target.name, s.inspect(self.src, target.name), b'updated')
+        self.assertEqual(target.read_bytes(), b'updated')
+        items, extra = s.list_trash(self.src)
+        self.assertEqual([name for _, name in items], [target.name])
+        self.assertFalse(extra)
+        target.rename(self.a / 'Updated draft.txt')
+        s.restore(self.src, items[0][0])
+        self.assertEqual(target.read_bytes(), b'original')
+
+    def test_permissions_and_changed_entry(self):
+        source = self.a / 'Read only.txt'
+        source.write_bytes(b'original')
+        source.chmod(0o400)
+        with self.assertRaises(PermissionError):
+            s.replace_text(self.src, source.name, s.inspect(self.src, source.name), b'updated')
+        self.assertEqual(source.read_bytes(), b'original')
+        self.b.chmod(0o777)
+        with self.assertRaises(PermissionError):
+            s.create(self.dst, 'Denied.txt', b'must not appear')
+        self.assertEqual(list(self.b.iterdir()), [])
+        old = s.inspect(self.src, source.name)
+        source.chmod(0o600)
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            s.trash(self.src, source.name, old)
+        self.assertTrue(source.exists())
+
+    def test_link_not_followed_and_non_entry_name_denied(self):
+        (self.b / 'Protected fixture.txt').write_bytes(b'other folder')
+        (self.a / 'Shortcut').symlink_to(self.b / 'Protected fixture.txt')
+        (self.a / 'Folder shortcut').symlink_to(self.b, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            s.read(self.src, 'Shortcut')
+        with self.assertRaises(OSError):
+            with s.folder(str(self.a / 'Folder shortcut')):
+                self.fail('A folder link should not open')
+        with self.assertRaises(ValueError):
+            s.create(self.src, '.', b'not an entry')
+        self.assertEqual(s.search(self.src, 'Protected'), ([], False))
+        self.assertEqual((self.b / 'Protected fixture.txt').read_bytes(), b'other folder')
+
+    def test_off_by_default_and_ssh_refused_before_gtk(self):
+        launch = [sys.executable, '-I', str(APP / 'window.py')]
+        off = subprocess.run(launch, capture_output=True, text=True, check=False)
+        self.assertEqual(off.returncode, 2)
+        self.assertIn('Off by default', off.stderr)
+        ssh = subprocess.run(launch + ['--enable-owner-files'], capture_output=True, text=True,
+                             check=False, env={**os.environ, 'SSH_CONNECTION': 'disposable-fixture'})
+        self.assertEqual(ssh.returncode, 2)
+        self.assertIn('SSH sessions are not supported', ssh.stderr)
+
+
+if __name__ == '__main__':
+    if sys.platform != 'linux' or os.getuid() == 0:
+        sys.exit('Run the Linux fixture as an ordinary unprivileged user.')
+    unittest.main(verbosity=2)

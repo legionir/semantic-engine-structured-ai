@@ -1,0 +1,390 @@
+"""Linux-only descriptor-relative storage for the interactive OS-owner tool.
+
+No HTTP, package, project, agent, or command capability is exposed here.
+"""
+import ctypes
+import errno
+import os
+import re
+import stat
+import uuid
+from contextlib import contextmanager
+
+TRASH = '.agent-os-owner-trash'
+STAGE = '.agent-os-stage-'
+RECOVERY_ENTRY = 'entry'
+RECOVERY_RECORD = 'record'
+RENAME_NOREPLACE = 1
+RENAME_EXCHANGE = 2
+DIR = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+READ = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC
+NEW = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+BUFFER = 1024 * 1024
+PREVIEW = 8192
+EDIT = 65536
+SAFE_TOKEN = re.compile('[0-9a-f]{32}\\Z')
+
+
+def name(value):
+    if not value or value in ('.', '..', TRASH) or value.startswith(STAGE) or '/' in value or '\x00' in value:
+        raise ValueError('Enter one ordinary entry name, not a path or reserved name.')
+    return value
+
+
+def identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def node_id(info):
+    return info.st_dev, info.st_ino
+
+
+def is_regular(info):
+    return stat.S_ISREG(info.st_mode)
+
+
+def is_directory(info):
+    return stat.S_ISDIR(info.st_mode)
+
+
+def check_identity(actual, expected):
+    if identity(actual) != identity(expected):
+        raise ValueError('The selected entry changed. Review it and retry.')
+
+
+def mutable_parent(folder):
+    info = os.fstat(folder)
+    if info.st_uid not in (0, os.geteuid()) or info.st_mode & 0o022:
+        raise PermissionError('Changes need an owner- or root-owned folder without group or public write access.')
+    if info.st_mode & (stat.S_ISUID | stat.S_ISGID):
+        raise PermissionError('Changes in set-ID folders are not supported.')
+
+
+def _rename(source, old, destination, new, flags):
+    libc = ctypes.CDLL(None, use_errno=True)
+    fn = getattr(libc, 'renameat2', None)
+    if fn is None:
+        raise OSError(errno.ENOTSUP, 'This Linux runtime does not support safe atomic moves.')
+    fn.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    fn.restype = ctypes.c_int
+    if fn(source, os.fsencode(old), destination, os.fsencode(new), flags) != 0:
+        code = ctypes.get_errno()
+        if code == errno.EXDEV:
+            raise OSError(code, 'Cross-filesystem move is unavailable. Copy, verify, then move the original to Trash.')
+        raise OSError(code, os.strerror(code))
+
+
+@contextmanager
+def fd(opened):
+    try:
+        yield opened
+    finally:
+        os.close(opened)
+
+
+@contextmanager
+def folder(path):
+    if not path.startswith('/') or path.startswith('//'):
+        raise ValueError('Enter an absolute local folder path beginning with one slash.')
+    current = os.open('/', DIR | os.O_PATH)
+    try:
+        for component in path.split('/')[1:]:
+            if not component:
+                continue
+            following = os.open(name(component), DIR | os.O_PATH, dir_fd=current)
+            os.close(current)
+            current = following
+        with fd(os.open('.', DIR, dir_fd=current)) as opened:
+            yield opened
+    finally:
+        os.close(current)
+
+
+def inspect(directory, entry):
+    return os.stat(name(entry), dir_fd=directory, follow_symlinks=False)
+
+
+@contextmanager
+def file_for_read(directory, entry, expected):
+    if not is_regular(expected):
+        raise ValueError('Only ordinary files can be read. Links, devices and special files are not opened.')
+    with fd(os.open(name(entry), READ, dir_fd=directory)) as opened:
+        check_identity(os.fstat(opened), expected)
+        with os.fdopen(os.dup(opened), 'rb') as stream:
+            yield stream
+
+
+def read(directory, entry, maximum=PREVIEW):
+    with file_for_read(directory, entry, inspect(directory, entry)) as stream:
+        payload = stream.read(maximum + 1)
+    return payload[:maximum], len(payload) > maximum
+
+
+def entries(directory, maximum=500):
+    result = []
+    with os.scandir(directory) as listing:
+        for item in listing:
+            if item.name == TRASH or item.name.startswith(STAGE):
+                continue
+            if len(result) == maximum:
+                return sorted(result), True
+            result.append(item.name)
+    return sorted(result), False
+
+
+def search(directory, term, max_entries=4000, max_results=100, max_depth=12):
+    if not term:
+        raise ValueError('Enter a nonempty search term.')
+    hits, scanned, incomplete = [], 0, False
+
+    def walk(current, prefix, depth):
+        nonlocal scanned, incomplete
+        with os.scandir(current) as listing:
+            for item in listing:
+                if item.name == TRASH or item.name.startswith(STAGE):
+                    continue
+                if scanned == max_entries or len(hits) == max_results:
+                    incomplete = True
+                    return
+                scanned += 1
+                relative = (*prefix, item.name)
+                if term.casefold() in item.name.casefold():
+                    hits.append('/'.join(relative))
+                try:
+                    if item.is_dir(follow_symlinks=False):
+                        if depth == max_depth:
+                            incomplete = True
+                        else:
+                            with fd(os.open(item.name, DIR, dir_fd=current)) as nested:
+                                walk(nested, relative, depth + 1)
+                except OSError:
+                    incomplete = True
+    walk(directory, (), 0)
+    return sorted(hits), incomplete
+
+
+def _strip_staging(directory):
+    with os.scandir(directory) as listing:
+        for item in listing:
+            if item.is_dir(follow_symlinks=False):
+                with fd(os.open(item.name, DIR, dir_fd=directory)) as nested:
+                    _strip_staging(nested)
+                os.rmdir(item.name, dir_fd=directory)
+            else:
+                os.unlink(item.name, dir_fd=directory)
+
+
+@contextmanager
+def _stage(directory):
+    stage = STAGE + uuid.uuid4().hex
+    os.mkdir(stage, 0o700, dir_fd=directory)
+    try:
+        with fd(os.open(stage, DIR, dir_fd=directory)) as temp:
+            yield temp
+    finally:
+        with fd(os.open(stage, DIR, dir_fd=directory)) as scratch:
+            _strip_staging(scratch)
+        os.rmdir(stage, dir_fd=directory)
+
+
+def _write_new(directory, entry, content):
+    with os.fdopen(os.open(entry, NEW, 0o600, dir_fd=directory), 'wb') as output:
+        output.write(content)
+        output.flush()
+        os.fsync(output.fileno())
+
+
+def create(directory, entry, content=None):
+    name(entry)
+    mutable_parent(directory)
+    if content is None:
+        os.mkdir(entry, 0o700, dir_fd=directory)
+    else:
+        with _stage(directory) as temp:
+            _write_new(temp, 'new', content)
+            _rename(temp, 'new', directory, entry, RENAME_NOREPLACE)
+
+
+def move(source, entry, expected, destination, new):
+    name(entry)
+    name(new)
+    mutable_parent(source)
+    mutable_parent(destination)
+    check_identity(inspect(source, entry), expected)
+    if not (is_regular(expected) or is_directory(expected)):
+        raise ValueError('Only ordinary files and folders can be moved.')
+    _rename(source, entry, destination, new, RENAME_NOREPLACE)
+
+
+def _reject_child(source_info, destination):
+    current = os.dup(destination)
+    try:
+        for _ in range(256):
+            here = node_id(os.fstat(current))
+            if here == node_id(source_info):
+                raise ValueError('A folder cannot be copied into itself.')
+            parent = os.open('..', DIR, dir_fd=current)
+            os.close(current)
+            current = parent
+            if node_id(os.fstat(current)) == here:
+                return
+        raise ValueError('Destination folder ancestry could not be verified.')
+    finally:
+        os.close(current)
+
+
+def copy(source, entry, expected, destination, new):
+    name(entry)
+    name(new)
+    mutable_parent(destination)
+    check_identity(inspect(source, entry), expected)
+    if is_directory(expected):
+        _reject_child(expected, destination)
+    if not (is_regular(expected) or is_directory(expected)):
+        raise ValueError('Only ordinary files and folders can be copied.')
+    remaining = 10000
+
+    def branch(origin, key, before, target, out, depth):
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0 or depth > 32:
+            raise ValueError('Copy limit reached (10,000 entries or 32 folder levels).')
+        if is_directory(before):
+            os.mkdir(out, 0o700, dir_fd=target)
+            with fd(os.open(key, DIR, dir_fd=origin)) as left, fd(os.open(out, DIR, dir_fd=target)) as right:
+                check_identity(os.fstat(left), before)
+                with os.scandir(left) as listing:
+                    for item in listing:
+                        child = item.name
+                        if child == TRASH or child.startswith(STAGE):
+                            continue
+                        branch(left, child, inspect(left, child), right, child, depth + 1)
+                check_identity(os.fstat(left), before)
+        elif is_regular(before):
+            with file_for_read(origin, key, before) as src:
+                with os.fdopen(os.open(out, NEW, 0o600, dir_fd=target), 'wb') as sink:
+                    to_copy = before.st_size
+                    while to_copy:
+                        block = src.read(min(to_copy, BUFFER))
+                        if not block:
+                            raise ValueError('The source changed during the copy.')
+                        sink.write(block)
+                        to_copy -= len(block)
+                    if src.read(1):
+                        raise ValueError('The source changed during the copy.')
+                    check_identity(os.fstat(src.fileno()), before)
+                    sink.flush()
+                    os.fsync(sink.fileno())
+        else:
+            raise ValueError('The folder contains a link or a special file. Nothing was published.')
+
+    with _stage(destination) as temp:
+        branch(source, entry, expected, temp, 'new', 0)
+        _rename(temp, 'new', destination, new, RENAME_NOREPLACE)
+
+
+@contextmanager
+def _trash(directory, create_if_missing=False):
+    if create_if_missing:
+        mutable_parent(directory)
+        try:
+            os.mkdir(TRASH, 0o700, dir_fd=directory)
+        except FileExistsError:
+            pass
+    with fd(os.open(TRASH, DIR, dir_fd=directory)) as holding:
+        info = os.fstat(holding)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise PermissionError('Trash exists but is not owned and private for this OS account.')
+        yield holding
+
+
+def _recoverable(directory, entry, expected, content=None):
+    name(entry)
+    mutable_parent(directory)
+    if not (is_regular(expected) or is_directory(expected)):
+        raise ValueError('Only ordinary files and folders can be moved to Trash.')
+    if content is not None and (not is_regular(expected) or expected.st_size > EDIT or len(content) > EDIT):
+        raise ValueError('Editing is limited to ordinary text files up to 64 KiB.')
+    token = uuid.uuid4().hex
+    with _trash(directory, True) as holding:
+        os.mkdir(token, 0o700, dir_fd=holding)
+        # Never recursively remove a recovery slot after an attempted commit. An
+        # interrupt can land after the kernel rename but before Python returns.
+        # An uncommitted slot is ignored because its recorded inode is absent.
+        with fd(os.open(token, DIR, dir_fd=holding)) as slot:
+            record = f'{expected.st_dev}:{expected.st_ino}\n'.encode() + os.fsencode(entry)
+            _write_new(slot, RECOVERY_RECORD, record)
+            if content is not None:
+                if expected.st_uid != os.geteuid() or expected.st_mode & 0o7000:
+                    raise PermissionError('Editing requires a file owned by this OS account without special mode bits.')
+                if not os.access(entry, os.W_OK, dir_fd=directory, effective_ids=True, follow_symlinks=False):
+                    raise PermissionError('This text file is not writable for your OS account.')
+                with file_for_read(directory, entry, expected) as existing:
+                    if os.listxattr(existing.fileno()):
+                        raise ValueError('Editing files with ACLs or extended metadata is not supported.')
+                _write_new(slot, RECOVERY_ENTRY, content)
+                with fd(os.open(RECOVERY_ENTRY, READ, dir_fd=slot)) as edited:
+                    if os.fstat(edited).st_gid != expected.st_gid:
+                        os.fchown(edited, -1, expected.st_gid)
+                    os.fchmod(edited, stat.S_IMODE(expected.st_mode))
+                    os.fsync(edited)
+            check_identity(inspect(directory, entry), expected)
+            flags = RENAME_NOREPLACE if content is None else RENAME_EXCHANGE
+            _rename(directory, entry, slot, RECOVERY_ENTRY, flags)
+    return token
+
+
+def trash(directory, entry, expected):
+    return _recoverable(directory, entry, expected)
+
+
+def replace_text(directory, entry, expected, content):
+    if b'\x00' in content:
+        raise ValueError('Only UTF-8 text without NUL bytes can be edited.')
+    content.decode('utf-8')
+    existing, more = read(directory, entry, EDIT)
+    if more or b'\x00' in existing:
+        raise ValueError('Only existing UTF-8 text up to 64 KiB can be edited.')
+    existing.decode('utf-8')
+    return _recoverable(directory, entry, expected, content)
+
+
+def _slot_entry(slot):
+    record, overflow = read(slot, RECOVERY_RECORD, 4096)
+    marker, separator, original_name = record.partition(b'\n')
+    info = inspect(slot, RECOVERY_ENTRY)
+    if (overflow or not separator or marker != f'{info.st_dev}:{info.st_ino}'.encode()
+            or not (is_regular(info) or is_directory(info))):
+        raise ValueError('This recovery item is incomplete or invalid.')
+    return name(os.fsdecode(original_name))
+
+
+def list_trash(directory):
+    result = []
+    try:
+        with _trash(directory) as holding:
+            tokens, extra = entries(holding, 200)
+            for token in tokens:
+                if not SAFE_TOKEN.fullmatch(token):
+                    continue
+                try:
+                    with fd(os.open(token, DIR, dir_fd=holding)) as slot:
+                        result.append((token, _slot_entry(slot)))
+                except (OSError, ValueError):
+                    extra = True
+    except FileNotFoundError:
+        return [], False
+    return result, extra
+
+
+def restore(directory, token):
+    if not SAFE_TOKEN.fullmatch(token):
+        raise ValueError('Select a recovery ID from the Trash listing.')
+    mutable_parent(directory)
+    with _trash(directory) as holding:
+        with fd(os.open(token, DIR, dir_fd=holding)) as slot:
+            entry = _slot_entry(slot)
+            _rename(slot, RECOVERY_ENTRY, directory, entry, RENAME_NOREPLACE)
+            os.unlink(RECOVERY_RECORD, dir_fd=slot)
+        os.rmdir(token, dir_fd=holding)
+    return entry
