@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { once } = require("node:events");
 const { execFileSync, fork, spawnSync } = require("node:child_process");
-const { randomUUID, randomBytes, createHash } = require("node:crypto");
+const { randomUUID, randomBytes, createHash, createCipheriv, hkdfSync } = require("node:crypto");
 const { test } = require("node:test");
 
 const repo = path.resolve(__dirname, "..", "..");
@@ -280,4 +280,26 @@ test("an interrupted encrypted restore never activates a partial profile", { ...
     assert.equal(fs.existsSync(path.join(workspace, ".agent", "project.json")), false);
     assert.deepEqual(JSON.parse(fs.readFileSync(staged, "utf8")).settings, { AGENT_TEMPERATURE: 0.2, AGENT_VERBOSE: true, MAX_ITERATIONS: 25 });
     assert.notEqual(approved(callSealed(key, "restore-sealed", output, sealed, "--expect-sha256", checksum)).restoredWorkspace, workspace);
+});
+
+
+test("the shared codec still reads an independently generated Project Tunings v1 archive", t => {
+    const { sealed, callSealed, call } = fixture(t);
+    const rootKey = randomBytes(32);
+    t.after(() => rootKey.fill(0));
+    if (process.platform !== "linux") {
+        assert.match(callSealed(rootKey, "verify-sealed", sealed).stderr, /^OS_PROJECT_SETTINGS_SEALED_PLATFORM:/);
+        return;
+    }
+    const salt = Buffer.alloc(32, 0x75), nonce = Buffer.alloc(12, 0x17);
+    const oldHeader = Buffer.concat([Buffer.from("AgentOS Project Tunings\0v1\0", "ascii"), salt, nonce]);
+    const key = Buffer.from(hkdfSync("sha256", rootKey, salt, "agent-os:project-tunings:aes-256-gcm:v1", 32));
+    t.after(() => key.fill(0));
+    const archive = path.join(path.dirname(sealed), "old-format.agent-os-project-settings.json");
+    approved(call("export", source, archive));
+    const payload = JSON.parse(fs.readFileSync(archive, "utf8")).payload;
+    const cipher = createCipheriv("aes-256-gcm", key, nonce);
+    cipher.setAAD(oldHeader);
+    fs.writeFileSync(sealed, Buffer.concat([oldHeader, cipher.update(JSON.stringify(payload), "utf8"), cipher.final(), cipher.getAuthTag()]), { mode: 0o600 });
+    assert.equal(approved(callSealed(rootKey, "verify-sealed", sealed)).settingCount, 3);
 });

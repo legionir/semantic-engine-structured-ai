@@ -54,6 +54,13 @@ test("operator entry points and deployment-only flags appear in the guide", () =
         const operation = section.trim().split(" ").find(word => ["export", "verify", "restore"].includes(word));
         assert.ok(operation && guide.includes(`\`${operation}\``), section);
     }
+    const stateUsage = read("bin/agent-os-owner-backup.js").match(/^const stateUsage = "Encrypted preview state: ([^"\n]+)";/m)?.[1];
+    assert.ok(stateUsage);
+    const stateGuide = read("docs/agent-os/owner-preview-state-backup.md");
+    for (const section of stateUsage.split(" | ")) {
+        const operation = section.split(" ")[0];
+        assert.ok(guide.includes(`\`${operation}\``) && stateGuide.includes(`agent-os-owner-backup.js ${operation} `), section);
+    }
     for (const { key } of definitions) assert.ok(guide.includes(key), `undocumented deployment flag: ${key}`);
 });
 

@@ -9,6 +9,7 @@ const { spawn, execFileSync } = require("child_process");
 const { once } = require("events");
 const { waitFor } = require("../helpers/wait-for");
 const { restoreFixture } = require("./fixtures/packed-portability");
+const { checkPackedOwnerState } = require("./fixtures/packed-owner-state");
 const distribution = path.resolve(process.argv[2] || path.join(__dirname, "../.."));
 const cli = path.join(distribution, "bin/agent.js");
 const linkedCli = process.argv[3] && path.resolve(process.argv[3]);
@@ -52,6 +53,7 @@ async function main() {
             const version = execFileSync(linkedCli, ["--version"], { cwd: workspace, env, timeout: 10000, encoding: "utf8" });
             assert.equal(version.trim(), pkg.version);
         }
+        checkPackedOwnerState({ distribution, root, cwd: workspace, env });
         const before = catalog("doctor");
         assert.equal(before.worker, "one-shot-manifest-validation");
         assert.equal(before.catalog.entries, 0);

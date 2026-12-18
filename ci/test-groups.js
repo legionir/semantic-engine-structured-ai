@@ -43,6 +43,7 @@ const GROUPS = [
             "test/agent-os/portable-package.test.js",
             "test/agent-os/creator-portability.test.js",
             "test/agent-os/project-settings-backup.test.js",
+            "test/agent-os/owner-state-backup.test.js",
             "test/agent-os/headless.test.js",
             "test/agent-os/notes-api.test.js",
             "test/agent-os/memory-api.test.js",
