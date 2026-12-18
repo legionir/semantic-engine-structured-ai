@@ -3,14 +3,41 @@ import { summarizeOpenAPI } from "./openapi-summary.mjs";
 
 const paths = Object.freeze(["openapi.json", "docs/openapi.json"]);
 
+function parametersAndResponses(li, details) {
+    if (!details) return;
+    const panel = element(li, "details");
+    panel.className = "os-project-operation-details";
+    element(panel, "summary", "Parameters and responses");
+    if (details.parameters.length) {
+        element(panel, "h5", "Inline parameters");
+        const list = element(panel, "ul");
+        for (const item of details.parameters) {
+            const row = element(list, "li");
+            element(row, "code", item.name);
+            row.append(` · ${item.in}${item.required ? " · required" : ""}`);
+        }
+    }
+    if (details.responses.length) {
+        element(panel, "h5", "Declared responses");
+        const list = element(panel, "ul");
+        for (const item of details.responses) {
+            const row = element(list, "li");
+            element(row, "code", item.code);
+            if (item.referenced) row.append(" · referenced definition not opened");
+        }
+    }
+    if (details.limited) element(panel, "p", "Some entries were not shown. Referenced, invalid or excess entries are omitted.");
+}
+
 function operationsPane(container, entries) {
     projectReportList(container, entries, {
         label: "Filter methods and paths", placeholder: "Example: GET /items", noun: "operations", countLabel: "inline operations",
         empty: "No matching operations in this saved reference.", match: ({ method, path, title }) => `${method} ${path} ${title}`,
-        render(li, { method, path, title, deprecated }) {
+        render(li, { method, path, title, deprecated, details }) {
             element(li, "code", `${method} ${path}`).className = "os-project-api-operation";
             if (title) element(li, "span", title);
             if (deprecated) element(li, "span", "Deprecated");
+            parametersAndResponses(li, details);
         }
     });
 }

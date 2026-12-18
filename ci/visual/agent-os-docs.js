@@ -28,7 +28,10 @@ const archived = '<testsuite name="Other project" tests="1" skipped="1"><testcas
 function reference(otherProject = false) {
     const inline = otherProject ? { "/calendar": { get: { summary: "Read calendar" } } } : {
         "/records": { get: { summary: "List project records" }, post: { summary: "Add a record" } },
-        "/records/{id}": { get: { summary: "Read a record" }, delete: { summary: "Legacy removal", deprecated: true } },
+        "/records/{id}": { parameters: [{ in: "path", name: "id", required: true }],
+            get: { summary: "Read a record", parameters: [{ in: "query", name: "format", example: "withheld fixture parameter value" }, { $ref: "https://fixture.invalid/parameter" }],
+                responses: { 200: { description: "withheld fixture response description" }, 404: { $ref: "https://fixture.invalid/response" } } },
+            delete: { summary: "Legacy removal", deprecated: true } },
         "/reference": { $ref: "https://fixture.invalid/not-opened.json" },
         ...Object.fromEntries(Array.from({ length: 26 }, (_, index) => [`/z-example-${index}`, { head: { summary: "Synthetic example" } }]))
     };
@@ -179,8 +182,17 @@ async function checkReference(page, size, out, requests) {
     await page.type(`${api} input`, "/records");
     assert.deepEqual(await operationList(), ["GET /records", "POST /records", "GET /records/{id}", "DELETE /records/{id}"]);
     assert.equal(requests.length, before + 1, "paging and filtering operate locally");
+    const detail = `${api} .os-project-api-operations > li:nth-child(3) .os-project-operation-details`;
+    await page.click(`${detail} summary`);
+    const inline = await page.$eval(detail, node => node.innerText);
+    assert.match(inline, /id · path · required/);
+    assert.match(inline, /format · query/);
+    assert.match(inline, /404 · referenced definition not opened/);
+    assert.match(inline, /Some entries were not shown/);
+    assert.doesNotMatch(inline, /withheld fixture|fixture\.invalid/);
+    assert.equal(requests.length, before + 1, "expanding operation details makes no request");
     if (out) {
-        await page.$eval(api, element => element.scrollIntoView({ block: "center" }));
+        await page.$eval(detail, element => element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }));
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await page.screenshot({ path: path.join(out, `agent-os-project-api-${size}.png`) });
     }

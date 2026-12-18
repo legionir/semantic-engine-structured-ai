@@ -48,3 +48,35 @@ test("operation counts, input limits and label clipping are bounded", async () =
     const beyondPaths = Object.fromEntries(Array.from({ length: 401 }, (_, n) => [`/sample-${n}`, {}]));
     assert.throws(() => summarizeOpenAPI(encode(spec(beyondPaths))), { code: "OPENAPI_INVALID" });
 });
+
+
+test("operation details project only supported inline parameters and response codes", async () => {
+    const { summarizeOpenAPI } = await parser;
+    const input = spec({ "/items/{id}": {
+        parameters: [{ in: "path", name: "id", required: true }, { in: "query", name: "format", required: false, example: "test secret" },
+            { $ref: "https://fixture.invalid/parameter" }],
+        get: { parameters: [{ in: "query", name: "format", required: true, schema: { default: "private default" } },
+            { in: "header", name: "X-Sample" }, { in: "other", name: "not a location" }, { in: "query", name: "hidden\nlabel" }],
+        responses: { 200: { description: "withheld output", content: { "text/plain": { example: "fixture value" } } },
+            "2XX": { $ref: "https://fixture.invalid/success" }, default: { description: "Fallback" }, "200\n": {}, "6XX": {}, "x-note": {} },
+        servers: [{ url: "https://fixture.invalid/server" }], security: [{ fixture: [] }] },
+        head: { parameters: [{ in: "query", name: "format", required: false }], responses: { 204: {} } }
+    } });
+    const [get, head] = summarizeOpenAPI(encode(input)).operations;
+    assert.deepEqual(get.details, { parameters: [{ in: "path", name: "id", required: true }, { in: "query", name: "format", required: true },
+        { in: "header", name: "X-Sample", required: false }], responses: [{ code: "200", referenced: false }, { code: "2XX", referenced: true },
+        { code: "default", referenced: false }], limited: true });
+    assert.equal(head.details.parameters.find(item => item.name === "format").required, false);
+    assert.deepEqual(head.details.responses, [{ code: "204", referenced: false }]);
+    assert.doesNotMatch(JSON.stringify([get, head]), /fixture\.invalid|private default|test secret|withheld output|fixture value|not a location/);
+});
+
+test("inline operation details are bounded independently of the relative path list", async () => {
+    const { summarizeOpenAPI } = await parser;
+    const many = spec({ "/range": { get: { parameters: Array.from({ length: 70 }, (_, i) => ({ in: "query", name: `p${i}` })),
+        responses: Object.fromEntries(Array.from({ length: 31 }, (_, i) => [200 + i, {}])) } } });
+    const [operation] = summarizeOpenAPI(encode(many)).operations;
+    assert.equal(operation.details.parameters.length, 20);
+    assert.equal(operation.details.responses.length, 20);
+    assert.equal(operation.details.limited, true);
+});

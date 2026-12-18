@@ -80,6 +80,9 @@
 .os-project-api-operations li { margin-block: var(--sp-1); }
 .os-project-api-operations li > span { display: block; }
 .os-project-api-operation { font-weight: 600; }
+.os-project-operation-details { margin-block: var(--sp-1) var(--sp-2); overflow-wrap: anywhere; }
+.os-project-operation-details h5 { margin-block: var(--sp-2) var(--sp-1); font-size: var(--fs-sm); }
+.os-project-operation-details ul { padding-inline-start: var(--sp-4); margin-block: 0; }
 .os-project-api-pages:not([hidden]) { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .os-project-worker-validation li { overflow-wrap: anywhere; white-space: pre-line; margin-block: var(--sp-1); }
 .os-project-jobs li { overflow-wrap: anywhere; }
