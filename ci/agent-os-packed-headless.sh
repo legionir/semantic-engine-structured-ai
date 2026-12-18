@@ -19,11 +19,13 @@ if [[ $# -eq 1 ]]; then
         printf '%s\n' 'The private candidate requires a clean checkout.' >&2
         exit 1
     fi
-    package_root=$(node ci/agent-os-pack-candidate.js "$source_root" "$fixture")
+    # mktemp already created a private outer directory. Keep tracked modes
+    # inside it regardless of the operator's inherited umask.
+    package_root=$(umask 022; node ci/agent-os-pack-candidate.js "$source_root" "$fixture")
     review=--verify-private-candidate
 fi
 cmp "$source_root/package.json" "$package_root/package.json"
-(cd "$package_root" && npm pack . --offline --ignore-scripts --pack-destination "$fixture/archive" --json) > "$fixture/manifest.json"
+(umask 022; cd "$package_root" && npm pack . --offline --ignore-scripts --pack-destination "$fixture/archive" --json) > "$fixture/manifest.json"
 if ! node ci/agent-os-pack-review.js "$fixture/manifest.json" "$review" > "$fixture/pack-review.json"; then
     cat "$fixture/pack-review.json"
     exit 1
