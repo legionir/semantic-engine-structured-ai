@@ -131,6 +131,9 @@ module.exports = async function liveConfigurationCases(ctx) {
             // oversized private snapshots and unbounded retry/lease histories.
             // Private creator assertion/review protocol and store ceilings.
             ["agent/os/CreatorDraftStore.js", ["MAX_DRAFTS", "MAX_BYTES"]],
+            // Private fixture envelope, checkpoint size and assertion lifetime.
+            // These bound trust evidence, not user-adjustable run tuning.
+            ["agent/os/CreatorAssignmentSnapshot.js", ["MAX_BYTES", "CHECKPOINT_MAX_BYTES", "MAX_FIXTURE_LIFETIME"]],
             ["agent/os/CreatorIdentity.js", ["MAX_TTL"]],
             ["agent/os/CreatorReviews.js", ["TTL_MS", "MAX_PENDING", "PER_OWNER"]],
             ["agent/os/MemorySummary.js", ["SIZE_LIMIT"]],
@@ -140,6 +143,7 @@ module.exports = async function liveConfigurationCases(ctx) {
             // Fixed format/read envelopes, not project runtime tuning.
             ["agent/os/ProjectSettingsBackup.js", ["MAX_PROFILE", "MAX_PAYLOAD"]],
             ["agent/os/WidgetMigrationPlan.js", ["MAX_ENTRIES", "WIDGET_LIMIT"]],
+            ["agent/os/WidgetReviewedCopy.js", ["MAX_SELECTED", "MAX_BYTES"]],
             // The fixed validation child has a maximum lifetime and a
             // heartbeat shorter than its fenced lease. Queue background
             // checks have a floor and ceilings when notifications are lost.
@@ -160,6 +164,9 @@ module.exports = async function liveConfigurationCases(ctx) {
             ["web/public/desktop/file-download.js", ["DOWNLOAD_LIMIT"]],
             ["web/public/desktop/sdk.js", ["SDK_VERSION", "MAX_NOTE_BYTES"]],
             ["web/server/console/archive-extract.js", ["MAX_ARCHIVE_METADATA_BYTES", "MAX_TAR_RECORD_BYTES"]],
+            // Fixed request ceilings for the bounded file search and reviewed copy.
+            ["web/server/console/file-name-search.js", ["NAME_LIMIT", "MATCH_LIMIT"]],
+            ["web/server/console/reviewed-file-copy.js", ["COPY_LIMIT"]],
             ["web/server/console/project-jobs.js", ["MAX_TRACKED", "MAX_PENDING_ADMISSIONS"]]
         ]);
         const problems = [];

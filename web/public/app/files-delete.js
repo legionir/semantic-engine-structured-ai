@@ -5,7 +5,7 @@ function affects(path, file) {
 }
 
 // Capture what the menu was opened on, not the visible project at confirmation time.
-export function projectDelete(entry, ui, { confirm = confirmDialog, send = apiRequest } = {}) {
+export function projectDelete(entry, ui, { confirm: confirmDeletion = confirmDialog, send = apiRequest } = {}) {
     const target = ui.files();
     const { projectId, listing } = target;
     const { path, type, mtime_ms: stamp, deletionRevision } = entry;
@@ -21,7 +21,7 @@ export function projectDelete(entry, ui, { confirm = confirmDialog, send = apiRe
         const name = ui.projectName(projectId);
         const item = type === "directory" ? `folder ${path} and everything inside it` : `file ${path}`;
         const project = projectId ? `project ${name ? `${name} (${projectId})` : projectId}` : "the default workspace";
-        const approved = await confirm(`Permanently delete ${item} from ${project}?\nConsole deletion does not move files to Trash.`, {
+        const approved = await confirmDeletion(`Permanently delete ${item} from ${project}?\nConsole deletion does not move files to Trash.`, {
             title: "Delete from Console Files", confirmLabel: "Permanently delete", confirmClass: "danger", failClosed: true
         });
         if (!approved || !current()) return false;

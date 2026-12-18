@@ -1,4 +1,5 @@
 import { html, mountInModal } from "./dom.js";
+import { openDialog } from "./dialog.js";
 import { touch } from "./store.js";
 import { apiRequest } from "./operator-api.js";
 import { ChangesBody, createChangesState } from "./changes-view.js";
@@ -93,7 +94,7 @@ export function openProjectChangesPreview(projectId) {
     }
 
     let dispose = () => {};
-    const handle = Modal.open({ title: "Project task changes", subtitle: "Recorded Git snapshots · Read only", size: "large",
+    const handle = openDialog({ title: "Project task changes", subtitle: "Recorded Git snapshots · Read only", size: "large",
         className: "changes-modal project-changes-preview", onClose() { controller.abort(); dispose(); } });
     dispose = mountInModal(handle, () => html`
         <p class="muted">Project: <code>${projectId}</code></p>
