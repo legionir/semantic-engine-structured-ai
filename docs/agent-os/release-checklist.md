@@ -26,3 +26,5 @@ To test its legacy `agent` install link without public dependency reads, run `ba
 - To remove the preview code itself, switch back to the previously verified build using the existing deployment process. Keep preview data intact and separate; do not point an older runtime at a newer store. If recovery is required, restore to a new private directory, confirm the snapshot before repointing anything, and keep the original until the operator verifies the result.
 
 Before deciding whether a preview build can progress, apply the [defensive security and packaging checklist](security-checklist.md) and the [persistence gate](persistence-gate.md) for any changed store.
+
+To verify the browser File Manager against the audited extraction rather than the checkout, set `AGENT_OS_PACKED_BROWSER_FILES=1` when running `bash ci/agent-os-packed-headless.sh --private-candidate` on Linux with local Chrome and `puppeteer-core`. Set `AGENT_OS_PACKED_BROWSER_SHOTS` to an existing empty screenshot directory to retain the evidence. This explicitly requested gate fails if its browser or audited runtime is unavailable and uses only disposable loopback projects.

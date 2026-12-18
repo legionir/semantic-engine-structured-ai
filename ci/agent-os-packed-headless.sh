@@ -24,6 +24,10 @@ if [[ $# -eq 1 ]]; then
     package_root=$(umask 022; node ci/agent-os-pack-candidate.js "$source_root" "$fixture")
     review=--verify-private-candidate
 fi
+if [[ ${AGENT_OS_PACKED_BROWSER_FILES:-0} == 1 && $review != --verify-private-candidate ]]; then
+    printf '%s\n' 'The browser File Manager check requires --private-candidate.' >&2
+    exit 2
+fi
 cmp "$source_root/package.json" "$package_root/package.json"
 (umask 022; cd "$package_root" && npm pack . --offline --ignore-scripts --pack-destination "$fixture/archive" --json) > "$fixture/manifest.json"
 if ! node ci/agent-os-pack-review.js "$fixture/manifest.json" "$review" > "$fixture/pack-review.json"; then
@@ -46,6 +50,9 @@ if [[ $review == --verify-private-candidate && $(uname -s) == Linux ]]; then
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/creator-installed-backup.test.js" "$extracted"
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/creator-portability.test.js" "$extracted"
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/security-gate.test.js" "$extracted"
+    if [[ ${AGENT_OS_PACKED_BROWSER_FILES:-0} == 1 ]]; then
+        AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/ci/visual/agent-os-packed-files.js" "$extracted"
+    fi
     if [[ $(node -p 'process.versions.node.split(".")[0]') == 22 ]]; then
         AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/ci/agent-os-terminal-smoke.js" "$(git -C "$source_root" rev-parse HEAD)" script "$extracted"
     fi
