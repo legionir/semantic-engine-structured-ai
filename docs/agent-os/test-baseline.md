@@ -58,3 +58,15 @@ This gate is source-bound and local. It does not certify later commits, real pro
 ### Keep the registry fixture offline
 
 The MCP completion route test uses a mock registry on loopback. Its confirmed-install request also refreshes MCP discovery, which may ask npm to start the fixture's intentionally absent package. Run that test with its private empty npm cache and offline child settings intact. The test verifies the saved definition, trust and secret reference without reaching a package registry or executing a cached package. In a loopback-only namespace the prior fixture stalled after OAuth at the registry test, on both merged main and the private candidate. No production downloader, child environment default, or server behavior was changed to fix this test.
+
+### Repeat the current private Desktop browser gate
+
+With Chrome and the optional `puppeteer-core` peer available to Node, run the fixtures against disposable local data:
+
+```sh
+AGENT_ENV_FILE=none bash ci/test-network.sh node ci/visual/agent-os-spot.js EXISTING_SCREENSHOT_DIR
+AGENT_ENV_FILE=none bash ci/test-network.sh node ci/visual/agent-os-file-manager.js
+AGENT_ENV_FILE=none bash ci/test-network.sh node ci/visual/agent-os-package-files.js
+```
+
+The broad fixture expects File Manager and Package Files in the scoped launcher, but their presence does not grant project storage or package install access. It opens built-ins by stable identity. An unsupported card renderer makes the SDK reject the response; the gate checks that no card or window opens and that Retry can recover. The download check verifies the proposed Unicode filename in the UI and exactly one completed local file with the original bytes. Chrome can save a blob under its generic `download` filename even when the proposed name is correct. The gate accepts that exact browser fallback, not arbitrary filenames. These tests do not publish packages or test a production browser host.

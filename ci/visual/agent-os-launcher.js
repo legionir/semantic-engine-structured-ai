@@ -41,20 +41,29 @@ async function checkLauncher(browser, base, store, token, out, limited) {
 
         await page.setRequestInterception(true);
         const incompatible = "Other renderer fixture";
+        let injected = false;
         page.on("request", request => {
             const url = new URL(request.url());
-            if (url.pathname === "/api/agent-os/v1/cards" && url.searchParams.get("q") === incompatible) {
+            if (!injected && url.pathname === "/api/agent-os/v1/cards" && url.searchParams.get("q") === incompatible) {
+                injected = true;
                 return request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ schemaVersion: 1,
-                    nextOffset: null, notesEnabled: true, cards: [{ id: "sample.other-renderer", name: incompatible, status: "installed",
+                    nextOffset: null, notesEnabled: true, cards: [{ id: "sample.other-renderer", name: incompatible, version: "1.0.0", status: "installed",
                         kind: "not-a-desktop-card", body: "This fixture body must not render" }] }) });
             }
             return request.continue();
         });
         await search(page, incompatible);
-        const unsupported = await row(`${incompatible} (incompatible with Desktop)`);
-        assert.equal(await unsupported.evaluate(node => node.disabled), true);
+        await page.waitForFunction(() => document.querySelector("#os-card-status")?.textContent === "Installed cards couldn’t load.");
+        assert.equal(injected, true, "the fixture reaches the current SDK contract");
+        assert.equal(await page.$("#os-cards button"), null, "an unknown renderer never becomes a launch target");
         assert.equal(await page.$(".os-window"), null);
         if (out) await page.screenshot({ path: path.join(out, "agent-os-launcher-incompatible.png"), captureBeyondViewport: false });
+        const retry = await page.waitForFunction(() => [...document.querySelectorAll("#os-catalog button")]
+            .find(button => button.textContent === "Retry loading cards" && !button.hidden && !button.disabled));
+        await retry.asElement().click();
+        await page.waitForFunction(() => document.querySelector("#os-card-status")?.textContent === "No installed cards or widgets match.");
+        await search(page, card.id);
+        await row(card.name);
 
         const scopedPage = await scoped.newPage();
         await scopedPage.goto(`${base}/desktop.html?token=${limited}`, { waitUntil: "load" });

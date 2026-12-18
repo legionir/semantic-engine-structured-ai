@@ -50,7 +50,7 @@ async function checkProjectWorkspace(browser, base, token, out, { limited, ids }
         await page.click(`${calendar} .os-project-settings summary`);
         const logbook = await openProject(page, "Logbook");
         assert.equal(await page.$$(".os-project-workspace").then(nodes => nodes.length), 2);
-        assert.deepEqual(await page.$$eval(`${logbook} summary`, nodes => nodes.map(node => node.textContent)), ["Files preview", "Project agents", "Tasks and tracked Console jobs", "Manifest Worker tasks", "Saved sessions", "Git", "Recent activity", "Project memory summary", "Settings"]);
+        assert.deepEqual(await page.$$eval(`${logbook} summary`, nodes => nodes.map(node => node.textContent)), ["Files preview", "Documentation", "Test results", "API reference", "Project agents", "Tasks and tracked Console jobs", "Manifest Worker tasks", "Saved sessions", "Git", "Recent activity", "Project memory summary", "Settings"]);
         const beforeOpenA = apiRequests.length;
         await page.click(`${logbook} .os-project-agents summary`);
         await page.waitForFunction(selector => document.querySelector(`${selector} .os-project-agents li`)?.textContent === "logbook-fixture", {}, logbook);

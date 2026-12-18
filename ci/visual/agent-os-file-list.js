@@ -174,9 +174,21 @@ async function checkDownload(page, { base, id, limited, name, original, download
         await page.evaluate(scaleText, 1);
         await page.setViewport({ width: 1280, height: 900 });
     }
+    // The optional phone screenshot changes the viewport and can reset focus.
+    // The prepare action moved focus to this link before that, as checked above.
+    await page.focus(link);
+    assert.equal(await page.$eval(link, anchor => anchor === document.activeElement), true);
     await page.keyboard.press("Enter");
-    const downloaded = path.join(downloads, name);
-    await waitFor(() => fs.existsSync(downloaded) && fs.statSync(downloaded).size === original.length, { label: "the original browser download" });
+    // Chrome can replace a non-ASCII blob filename with "download". The
+    // proposed Unicode filename and the exact saved bytes are separate checks.
+    const allowedNames = new Set([name, "download"]);
+    let downloaded;
+    await waitFor(() => {
+        const found = fs.readdirSync(downloads);
+        if (found.length !== 1 || !allowedNames.has(found[0])) return false;
+        downloaded = path.join(downloads, found[0]);
+        return fs.statSync(downloaded).size === original.length;
+    }, { label: "the original browser download" });
     assert.deepEqual(fs.readFileSync(downloaded), original);
     await clickEntry("oversize fixture.bin");
     await waitStatus("4 MiB per file");

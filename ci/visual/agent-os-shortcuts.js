@@ -33,7 +33,7 @@ async function checkShortcuts(browser, base, store, token, out, workspace) {
         await page.goto(`${base}/desktop.html?token=${token}`, { waitUntil: "load" });
         await page.waitForSelector("#os-cards button");
         assert.ok(delayed);
-        await page.click("#os-apps button:nth-child(4)");
+        await page.click('#os-apps [data-built-in="built-in:notifications"]');
         assert.equal(await page.$eval(".os-notice-center select", node => node.disabled), true);
         await delayed.continue();
         await page.waitForFunction(() => !document.querySelector(".os-notice-center select")?.disabled);

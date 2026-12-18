@@ -96,15 +96,15 @@ async function desktop(browser, base, width, height, image) {
     assert.deepEqual(await page.$$eval("#os-projects .os-project-open", nodes => nodes.map(node => node.textContent)), ["Logbook"]);
     assert.deepEqual(await page.$$eval("#os-projects .os-project-pin", nodes => nodes.map(node => node.getAttribute("aria-label"))), ["Pin project Logbook"]);
     assert.equal(new URL(page.url()).searchParams.has("token"), false);
-    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets", "Notifications", "System", "Terminal"]);
+    assert.deepEqual(await page.$$eval("#os-apps button", nodes => nodes.map(node => node.textContent)), ["Getting started", "Console", "Widgets", "Notifications", "System", "Terminal", "File Manager", "Package Files"]);
     await checkScopedNotifications(page, base, ids, image && width >= 700 && path.dirname(image));
-    await page.click("#os-apps button:nth-child(5)");
+    await page.click('#os-apps [data-built-in="built-in:system"]');
     await page.waitForFunction(() => document.querySelector(".os-window.is-active [role='status']")?.textContent.startsWith("Health:"));
     await page.click(".os-system-details summary");
     await page.waitForFunction(() => document.querySelector(".os-system-details [role='status']")?.textContent.includes("admin console session"));
     assert.equal(await page.$(".os-system-details li"), null);
     await page.click('[aria-label="Close System"]');
-    await page.click("#os-apps button:last-child");
+    await page.click('#os-apps [data-built-in="built-in:terminal"]');
     await page.waitForSelector(".os-terminal .terminal-error", { visible: true });
     assert.equal(await page.$eval(".os-terminal .terminal-new", button => button.disabled), true);
     await page.click('[aria-label="Close Terminal"]');
@@ -138,7 +138,7 @@ async function desktop(browser, base, width, height, image) {
     await page.click(".os-project-memory summary");
     await checkScopedActivityShortcut(page, base, ids, limited);
     await page.$eval("#os-search", input => { input.value = ""; input.dispatchEvent(new InputEvent("input", { bubbles: true })); });
-    await page.click("#os-apps button:first-child");
+    await page.click('#os-apps [data-built-in="built-in:welcome"]');
     assert.equal(await page.$$eval(".os-window:not([hidden])", nodes => nodes.length), 2);
     const current = ".os-window.is-active";
     if (width >= 700) {
@@ -165,7 +165,7 @@ async function desktop(browser, base, width, height, image) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.click(`${current} .os-pin-control`);
     assert.ok(await page.$('#os-pins [aria-label="Open pinned Getting started"]'));
-    await page.click("#os-apps button:nth-child(2)");
+    await page.click('#os-apps [data-built-in="built-in:console"]');
     await page.click(`${current} .os-pin-control`);
     await page.click('[aria-label="Close Console"]');
     await page.click("#os-pin-manager summary");
@@ -228,7 +228,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.click("#os-cards button:nth-child(3)"); await page.waitForSelector('[aria-label="Close Service Card"]');
         assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), provider.view.body);
         await page.click('[aria-label="Close Service Card"]');
-        await page.click("#os-apps button:nth-child(5)");
+        await page.click('#os-apps [data-built-in="built-in:system"]');
         await page.click(".os-system-details summary");
         await page.waitForFunction(() => [...document.querySelectorAll(".os-system-details li")].some(row => row.textContent.startsWith("MAX_ITERATIONS:")));
         assert.match(await page.$eval(".os-system-details [role='status']", node => node.textContent), /Current web server process:.* RSS.*Worker metrics are not included/);
@@ -326,7 +326,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             await frame.screenshot({ path: path.join(path.dirname(fileImage), "agent-os-image-detail.png") });
             await page.click('[aria-label="Restore Logbook"]');
         }
-        await page.click("#os-apps button:nth-child(3)");
+        await page.click('#os-apps [data-built-in="built-in:widgets"]');
         await page.waitForFunction(() => document.querySelector(".os-widget-list")?.textContent.includes("Widget text from the existing store"));
         assert.equal(widgetRequests.count, 0);
         const widgetButton = await page.waitForFunction(() => [...document.querySelectorAll(".os-widget-list article")]
@@ -335,7 +335,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.waitForFunction(() => [...document.querySelectorAll(".os-widget-list dd")].some(item => item.textContent === "17"));
         assert.equal(widgetRequests.count, 1);
         await page.click('[aria-label="Close Widgets"]');
-        await page.click("#os-apps button:last-child");
+        await page.click('#os-apps [data-built-in="built-in:notes"]');
         const textarea = ".os-notes textarea:not([disabled])";
         await page.waitForSelector(textarea);
         await page.type(textarea, "Sample note");
@@ -343,7 +343,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.click(".os-note-actions button:first-child");
         await page.waitForFunction(() => document.querySelector(".os-notes [role='status']")?.textContent === "Saved.");
         await page.click('[aria-label="Close Notes"]');
-        await page.click("#os-apps button:last-child");
+        await page.click('#os-apps [data-built-in="built-in:notes"]');
         await page.waitForSelector(textarea);
         assert.equal(await page.$eval(textarea, node => node.value), "Sample note");
         if (noteImage) {
@@ -391,7 +391,7 @@ async function catalogueSearch(browser, base, store, out) {
             current.value = query;
             current.dispatchEvent(new InputEvent("input", { bubbles: true }));
         }, text);
-        await page.click("#os-apps button:nth-child(4)");
+        await page.click('#os-apps [data-built-in="built-in:notifications"]');
         await page.click(".os-package-history summary");
         await page.waitForFunction(() => document.querySelector(".os-package-history li")?.textContent.includes("Installed: zz.search-key"));
         assert.match(await page.$eval(".os-package-history li", node => node.textContent), /Actor: fixture.*Package catalog/);
