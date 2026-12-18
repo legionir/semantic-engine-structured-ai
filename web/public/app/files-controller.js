@@ -339,7 +339,7 @@ const actions = {
 
     /* each file's raw bytes, one at a time (files-upload.js) */
     upload(list) {
-        return uploadFiles(list, { files, changed, confirmed, scoped, join, validName, refresh: () => listDirectory(files().path) });
+        return uploadFiles(list, { files, changed, confirmed, scoped, join, validName, refresh: listDirectory });
     },
 
     async rename(entry) {
@@ -453,14 +453,36 @@ function openFileEditorModal(filePath) {
 }
 
 
+// Open a folder handed off from Desktop only after the existing Files API
+// confirms that exact folder in the current project. Never fall back to root.
+export async function openFolderIn(projectId, folder) {
+    const target = files();
+    const editor = fileIntent;
+    const canOpen = () => projectId === state.currentProjectId && !state.filesModal?.isOpen() && !state.fileEditorModal?.isOpen() &&
+        fileIntent === editor && files() === target && !isDirty(target) && !target.upload?.active;
+    if (!canOpen()) return false;
+    const intent = ++listingRequest;
+    const result = await apiRequest(`/api/files${query({ projectId, path: folder })}`, {
+        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000)
+    });
+    if (!canOpen() || intent !== listingRequest || !result.ok || result.payload?.path !== folder ||
+        !Array.isArray(result.payload.entries)) return false;
+    Object.assign(target, { projectId, path: folder, listing: result.payload, open: null, filter: "",
+        loading: false, fileLoading: false, error: null, notice: "", upload: null, dragging: false });
+    showFiles();
+    return true;
+}
+
 export async function openFiles() {
-
-    if (state.filesModal && state.filesModal.isOpen()) return state.filesModal;
-
-    state.filesModal = null;
+    if (state.filesModal?.isOpen()) return state.filesModal;
     const target = files();
     if (/* Files opens in the visible project, unless a buffer has unsaved changes */ !isDirty(target) && (target.projectId || "") !== (state.currentProjectId || "")) Object.assign(target, { projectId: state.currentProjectId || "", open: null, path: ".", listing: null });
+    const handle = showFiles();
+    await listDirectory(target.path);
+    return handle;
+}
 
+function showFiles() {
     const handle = openWithFooter({
         title: "Files",
         className: "files-modal",
@@ -477,9 +499,6 @@ export async function openFiles() {
     });
 
     state.filesModal = handle;
-
-    await listDirectory(target.path);
-
     return handle;
 }
 

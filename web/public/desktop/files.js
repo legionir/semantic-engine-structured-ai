@@ -21,8 +21,9 @@ export function projectFiles(parent, projectId) {
     create(details, "summary", "Files preview");
     const status = create(details, "p", "Open to browse files for this project.");
     status.setAttribute("role", "status");
-    const fullFiles = create(details, "a", "Open full Files manager in Console");
-    fullFiles.href = `/console?${new URLSearchParams({ project: projectId, open: "files" })}`;
+    const fullFiles = create(details, "a", "Open this folder in Console Files");
+    fullFiles.target = "_blank";
+    fullFiles.rel = "noopener";
     fullFiles.hidden = true;
     const filter = create(details, "input");
     filter.type = "search";
@@ -130,6 +131,7 @@ export function projectFiles(parent, projectId) {
             if (typeof listing.path !== "string" || !Array.isArray(listing.entries)) throw new Error("Unavailable");
             current = listing;
             requestedFolder = listing.path;
+            fullFiles.href = `/console?${new URLSearchParams({ project: projectId, open: "project-folder", folder: listing.path })}`;
             fullFiles.hidden = false;
             draw();
             if (moveFocus) filter.focus();

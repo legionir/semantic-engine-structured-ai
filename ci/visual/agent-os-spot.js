@@ -301,7 +301,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             const zoom = await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} button`)].find(button => button.textContent === "Zoom image"), {}, files);
             await zoom.asElement().click();
             assert.equal(await page.$eval(`${files} img`, image => image.style.width), "264px");
-            assert.equal(await page.$eval(`${files} a`, link => link.getAttribute("href")), `/console?project=${id}&open=files`);
+            assert.equal(await page.$eval(`${files} a`, link => link.getAttribute("href")), `/console?project=${id}&open=project-folder&folder=preview-fixture`);
             checked.push(id);
         }
         assert.deepEqual(checked, [ids[1], ids[0]]);

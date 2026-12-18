@@ -282,7 +282,7 @@ function Browser({ files, actions }) {
 /* the Files dialog's footer: what makes or brings in a file, and Refresh */
 export function FilesFooter({ files, actions }) {
 
-    const busy = Boolean(files.upload?.active);
+    const busy = Boolean(files.upload?.active || files.loading || !files.listing);
 
     return html`<div class="files-toolbar">
         <button type="button" class="ghost" title="New file" onClick=${() => actions.create("file")}>+ File</button>

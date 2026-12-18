@@ -10,6 +10,7 @@
 |   /console?open=terminal      the terminal
 |   /console?open=files         the authenticated file manager
 |   /console?open=project-text  a small text file in a named project
+|   /console?open=project-folder a verified folder in a named project
 |   /console?open=llm-settings  the LLM settings (Home's "Connect a model")
 |
 | Each does what the console's own button does. The parameter is removed
@@ -43,12 +44,34 @@ async function openLinkedText(params) {
     notify("Couldn’t open the requested text file in this project.");
 }
 
+function folderTarget(params) {
+    if (["open", "project", "folder"].some(key => params.getAll(key).length !== 1)) return null;
+    const projectId = params.get("project");
+    const folder = params.get("folder");
+    if (!/^[a-z0-9][a-z0-9._-]{0,127}$/i.test(projectId) || !folder || folder.length > 1024 ||
+        /[\\\x00-\x1f\x7f]/.test(folder) || (folder !== "." && folder.split("/").some(part => !part || part === "." || part === ".."))) return null;
+    return { projectId, folder };
+}
+
+async function openLinkedFolder(params) {
+    const target = folderTarget(params);
+    try {
+        if (target) {
+            const { openFolderIn } = await import("./files-controller.js");
+            if (await openFolderIn(target.projectId, target.folder)) return;
+        }
+    } catch { /* the generic message does not echo a project path */ }
+    const { notify } = await import("../ui/notify.js");
+    notify("Couldn’t open the requested folder in this project. No other folder was opened.");
+}
+
 export const DEEP_LINKS = Object.freeze({
     "new-task": () => el("task")?.focus(),
     "new-project": () => el("newProjectButton")?.click(),
     terminal: () => el("terminalButton")?.click(),
     files: () => el("filesButton")?.click(),
     "project-text": params => { void openLinkedText(params); },
+    "project-folder": params => { void openLinkedFolder(params); },
     "llm-settings": () => el("llmSettingsButton")?.click()
 });
 
@@ -72,6 +95,7 @@ export function applyDeepLink(location = globalThis.location, history = globalTh
     const original = new URLSearchParams(params);
     params.delete("open");
     if (name === "project-text") params.delete("file");
+    if (name === "project-folder") params.delete("folder");
     const rest = params.toString();
 
     try {
