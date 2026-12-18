@@ -1,4 +1,5 @@
 import { apiFetch } from "../app/auth-transport.js";
+import { fileDownload } from "./file-download.js";
 import { IMAGE_LIMIT, imagePreview } from "./image.js";
 import { AUDIO_LIMIT, audioPreview } from "./audio.js";
 import { VIDEO_LIMIT, videoPreview } from "./video.js";
@@ -45,6 +46,9 @@ export function projectFiles(parent, projectId) {
     preview.tabIndex = -1;
     preview.setAttribute("role", "region");
     preview.setAttribute("aria-label", "File preview");
+    const body = create(preview, "div");
+    const downloads = create(preview, "div");
+    downloads.className = "os-file-download";
     const entries = create(details, "ul");
     let current = null;
     let requestedFolder = ".";
@@ -66,7 +70,8 @@ export function projectFiles(parent, projectId) {
         lookup?.abort();
         clearMedia();
         preview.hidden = true;
-        preview.replaceChildren();
+        body.replaceChildren();
+        downloads.replaceChildren();
     }
 
     async function get(endpoint, path, signal) {
@@ -143,7 +148,7 @@ export function projectFiles(parent, projectId) {
 
     function showPreview() {
         preview.scrollIntoView({ block: "nearest" });
-        preview.focus({ preventScroll: true });
+        if (!preview.contains(document.activeElement)) preview.focus({ preventScroll: true });
     }
 
     async function file(row) {
@@ -151,10 +156,11 @@ export function projectFiles(parent, projectId) {
         const request = operation;
         lookup = new AbortController();
         preview.hidden = false;
+        fileDownload(downloads, projectId, row, lookup.signal);
         const avType = /\.wav$/i.test(row.name) ? audioType : /\.webm$/i.test(row.name) ? videoType : null;
         if (avType) {
             if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > avType.limit) {
-                preview.textContent = `${avType.name} preview accepts supported ${avType.label} files up to ${avType.limit / 1024 ** 2} MiB.`;
+                body.textContent = `${avType.name} preview accepts supported ${avType.label} files up to ${avType.limit / 1024 ** 2} MiB.`;
                 showPreview();
                 return;
             }
@@ -163,7 +169,7 @@ export function projectFiles(parent, projectId) {
         }
         if (/\.(png|jpe?g)$/i.test(row.name)) {
             if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > IMAGE_LIMIT) {
-                preview.textContent = "This view accepts images between 1 byte and 1 MiB.";
+                body.textContent = "This view accepts images between 1 byte and 1 MiB.";
                 showPreview();
                 return;
             }
@@ -171,49 +177,49 @@ export function projectFiles(parent, projectId) {
             return;
         }
         if (!/\.(txt|md|json|csv|log)$/i.test(row.name) || !Number.isSafeInteger(row.size) || row.size > 256 * 1024) {
-            preview.textContent = "Use the console to open this file type or size.";
+            body.textContent = "This file type or size has no preview here.";
             showPreview();
             return;
         }
-        preview.textContent = "Loading text preview…";
+        body.textContent = "Loading text preview…";
         try {
             const data = await get("/api/files/content", row.path, lookup.signal);
             if (request !== operation) return;
-            preview.replaceChildren();
-            const output = create(preview, "pre");
+            body.replaceChildren();
+            const output = create(body, "pre");
             output.textContent = typeof data.content === "string"
                 ? `${data.content.slice(0, 24000)}${data.content.length > 24000 ? "\n[Preview clipped]" : ""}`
-                : data.unsupported_encoding ? "This file is not valid UTF-8. Use the Console Files manager to download the original." : "This file does not have a text preview here.";
+                : data.unsupported_encoding ? "This file is not valid UTF-8. Download the original bytes or open the Console Files manager." : "This file does not have a text preview here.";
             if (typeof data.content === "string" && data.path === row.path && !data.binary && !data.too_large) {
-                const editor = create(preview, "a", "Open this file in the Console editor");
+                const editor = create(body, "a", "Open this file in the Console editor");
                 editor.href = `/console?${new URLSearchParams({ project: projectId, open: "project-text", file: row.path })}`;
                 editor.target = "_blank";
                 editor.rel = "noopener";
             }
             showPreview();
         } catch {
-            if (request === operation) { preview.textContent = "Text preview unavailable."; showPreview(); }
+            if (request === operation) { body.textContent = "Text preview unavailable."; showPreview(); }
         }
     }
 
     async function picture(row, request, signal) {
-        preview.textContent = "Loading image preview…";
+        body.textContent = "Loading image preview…";
         try {
             const data = await imagePreview(projectId, row, signal);
             if (request !== operation) return;
             if (!data) throw new Error("Unsupported image");
-            preview.replaceChildren();
-            const label = create(preview, "p", `${row.name} · ${data.width} × ${data.height}`);
+            body.replaceChildren();
+            const label = create(body, "p", `${row.name} · ${data.width} × ${data.height}`);
             label.className = "os-image-info";
-            const size = create(preview, "button", "Zoom image");
+            const size = create(body, "button", "Zoom image");
             size.type = "button";
-            const well = create(preview, "div");
+            const well = create(body, "div");
             well.className = "os-image-well";
             const picture = create(well, "img");
             picture.alt = row.name;
             picture.addEventListener("load", () => { if (request === operation) showPreview(); }, { once: true });
             picture.addEventListener("error", () => {
-                if (request === operation) { preview.textContent = "This image could not be decoded."; showPreview(); }
+                if (request === operation) { body.textContent = "This image could not be decoded."; showPreview(); }
             }, { once: true });
             picture.src = data.src;
             size.onclick = () => {
@@ -223,22 +229,22 @@ export function projectFiles(parent, projectId) {
             };
         } catch {
             if (request === operation) {
-                preview.textContent = "Image unavailable. This view accepts small, non-animated PNG and JPEG files.";
+                body.textContent = "Image unavailable. This view accepts small, non-animated PNG and JPEG files.";
                 showPreview();
             }
         }
     }
 
     async function media(row, request, signal, format) {
-        preview.textContent = `Loading ${format.tag} preview…`;
+        body.textContent = `Loading ${format.tag} preview…`;
         try {
             const data = await format.fetch(projectId, row, signal);
             if (request !== operation) return;
             if (!data) throw new Error("Unsupported media");
-            preview.replaceChildren();
-            const label = create(preview, "p", `${row.name} · ${format.label}`);
+            body.replaceChildren();
+            const label = create(body, "p", `${row.name} · ${format.label}`);
             if (format.tag === "audio") label.textContent += ` · ${data.seconds.toFixed(1)} s`;
-            const player = create(preview, format.tag);
+            const player = create(body, format.tag);
             player.controls = true;
             player.preload = "metadata";
             player.setAttribute("aria-label", `${format.name} preview for ${row.name}`);
@@ -267,7 +273,7 @@ export function projectFiles(parent, projectId) {
             function fail(message) {
                 if (request === operation && activeMedia?.player === player) {
                     clearMedia();
-                    preview.textContent = message;
+                    body.textContent = message;
                     showPreview();
                 }
             }
@@ -278,7 +284,7 @@ export function projectFiles(parent, projectId) {
             showPreview();
         } catch {
             if (request === operation) {
-                preview.textContent = `${format.name} unavailable. This view accepts ${format.fileHint}.`;
+                body.textContent = `${format.name} unavailable. This view accepts ${format.fileHint}.`;
                 showPreview();
             }
         }

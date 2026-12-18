@@ -10,6 +10,10 @@ export async function fileBytes(projectId, file, limit, cancel) {
         signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout
     });
     if (!response.ok || !response.body) throw new Error("File unavailable");
+    if (response.headers.get("content-type") !== "application/octet-stream") {
+        await response.body.cancel();
+        throw new Error("Unexpected file response");
+    }
     const length = response.headers.get("content-length");
     if (length !== null && (!/^\d+$/.test(length) || Number(length) > limit)) {
         await response.body.cancel();
