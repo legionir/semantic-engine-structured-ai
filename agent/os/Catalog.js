@@ -5,6 +5,9 @@ const { ContractError, validate, packageEvent } = require("./Contracts");
 const { manifestKey, read, transaction } = require("./PlatformStore");
 const { isProducer, isConsumer, makeGrant, checkCapability, result, staticRole } = require("./CapabilityService");
 const { SERVICE_READ } = require("./CapabilityCatalog");
+const { opaqueId } = require("./DomainSchemas");
+const { activeLifecycleId, isLifecycleEvent, removalName } = require("./EventCatalog");
+const validEventId = new RegExp(opaqueId.pattern);
 
 function compare(a, b) {
     const aa = a.split(".").map(Number);
@@ -52,10 +55,33 @@ function rollback(root, input, meta) {
     });
 }
 
-function remove(root, input, meta) {
+// Reconcile a lost removal result only against the exact installation's
+// audited history. An identical manifest can be installed again later.
+function checkRemoval(state, key, active, manifest, expected) {
+    let latest, before;
+    for (let i = state.events.length - 1; i >= 0; i--) {
+        const event = state.events[i];
+        if (!isLifecycleEvent(event) || manifestKey({ id: event.payload.packageId, scope: event.scope }) !== key) continue;
+        if (latest) { before = event; break; }
+        latest = event;
+    }
+    if (active) {
+        if (activeLifecycleId(latest, active.version) === expected && isDeepStrictEqual(active, manifest)) return;
+    } else if (latest?.name === removalName && latest.payload.version === manifest.version && activeLifecycleId(before, manifest.version) === expected) {
+        return;
+    }
+    throw new ContractError("OS_PACKAGE_CONFLICT", "The exact catalog lifecycle changed or cannot be verified. Recheck the installation before removing it.");
+}
+
+function remove(root, input, meta, { expectedLifecycle } = {}) {
     const manifest = validate("manifest", input);
+    if (expectedLifecycle !== undefined && (typeof expectedLifecycle !== "string" || !validEventId.test(expectedLifecycle))) {
+        throw new ContractError("OS_PACKAGE_REVISION_INVALID", "Use the lifecycle event ID from the exact catalog entry.");
+    }
+    const key = manifestKey(manifest);
     return transaction(root, state => {
-        const index = state.packages.findIndex(item => manifestKey(item.active) === manifestKey(manifest));
+        const index = state.packages.findIndex(item => manifestKey(item.active) === key);
+        if (expectedLifecycle !== undefined) checkRemoval(state, key, state.packages[index]?.active, manifest, expectedLifecycle);
         if (index < 0) return false;
         if (state.packages[index].active.version !== manifest.version) throw new ContractError("OS_PACKAGE_CONFLICT", "The expected version changed.");
         const [row] = state.packages.splice(index, 1);

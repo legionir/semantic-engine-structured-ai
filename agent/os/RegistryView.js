@@ -1,7 +1,7 @@
 "use strict";
 
 const { read, manifestKey } = require("./PlatformStore");
-const { serviceCheckName } = require("./EventCatalog");
+const { activeLifecycleId, isLifecycleEvent, serviceCheckName } = require("./EventCatalog");
 const { ContractError } = require("./Contracts");
 
 const scopes = ["system", "user", "project"];
@@ -34,10 +34,13 @@ function registry(root, options) {
     });
     const rows = matching.slice(offset, offset + limit);
     const histories = new Map(rows.map(row => [manifestKey(row.active), { events: [], truncated: false }]));
+    const revisions = new Map();
     for (let i = events.length - 1; i >= 0; i--) {
         const event = events[i];
-        const history = histories.get(manifestKey({ id: event.payload.packageId, scope: event.scope }));
+        const key = manifestKey({ id: event.payload.packageId, scope: event.scope });
+        const history = histories.get(key);
         if (!history) continue;
+        if (!revisions.has(key) && isLifecycleEvent(event)) revisions.set(key, event);
         if (history.events.length >= historyLimit) { history.truncated = true; continue; }
         const { version, policyVersion, capability, decision, reason } = event.payload;
         history.events.push({ id: event.id, name: event.name, at: event.at, version,
@@ -47,7 +50,8 @@ function registry(root, options) {
         schemaVersion: 1, storage: "catalog.json", total: matching.length,
         packages: rows.map(({ active, previous, enabled }) => ({ id: active.id, name: active.name, type: active.type,
             scope: active.scope, version: active.version, previousVersion: previous?.version ?? null,
-            status: enabled === false ? "disabled" : "installed", history: histories.get(manifestKey(active)) })),
+            status: enabled === false ? "disabled" : "installed", lifecycleEventId: activeLifecycleId(revisions.get(manifestKey(active)), active.version),
+            history: histories.get(manifestKey(active)) })),
         nextOffset: offset + rows.length < matching.length ? offset + rows.length : null
     };
 }

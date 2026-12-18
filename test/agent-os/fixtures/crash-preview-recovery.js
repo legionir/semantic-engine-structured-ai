@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const backup = require("../../../agent/os/Backup");
 const ownerBackup = require("../../../agent/os/OwnerLayoutBackup");
+const catalog = require("../../../agent/os/Catalog");
 const { stores, serviceUpgrade } = require("./recovery-scenarios");
 const [, , mode, root, boundary, backupPath] = process.argv;
 
@@ -38,9 +39,10 @@ if (mode === "restore-commit") {
 } else {
     const original = fs.renameSync.bind(fs);
     const serviceMode = mode === "service-update" || mode === "service-rollback";
+    const installMode = mode === "static-install" || mode === "guarded-remove";
     const matches = to => mode === "restore" ? path.basename(to) === "tasks.json" &&
         path.dirname(path.dirname(to)) === root && path.basename(path.dirname(to)).startsWith("agent-os-restored-") :
-        to === path.join(root, serviceMode ? stores.catalog.file : stores[mode].file);
+        to === path.join(root, (serviceMode || installMode) ? stores.catalog.file : stores[mode].file);
     fs.renameSync = (from, to) => {
         if (!matches(to)) return original(from, to);
         if (boundary === "after") original(from, to);
@@ -48,5 +50,10 @@ if (mode === "restore-commit") {
     };
     if (mode === "restore") backup.restoreBackup(root, backupPath);
     else if (serviceMode) serviceUpgrade.act(root, mode === "service-rollback");
+    else if (installMode) {
+        const meta = { actor: "local-fixture", correlationId: "install-transaction" };
+        if (mode === "static-install") catalog.register(root, serviceUpgrade.provider, meta);
+        else catalog.remove(root, serviceUpgrade.provider, meta, { expectedLifecycle: backupPath });
+    }
     else stores[mode].update(root, boundary);
 }

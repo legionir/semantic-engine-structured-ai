@@ -98,6 +98,61 @@ test("persistent scope, idempotence, update, rollback, removal and audited state
     assert.deepEqual(store.read(root).events.map(event => event.name), ["registered", "registered", "updated", "rolled-back", "removed"].map(name => `os.package.${name}.v1`));
 }));
 
+test("offline guarded removal cannot remove a reinstalled identical version or a sibling scope", () => scratch(root => {
+    const { registry } = require("../../agent/os/RegistryView");
+    const sibling = { ...provider, scope: { kind: "project", id: "fixture-project" } };
+    const file = path.join(root, "provider.json");
+    const input = manifest => fs.writeFileSync(file, JSON.stringify(manifest));
+    const source = path.join(root, "catalog.json");
+    const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
+    const run = revision => spawnSync(process.execPath, [cli, root, "remove", file, "--expect-lifecycle", revision], { encoding: "utf8", timeout: 8000 });
+    const current = () => registry(root, { q: provider.id, scope: "system" }).packages[0]?.lifecycleEventId;
+    catalog.register(root, provider, meta);
+    catalog.register(root, consumer, meta);
+    catalog.register(root, sibling, meta);
+    catalog.serviceAccess(root, consumer, true, meta);
+    const first = current();
+    const siblingId = registry(root, { q: sibling.id, scope: "project", scopeId: sibling.scope.id }).packages[0].lifecycleEventId;
+    assert.notEqual(siblingId, first);
+    input(provider);
+    const sourceBefore = fs.readFileSync(source);
+    assert.match(run(siblingId).stderr, /OS_PACKAGE_CONFLICT/);
+    assert.match(run("not valid").stderr, /OS_PACKAGE_REVISION_INVALID/);
+    input({ ...provider, name: "Different manifest data" });
+    assert.match(run(first).stderr, /OS_PACKAGE_CONFLICT/);
+    assert.deepEqual(fs.readFileSync(source), sourceBefore);
+    input(provider);
+    catalog.setEnabled(root, provider, false, meta);
+    catalog.setEnabled(root, provider, true, meta);
+    assert.match(run(first).stderr, /OS_PACKAGE_CONFLICT/);
+    const next = current();
+    assert.equal(JSON.parse(run(next).stdout).result, true);
+    const removed = fs.readFileSync(source);
+    assert.equal(JSON.parse(run(next).stdout).result, false);
+    assert.deepEqual(fs.readFileSync(source), removed);
+    catalog.register(root, provider, meta);
+    const reinstalled = fs.readFileSync(source);
+    assert.notEqual(current(), next);
+    assert.match(run(next).stderr, /OS_PACKAGE_CONFLICT/);
+    assert.deepEqual(fs.readFileSync(source), reinstalled);
+    assert.deepEqual(catalog.list(root).find(row => row.scope.kind === "project"), sibling);
+    assert.equal(catalog.status(root).find(row => row.id === consumer.id).serviceGrant, null);
+    assert.equal(store.read(root).events.filter(event => event.name === "os.package.removed.v1").length, 1);
+}));
+
+test("lifecycle revision remains readable past a truncated page of decision audit", () => scratch(root => {
+    const { registry } = require("../../agent/os/RegistryView");
+    catalog.register(root, consumer, meta);
+    const earlier = registry(root).packages[0].lifecycleEventId;
+    assert.ok(earlier);
+    for (let i = 0; i < 21; i++) catalog.checkService(root, consumer, meta);
+    const [current] = registry(root).packages;
+    assert.equal(current.history.events.length, 20);
+    assert.equal(current.history.truncated, true);
+    assert.ok(current.history.events.every(event => event.name === serviceCheckName));
+    assert.equal(current.lifecycleEventId, earlier);
+}));
+
 test("disable, update, rollback, and enable preserve package data and audit", () => scratch(root => {
     catalog.register(root, sample, meta);
     assert.equal(catalog.setEnabled(root, sample, false, meta), "disabled");

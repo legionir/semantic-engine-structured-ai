@@ -18,4 +18,9 @@ const packageEventNames = Object.freeze(Object.keys(catalogActions).map(action =
 
 const packageHistoryNames = Object.freeze(packageEventNames.filter(name => name !== serviceCheckName));
 
-module.exports = { catalogActions, packageEventNames, packageHistoryNames, serviceCheckName };
+const removalName = "os.package.removed.v1";
+const lifecycleNames = new Set(["registered", "removed", "updated", "rolled-back", "enabled", "disabled"].map(action => `os.package.${action}.v1`));
+const isLifecycleEvent = event => lifecycleNames.has(event.name);
+const activeLifecycleId = (event, version) => event && event.name !== removalName && event.payload.version === version ? event.id : null;
+
+module.exports = { catalogActions, packageEventNames, packageHistoryNames, serviceCheckName, removalName, isLifecycleEvent, activeLifecycleId };
