@@ -168,7 +168,7 @@ pix.savev(sys.argv[1], 'png', [], [])
         from image_fixtures import indexed_sample, sample_png
         import image_preview
         image_path = source / 'Orbit study.PNG'
-        image_original = sample_png()
+        image_original = sample_png(bits=16)
         image_path.write_bytes(image_original)
         app.refresh()
         choose(app, image_path.name)
@@ -188,7 +188,7 @@ pix.savev(sys.argv[1], 'png', [], [])
             buttons['Zoom in'].clicked()
             require(image.get_pixbuf().get_width() == 640, 'Zoom in returns to 100%')
 
-        respond('Image preview', Gtk.ResponseType.CLOSE, validation=inspect_image, shot='native-png-preview')
+        respond('Image preview', Gtk.ResponseType.CLOSE, validation=inspect_image, shot='native-rgb16-preview')
         button(app, 'Preview').clicked()
         ready(app, 'Image preview closed')
         require(not captured, str(captured))
@@ -248,7 +248,7 @@ pix.savev(sys.argv[1], 'png', [], [])
         (source / 'not-an-image.txt').unlink()
         app.refresh()
         choose(app, 'Meeting notes.txt')
-        print('PASS: native RGB and 4-bit indexed PNG pixels, transparency, zoom, unchanged bytes, replaced/corrupt/linked input refusal')
+        print('PASS: native 16-bit RGB and 4-bit indexed PNG pixels, transparency, zoom, unchanged bytes, replaced/corrupt/linked input refusal')
         if os.environ.get('OWNER_FILES_SMOKE_PDF') == '1':
             from pdf_fixtures import sample_pdf
             sample = source / 'Static document.PDF'

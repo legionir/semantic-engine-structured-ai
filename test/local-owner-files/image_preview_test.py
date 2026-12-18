@@ -77,6 +77,31 @@ class Images(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'not a readable PNG'):
                 decode_png(invalid)
 
+    def test_16bit_grayscale_color_and_alpha_keep_the_high_bytes(self):
+        cases = [(0, bytes.fromhex('123abc80'), bytes((0x12, 0x12, 0x12, 0xbc, 0xbc, 0xbc)), 3),
+                 (2, bytes.fromhex('ff2244a50e7a 0012c13180cd'), bytes.fromhex('ff440e 00c180'), 3),
+                 (4, bytes.fromhex('23cd45ef 7e78cbab'), bytes.fromhex('23232345 7e7e7ecb'), 4),
+                 (6, bytes.fromhex('ab105009a006257f 01ff1a0001bcff1a'), bytes.fromhex('ab50a025 011a01ff'), 4)]
+        for colour, samples, pixels, channels in cases:
+            with self.subTest(colour=colour):
+                result = decode_png(png(2, 1, b'\x00' + samples, bits=16, colour=colour))
+                self.assertEqual((result.channels, result.pixels), (channels, pixels))
+
+    def test_16bit_transparency_compares_full_values_and_unfilters_exact_bytes(self):
+        # The samples share a display byte but only the exact key is transparent.
+        grey = decode_png(png(2, 1, bytes.fromhex('01 4321 0001'), bits=16, colour=0, prefix=chunk(b'tRNS', b'\x43\x21')))
+        self.assertEqual(grey.pixels, bytes.fromhex('43434300 434343ff'))
+        key = bytes.fromhex('1234 5678 9abc')
+        pair = key + bytes.fromhex('1234 5678 9abd')
+        rgb = decode_png(png(2, 1, b'\x00' + pair, bits=16, colour=2, prefix=chunk(b'tRNS', key)))
+        self.assertEqual(rgb.pixels, bytes.fromhex('12569a00 12569aff'))
+        pixels = bytes.fromhex('abcd 0123 4567 89ab')
+        large = decode_png(png(MAX_SIDE, MAX_SIDE, (b'\x00' + pixels * MAX_SIDE) * MAX_SIDE, bits=16, colour=6))
+        self.assertEqual((large.width, large.height, large.channels), (MAX_SIDE, MAX_SIDE, 4))
+        self.assertEqual(large.pixels, bytes.fromhex('ab014589') * (MAX_SIDE * MAX_SIDE))
+        with self.assertRaisesRegex(ValueError, 'supports non-interlaced'):
+            decode_png(png(1, 1, b'\x00\x00\x00', bits=16, colour=3))
+
     def test_full_size_indexed_output_is_bounded_and_opaque_padding_is_exact(self):
         colors = chunk(b'PLTE', b'\x00\x00\x00\xaa\xbb\xcc') + chunk(b'tRNS', b'\x00')
         scanline = b'\x00' + b'\x01' * MAX_SIDE

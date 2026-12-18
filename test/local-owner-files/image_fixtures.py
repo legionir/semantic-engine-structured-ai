@@ -16,7 +16,7 @@ def png(width, height, scanlines, *, colour=2, interlace=0, prefix=b'', bits=8, 
             + prefix + chunk(b'IDAT', stream[:mid]) + chunk(b'IDAT', stream[mid:]) + suffix + chunk(b'IEND', b''))
 
 
-def sample_png():
+def sample_png(bits=8):
     width, height = 640, 416
     scanlines = bytearray()
     for y in range(height):
@@ -32,8 +32,11 @@ def sample_png():
                 red, green, blue = 248, 191 + x // 11, 120 + x // 12
             if 166 < x < 480 and y in (349, 350):
                 red, green, blue = 114, 175, 172
-            scanlines.extend((red, green, blue))
-    return png(width, height, scanlines)
+            if bits == 16:
+                scanlines.extend((red, 0x5A, green, 0x3C, blue, 0xA5))
+            else:
+                scanlines.extend((red, green, blue))
+    return png(width, height, scanlines, bits=bits)
 
 
 def indexed_sample(bits=8):

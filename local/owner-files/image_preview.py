@@ -10,7 +10,8 @@ MAX_FILE = 5 * 1024 * 1024
 MAX_SIDE = 1024
 _SIGNATURE = b'\x89PNG\r\n\x1a\n'
 _MAX_CHUNKS = 2048
-_UNSUPPORTED = 'Preview supports non-interlaced 1-, 2-, 4- and 8-bit grayscale or indexed PNGs and 8-bit PNGs with RGB or alpha, up to 1024 × 1024 pixels and 5 MiB.'
+_UNSUPPORTED = ('Preview supports non-interlaced 1-, 2-, 4- and 8-bit grayscale or indexed PNGs, plus 8- and 16-bit grayscale or RGB with optional alpha. '
+                'The limit is 1024 × 1024 pixels and 5 MiB.')
 _INPUT_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 _INVALID = 'The selected file is not a readable PNG image.'
 
@@ -126,6 +127,23 @@ def _pixel_planes(raw, colour, palette, transparency):
     return channels, bytes(pixels)
 
 
+def _display_16bit(raw, colour, transparency):
+    # GTK displays 8-bit channels. Use the high byte of each big-endian
+    # sample, but compare transparency on the full samples before reduction.
+    display = raw[::2]
+    if transparency is None:
+        return _pixel_planes(display, colour, None, None)
+    step = _INPUT_CHANNELS[colour] * 2
+    key = struct.pack('>' + 'H' * len(transparency), *transparency)
+    _, rgb = _pixel_planes(display, colour, None, None)
+    alpha = bytes(0 if raw[at:at + step] == key else 255 for at in range(0, len(raw), step))
+    rgba = bytearray(4 * len(alpha))
+    for channel in range(3):
+        rgba[channel::4] = rgb[channel::3]
+    rgba[3::4] = alpha
+    return 4, bytes(rgba)
+
+
 def _transparency(payload, colour, palette, bits):
     if colour == 3 and palette is not None and 0 < len(payload) <= len(palette) // 3:
         return bytes(payload)
@@ -147,7 +165,7 @@ def decode_png(data):
     if first != b'IHDR' or len(header) != 13:
         raise ValueError(_INVALID)
     width, height, bits, colour, compression, filtering, interlace = struct.unpack('>IIBBBBB', header)
-    permitted_bits = (1, 2, 4, 8) if colour in (0, 3) else (8,)
+    permitted_bits = {0: (1, 2, 4, 8, 16), 3: (1, 2, 4, 8)}.get(colour, (8, 16))
     if (not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE) or bits not in permitted_bits
             or (compression, filtering, interlace) != (0, 0, 0) or colour not in _INPUT_CHANNELS):
         raise ValueError(_UNSUPPORTED)
@@ -187,6 +205,9 @@ def decode_png(data):
     if len(raw) != expected or not inflater.eof or inflater.unused_data or inflater.unconsumed_tail:
         raise ValueError(_INVALID)
     samples = _unfilter(raw, stride, height, filter_step)
+    if bits == 16:
+        channels, pixels = _display_16bit(samples, colour, transparency)
+        return Image(width, height, channels, pixels)
     if bits < 8:
         samples = _packed_samples(samples, width, stride, bits, colour == 0)
         if colour == 0 and transparency is not None:
