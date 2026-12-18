@@ -67,7 +67,7 @@ Reload Desktop as a Console admin. The browser receives projected card text, not
 
 ### API and events
 
-`GET /api/agent-os/v1/cards?offset=0&limit=20` is available when the server process is configured above. The default limit is 20, maximum 50. A success returns `{schemaVersion: 1, cards: [{id, name, version, body, status}], nextOffset, notesEnabled}`, where `nextOffset` is null at the end. The browser SDK module `web/public/desktop/sdk.js` exposes `OS.app.cards(offset)` through the existing authenticated transport. This contract is read-only, uses `Cache-Control: no-store`, and does not provide runtime storage or general internal API access.
+`GET /api/agent-os/v1/cards?offset=0&limit=20` is available when the server process is configured above. The default limit is 20, maximum 50. A success returns `{schemaVersion: 1, cards: [{id, name, version, body, status}], nextOffset, notesEnabled}`, where `nextOffset` is null at the end. The [typed operator Desktop client](desktop-sdk.md) exposes `OS.app.cards(offset)` through the existing authenticated transport. This contract is read-only, uses `Cache-Control: no-store`, and does not provide runtime storage or general internal API access.
 
 The existing console returns 401 when there is no authenticated session. This route adds structured `{schemaVersion, code, error}` responses for `403 OS_CATALOG_FORBIDDEN`, `404 OS_CATALOG_DISABLED`, `400 OS_INVALID_PAGE`, and `503 OS_CATALOG_UNAVAILABLE`. The error text does not include paths or underlying data. Offset pagination is a view of the current catalog, not a snapshot across changes.
 
