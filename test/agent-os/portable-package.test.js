@@ -173,3 +173,54 @@ test("a local restored manifest can use a separately chosen ID without changing 
         }
     }
 });
+
+test("unpublished catalog fixture keeps review, listing and withdrawal as separate steps", async () => {
+    const { demo } = require("./fixtures/marketplace-proposal");
+    const result = await demo();
+    assert.equal(result.fixtureOnly, true);
+    assert.deepEqual(result.visibleBeforeDecision, []);
+    assert.equal(result.visibleAfterDecision.length, 1);
+    const [entry] = result.visibleAfterDecision;
+    assert.equal(entry.packageId, result.reviewed.packageId);
+    assert.equal(entry.artifactSha256, result.reviewed.artifactSha256);
+    assert.equal(entry.path, "entries/fixture.welcome-card/1.0.0/package.json");
+    assert.equal(entry.body, undefined);
+    assert.deepEqual(result.visibleAfterWithdrawal, []);
+    assert.equal(result.installs, 0);
+    assert.equal(result.externalPublications, 0);
+});
+
+test("fixture catalog refuses unreviewed bytes, a reused version and an unsupported submission", async () => {
+    const { localCatalog, fixtureArtifact } = require("./fixtures/marketplace-proposal");
+    const catalog = localCatalog();
+    const id = "fixture.reviewed-card", bytes = await fixtureArtifact(sampleApp);
+    const review = await catalog.review(id, bytes);
+    const changed = Buffer.concat([bytes, Buffer.from("\n")]);
+    assert.throws(() => catalog.listReviewed(review, changed), { code: "FIXTURE_REVIEW_REQUIRED" });
+    assert.throws(() => catalog.listReviewed({ ...review }, bytes), { code: "FIXTURE_REVIEW_REQUIRED" });
+    assert.deepEqual(catalog.visible(), []);
+    const listed = catalog.listReviewed(review, bytes);
+    const otherVersion = await fixtureArtifact({ ...sampleApp, version: "2.0.0" });
+    const update = await catalog.review(id, otherVersion);
+    catalog.listReviewed(update, otherVersion);
+    assert.equal(catalog.visible().length, 2);
+    assert.throws(() => catalog.withdraw(id, listed.version, update.artifactSha256), { code: "FIXTURE_CURRENT_ENTRY_REQUIRED" });
+    catalog.withdraw(id, listed.version, listed.artifactSha256);
+    assert.deepEqual(catalog.visible().map(entry => entry.version), ["2.0.0"]);
+    assert.throws(() => catalog.listReviewed(review, bytes), { code: "FIXTURE_REVIEW_REQUIRED" });
+    const repeated = await catalog.review(id, bytes);
+    assert.throws(() => catalog.listReviewed(repeated, bytes), { code: "FIXTURE_VERSION_OCCUPIED" });
+    const unrelated = await fixtureArtifact({ ...sampleApp, id: "fixture.different-package", version: "3.0.0" });
+    const stillOther = await catalog.review(id, unrelated);
+    assert.throws(() => catalog.listReviewed(stillOther, unrelated), { code: "FIXTURE_CATALOG_ID_OCCUPIED" });
+    await assert.rejects(catalog.review(id + "\n", bytes), { code: "FIXTURE_UNSUPPORTED_SUBMISSION" });
+    const damaged = JSON.parse(bytes);
+    damaged.sha256 = "0".repeat(64);
+    await assert.rejects(catalog.review(id, Buffer.from(JSON.stringify(damaged))), { code: "FIXTURE_UNSUPPORTED_SUBMISSION" });
+    const malformed = JSON.parse(bytes);
+    malformed.payload.definition.source = { format: "unsupported-fixture" };
+    await assert.rejects(catalog.review(id, Buffer.from(JSON.stringify(malformed))), { code: "FIXTURE_UNSUPPORTED_SUBMISSION" });
+    await assert.rejects(catalog.review(id, Buffer.from(JSON.stringify(sampleWidget))), { code: "FIXTURE_UNSUPPORTED_SUBMISSION" });
+    const widget = await fixtureArtifact(sampleWidget);
+    assert.equal((await catalog.review("fixture.text-widget", widget)).type, "widget");
+});
