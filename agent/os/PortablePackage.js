@@ -47,8 +47,8 @@ function verified(format, file, { staged = false } = {}) {
     let envelope;
     try { envelope = readEnvelope(file, format.MAX_BUNDLE); }
     catch (error) { if (error.code === "OS_BACKUP_INVALID") throw invalid(); throw error; }
-    const { payload, checksum } = envelope;
-    return { payload, checksum, manifest: manifestFor(format, payload) };
+    const { payload, checksum, fileSha256 } = envelope;
+    return { payload, checksum, fileSha256, manifest: manifestFor(format, payload) };
 }
 
 function preview(payload, checksum) {
@@ -103,13 +103,14 @@ async function exportPackage(root, id, version, file, expected) {
 }
 
 async function inspectPackage(file) {
-    const { payload, checksum } = verified(await codec, file);
-    return preview(payload, checksum);
+    const { payload, checksum, fileSha256 } = verified(await codec, file);
+    return { ...preview(payload, checksum), fileSha256 };
 }
 
-async function restoreManifest(file, target, expected) {
-    const { manifest, checksum } = verified(await codec, file);
+async function restoreManifest(file, target, expected, expectedFileSha256) {
+    const { manifest, checksum, fileSha256 } = verified(await codec, file);
     checkReview(expected, checksum);
+    if (expectedFileSha256 !== undefined) checkReview(expectedFileSha256, fileSha256);
     const parent = checkDestination(target, ".agent-os-manifest.json");
     const staging = fs.mkdtempSync(path.join(parent, ".agent-os-portable-"));
     const staged = path.join(staging, "manifest.json");
@@ -139,13 +140,14 @@ function verifiedDestination(format, file, directory) {
     if (state.packages.some(item => manifestKey(item.active) === manifestKey(artifact.manifest))) {
         throw bad("OCCUPIED", "This system package ID is already registered. Nothing was replaced.");
     }
-    return { ...artifact, actual, reviewSha256: hash({ action: "restore-disabled", destination: actual,
-        device: String(info.dev), directoryIdentity: String(info.ino), artifactSha256: artifact.checksum }) };
+    return { ...artifact, actual, reviewSha256: hash({ action: "restore-disabled-v2", destination: actual,
+        device: String(info.dev), directoryIdentity: String(info.ino), directoryBirth: String(info.birthtimeNs),
+        artifactSha256: artifact.checksum, artifactFileSha256: artifact.fileSha256 }) };
 }
 
 async function previewRestore(file, directory) {
-    const { payload, checksum, actual, reviewSha256 } = verifiedDestination(await codec, file, directory);
-    return { ...preview(payload, checksum), destination: actual, reviewSha256, restoreAs: "disabled" };
+    const { payload, checksum, fileSha256, actual, reviewSha256 } = verifiedDestination(await codec, file, directory);
+    return { ...preview(payload, checksum), fileSha256, destination: actual, reviewSha256, restoreAs: "disabled" };
 }
 
 async function restoreDisabled(file, directory, expected) {

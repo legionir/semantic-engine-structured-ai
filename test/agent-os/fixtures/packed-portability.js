@@ -96,6 +96,13 @@ function restoreFixture({ distribution, root, store, cwd, env, card }) {
     cmd(packedPortability, ["restore-disabled", archive, sibling, "--expect-review", plan.reviewSha256], /OS_PORTABLE_REVIEW/);
     assert.deepEqual(fs.readdirSync(sibling), []);
     assert.deepEqual(fs.readFileSync(targetFile), targetBefore);
+    const reformatted = path.join(root, "reformatted item.agent-os-package.json");
+    fs.writeFileSync(reformatted, JSON.stringify(JSON.parse(original), null, 4) + "\n", { mode: 0o600 });
+    const alternate = cmd(packedPortability, ["inspect", reformatted]);
+    assert.equal(alternate.sha256, plan.sha256);
+    assert.notEqual(alternate.fileSha256, plan.fileSha256);
+    cmd(packedPortability, ["restore-disabled", reformatted, store, "--expect-review", plan.reviewSha256], /OS_PORTABLE_REVIEW/);
+    assert.deepEqual(fs.readFileSync(targetFile), targetBefore);
     const restored = cmd(packedPortability, ["restore-disabled", archive, store, "--expect-review", plan.reviewSha256]);
     assert.equal(restored.activation, "restored-disabled");
     const targetAfter = fs.readFileSync(targetFile);

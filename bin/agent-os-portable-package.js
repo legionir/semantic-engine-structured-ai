@@ -9,7 +9,7 @@ const usage = `Usage: node bin/agent-os-portable-package.js
   preview-export CATALOG_DIR PACKAGE_ID VERSION
   export CATALOG_DIR PACKAGE_ID VERSION OUTPUT.agent-os-package.json --expect-sha256 CHECKSUM
   inspect INPUT.agent-os-package.json
-  restore-manifest INPUT.agent-os-package.json NEW.agent-os-manifest.json --expect-sha256 CHECKSUM
+  restore-manifest INPUT.agent-os-package.json NEW.agent-os-manifest.json --expect-sha256 CHECKSUM [--expect-file-sha256 FILE_CHECKSUM]
   preview-restore INPUT.agent-os-package.json CATALOG_DIR
   restore-disabled INPUT.agent-os-package.json CATALOG_DIR --expect-review REVIEW_CHECKSUM
   preview-seal INPUT.agent-os-package.json
@@ -24,8 +24,9 @@ async function main([operation, ...args]) {
         return portable.exportPackage(path.resolve(one), two, three, path.resolve(four), six);
     }
     if (operation === "inspect" && args.length === 1) return portable.inspectPackage(path.resolve(one));
-    if (operation === "restore-manifest" && args.length === 4 && three === "--expect-sha256") {
-        return portable.restoreManifest(path.resolve(one), path.resolve(two), four);
+    if (operation === "restore-manifest" && three === "--expect-sha256" &&
+        (args.length === 4 || (args.length === 6 && five === "--expect-file-sha256"))) {
+        return portable.restoreManifest(path.resolve(one), path.resolve(two), four, six);
     }
     if (operation === "preview-restore" && args.length === 2) return portable.previewRestore(path.resolve(one), path.resolve(two));
     if (operation === "restore-disabled" && args.length === 4 && three === "--expect-review") {
