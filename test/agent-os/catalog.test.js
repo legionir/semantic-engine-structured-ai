@@ -256,29 +256,52 @@ test("only explicit installed consumer/service grants become durable and audited
     assert.equal(catalog.status(root).find(row => row.id === consumer.id).serviceGrant, null);
 }));
 
-test("versioned capability policy requires both installed revisions and rejects unknown names", () => {
+test("versioned capability policy requires unchanged identities from the same installed catalog snapshot", () => scratch(root => {
     const { catalog: policy, SERVICE_READ, lookup } = require("../../agent/os/CapabilityCatalog");
-    const { checkCapability, makeGrant } = require("../../agent/os/CapabilityService");
+    const { checkCapability } = require("../../agent/os/CapabilityService");
     assert.equal(policy.schemaVersion, 1);
     assert.deepEqual(lookup(SERVICE_READ), { name: SERVICE_READ, scope: "system", risk: "low", defaultDecision: "deny",
         approval: "local-operator", effect: "read-installed-static-text" });
-    const app = { active: consumer, serviceGrant: makeGrant(consumer, provider) };
-    const service = { active: provider };
     const check = (name, requester, target) => checkCapability(name, requester, target).decision;
+    const pair = state => [state.packages.find(row => row.active.id === consumer.id), state.packages.find(row => row.active.id === provider.id)];
+    const active = () => pair(store.read(root));
+    catalog.register(root, provider, meta);
+    catalog.register(root, consumer, meta);
+    assert.equal(check(SERVICE_READ, ...active()), "approval");
+    catalog.serviceAccess(root, consumer, true, meta);
+    const [app, service] = active();
     assert.ok(Object.isFrozen(lookup(SERVICE_READ)));
     for (const unknown of ["storage.read", "constructor", "__proto__", undefined]) {
         assert.equal(lookup(unknown), null);
         assert.equal(check(unknown, app, service), "deny");
     }
     assert.equal(check(SERVICE_READ, app, service), "allow");
-    assert.equal(check(SERVICE_READ, { ...app, enabled: false }, service), "deny");
-    assert.equal(check(SERVICE_READ, app, { ...service, enabled: false }), "deny");
-    assert.equal(check(SERVICE_READ, app, { active: { ...provider, id: "different.service" } }), "deny");
-    assert.equal(check(SERVICE_READ, app, { active: { ...provider, scope: { kind: "project", id: "other" } } }), "deny");
-    assert.equal(check(SERVICE_READ, { ...app, active: { ...consumer, scope: { kind: "user", id: "other" } } }, service), "deny");
-    assert.equal(check(SERVICE_READ, { ...app, active: { ...consumer, version: "2.0.0" } }, service), "approval");
-    assert.equal(check(SERVICE_READ, app, { active: { ...provider, version: "2.0.0" } }), "approval");
-});
+    assert.equal(check(SERVICE_READ, structuredClone(app), service), "deny");
+    assert.equal(check(SERVICE_READ, app, structuredClone(service)), "deny");
+    assert.equal(check(SERVICE_READ, app, active()[1]), "deny", "even a separately read row is not from this request snapshot");
+    const other = path.join(root, "other-catalog");
+    catalog.register(other, provider, meta);
+    assert.equal(check(SERVICE_READ, app, pair(store.read(other))[1]), "deny", "identical package data in another installed catalog is not the granted provider");
+    assert.equal(check(SERVICE_READ, ...pair(store.migrate(structuredClone(store.read(root))))), "deny", "valid backup-shaped data is not an installed identity");
+    assert.equal(check(SERVICE_READ, { active: { scope: { kind: "system" } } }, service), "deny");
+    const [driftedConsumer, sameReadProvider] = active();
+    driftedConsumer.enabled = false;
+    assert.equal(check(SERVICE_READ, driftedConsumer, sameReadProvider), "deny");
+    const [sameReadConsumer, driftedProvider] = active();
+    driftedProvider.active.view.body = "Edited in memory";
+    assert.equal(check(SERVICE_READ, sameReadConsumer, driftedProvider), "deny");
+    const [driftedGrant, unchangedProvider] = active();
+    driftedGrant.serviceGrant.serviceDigest = "0".repeat(64);
+    assert.equal(check(SERVICE_READ, driftedGrant, unchangedProvider), "deny");
+
+    const file = path.join(root, "catalog.json");
+    const legacy = JSON.parse(fs.readFileSync(file, "utf8"));
+    for (const item of legacy.packages) delete item.enabled;
+    fs.writeFileSync(file, JSON.stringify(legacy));
+    assert.equal(check(SERVICE_READ, ...active()), "allow", "legacy rows without enabled retain their stored policy");
+    catalog.serviceAccess(root, consumer, false, meta);
+    assert.equal(check(SERVICE_READ, ...active()), "approval", "a fresh read observes revocation");
+}));
 
 test("explicit capability decisions survive reload without granting authority or exposing data in the record", () => scratch(root => {
     const sibling = { ...consumer, scope: { kind: "project", id: "other" } };

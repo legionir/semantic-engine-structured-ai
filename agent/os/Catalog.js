@@ -2,8 +2,9 @@
 
 const { isDeepStrictEqual } = require("util");
 const { ContractError, validate, packageEvent } = require("./Contracts");
-const { manifestKey, read, transaction } = require("./PlatformStore");
-const { isProducer, isConsumer, makeGrant, checkCapability, result, staticRole } = require("./CapabilityService");
+const { installedIdentity, manifestKey, read, transaction } = require("./PlatformStore");
+const { isProducer, isConsumer, makeGrant, staticRole } = require("./CapabilityManifests");
+const { checkCapability, result } = require("./CapabilityService");
 const { SERVICE_READ } = require("./CapabilityCatalog");
 const { opaqueId } = require("./DomainSchemas");
 const { activeLifecycleId, isLifecycleEvent, removalName } = require("./EventCatalog");
@@ -202,7 +203,8 @@ function serviceAccess(root, input, approve, meta) {
     if (typeof approve !== "boolean") throw new ContractError("OS_SERVICE_CONSUMER", "An explicit approval decision is required.");
     return transaction(root, state => {
         const row = state.packages.find(item => manifestKey(item.active) === manifestKey(manifest));
-        if (!row || !isDeepStrictEqual(row.active, manifest) || !isConsumer(row.active)) {
+        const requester = installedIdentity(row);
+        if (!requester || !isDeepStrictEqual(row.active, manifest) || !isConsumer(row.active)) {
             throw new ContractError("OS_SERVICE_CONSUMER", "Use the exact installed system service-card manifest.");
         }
         const serviceId = row.active.view.serviceId;
@@ -213,7 +215,8 @@ function serviceAccess(root, input, approve, meta) {
             return "revoked";
         }
         const producer = installedService(state, serviceId);
-        const grant = producer && producer.enabled !== false ? makeGrant(row.active, producer.active) : null;
+        const target = installedIdentity(producer);
+        const grant = target?.snapshot === requester.snapshot && producer.enabled !== false ? makeGrant(row.active, producer.active) : null;
         if (!grant || row.enabled === false) throw new ContractError("OS_SERVICE_UNAVAILABLE", "Enable both installed packages before granting access.");
         if (isDeepStrictEqual(row.serviceGrant, grant)) return "unchanged";
         row.serviceGrant = grant;

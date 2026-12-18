@@ -7,7 +7,7 @@ const AtomicFile = require("../persistence/AtomicFile");
 const { checkedBytes, privateMode, publishBackup, readEnvelope } = require("./BackupFiles");
 const { manifestKey, read } = require("./PlatformStore");
 const { restoreInactiveStatic } = require("./Catalog");
-const { staticRole } = require("./CapabilityService");
+const { staticRole } = require("./CapabilityManifests");
 const { ContractError, validate } = require("./Contracts");
 const { id: packageSchema, version: versionSchema } = require("./DomainSchemas");
 

@@ -2,7 +2,8 @@
 
 const { readForDisplay } = require("./PlatformStore");
 const { serviceCheckName } = require("./EventCatalog");
-const { isProducer, displayCard } = require("./CapabilityService");
+const { isProducer } = require("./CapabilityManifests");
+const { displayCard } = require("./CapabilityService");
 
 async function cards(root, offset, limit, query = "") {
     // Admin-only caller already checked by the route. Only pure system views.

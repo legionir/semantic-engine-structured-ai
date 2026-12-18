@@ -223,6 +223,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
         await page.click('[aria-label="Close Imported Widget"]');
         await page.click("#os-cards button:nth-child(3)"); await page.waitForSelector('[aria-label="Close Service Card"]');
         assert.equal(await page.$eval(".os-window.is-active .os-pane p", node => node.textContent), provider.view.body);
+        if (image) await page.screenshot({ path: path.join(path.dirname(image), "agent-os-static-service-card.png"), captureBeyondViewport: false });
         await page.click('[aria-label="Close Service Card"]');
         await page.click('#os-apps [data-built-in="built-in:system"]');
         await page.click(".os-system-details summary");

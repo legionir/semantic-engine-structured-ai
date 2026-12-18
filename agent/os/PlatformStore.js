@@ -4,12 +4,35 @@ const fs = require("fs");
 const path = require("path");
 const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
-const { validGrant } = require("./CapabilityService");
+const { digest, isConsumer, isProducer, validGrant } = require("./CapabilityManifests");
 const { requireReady, requireReadyAsync } = require("./StoreGuard");
 const { ContractError, validate } = require("./Contracts");
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const FILE = "catalog.json";
+const installation = new WeakMap();
+
+// Only register rows read from the installed store, after complete validation.
+// Shape validation and backup verification alone do not confer membership.
+function identifySnapshot(state) {
+    const snapshot = Object.freeze({});
+    for (const row of state.packages) {
+        if (!isConsumer(row.active) && !isProducer(row.active)) continue;
+        const grant = row.serviceGrant;
+        installation.set(row, { active: row.active, enabled: row.enabled, grant, grantDigest: grant == null ? null : digest(grant),
+            identity: Object.freeze({ snapshot, digest: digest(row.active) }) });
+    }
+    return state;
+}
+
+function installedIdentity(row) {
+    const saved = installation.get(row);
+    if (!saved || row.active !== saved.active || row.enabled !== saved.enabled || row.serviceGrant !== saved.grant) return null;
+    try {
+        const grant = row.serviceGrant;
+        return digest(row.active) === saved.identity.digest && (grant == null ? null : digest(grant)) === saved.grantDigest ? saved.identity : null;
+    } catch { return null; }
+}
 
 function corrupt() {
     return new ContractError("OS_CORRUPT_CATALOG", "The OS catalog is invalid; it was not modified.");
@@ -72,7 +95,7 @@ function readBytes(root) {
 
 function read(root) {
     requireReady(root);
-    return parse(readBytes(root));
+    return identifySnapshot(parse(readBytes(root)));
 }
 
 function parse(bytes) {
@@ -107,7 +130,7 @@ async function readForDisplay(root) {
             length += bytesRead;
         }
         if (length !== details.size) throw corrupt();
-        return parse(data.subarray(0, length));
+        return identifySnapshot(parse(data.subarray(0, length)));
     } finally {
         await file.close();
     }
@@ -120,7 +143,7 @@ function transaction(root, change) {
     try {
         requireReady(root);
         const current = readBytes(root);
-        const state = parse(current);
+        const state = identifySnapshot(parse(current));
         const result = change(state);
         const encoded = Buffer.from(JSON.stringify(checked(state)) + "\n", "utf8");
         if (encoded.length > MAX_BYTES) throw new ContractError("OS_CATALOG_FULL", "The OS catalog is full; it was not modified.");
@@ -133,4 +156,4 @@ function transaction(root, change) {
     }
 }
 
-module.exports = { MAX_BYTES, manifestKey, migrate, read, readForDisplay, transaction };
+module.exports = { MAX_BYTES, installedIdentity, manifestKey, migrate, read, readForDisplay, transaction };
