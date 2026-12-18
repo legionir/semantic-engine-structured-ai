@@ -12,6 +12,8 @@ from contextlib import contextmanager
 from hashlib import sha256
 from threading import Event, Lock
 
+from text_encoding import decode_text
+
 TRASH = '.agent-os-owner-trash'
 STAGE = '.agent-os-stage-'
 RECOVERY_ENTRY = 'entry'
@@ -463,14 +465,25 @@ def trash(directory, entry, expected):
     return _recoverable(directory, entry, expected)
 
 
+def read_edit_text(directory, entry, expected):
+    if expected.st_size > EDIT:
+        raise ValueError('Editing is limited to text files up to 64 KiB.')
+    with file_for_read(directory, entry, expected) as stream:
+        original = stream.read(EDIT + 1)
+        check_identity(os.fstat(stream.fileno()), expected)
+    check_identity(inspect(directory, entry), expected)
+    if len(original) > EDIT:
+        raise ValueError('Editing is limited to text files up to 64 KiB.')
+    return decode_text(original)
+
+
 def replace_text(directory, entry, expected, content):
-    if b'\x00' in content:
-        raise ValueError('Only UTF-8 text without NUL bytes can be edited.')
-    content.decode('utf-8')
-    existing, more = read(directory, entry, EDIT)
-    if more or b'\x00' in existing:
-        raise ValueError('Only existing UTF-8 text up to 64 KiB can be edited.')
-    existing.decode('utf-8')
+    if len(content) > EDIT:
+        raise ValueError('Editing is limited to text files up to 64 KiB.')
+    _, before_encoding = read_edit_text(directory, entry, expected)
+    _, edited_encoding = decode_text(content)
+    if edited_encoding != before_encoding:
+        raise ValueError('Replacement must keep the original text encoding and byte-order mark.')
     return _recoverable(directory, entry, expected, content)
 
 

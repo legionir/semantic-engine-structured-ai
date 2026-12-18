@@ -345,6 +345,55 @@ pix.savev(sys.argv[1], 'png', [], [])
             app.refresh()
             choose(app, 'Meeting notes.txt')
             print('PASS: bounded native PDF page navigation, on-demand rendering, zoom, stale/failing page behavior, and corrupt-file error')
+        from codecs import BOM_UTF16_LE
+        marked = source / 'Encoding study café.txt'
+        marked_text = 'Summary café · αβ\r\nSynthetic text 𝔸 in UTF-16.\r\n'
+        marked_original = BOM_UTF16_LE + marked_text.encode('utf-16-le')
+        marked.write_bytes(marked_original)
+        app.refresh()
+        choose(app, marked.name)
+
+        def assert_bom_preview(widgets):
+            labels = [item.get_text() for item in widgets if isinstance(item, Gtk.Label)]
+            require(any(marked.name in text and 'UTF-16 LE (BOM)' in text for text in labels), 'Preview identifies the exact file and its BOM')
+            buffer = next(widget for widget in widgets if isinstance(widget, Gtk.TextView)).get_buffer()
+            require('Summary café · αβ' in buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True), 'Preview decodes exact Unicode text')
+
+        respond('File preview', Gtk.ResponseType.CLOSE, validation=assert_bom_preview, shot='native-utf16-preview')
+        button(app, 'Preview').clicked()
+
+        def assert_bom_editor(widgets):
+            labels = [item.get_text() for item in widgets if isinstance(item, Gtk.Label)]
+            require(any('UTF-16 LE (BOM), up to 64 KiB on disk' in text for text in labels), 'Editor shows the encoding and disk byte limit')
+            buffer = next(widget for widget in widgets if isinstance(widget, Gtk.TextView)).get_buffer()
+            require(buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True) == marked_text, 'Editor retains CRLF and Unicode exactly')
+
+        respond('Edit text file', Gtk.ResponseType.OK, validation=assert_bom_editor, shot='native-utf16-editor')
+        button(app, 'Edit text…').clicked()
+        ready(app, 'No changes to save')
+        require(marked.read_bytes() == marked_original and storage.list_trash(app.folder) == ([], False), 'Unchanged edit writes nothing')
+        edit_text = marked_text + 'Added line café.\r\n'
+        respond('Edit text file', Gtk.ResponseType.OK, body=edit_text)
+
+        def assert_bom_review(widgets):
+            labels = [item.get_text() for item in widgets if isinstance(item, Gtk.Label)]
+            require(any(marked.name in text and 'UTF-16 LE (BOM)' in text and 'Trash' in text for text in labels), 'Review names the exact encoding and recovery')
+            require(marked.read_bytes() == marked_original, 'No bytes changed before approval')
+
+        GLib.timeout_add(420, lambda: (respond('Confirm replacement', Gtk.ResponseType.OK, validation=assert_bom_review, shot='native-utf16-review'), False)[1])
+        button(app, 'Edit text…').clicked()
+        ready(app, 'The previous file is in this folder’s Trash')
+        require(marked.read_bytes() == BOM_UTF16_LE + edit_text.encode('utf-16-le'), 'Reviewed replacement preserves UTF-16 LE, BOM and CRLF')
+        rows, truncated = storage.list_trash(app.folder)
+        require(not truncated and len(rows) == 1 and rows[0][1] == marked.name, 'The exact prior version is recoverable')
+        storage.restore(app.folder, rows[0][0], 'Original encoding study.txt')
+        restored_text = source / 'Original encoding study.txt'
+        require(restored_text.read_bytes() == marked_original, 'Recovery keeps exact original bytes')
+        marked.unlink()
+        restored_text.unlink()
+        app.refresh()
+        choose(app, 'Meeting notes.txt')
+        print('PASS: native BOM preview, exact Unicode and CRLF edit, encoding confirmation, reviewed write and byte-exact recovery')
         edited_text = 'Revised fixture text.\n'
         respond('Edit text file', Gtk.ResponseType.OK, body=edited_text)
         # The follow-up editor and discard dialog each open only after their predecessor closes.

@@ -7,7 +7,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APP_ID = 'io.agentos.OwnerFiles.desktop'
-APP_FILES = ('window.py', 'session.py', 'storage.py', 'dialogs.py', 'transfers.py', 'register.py')
+APP_FILES = ('window.py', 'session.py', 'storage.py', 'dialogs.py', 'transfers.py', 'register.py',
+             'file_preview.py', 'image_preview.py', 'pdf_preview.py', 'text_encoding.py')
 
 
 def exec_arg(value):
@@ -115,6 +116,9 @@ def main():
                         raise ValueError('The existing launcher does not belong to this unpacked copy. It was left untouched.')
                 storage.check_identity(storage.inspect(target, APP_ID), before)
                 os.unlink(APP_ID, dir_fd=target)
+    except ImportError:
+        print('Launcher not changed: unpack a complete File Manager copy and try again.', file=sys.stderr)
+        return 1
     except FileExistsError:
         print('A launcher with this ID already exists. No launcher was replaced.', file=sys.stderr)
         return 1

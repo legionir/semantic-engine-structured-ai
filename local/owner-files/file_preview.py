@@ -1,7 +1,8 @@
 """Display one local owner's selected file without launching another app."""
-import codecs
 import os
 from threading import Thread
+
+from text_encoding import decode_text
 
 
 def preview(app, visible):
@@ -12,14 +13,14 @@ def preview(app, visible):
     if entry.lower().endswith('.pdf'):
         return _pdf(app, source, entry, visible)
     payload, more = app.s.read(source, entry)
+    caption = visible(entry)
     try:
-        if b'\x00' in payload:
-            raise ValueError('Binary file')
-        text = codecs.getincrementaldecoder('utf-8')().decode(payload, final=not more)
-    except (UnicodeError, ValueError):
-        text = 'Binary file. First bytes: ' + payload[:32].hex(' ')
-    excerpt = '\n'.join(visible(line) for line in text.split('\n'))
-    app.dialogs.prompt('File preview', None, visible(entry) + (' · First 8 KiB' if more else ''), text=excerpt)
+        text, encoding = decode_text(payload, complete=not more)
+        caption += ' · ' + encoding.label
+    except ValueError:
+        text = 'Binary file or unsupported text encoding. First bytes: ' + payload[:32].hex(' ')
+    excerpt = '\n'.join(visible(line) for line in text.replace('\r\n', '\n').split('\n'))
+    app.dialogs.prompt('File preview', None, caption + (' · First 8 KiB' if more else ''), text=excerpt)
 
 
 def _image(app, source, entry, visible):

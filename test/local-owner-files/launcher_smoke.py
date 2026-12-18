@@ -11,7 +11,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME = 'io.agentos.OwnerFiles.desktop'
-BUNDLE_FILES = ('window.py', 'session.py', 'storage.py', 'dialogs.py', 'transfers.py', 'register.py', 'file_preview.py', 'image_preview.py', 'pdf_preview.py', 'README.md')
+BUNDLE_FILES = ('window.py', 'session.py', 'storage.py', 'dialogs.py', 'transfers.py', 'register.py', 'file_preview.py', 'image_preview.py', 'pdf_preview.py', 'text_encoding.py', 'README.md')
 
 
 def check(result, message):
@@ -78,6 +78,13 @@ def test(source):
         flag = '--install-local-launcher'
         without_flag = run(sys.executable, '-I', payload / 'register.py', env=env)
         check(without_flag.returncode == 2 and not data.exists(), 'Off by default')
+        codec = payload / 'text_encoding.py'
+        moved = root / 'text_encoding.py'
+        codec.rename(moved)
+        incomplete = run(sys.executable, '-I', payload / 'register.py', flag, env=env)
+        check(incomplete.returncode == 1 and 'unpack a complete File Manager copy' in incomplete.stderr and not data.exists(),
+              'An incomplete standalone copy writes no launcher')
+        moved.rename(codec)
         install = run(sys.executable, '-I', payload / 'register.py', flag, env=env)
         check(install.returncode == 0, install.stderr)
         check([item.name for item in menu.iterdir()] == [NAME], 'Only the dedicated application entry was installed')

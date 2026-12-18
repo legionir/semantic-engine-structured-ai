@@ -34,9 +34,12 @@ def set_up():
         from gi.repository import Gtk
     except (ImportError, ValueError) as error:
         raise ValueError('The graphical preview requires system GTK 3 and Python GObject bindings.') from error
-    import storage
-    from dialogs import Dialogs
-    from transfers import Transfers
+    try:
+        import storage
+        from dialogs import Dialogs
+        from transfers import Transfers
+    except ImportError:
+        raise ValueError('The File Manager files are incomplete. Unpack a complete copy and try again.') from None
     if not Gtk.init_check()[0]:
         raise ValueError('Could not connect to the local graphical desktop.')
     return Gtk, GLib, storage, Dialogs, Transfers
@@ -381,18 +384,15 @@ class Window:
         preview(self, visible)
 
     def edit(self):
+        from text_encoding import encode_text
         self.verify()
         entry = self.selected()
         before = self.s.inspect(self.folder, entry)
-        payload, more = self.s.read(self.folder, entry, self.s.EDIT)
-        if more or b'\x00' in payload:
-            raise ValueError('Editing is limited to UTF-8 files up to 64 KiB.')
-        original = payload.decode('utf-8')
-        self.s.check_identity(self.s.inspect(self.folder, entry), before)
+        original, encoding = self.s.read_edit_text(self.folder, entry, before)
         draft, feedback, copy_only = original, '', False
         while True:
             action = 'Save a copy…' if copy_only else 'Review replacement…'
-            prompt = f'{visible(entry)} · UTF-8, up to 64 KiB'
+            prompt = f'{visible(entry)} · {encoding.label}, up to 64 KiB on disk'
             if feedback:
                 prompt += '\n' + feedback
             accepted, form = self.dialogs.prompt('Edit text file', action, prompt, text=draft, editable=True,
@@ -408,13 +408,17 @@ class Window:
             if draft == original and not copy_only:
                 self.status.set_text('No changes to save.')
                 return
-            text = draft.encode('utf-8')
+            try:
+                text = encode_text(draft, encoding)
+            except ValueError as error:
+                feedback = 'Draft kept. ' + str(error)
+                continue
             if len(text) > self.s.EDIT:
-                feedback = 'Draft kept. Shorten the text to 64 KiB before saving.'
+                feedback = 'Draft kept. Shorten the encoded text to 64 KiB before saving.'
                 continue
             if copy_only:
                 target = self.dialogs.prompt('Save draft as new file', 'Create copy',
-                                             f'Save a new file in {visible(self.path)}. Nothing existing will be replaced.',
+                                             f'Save a new {encoding.label} file in {visible(self.path)}. Nothing existing will be replaced.',
                                              fields=(('New name', ''),))
                 if target is None:
                     continue
@@ -427,7 +431,7 @@ class Window:
                 self.changed('Draft saved as a new file. The original was not replaced.')
                 return
             if self.dialogs.prompt('Confirm replacement', 'Replace file',
-                                   f'Replace {visible(entry)} in {visible(self.path)}? The previous version will stay in Trash.',
+                                   f'Replace {visible(entry)} in {visible(self.path)} using {encoding.label}? The previous version will stay in Trash.',
                                    cancel_label='Keep editing') is None:
                 feedback = 'Replacement canceled. Your draft is still here.'
                 continue

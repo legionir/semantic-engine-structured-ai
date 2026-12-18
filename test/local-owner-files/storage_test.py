@@ -1,4 +1,5 @@
 """Benign owner File Manager acceptance on disposable fixtures only."""
+from codecs import BOM_UTF8, BOM_UTF16_BE, BOM_UTF16_LE, BOM_UTF32_BE
 import hashlib
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ APP = ROOT / 'local' / 'owner-files'
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(APP))
 import storage as s
+from text_encoding import decode_text, encode_text
 
 
 class StorageTest(unittest.TestCase):
@@ -194,6 +196,49 @@ class StorageTest(unittest.TestCase):
         s.move(self.src, target.name, s.inspect(self.src, target.name), self.src, 'New draft.txt')
         self.assertEqual(s.restore(self.src, token), target.name)
         self.assertEqual(target.read_bytes(), b'old draft\n')
+
+    def test_text_encodings_preserve_mark_endianness_and_exact_recovery_bytes(self):
+        cases = [(b'', 'utf-8'), (BOM_UTF8, 'utf-8'), (BOM_UTF16_LE, 'utf-16-le'), (BOM_UTF16_BE, 'utf-16-be')]
+        original = 'First line café π 🌱\r\nSecond line\r\n'
+        changed = original + '日本語\r\n'
+        for i, (mark, codec) in enumerate(cases):
+            target = self.a / f'encoding-{i}.txt'
+            before = mark + original.encode(codec)
+            target.write_bytes(before)
+            selected = s.inspect(self.src, target.name)
+            text, encoding = s.read_edit_text(self.src, target.name, selected)
+            self.assertEqual(text, original)
+            updated = encode_text(changed, encoding)
+            self.assertEqual(updated, mark + changed.encode(codec))
+            token = s.replace_text(self.src, target.name, selected, updated)
+            self.assertEqual(target.read_bytes(), updated)
+            restored = target.name + '.original'
+            s.restore(self.src, token, restored)
+            self.assertEqual((self.a / restored).read_bytes(), before)
+
+    def test_bad_encoding_or_oversize_refused_before_recovery_write(self):
+        target = self.a / 'marked.txt'
+        original = BOM_UTF16_BE + 'safe text'.encode('utf-16-be')
+        target.write_bytes(original)
+        bad = [BOM_UTF8 + b'wrong mark', BOM_UTF16_LE + b'D\x00', BOM_UTF16_BE + b'\xd8\x00',
+               BOM_UTF16_BE + b'\x00\x00', BOM_UTF16_BE + 'x'.encode('utf-16-be') * (s.EDIT // 2)]
+        for content in bad:
+            with self.assertRaises(ValueError):
+                s.replace_text(self.src, target.name, s.inspect(self.src, target.name), content)
+        self.assertEqual(target.read_bytes(), original)
+        for payload in [BOM_UTF32_BE + 'X'.encode('utf-32-be'), b'X\x00Y\x00', b'\xff', BOM_UTF16_BE + b'\x00']:
+            with self.assertRaises(ValueError):
+                decode_text(payload)
+        with self.assertRaisesRegex(ValueError, 'byte-order mark'):
+            encode_text('\ufeffunexpected mark', decode_text(b'plain')[1])
+        self.assertEqual(s.list_trash(self.src), ([], False))
+
+    def test_partial_text_preview_does_not_show_split_unicode(self):
+        for mark, codec in [(b'', 'utf-8'), (BOM_UTF16_BE, 'utf-16-be'), (BOM_UTF16_LE, 'utf-16-le')]:
+            sample = mark + 'Text café🌱'.encode(codec)
+            self.assertEqual(decode_text(sample[:-1], complete=False)[0], 'Text café')
+            with self.assertRaises(ValueError):
+                decode_text(sample[:-1])
 
     def test_restore_alternate_name_keeps_both_versions_and_refuses_replacement(self):
         current = self.a / 'Draft.txt'
