@@ -108,15 +108,15 @@ async function core(ctx, action) {
     const base = `http://${host}:${port}`;
     return withChild(ctx, [cli, "--serve", String(port), "--host", host], async ({ live, stdout }) => {
         await waitFor(() => { live(); return stdout().includes(base); }, { label: "loopback Core ready" });
-        const health = async () => {
-            const response = await fetch(`${base}/api/health`, {
-                headers: { authorization: `Bearer ${ctx.token}` }, signal: AbortSignal.timeout(5000)
-            });
+        async function get(route) {
+            const response = await fetch(base + route, { headers: { authorization: `Bearer ${ctx.token}` }, signal: AbortSignal.timeout(5000) });
             assert.equal(response.status, 200);
-            assert.equal(typeof (await response.json()).status, "string");
-        };
+            return response.json();
+        }
+        const health = async () => assert.equal(typeof (await get("/api/health")).status, "string");
+        const validation = () => get("/api/agent-os/v1/validation-status");
         await health();
-        await action(health);
+        await action({ health, validation });
         await health();
         return true;
     });
@@ -129,13 +129,32 @@ function row(ctx, id) {
 }
 
 async function runWorker(ctx, id) {
-    await withChild(ctx, [catalog, ctx.store, "worker"], async ({ live, stdout }) => {
+    return withChild(ctx, [catalog, ctx.store, "worker"], async ({ live, stdout }) => {
+        let observed;
         await waitFor(() => {
             live();
-            return stdout().includes('"status":"ready"') && row(ctx, id).status === "completed";
-        }, { label: "standalone Worker completes the fixed manifest", intervalMs: 100 });
-        return true;
+            const records = stdout().split(/\r?\n/).slice(0, -1).filter(line => /^\{.*\}$/.test(line)).map(line => JSON.parse(line));
+            const ready = records.find(record => record.status === "ready");
+            if (ready) assert.deepEqual(ready, { worker: "manifest-validation", status: "ready", parallelism: 1 });
+            observed = records.find(record => record.taskId === id);
+            return Boolean(ready && observed);
+        }, { label: "standalone Worker emits the exact validation outcome", intervalMs: 100 });
+        const persisted = call(ctx, "trace", id);
+        assert.equal(persisted.attempts.length, 1);
+        assert.deepEqual(observed, { taskId: id, accepted: true, attemptId: persisted.attempts[0].attemptId,
+            outcome: "completed", taskStatus: "completed" });
+        assert.equal(persisted.status, "completed");
+        assert.equal(persisted.attempts[0].checkpointRecorded, true);
+        return observed.attemptId;
     });
+}
+
+async function checkObservation(validation) {
+    const { daemonObservation } = await validation();
+    assert.deepEqual(Object.keys(daemonObservation).sort(), ["lastCheckedAt", "state"]);
+    assert.ok(["recent", "stale"].includes(daemonObservation.state));
+    assert.ok(Number.isSafeInteger(daemonObservation.lastCheckedAt) && daemonObservation.lastCheckedAt > 0);
+    return daemonObservation.lastCheckedAt;
 }
 
 async function recover(ctx, card, phase, deadline = 10_100) {
@@ -178,18 +197,26 @@ async function main() {
         const version = require("../package.json").version;
         assert.equal(command(ctx, cli, "--version").trim(), version);
         assert.equal(call(ctx, "doctor").queue.entries, 0);
-        let completed;
-        await core(ctx, async health => {
+        let completed, lastCheck;
+        await core(ctx, async ({ health, validation }) => {
+            assert.deepEqual((await validation()).daemonObservation, { state: "not-reported", lastCheckedAt: null });
             const first = call(ctx, "queue-validation", card).taskId;
-            await runWorker(ctx, first);
+            const firstAttempt = await runWorker(ctx, first);
+            const stoppedCheck = await checkObservation(validation);
             const second = call(ctx, "queue-validation", card).taskId;
             await health();
             assert.equal(row(ctx, second).status, "queued", "Core does not run the stopped Worker's queue.");
-            await runWorker(ctx, second);
-            completed = [first, second];
+            assert.equal(await checkObservation(validation), stoppedCheck, "a healthy Core does not refresh a stopped Worker's last check");
+            const secondAttempt = await runWorker(ctx, second);
+            lastCheck = await checkObservation(validation);
+            completed = [[first, firstAttempt], [second, secondAttempt]];
         });
-        await core(ctx, async () => {
-            for (const id of completed) assert.deepEqual(row(ctx, id).attempts.map(item => item.outcome), ["completed"]);
+        await core(ctx, async ({ validation }) => {
+            assert.equal(await checkObservation(validation), lastCheck, "Core restart reads the same historical Worker check");
+            for (const [id, attemptId] of completed) {
+                const trace = call(ctx, "trace", id);
+                assert.deepEqual(trace.attempts.map(item => [item.attemptId, item.outcome]), [[attemptId, "completed"]]);
+            }
         });
         await recover(ctx, card, "after-claim");
         await recover(ctx, card, "after-checkpoint");
@@ -201,7 +228,8 @@ async function main() {
     console.log(JSON.stringify({ schemaVersion: 1, testedSha, platform: process.platform, arch: process.arch,
         osRelease: os.release(), osVersion: os.version(), node: process.version,
         passed: ["legacy-node-entry", "loopback-core-restart", "owned-worker-start-stop-restart",
-            "unicode-and-space-fixture-paths", "claim-crash-retry", "verified-checkpoint-crash-recovery"],
+            "unicode-and-space-fixture-paths", "exact-cli-task-attempt-correlation", "historical-worker-check-after-worker-stop-and-core-restart",
+            "claim-crash-retry", "verified-checkpoint-crash-recovery"],
         stopMode: win ? "owned-process-forced-termination-only" : "graceful-sigterm; forced-crash-fixture",
         notExercised: ["host-service-control", "reboot", "windows-console-ctrl-c", "native-pty", "executable-app-sandbox",
             "agent-dispatch", "global-package-install", "full-ci"] }, null, 2));
