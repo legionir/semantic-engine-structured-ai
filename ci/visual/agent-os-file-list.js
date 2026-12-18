@@ -39,11 +39,15 @@ async function checkFileList(browser, base, { token, limited, id, out }) {
             };
         });
         await page.setViewport({ width: 1280, height: 900 });
-        const listRequests = [], fileRequests = [];
+        const listRequests = [], searchRequests = [], fileRequests = [];
         page.on("request", request => {
             const url = new URL(request.url());
             if (url.origin !== base) return;
-            if (url.pathname === "/api/files") listRequests.push([url.searchParams.get("projectId"), url.searchParams.get("path")]);
+            if (url.pathname === "/api/files") {
+                const request = [url.searchParams.get("projectId"), url.searchParams.get("path")];
+                listRequests.push(request);
+                if (url.searchParams.has("name_query")) searchRequests.push([...request, url.searchParams.get("name_query")]);
+            }
             if (url.pathname === "/api/files/download") fileRequests.push([...url.searchParams]);
         });
         const files = '[aria-label="Logbook workspace"] .os-project-files';
@@ -86,6 +90,36 @@ async function checkFileList(browser, base, { token, limited, id, out }) {
         assert.equal(listRequests.length, requestCount, "local filters and pages make no new request");
         await clickEntry(beyondPage);
         await page.waitForFunction(selector => document.querySelector(`${selector} pre`)?.textContent === "A disposable text file.", {}, files);
+
+        const loaded = new Set(fixture.entries.map(row => row.name));
+        const notListed = fs.readdirSync(wide).find(name => !loaded.has(name));
+        assert.ok(notListed);
+        const setFilter = value => page.$eval(filter, (input, text) => {
+            input.value = text;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        }, value);
+        await setFilter(notListed);
+        await waitState("No matching items in this listing.");
+        assert.deepEqual(searchRequests, [], "typing never starts a server search");
+        await clickNamed(`${files} > button`, "Search folder by name");
+        await waitState("Filename search in this folder only.");
+        assert.deepEqual(searchRequests, [[id, path.basename(wide), notListed]]);
+        assert.equal(await page.evaluate(() => document.activeElement.textContent), notListed);
+        assert.deepEqual(await page.$$eval(list, nodes => nodes.map(node => node.textContent)), [notListed]);
+        if (out) {
+            await page.$eval(status, node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+            await page.screenshot({ path: path.join(out, "agent-os-file-name-search.png"), captureBeyondViewport: false });
+            await page.setViewport({ width: 360, height: 740 });
+            await page.$eval(status, node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+            assert.equal(await page.$eval(files, node => node.scrollWidth <= node.clientWidth), true);
+            await page.screenshot({ path: path.join(out, "agent-os-file-name-search-phone.png"), captureBeyondViewport: false });
+            await page.setViewport({ width: 1280, height: 900 });
+        }
+        await clickEntry(notListed);
+        await page.waitForFunction(selector => document.querySelector(`${selector} pre`)?.textContent === "A disposable text file.", {}, files);
+        await setFilter(beyondPage);
+        await waitState("Showing 1 of 1 matching item.");
+        assert.equal(searchRequests.length, 1);
 
         // A folder is fetched again on reopen, using the same scope and path.
         await page.click(`${files} summary`);
@@ -137,7 +171,7 @@ async function checkFileList(browser, base, { token, limited, id, out }) {
     } finally {
         try { await context?.close(); } finally { fs.rmSync(downloads, { recursive: true, force: true }); }
     }
-    console.log("Project file list: bounded local pages, explicit listing limits, filtered deep match, exact-folder reopen, retry and bounded scoped downloads passed.");
+    console.log("Project file list: bounded local pages, explicit listing limits, filtered deep match and explicit name search beyond loaded rows, exact-folder reopen, retry and bounded scoped downloads passed.");
 }
 
 

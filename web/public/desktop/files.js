@@ -32,6 +32,10 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
     filter.maxLength = 100;
     filter.setAttribute("aria-label", "Filter current folder");
     filter.placeholder = "Filter folder";
+    const search = create(details, "button", "Search folder by name");
+    search.type = "button";
+    search.className = "os-folder-name-search";
+    search.hidden = true;
     const up = create(details, "button", "Parent folder");
     up.type = "button";
     const retry = create(details, "button", "Retry folder");
@@ -56,6 +60,8 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
     const entries = create(details, "ul");
     if (standalone) preview.before(entries);
     let current = null;
+    let originalListing = null;
+    let searchTerm = null;
     let requestedFolder = ".";
     let page = 0;
     let operation = 0;
@@ -74,6 +80,7 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
     function resetPreview() {
         operation++;
         lookup?.abort();
+        search.disabled = false;
         clearMedia();
         preview.hidden = true;
         body.replaceChildren();
@@ -85,12 +92,14 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         up.textContent = "Parent folder";
         up.disabled = !current?.parent;
         filter.disabled = !current;
+        search.hidden = !originalListing?.truncated || !filter.value.trim();
+        search.disabled = false;
         if (standalone) { filter.hidden = !current; up.hidden = !current; }
         navigation.hidden = true;
         if (!current) return;
-        const term = filter.value.trim().toLowerCase();
+        const term = filter.value.trim().normalize("NFC").toLowerCase();
         const usable = current.entries.filter(row => typeof row?.name === "string" && typeof row.path === "string" &&
-            (row.type === "directory" || row.type === "file") && row.name.toLowerCase().includes(term));
+            (row.type === "directory" || row.type === "file") && row.name.normalize("NFC").toLowerCase().includes(term));
         const start = page * entriesPerPage;
         const end = Math.min(start + entriesPerPage, usable.length);
         for (const row of usable.slice(start, end)) {
@@ -103,9 +112,11 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         next.disabled = end >= usable.length;
         navigation.hidden = previous.disabled && next.disabled;
         const range = start + 1 === end ? `${end}` : `${start + 1}–${end}`;
-        const count = usable.length === 0 ? "No matching items in this listing." : `Showing ${range} of ${usable.length} matching ${usable.length === 1 ? "item" : "items"}.`;
-        const limited = current.truncated ? " Server folder limit reached. Unlisted files were not searched." : "";
-        status.textContent = `${current.path === "." ? "Project root" : current.path}. ${count}${limited}`;
+        const count = usable.length === 0 ? `No matching items ${searchTerm ? "in the searched entries" : "in this listing"}.` : `Showing ${range} of ${usable.length} matching ${usable.length === 1 ? "item" : "items"}.`;
+        const limited = !current.truncated ? "" : searchTerm ? " Search limit reached. Refine the name to narrow the results." :
+            " Server folder limit reached. Unlisted files were not searched.";
+        const scope = searchTerm ? " Filename search in this folder only." : "";
+        status.textContent = `${current.path === "." ? "Project root" : current.path}.${scope} ${count}${limited}`;
         if (focusFirst) entries.querySelector("button")?.focus();
     }
 
@@ -120,12 +131,13 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         const request = operation;
         lookup = new AbortController();
         status.textContent = "Loading folder…";
-        current = null;
+        current = originalListing = null;
+        searchTerm = null;
         draw();
         try {
             const listing = await storage.list(path, lookup.signal);
             if (request !== operation) return;
-            current = listing;
+            current = originalListing = listing;
             requestedFolder = listing.path;
             fullFiles.href = `/console?${new URLSearchParams({ project: projectId, open: "project-folder", folder: listing.path })}`;
             fullFiles.hidden = false;
@@ -147,6 +159,37 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         }
     }
 
+    async function searchFolder(moveFocus = false) {
+        const term = filter.value.trim();
+        const origin = originalListing;
+        if (disposed || !origin?.truncated || !term || search.disabled) return;
+        resetPreview();
+        const request = operation;
+        lookup = new AbortController();
+        search.disabled = true;
+        navigation.hidden = true;
+        entries.replaceChildren();
+        status.textContent = "Searching filenames in this folder…";
+        try {
+            const listing = await storage.searchFolder(origin.path, term, lookup.signal);
+            if (request !== operation || originalListing !== origin) return;
+            current = listing;
+            searchTerm = term;
+            page = 0;
+            draw(moveFocus);
+            if (moveFocus && !current.entries.length) filter.focus();
+        } catch (error) {
+            if (request !== operation) return;
+            current = originalListing;
+            searchTerm = null;
+            page = 0;
+            draw();
+            status.textContent = error.code === "STORAGE_FORBIDDEN" ? "Filename search requires current Console admin file access." :
+                "Could not search this folder. The results below only use the loaded listing.";
+            if (moveFocus) filter.focus();
+        }
+    }
+
     function showPreview() {
         preview.scrollIntoView({ block: "nearest" });
         if (!preview.contains(document.activeElement)) preview.focus({ preventScroll: true });
@@ -163,7 +206,8 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         const avType = /\.wav$/i.test(row.name) ? audioType : /\.webm$/i.test(row.name) ? videoType : null;
         const imageType = /\.(png|jpe?g|webp)$/i.test(row.name);
         const mediaEligible = (avType || imageType) && Number.isSafeInteger(row.size) && row.size >= 1 && row.size <= (avType?.limit ?? IMAGE_LIMIT);
-        const copy = fileDownload(downloads, projectId, row, lookup.signal, () => folder(requestedFolder, true), textEligible || mediaEligible);
+        const copy = fileDownload(downloads, projectId, row, lookup.signal,
+            () => searchTerm ? searchFolder(true) : folder(requestedFolder, true), textEligible || mediaEligible);
         if (!row.revision) {
             body.textContent = "Preview unavailable until this folder is refreshed.";
             showPreview();
@@ -326,14 +370,16 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
     };
     previous.onclick = () => changePage(-1);
     next.onclick = () => changePage(1);
-    filter.oninput = () => { resetPreview(); page = 0; draw(); };
+    filter.oninput = () => { resetPreview(); current = originalListing; searchTerm = null; page = 0; draw(); };
+    search.onclick = () => searchFolder(true);
     if (standalone) folder(requestedFolder);
     else details.addEventListener("toggle", () => {
         if (disposed) return;
         if (details.open) folder(requestedFolder);
         else {
             resetPreview();
-            current = null;
+            current = originalListing = null;
+            searchTerm = null;
             retry.hidden = true;
             fullFiles.hidden = true;
             draw();

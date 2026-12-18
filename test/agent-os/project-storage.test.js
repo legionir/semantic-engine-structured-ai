@@ -41,7 +41,7 @@ test("the trusted shell binds reads to one explicit project and only projects re
     assert.equal(requests.length, 0);
     const storage = OS.storage.project(target);
     assert(Object.isFrozen(storage));
-    assert.deepEqual(Object.keys(storage), ["list", "previewText", "readBytes", "previewBytes"]);
+    assert.deepEqual(Object.keys(storage), ["list", "searchFolder", "previewText", "readBytes", "previewBytes"]);
     assert.deepEqual(await storage.list(folder), { path: folder, parent: expectedParent, truncated: true, entries: [{ ...entry, revision }] });
     assert.deepEqual(await storage.previewText(file, undefined, revision), { path: file, content: "Fixture", binary: false,
         too_large: false, unsupported_encoding: false, textSha256 });
@@ -129,4 +129,21 @@ test("media preview carries the exact authorized response digest and requires on
     assert.deepEqual(requests.map(item => pathnameAndParams(item.url)), Array(2).fill([
         "/api/files/download", { projectId: target, path: file, view: "desktop-preview", expected_revision: revision }
     ]));
+});
+
+
+test("filename search accepts only one exact folder and a bounded result", async t => {
+    const { OS } = await sdk;
+    const response = { path: folder, parent: expectedParent, truncated: true, entries: [{ ...entry, revision, mtime_ms: 42 }] };
+    const calls = intercept(t, [Response.json(response), Response.json({ ...response, entries: Array(121).fill(entry) }),
+        Response.json({ ...response, path: ".", parent: null }), Response.json({ error: "Unavailable" }, { status: 404 })]);
+    const store = OS.storage.project(target);
+    await assert.rejects(store.searchFolder(undefined, "read"), { code: "STORAGE_INVALID_SCOPE" });
+    await assert.rejects(store.searchFolder(folder, " "), { code: "STORAGE_INVALID_SCOPE" });
+    await assert.rejects(store.searchFolder(folder, "a".repeat(101)), { code: "STORAGE_INVALID_SCOPE" });
+    assert.deepEqual(await store.searchFolder(folder, " read "), { ...response, entries: [{ ...entry, revision }] });
+    await assert.rejects(store.searchFolder(folder, "read"), { code: "STORAGE_UNAVAILABLE" });
+    await assert.rejects(store.searchFolder(folder, "read"), { code: "STORAGE_UNAVAILABLE" });
+    await assert.rejects(store.searchFolder(folder, "read"), { code: "STORAGE_NOT_FOUND" });
+    assert.deepEqual(calls.map(item => pathnameAndParams(item.url)), Array(4).fill(["/api/files", { projectId: target, path: folder, view: "desktop-listed", name_query: "read" }]));
 });

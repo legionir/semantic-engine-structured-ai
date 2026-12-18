@@ -32,10 +32,13 @@ export type ProjectStorageEntry = Readonly<{
     name: string; path: string;
 } & ({ type: "file"; size: number; revision?: string } | { type: "directory"; size: null })>;
 
+export type ProjectFolderListing = Readonly<{
+    path: string; parent: string | null; truncated: boolean; entries: ReadonlyArray<ProjectStorageEntry>;
+}>;
+
 export type ProjectStorage = Readonly<{
-    list(path?: string, signal?: AbortSignal): Promise<Readonly<{
-        path: string; parent: string | null; truncated: boolean; entries: ReadonlyArray<ProjectStorageEntry>;
-    }>>;
+    list(path?: string, signal?: AbortSignal): Promise<ProjectFolderListing>;
+    searchFolder(path: string, term: string, signal?: AbortSignal): Promise<ProjectFolderListing>;
     previewText(path: string, signal?: AbortSignal, revision?: string): Promise<Readonly<{
         path: string; binary: boolean; too_large: boolean; unsupported_encoding: boolean; content: string | null; textSha256?: string;
     }>>;

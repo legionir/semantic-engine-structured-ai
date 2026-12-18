@@ -36,6 +36,7 @@ const { sendJson } = require("../Response");
 const { openConsoleProjectStorage, changeConsoleProjectStorage } = require("../services/project-file-storage");
 const { createZip } = require("../console/archive-create");
 const { readEditor, writeEditor } = require("../console/reviewed-text-edit");
+const { searchFolder } = require("../console/file-name-search");
 const { sha256, validRevision, readReviewedCopy, readReviewedText, requirePreviewBytes } = require("../console/reviewed-file-copy");
 
 
@@ -134,8 +135,16 @@ module.exports = async function FileRoutes(shared, request) {
                     sendJson(res, 400, { error: "Choose one workspace for this listed review." });
                     return true;
                 }
+                const search = query.getAll("name_query");
+                if (search.length && (!reviewed || search.length !== 1 || query.getAll("path").length !== 1 || query.getAll("view").length !== 1)) {
+                    sendJson(res, 400, { error: "Search one exact project folder by name." });
+                    return true;
+                }
                 const files = openConsoleProjectStorage(shared, projectId);
-                sendJson(res, 200, await files.list(query.get("path") || ".", { copyProject: reviewed ? projectId : "", deleteProject: deleteView ? projectId : undefined }));
+                const folder = query.get("path");
+                if (search.length) res.setHeader("cache-control", "no-store");
+                sendJson(res, 200, search.length ? await searchFolder(files, projectId, folder, search[0]) :
+                    await files.list(folder || ".", { copyProject: reviewed ? projectId : "", deleteProject: deleteView ? projectId : undefined }));
                 return true;
             }
 

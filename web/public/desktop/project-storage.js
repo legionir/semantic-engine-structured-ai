@@ -86,10 +86,11 @@ async function readBounded(response, limit) {
 // Console File API; binding a project here creates no server-side grant.
 export function projectStorage(projectId) {
     if (typeof projectId !== "string" || !projectId.length || projectId.length > 200 || projectId.includes("\0")) throw badScope();
-    async function get(endpoint, path, cancel, revision, previewSha256, mediaPreview = false) {
+    async function get(endpoint, path, cancel, revision, previewSha256, mediaPreview = false, search) {
         if (!relative(path, !endpoint)) throw badScope();
         const query = new URLSearchParams({ projectId, path });
         if (!endpoint) query.set("view", "desktop-listed");
+        if (search !== undefined) query.set("name_query", search);
         if (mediaPreview) query.set("view", "desktop-preview");
         if (endpoint === "/content") query.set("encoding", "utf8-strict");
         if (revision !== undefined) {
@@ -115,6 +116,12 @@ export function projectStorage(projectId) {
     }
     return Object.freeze({
         async list(path = ".", signal) { return listing(await json(await get("", path, signal)), path); },
+        async searchFolder(path, term, signal) {
+            if (typeof term !== "string" || !term.trim() || term.length > 100 || /[\x00-\x1f\x7f]/.test(term)) throw badScope();
+            const data = await json(await get("", path, signal, undefined, undefined, false, term.trim()));
+            if (!Array.isArray(data?.entries) || data.entries.length > 120) throw unavailable();
+            return listing(data, path);
+        },
         async previewText(path, signal, revision) { return textPreview(await json(await get("/content", path, signal, revision)), path, revision !== undefined); },
         async readBytes(path, limit, signal, revision, previewSha256) {
             if (!Number.isSafeInteger(limit) || limit < 0 || limit > maxDownload) throw badScope();

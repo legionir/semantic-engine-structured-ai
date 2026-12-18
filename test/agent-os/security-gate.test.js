@@ -350,6 +350,55 @@ test("large folder enumeration stops at one lookahead and closes its directory h
     }
 });
 
+test("explicit filename search is bounded and does not follow links or search sibling projects", async ({ call, roots }) => {
+    const dir = "literal filename search";
+    const left = path.join(roots[0], dir), right = path.join(roots[1], dir);
+    fs.mkdirSync(left); fs.mkdirSync(right);
+    fs.writeFileSync(path.join(left, "Alpha café notes.txt"), "Fixture text A");
+    fs.writeFileSync(path.join(right, "Sibling café notes.txt"), "Fixture text B");
+    fs.mkdirSync(path.join(left, "Nested"));
+    fs.writeFileSync(path.join(left, "Nested", "Nested café notes.txt"), "Not searched by the selected folder");
+    if (process.platform !== "win32") fs.symlinkSync(path.join(right, "Sibling café notes.txt"), path.join(left, "Linked café.txt"));
+    const params = (projectId, folder, search) => `/api/files?${new URLSearchParams({ view: "desktop-listed", projectId, path: folder, name_query: search })}`;
+    const term = "CAFE\u0301";
+    const response = await call(params(first, dir, term));
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const match = await expect(Promise.resolve(response), 200);
+    assert.deepEqual(match.entries.map(row => row.name), ["Alpha café notes.txt"]);
+    const [row] = match.entries;
+    assert.match(row.revision, /^[a-f0-9]{64}$/);
+    assert.equal(match.path, dir);
+    assert.equal(match.root, undefined);
+    assert.doesNotMatch(JSON.stringify(match), /Fixture text|Sibling café|Nested café|Linked café/);
+    const read = `/api/files/content?${new URLSearchParams({ projectId: first, path: row.path, expected_revision: row.revision })}`;
+    assert.equal((await expect(call(read), 200)).content, "Fixture text A");
+    await expect(call(params(first, dir, term), { token: limited }), 403);
+    await expect(call(params(first, dir, term) + "&name_query=again"), 400);
+    await expect(call(params(first, "../", term)), 400);
+    await expect(call(params(first, "missing", term)), 404);
+    await expect(call(params(first, dir, " ")), 400);
+    if (process.platform !== "win32") {
+        fs.symlinkSync(path.join(left, "Nested"), path.join(left, "Alias"));
+        await expect(call(params(first, `${dir}/Alias`, term)), 404);
+    }
+    for (let index = 0; index < 124; index++) fs.writeFileSync(path.join(left, `bounded-${index}.txt`), "Fixture");
+    const counted = await expect(call(params(first, dir, "bounded-")), 200);
+    assert.deepEqual([counted.entries.length, counted.truncated], [120, true]);
+    const { searchFolder } = require("../../web/server/console/file-name-search");
+    const { FileManager } = require("../../web/server/console/file-manager");
+    const opendir = fs.promises.opendir;
+    let yielded = 0, closed = false;
+    fs.promises.opendir = async () => ({ async *[Symbol.asyncIterator]() {
+        try { for (let i = 0; i < 10_500; i++) { yielded++; yield { name: `not-a-match-${i}` }; } }
+        finally { closed = true; }
+    } });
+    try {
+        const empty = await searchFolder(new FileManager({ root: roots[0] }), first, dir, "absent");
+        assert.deepEqual([empty.entries.length, empty.truncated, yielded, closed], [0, true, 10_001, true]);
+    } finally { fs.promises.opendir = opendir; }
+
+});
+
 test("a tagged widget read cannot override the normal private-network refusal", async ({ call }) => {
     let connections = 0;
     const destination = http.createServer((_request, res) => {

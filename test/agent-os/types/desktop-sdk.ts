@@ -21,6 +21,11 @@ export async function projectPaths(signal: AbortSignal): Promise<string[]> {
     return entries.filter(item => item.type === "file" && item.size >= 0).map(item => item.path);
 }
 
+export async function searchedProjectNames(signal: AbortSignal): Promise<string[]> {
+    const { entries } = await OS.storage.project("prj-fixture").searchFolder("notes", "meeting", signal);
+    return entries.map(item => item.name);
+}
+
 export async function reviewedProjectCopy(signal: AbortSignal): Promise<Uint8Array | null> {
     const storage = OS.storage.project("prj-fixture");
     const { entries } = await storage.list(".", signal);
