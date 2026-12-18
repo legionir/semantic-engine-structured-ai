@@ -33,7 +33,7 @@ const { pipeline } = require("stream/promises");
 
 const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
-const { openConsoleProjectStorage } = require("../services/project-file-storage");
+const { openConsoleProjectStorage, changeConsoleProjectStorage } = require("../services/project-file-storage");
 const { createZip } = require("../console/archive-create");
 
 
@@ -51,6 +51,17 @@ async function jsonBody(req, maxBytes) {
     }
 }
 
+
+function deleteExpectation(query) {
+    const stamp = query.get("expected_mtime_ms");
+    const type = query.get("expected_type");
+    if (stamp === null && type === null) return null; // existing non-UI clients
+    if (stamp === null || !/^-?\d+$/.test(stamp) || !Number.isSafeInteger(Number(stamp)) ||
+        !["file", "directory", "symlink", "other"].includes(type)) {
+        throw Object.assign(new Error("Deletion check requires the listed modification time and entry type."), { status: 400 });
+    }
+    return { mtimeMs: Number(stamp), type };
+}
 
 function contentDisposition(name) {
     const fallback = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
@@ -74,6 +85,7 @@ module.exports = async function FileRoutes(shared, request) {
     }
 
     const query = url.searchParams;
+    const change = (projectId, action, edit) => changeConsoleProjectStorage(shared, projectId, action, request.passwordSessionAuthenticated, edit);
     const maxBody = () => (Number(shared.runtime.settings.get("CONSOLE_FILE_MAX_BYTES")) || 2 * 1024 * 1024) * 6 + 65536;
 
     try {
@@ -88,15 +100,14 @@ module.exports = async function FileRoutes(shared, request) {
 
             if (req.method === "POST") {
                 const body = await jsonBody(req, maxBody());
-                const files = openConsoleProjectStorage(shared, body.projectId);
-                const entry = await files.create(body.path, body.type, body.content ?? "");
+                const entry = await change(body.projectId, "create", files => files.create(body.path, body.type, body.content ?? ""));
                 sendJson(res, 201, { entry });
                 return true;
             }
 
             if (req.method === "DELETE") {
-                const files = openConsoleProjectStorage(shared, query.get("projectId"));
-                const removed = await files.remove(query.get("path"), query.get("recursive") === "1");
+                const removed = await change(query.get("projectId"), "delete", files =>
+                    files.remove(query.get("path"), query.get("recursive") === "1", deleteExpectation(query)));
                 sendJson(res, 200, { removed });
                 return true;
             }
@@ -115,8 +126,8 @@ module.exports = async function FileRoutes(shared, request) {
 
             if (req.method === "PUT") {
                 const body = await jsonBody(req, maxBody());
-                const files = openConsoleProjectStorage(shared, body.projectId);
-                sendJson(res, 200, { entry: await files.write(body.path, body.content, body.expected_mtime_ms) });
+                const entry = await change(body.projectId, "save", files => files.write(body.path, body.content, body.expected_mtime_ms));
+                sendJson(res, 200, { entry });
                 return true;
             }
 
@@ -132,8 +143,8 @@ module.exports = async function FileRoutes(shared, request) {
             }
 
             const body = await jsonBody(req, 16 * 1024);
-            const files = openConsoleProjectStorage(shared, body.projectId);
-            sendJson(res, 200, { entry: await files.rename(body.from, body.to) });
+            const entry = await change(body.projectId, "move", files => files.rename(body.from, body.to));
+            sendJson(res, 200, { entry });
             return true;
         }
 
@@ -145,8 +156,8 @@ module.exports = async function FileRoutes(shared, request) {
             }
 
             const body = await jsonBody(req, 16 * 1024);
-            const files = openConsoleProjectStorage(shared, body.projectId);
-            sendJson(res, 201, { entry: await files.copy(body.from, body.to) });
+            const entry = await change(body.projectId, "copy", files => files.copy(body.from, body.to));
+            sendJson(res, 201, { entry });
             return true;
         }
 
@@ -160,13 +171,13 @@ module.exports = async function FileRoutes(shared, request) {
             }
 
             const body = await jsonBody(req, 16 * 1024);
-            const files = openConsoleProjectStorage(shared, body.projectId);
             const uploadMax = Number(shared.runtime.settings.get("CONSOLE_FILE_UPLOAD_MAX_BYTES"));
             const listMax = Number(shared.runtime.settings.get("CONSOLE_FILE_LIST_MAX"));
-            sendJson(res, 201, await files.extract(body.path, {
+            const extracted = await change(body.projectId, "extract", files => files.extract(body.path, {
                 maxBytes: uploadMax * 4,
                 maxEntries: Math.max(listMax, 1000) * 10
             }));
+            sendJson(res, 201, extracted);
             return true;
         }
 
@@ -189,13 +200,11 @@ module.exports = async function FileRoutes(shared, request) {
                 return true;
             }
 
-            const files = openConsoleProjectStorage(shared, query.get("projectId"));
-
             try {
-                const entry = await files.upload(query.get("path"), req, {
+                const entry = await change(query.get("projectId"), "upload", files => files.upload(query.get("path"), req, {
                     overwrite: query.get("overwrite") === "1",
                     maxBytes: limit
-                });
+                }));
                 sendJson(res, entry.created ? 201 : 200, { entry });
             } catch (error) {
                 if (error.status === 413) {

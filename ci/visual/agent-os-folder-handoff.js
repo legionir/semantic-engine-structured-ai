@@ -62,6 +62,79 @@ async function checkUnavailable(context, base, address, expectedStatus) {
     } finally { await page.close(); }
 }
 
+async function checkDelete(page, base, root, other, out) {
+    const exactFile = path.join(root, folder, filename);
+    const siblingFile = path.join(other, folder, filename);
+    const menu = `[aria-label="More actions for ${filename}"]`;
+    const warning = ".confirm-modal";
+    let count = 0;
+    page.on("request", request => {
+        if (request.method() === "DELETE" && new URL(request.url()).pathname === "/api/files") count++;
+    });
+    const ask = async () => {
+        await page.locator(menu).click();
+        await page.locator(".entry-menu-action.delete").click();
+        await page.waitForSelector(warning, { visible: true });
+        const body = await page.$eval(warning, node => node.innerText);
+        assert(body.includes(`Permanently delete file ${folder}/${filename} from project Logbook (${target})?`));
+        assert(body.includes("Console deletion does not move files to Trash."));
+    };
+    const act = async label => {
+        const button = await page.waitForFunction((selector, text) => {
+            const item = [...document.querySelectorAll(`${selector} button`)].find(node => node.textContent === text);
+            if (!item) return false;
+            const r = item.getBoundingClientRect();
+            return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === item && item;
+        }, {}, warning, label);
+        try { await button.asElement().click(); }
+        finally { await button.dispose(); }
+    };
+    await ask();
+    if (out) await page.screenshot({ path: path.join(out, "agent-os-exact-project-delete.png"), captureBeyondViewport: false });
+    await act("Cancel");
+    await page.waitForSelector(warning, { hidden: true });
+    assert.equal(count, 0);
+    assert.deepEqual(fs.readFileSync(exactFile), original);
+
+    await ask();
+    fs.writeFileSync(exactFile, "Updated in the fixture before confirmation");
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(exactFile, later, later);
+    const waitDelete = () => page.waitForResponse(response => response.request().method() === "DELETE" && new URL(response.url()).pathname === "/api/files");
+    const stale = waitDelete();
+    await act("Permanently delete");
+    const refused = await stale;
+    assert.equal(refused.status(), 409);
+    const rejected = new URL(refused.url());
+    assert.equal(rejected.searchParams.get("projectId"), target);
+    assert.equal(rejected.searchParams.get("path"), `${folder}/${filename}`);
+    assert.equal(rejected.searchParams.get("expected_type"), "file");
+    assert(rejected.searchParams.has("expected_mtime_ms"));
+    assert.equal(fs.readFileSync(exactFile, "utf8"), "Updated in the fixture before confirmation");
+    assert.deepEqual(fs.readFileSync(siblingFile), preserved);
+
+    const refresh = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/files");
+    await page.locator(`${modal} .files-refresh`).click();
+    assert.equal((await refresh).status(), 200);
+    await ask();
+    const approved = waitDelete();
+    await act("Permanently delete");
+    assert.equal((await approved).status(), 200);
+    assert.equal(count, 2);
+    assert.equal(fs.existsSync(exactFile), false);
+    assert.deepEqual(fs.readFileSync(siblingFile), preserved);
+
+    const history = await fetch(`${base}/api/logs?source=audit`, { headers: { authorization: `Bearer ${admin}` } });
+    assert.equal(history.status, 200);
+    const { entries } = await history.json();
+    const deletes = entries.filter(entry => entry.details?.tool === "console_files_delete").sort((a, b) => a.id - b.id);
+    assert.deepEqual(deletes.map(entry => [entry.project_id, entry.details?.outcome]), [[target, "failed"], [target, "done"]]);
+    const upload = entries.find(entry => entry.details?.tool === "console_files_upload" && entry.details?.outcome === "done");
+    assert.equal(upload?.project_id, target);
+    assert(!JSON.stringify([...deletes, upload]).includes(filename));
+    assert(!JSON.stringify(deletes).includes("Updated in the fixture before confirmation"));
+}
+
 async function checkUpload(browser, base, root, other, scratch, out) {
     const context = await browser.createBrowserContext();
     try {
@@ -82,6 +155,7 @@ async function checkUpload(browser, base, root, other, scratch, out) {
         const { reads, writes } = watchFiles(consolePage, base);
         const errors = [];
         consolePage.on("pageerror", error => errors.push(error.message));
+        consolePage.setDefaultTimeout(8000);
         await consolePage.setViewport({ width: 1280, height: 900 });
         await consolePage.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
         await consolePage.waitForSelector(`${modal} .files-upload-button:not([disabled])`);
@@ -131,6 +205,7 @@ async function checkUpload(browser, base, root, other, scratch, out) {
         await consolePage.waitForFunction(sel => document.querySelector(`${sel} .files-upload-status`)?.textContent.includes("Uploaded 0 of 1"), {}, modal);
         assert.deepEqual(writes, Array(2).fill([target, exactPath, null]));
         assert.deepEqual(fs.readFileSync(exactFile), original);
+        await checkDelete(consolePage, base, root, other, out);
         await checkUnavailable(context, base, consoleLink(target, "deleted fixture folder"), 404);
         assert.deepEqual(errors, []);
     } finally { await context.close(); }
@@ -160,7 +235,7 @@ async function main([out]) {
             await page.waitForSelector("#os-projects .os-project-open");
             await checkUnavailable(context, app.base, consoleLink(target, folder), 403);
         } finally { await context.close(); }
-        console.log("Chrome: exact-folder handoff; byte-exact upload; sibling and root unchanged; cancel replacement; missing and scoped requests fail closed.");
+        console.log("Chrome: exact-folder handoff; byte-exact upload; sibling and root unchanged; cancel replacement; cancel, stale refusal, confirmed exact deletion and redacted audit; missing and scoped requests fail closed.");
     } finally {
         await browser?.close();
         await app?.close();

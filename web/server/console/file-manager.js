@@ -445,11 +445,17 @@ class FileManager {
         }
     }
 
-    async remove(relative, recursive = false) {
+    async remove(relative, recursive = false, expected = null) {
         const target = this.resolve(relative, { noFollow: true, mustExist: true });
         if (target === this.root) throw failure(400, "The root itself cannot be deleted.");
         try {
             const stats = await fs.promises.lstat(target);
+            if (expected) {
+                const entry = this.describe(target, stats);
+                if (entry.mtime_ms !== expected.mtimeMs || entry.type !== expected.type) {
+                    throw failure(409, "This item changed since it was listed. Refresh and confirm deletion again.");
+                }
+            }
             if (!stats.isSymbolicLink()) {
                 assertNotSecretStoreOrAncestor(target, relative);
             }

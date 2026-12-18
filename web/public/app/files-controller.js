@@ -21,6 +21,7 @@ import { apiRequest, confirmDialog, promptDialog, query } from "./operator-api.j
 import { copyText, insertMention, openWithFooter, triggerDownload } from "./files-extras.js";
 import { openEntryMenu } from "./files-transfer.js";
 import { uploadFiles } from "./files-upload.js";
+import { projectDelete } from "./files-delete.js";
 import { diskText, textFormat } from "./files-text-format.js";
 
 
@@ -338,11 +339,15 @@ const actions = {
     /* ⋯ on a row: rename, move, copy, extract, absolute path, delete (files-transfer.js) */
     more(entry) {
         const target = files();
+        const modal = state.filesModal;
         return openEntryMenu(entry, {
             dir: target.listing?.path || target.path,
             scoped,
             rename: () => actions.rename(entry),
-            remove: () => actions.remove(entry),
+            remove: projectDelete(entry, { files, isDirty, changed, refresh: listDirectory,
+                active: () => state.filesModal === modal && modal?.isOpen(),
+                projectName: id => state.projects?.find(item => item.id === id)?.name,
+                closeEditor: () => state.fileEditorModal?.close("deleted") }),
             download: item => actions.downloadZip(item),
             root: target.listing?.root || "",
             copied: (full, ok) => { target.notice = ok ? `Copied ${full}` : `Copy did not work here; the path is ${full}`; changed(); },
@@ -366,24 +371,6 @@ const actions = {
         if (target.open && (target.open.path === entry.path || target.open.path.startsWith(`${entry.path}/`))) {
             target.open.path = result.payload.entry.path + target.open.path.slice(entry.path.length);
             target.open.name = target.open.path.split("/").pop();
-        }
-        await listDirectory(target.path);
-        return true;
-    },
-
-    async remove(entry) {
-        const target = files();
-        const isDir = entry.type === "directory";
-        if (!(await confirmed(isDir ? `Delete the folder ${entry.path} and everything in it?` : `Delete ${entry.path}?`, "Delete", "danger"))) return false;
-        const result = await apiRequest(`/api/files${query(scoped({ path: entry.path, recursive: isDir ? "1" : undefined }))}`, { method: "DELETE" });
-        if (!result.ok) {
-            target.error = result.error;
-            changed();
-            return false;
-        }
-        if (target.open && (target.open.path === entry.path || target.open.path.startsWith(`${entry.path}/`))) {
-            target.open = null;
-            state.fileEditorModal?.close("deleted");
         }
         await listDirectory(target.path);
         return true;

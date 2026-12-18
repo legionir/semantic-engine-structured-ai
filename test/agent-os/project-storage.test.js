@@ -87,3 +87,16 @@ test("the byte reader checks a declared limit and cancels an oversized real stre
     await assert.rejects(storage.readBytes(file, 3), { code: "STORAGE_UNAVAILABLE" });
     assert.equal(canceled, 2);
 });
+
+test("keeps compatible exact registered string IDs and refuses an incomplete byte response", async t => {
+    const { OS } = await sdk;
+    const legacyId = "Fixture legacy ID";
+    const requests = intercept(t, [
+        Response.json({ path: ".", parent: null, entries: [], truncated: false }),
+        new Response(Uint8Array.from([1, 2]), { headers: { "content-type": "application/octet-stream", "content-length": "3" } })
+    ]);
+    const storage = OS.storage.project(legacyId);
+    assert.equal((await storage.list()).path, ".");
+    await assert.rejects(storage.readBytes(file, 3), { code: "STORAGE_UNAVAILABLE" });
+    assert(requests.every(item => pathnameAndParams(item.url)[1].projectId === legacyId));
+});

@@ -186,8 +186,9 @@ export function openEntryMenu(entry, { dir, root, scoped, rename, remove, copied
     const action = (text, run, className = "") => {
         const button = element("button", `entry-menu-action ${className}`.trim(), text);
         button.type = "button";
-        button.addEventListener("click", () => {
-            void sheet.close();
+        button.addEventListener("click", async () => {
+            // Wait for the menu's history entry to close before the action opens a new dialog.
+            await sheet.close();
             void run();
         });
         body.append(button);

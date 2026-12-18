@@ -68,10 +68,10 @@ export function formatStamp(at) {
 }
 
 
-export function confirmDialog(message, { title = "Confirm", confirmLabel = "Confirm", cancelLabel = "Cancel", confirmClass = "", extra = null } = {}) {
+export function confirmDialog(message, { title = "Confirm", confirmLabel = "Confirm", cancelLabel = "Cancel", confirmClass = "", extra = null, failClosed = false } = {}) {
 
     if (typeof Modal === "undefined" || typeof document === "undefined") {
-        return Promise.resolve(true);
+        return Promise.resolve(!failClosed);
     }
 
     return new Promise(resolve => {

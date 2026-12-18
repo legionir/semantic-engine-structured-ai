@@ -1,7 +1,6 @@
 import { apiFetch } from "../app/auth-transport.js";
 
 const maxDownload = 4 * 1024 * 1024;
-const projectKey = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const unavailable = () => failure("STORAGE_UNAVAILABLE");
 const badScope = () => failure("STORAGE_INVALID_SCOPE");
 
@@ -62,7 +61,10 @@ async function readBounded(response, limit) {
     try {
         for (;;) {
             const { done, value } = await reader.read();
-            if (done) return output.subarray(0, count);
+            if (done) {
+                if (length !== null && count !== Number(length)) throw unavailable();
+                return output.subarray(0, count);
+            }
             if (count + value.length > limit) {
                 await reader.cancel();
                 throw unavailable();
@@ -76,7 +78,7 @@ async function readBounded(response, limit) {
 // Trusted operator shell only. Every call uses the existing authenticated
 // Console File API; binding a project here creates no server-side grant.
 export function projectStorage(projectId) {
-    if (typeof projectId !== "string" || !projectKey.test(projectId)) throw badScope();
+    if (typeof projectId !== "string" || !projectId.length || projectId.length > 200 || projectId.includes("\0")) throw badScope();
     async function get(endpoint, path, cancel) {
         if (!relative(path, !endpoint)) throw badScope();
         const query = new URLSearchParams({ projectId, path });
