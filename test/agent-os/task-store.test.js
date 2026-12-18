@@ -371,7 +371,7 @@ for (const boundary of ["before", "after"]) {
         const target = path.join(root, "tasks.json");
         const id = queue.enqueue(root, manifest, { at: 10 });
         const original = fs.readFileSync(target);
-        const child = spawn(process.execPath, [script, root, boundary, id], { stdio: ["ignore", "pipe", "pipe"] });
+        const child = spawn(process.execPath, [script, root, boundary, "pause", id], { stdio: ["ignore", "pipe", "pipe"] });
         const closed = once(child, "close");
         try {
             const [chunk] = await once(child.stdout, "data", { signal: AbortSignal.timeout(5000) });
@@ -390,6 +390,39 @@ for (const boundary of ["before", "after"]) {
                 capability: "validate-manifest", reason: "operator-paused-validation", at: 20, from: "queued", to: "paused", attemptId: null }] });
         }
         assert.throws(() => queue.control(root, id, "cancel", 21), { code: "RUN_LOCKED" });
+    }));
+}
+
+for (const boundary of ["before", "after"]) {
+    test(`abrupt stop ${boundary} linked admission rename cannot separate the Task from its event`, () => scratch(async root => {
+        const script = path.join(__dirname, "fixtures", "crash-during-write.js");
+        const id = "prj-atomic-linked";
+        const workspace = path.join(root, "workspace");
+        fs.mkdirSync(workspace);
+        const { save } = require("../../agent/projects/ProjectStore");
+        save({ projects: { [id]: { id, rootPath: workspace, dataRoot: path.join(root, "data") } } }, path.join(root, "projects.json"));
+        const child = spawn(process.execPath, [script, root, boundary, "linked-admission"], { stdio: ["ignore", "pipe", "pipe"] });
+        const closed = once(child, "close");
+        try {
+            const [chunk] = await once(child.stdout, "data", { signal: AbortSignal.timeout(5000) });
+            assert.match(String(chunk), /transaction checkpoint/);
+        } finally { child.kill("SIGKILL"); await closed; }
+        const rows = queue.read(root).tasks;
+        if (boundary === "before") assert.deepEqual(rows, []);
+        else {
+            assert.equal(rows.length, 1);
+            const [row] = rows;
+            const [event] = row.validationEvents;
+            assert.equal(row.status, "queued");
+            assert.equal(row.validationEvents.length, 1);
+            assert.equal(event.name, "os.validation.task-admitted.v1");
+            assert.equal(event.runId, row.runId);
+            assert.equal(event.taskId, row.id);
+            assert.equal(event.projectId, id);
+            assert.equal(event.correlationId, row.requestId);
+            assert.equal(event.at, row.createdAt);
+        }
+        assert.deepEqual(fs.readdirSync(workspace), []);
     }));
 }
 

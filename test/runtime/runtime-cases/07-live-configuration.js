@@ -152,6 +152,8 @@ module.exports = async function liveConfigurationCases(ctx) {
             // A bounded local audit envelope, not a retry or runtime setting.
             ["agent/os/TaskControlAudit.js", ["MAX_CONTROL_RECORDS"]],
             ["agent/os/TaskHistory.js", ["EVIDENCE_VERSION"]],
+            // Private delivery fanout is fixed; there is no listener setting.
+            ["agent/os/ValidationEventDelivery.js", ["MAX_LOCAL_LISTENERS"]],
             ["agent/os/TaskStore.js", ["SCHEMA_VERSION", "MAX_BYTES", "MAX_TASKS", "MAX_PREVIEW_LEASE_MS", "MIN_RETRY_BACKOFF_MS", "MAX_RETRY_BACKOFF_MS"]],
             ["agent/os/WorkerDaemon.js", ["MIN_LOCK_RETRY_MS"]],
             // The last-check format and sampling semantics are independent

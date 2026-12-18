@@ -138,6 +138,8 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
     const { load, save } = require(path.join(distribution, "agent/projects/ProjectStore"));
     const { admitFromCurrentRun, status } = require(path.join(distribution, "agent/os/ProjectValidationAdmission"));
     const { report } = require(path.join(distribution, "agent/os/TaskReport"));
+    const { names } = require(path.join(distribution, "agent/os/ValidationEvents"));
+    const { deliverCommitted } = require(path.join(distribution, "agent/os/ValidationEventDelivery"));
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-linked-validation-"));
     try {
         const store = path.join(root, "catalog");
@@ -183,6 +185,11 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
             assert.equal(row.status, "queued", "receipt precedes Worker execution");
             assert.equal(row.runId, current.runId);
             assert.equal(row.requestId, first.correlation_id);
+            const [admitted] = row.validationEvents;
+            assert.deepEqual(admitted, { schemaVersion: 1, id: admitted.id, name: names.admission, at: row.createdAt, projectId: a,
+                runId: first.run_id, correlationId: first.correlation_id, taskId: first.task_id, attemptId: null });
+            assert.match(admitted.id, /^valevt1\.[a-f0-9]{64}$/);
+            assert.equal(row.validationEvents.length, 1);
             assert.equal(await status(store, a, row.id), null, "existing HTTP receipt lookup does not expose a linked admission");
             const since = Date.now();
             const held = queue.claim(store, { at: since, worker: "fixture-held", leaseMs: 10_000 });
@@ -210,6 +217,9 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
             assert.equal(proved.phase, "proof-recorded");
             assert.deepEqual(proved.remaining, ["finalize-task"]);
             assert.equal(proved.evidence.binding, "task-and-attempt-v1");
+            const beforeFinalization = queue.read(store).tasks.find(task => task.id === row.id).validationEvents;
+            assert.deepEqual(beforeFinalization.map(event => [event.name, event.attemptId]), [[names.admission, null], [names.proof, firstAttempt]]);
+            assert.equal(beforeFinalization[0].id, admitted.id);
             const replacement = execFileSync(process.execPath, ["-e", `
                 const [modulePath, root, at] = process.argv.slice(1);
                 const result = require(modulePath).claim(root, { at: Number(at), worker: "fixture-replacement" });
@@ -243,8 +253,34 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
             assert.deepEqual(completed.changedFiles, []);
             assert.deepEqual(completed.remaining, []);
             assert.equal(completed.nextWake, null);
+            const events = diagnostic.validationEvents;
+            assert.deepEqual(events.map(event => [event.name, event.attemptId]),
+                [[names.admission, null], [names.proof, completed.attempt.id], [names.completion, completed.attempt.id]]);
+            assert.equal(new Set(events.map(event => event.id)).size, 3);
+            assert.ok(events.every(event => event.runId === receipt.run_id && event.projectId === receipt.project_id && event.taskId === receipt.task_id &&
+                event.correlationId === receipt.correlation_id));
+            assert.equal(events[2].at, diagnostic.attempts[0].endedAt);
         }
+        const captured = trace(first.task_id).validationEvents.at(-1);
+        let acceptedByReader = 0;
+        let failedReaderRuns = 0;
+        const fail = () => { failedReaderRuns++; throw new Error("private fixture listener failure"); };
+        const read = entry => { assert.deepEqual(entry, captured); assert.ok(Object.isFrozen(entry)); acceptedByReader++; };
+        assert.deepEqual(await deliverCommitted(store, first.task_id, captured.id, [fail, async () => { throw new Error("rejected reader"); }, read]), [false, false, true]);
+        assert.equal(failedReaderRuns, 1, "the reader is not silently retried");
+        assert.equal(acceptedByReader, 1, "another reader's failure does not suppress delivery");
+        assert.deepEqual(await deliverCommitted(store, first.task_id, captured.id, [entry => assert.deepEqual(entry, captured)]), [true]);
+        assert.equal(acceptedByReader, 1, "explicit retry does not redeliver to the reader that succeeded");
+        await assert.rejects(() => deliverCommitted(store, second.task_id, captured.id, [read]), { code: "OS_VALIDATION_EVENT_NOT_FOUND" });
+        await assert.rejects(() => deliverCommitted(store, first.task_id, captured.id + "\n", [read]), { code: "OS_VALIDATION_EVENT_INPUT" });
+        assert.equal(acceptedByReader, 1);
         assert.deepEqual(fs.readFileSync(path.join(store, "tasks.json")), before);
+        const original = JSON.parse(before);
+        const earlier = structuredClone(original);
+        delete earlier.tasks.find(row => row.id === first.task_id).validationEvents;
+        assert.equal(queue.verify(earlier).tasks.find(row => row.id === first.task_id).validationEvents, undefined);
+        original.tasks.find(row => row.id === first.task_id).validationEvents[0].projectId = b;
+        assert.throws(() => queue.verify(original), { code: "OS_TASK_STORE_INVALID" });
         const [recovered] = trace(first.task_id).attempts;
         assert.equal(recovered.attemptId, firstAttempt);
         assert.equal(recovered.outcome, "recovered");

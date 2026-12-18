@@ -8,6 +8,7 @@ const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
 const history = require("./TaskHistory");
 const { recordControl, validControlAudit } = require("./TaskControlAudit");
+const { updateEvents, validEvents } = require("./ValidationEvents");
 const wakes = require("./QueueWake");
 const { requireReady, requireReadyAsync } = require("./StoreGuard");
 
@@ -80,7 +81,7 @@ function verify(state) {
             if (!row.lease || row.attempt < 1 || !/^[a-f0-9-]{36}$/.test(row.lease.token) || !validTime(row.lease.until) || typeof row.lease.worker !== "string" || !safeId.test(row.lease.worker)) throw corrupt();
         } else if (row.lease !== null) throw corrupt();
         if (row.status === "completed" && row.result !== "manifest-valid") throw corrupt();
-        if (!validRunBinding(row) || !history.validHistory(row) || !validControlAudit(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
+        if (!validRunBinding(row) || !history.validHistory(row) || !validControlAudit(row) || !validEvents(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
         if (row.requestId) requestIds.add(row.requestId);
     }
     return state;
@@ -164,8 +165,9 @@ function enqueue(root, input, options = {}) {
         reason: "validation-review", decision: "pending", decidedAt: null, decidedBy: null } : null;
     const row = { id: randomUUID(), kind: "validate-manifest", manifest, status: review ? "blocked" : "queued", createdAt: now(at),
         updatedAt: at, readyAt: now(readyAt), result: null, attempt: 0, lease: null, attempts: [], priorAttemptCount: 0, priority, requestId, requestedReadyAt, lastWake: null, review, retryPolicy,
-        ...(runId === undefined ? {} : { runId }) };
+        ...(runId === undefined ? {} : { runId, validationEvents: [] }) };
     if (!validRunBinding(row)) throw error("OS_TASK_INPUT", "Invalid validation Run binding.");
+    updateEvents(row);
     return modify(root, tasks => {
         const existing = requestId && tasks.find(item => item.requestId === requestId);
         if (existing) {
@@ -202,6 +204,7 @@ function complete(row, at, outcome) {
     row.status = "completed";
     row.result = "manifest-valid";
     row.updatedAt = at;
+    updateEvents(row);
 }
 
 function claim(root, { at: requestedAt, leaseMs = MAX_PREVIEW_LEASE_MS, worker } = {}) {
@@ -252,7 +255,10 @@ function checkpoint(root, id, token, proof, at) {
             throw error("OS_TASK_EVIDENCE_INVALID", "Worker evidence does not match the active task attempt.");
         }
         if (proof.metrics !== undefined && !history.validMetrics(proof.metrics)) throw error("OS_TASK_EVIDENCE_INVALID", "Worker measurements do not match the evidence contract.");
-        active.checkpoint ??= history.evidenceFor(row, active, proof, time);
+        if (!active.checkpoint) {
+            active.checkpoint = history.evidenceFor(row, active, proof, time);
+            updateEvents(row);
+        }
     });
 }
 
@@ -339,7 +345,7 @@ function nextWake(root) { return wakes.nextWake(read(root).tasks); }
 function nextCheck(root) { return nextWake(root).at; }
 
 function list(root) {
-    return read(root).tasks.map(({ manifest, lease, controlAudit, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
+    return read(root).tasks.map(({ manifest, lease, controlAudit, validationEvents, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
 module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, empty, enqueue, finish, heartbeat, list, nextWake, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };

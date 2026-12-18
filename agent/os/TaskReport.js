@@ -52,6 +52,7 @@ function trace(root, id) {
         priorAttemptCount: row.priorAttemptCount,
         ...(row.runId ? { runId: row.runId, correlationId: row.requestId } : {}),
         ...(row.controlAudit ? { controlAudit: row.controlAudit } : {}),
+        ...(row.validationEvents ? { validationEvents: row.validationEvents } : {}),
         attempts: row.attempts.map(attempt => ({
             attemptId: attempt.id, number: attempt.number, worker: attempt.worker,
             startedAt: attempt.startedAt, endedAt: attempt.endedAt, outcome: attempt.outcome,
