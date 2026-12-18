@@ -17,6 +17,7 @@ import pdf_preview as pdf
 
 class PDFPreviewTest(unittest.TestCase):
     def test_real_poppler_renders_bounded_static_pages(self):
+        self.assertEqual(pdf.page_count(sample_pdf()), 2)
         first = pdf.render_pdf(sample_pdf())
         self.assertEqual((first.width, first.height), (1024, 703))
         self.assertEqual(len(first.rgb), first.width * first.height * 3)
@@ -38,6 +39,15 @@ class PDFPreviewTest(unittest.TestCase):
         with self.assertRaises(pdf.UnsupportedPDF):
             pdf.render_pdf(b'%PDF-1.7\nOnly synthetic incomplete PDF data.')
 
+    def test_page_count_rejects_duplicate_or_arbitrary_metadata_and_fails_soft(self):
+        self.assertIsNone(pdf._decode_count(b'Title: test\nPages: 9\nPages: 2\n'))
+        self.assertIsNone(pdf._decode_count(b'Pages: unknown\n'))
+        self.assertIsNone(pdf._decode_count(b'Pages: 2 and a title\n'))
+        self.assertEqual(pdf._decode_count(b'Title: fixed text\nPages:           2\nPDF version: 1.4\n'), 2)
+        with patch.object(pdf, '_INFO', '/usr/bin/nonexistent-agent-os-fixture-pdfinfo'):
+            self.assertIsNone(pdf.page_count(sample_pdf()))
+            self.assertEqual(pdf.render_pdf(sample_pdf()).width, 1024)
+
     def test_missing_sandbox_refuses_without_parser_fallback(self):
         with patch.object(pdf, '_BWRAP', '/usr/bin/nonexistent-agent-os-fixture-bwrap'):
             with self.assertRaisesRegex(pdf.PreviewUnavailable, 'not installed'):
@@ -51,8 +61,8 @@ class PDFPreviewTest(unittest.TestCase):
             probe = area / 'fixed-probe'
             subprocess.run(['/usr/bin/cc', '-O2', '-Wall', '-Wextra', '-Werror', str(Path(__file__).with_name('pdf_sandbox_probe.c')),
                             '-o', str(probe)], check=True, timeout=15)
-            prlimit, sandbox, mounts = pdf._runtime()
-            replaced = [(str(probe) if inside == '/pdf-render' else host, inside) for host, inside in mounts]
+            prlimit, sandbox, mounts = pdf._runtime(pdf._RENDER)
+            replaced = [(str(probe) if inside == '/pdf-tool' else host, inside) for host, inside in mounts]
             with patch.object(pdf, '_runtime', return_value=(prlimit, sandbox, replaced)), patch.dict(os.environ, {'AGENT_OS_PDF_TEST_MARKER': 'fixture'}):
                 raster = pdf.render_pdf(f'%PDF-fixture\n{marker}\n'.encode())
             self.assertEqual(raster, pdf.Raster(1, 1, b'\1\2\3'))

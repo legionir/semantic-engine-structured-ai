@@ -18,9 +18,11 @@ MAX_PDF = 4 * 1024 * 1024
 MAX_SIDE = 1024
 MAX_PAGE = 20
 MAX_RASTER = 3 * MAX_SIDE * MAX_SIDE + 64
+_MAX_INFO = 64 * 1024
 
 _BWRAP = '/usr/bin/bwrap'
 _RENDER = '/usr/bin/pdftoppm'
+_INFO = '/usr/bin/pdfinfo'
 _PRLIMIT = '/usr/bin/prlimit'
 _LDD = '/usr/bin/ldd'
 _SECCOMP = '/usr/lib/x86_64-linux-gnu/libseccomp.so.2'
@@ -87,10 +89,10 @@ def _parents(path):
         path = os.path.dirname(path)
 
 
-def _runtime():
+def _runtime(program):
     if platform.system() != 'Linux' or platform.machine() != 'x86_64' or os.getuid() == 0 or os.geteuid() != os.getuid() or os.getegid() != os.getgid():
         raise PreviewUnavailable('PDF preview requires a supported local Linux x86_64 user session.')
-    renderer, loader, helper = _trusted(_RENDER), _trusted(_LOADER), _trusted(_LDD)
+    renderer, loader, helper = _trusted(program), _trusted(_LOADER), _trusted(_LDD)
     try:
         ldd = subprocess.run([helper, renderer], env=_ENV, capture_output=True, text=True, encoding='ascii', check=True, timeout=2)
     except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
@@ -105,7 +107,7 @@ def _runtime():
         libraries[match[1]] = _trusted(match[2])
     if not libraries or len(libraries) > 48:
         raise PreviewUnavailable('The PDF renderer has an unsupported system library layout.')
-    binds = [(renderer, '/pdf-render'), (loader, _LOADER)]
+    binds = [(renderer, '/pdf-tool'), (loader, _LOADER)]
     binds.extend((source, '/lib/preview/' + libname) for libname, source in libraries.items())
     for family in ('DejaVuSans', 'DejaVuSerif', 'DejaVuSansMono'):
         filename = family + '.ttf'
@@ -161,38 +163,70 @@ def _decode(output):
     raise UnsupportedPDF('PDF preview returned no usable page. The file may be damaged, encrypted, or out of range.')
 
 
-def render_pdf(data, page=1):
-    """Render one page to inert RGB bytes. No paths, commands or fallback."""
+def _validate_input(data):
     if type(data) is not bytes or not data.startswith(b'%PDF-') or len(data) > MAX_PDF:
         raise UnsupportedPDF('Choose a PDF file up to 4 MiB.')
-    if type(page) is not int or not 1 <= page <= MAX_PAGE:
-        raise UnsupportedPDF('Preview supports pages 1 to 20.')
-    prlimit, bubblewrap, binds = _runtime()
+
+
+def _run_pdf(data, program, options, limit):
+    prlimit, bubblewrap, binds = _runtime(program)
     try:
         with ExitStack() as files:
             source = _anonymous(files, 'agent-os-pdf-source', data)
-            output = _anonymous(files, 'agent-os-pdf-raster')
+            output = _anonymous(files, 'agent-os-pdf-output')
             config = _anonymous(files, 'agent-os-pdf-fonts', _FONTS)
             policy = _anonymous(files, 'agent-os-pdf-filter')
             _seccomp(policy.fileno())
-            cmd = [prlimit, '--cpu=3:3', '--as=402653184:402653184', f'--fsize={MAX_RASTER}:{MAX_RASTER}', '--core=0:0', '--',
+            cmd = [prlimit, '--cpu=3:3', '--as=402653184:402653184', f'--fsize={limit}:{limit}', '--core=0:0', '--',
                    bubblewrap, '--unshare-user', '--unshare-net', '--unshare-pid', '--unshare-ipc', '--unshare-uts',
                    '--new-session', '--die-with-parent', '--cap-drop', 'ALL', '--clearenv',
                    '--setenv', 'LC_ALL', 'C', '--setenv', 'LD_LIBRARY_PATH', '/lib/preview',
                    '--setenv', 'FONTCONFIG_FILE', '/fonts.conf', '--ro-bind-data', str(config.fileno()), '/fonts.conf']
             for host, target in binds:
                 cmd.extend(('--ro-bind', host, target))
-            cmd.extend(('--chdir', '/', '--remount-ro', '/', '--seccomp', str(policy.fileno()), '--', '/pdf-render',
-                        '-f', str(page), '-l', str(page), '-singlefile', '-hide-annotations', '-scale-to', str(MAX_SIDE), '-'))
+            cmd.extend(('--chdir', '/', '--remount-ro', '/', '--seccomp', str(policy.fileno()), '--', '/pdf-tool', *options, '-'))
             result = subprocess.run(cmd, stdin=source, stdout=output, stderr=subprocess.DEVNULL, env=_ENV,
                                     pass_fds=(config.fileno(), policy.fileno()), timeout=8, check=False)
             output.seek(0)
             if result.returncode != 0:
-                # Sandbox startup and Poppler report into the same status channel.
-                # Never expose stderr (it may include document-controlled text).
+                # The shared exit channel covers failed sandbox startup, resource
+                # limits and bad files. Its stderr can contain file-supplied text.
                 raise UnsupportedPDF('PDF preview could not complete. The file may be damaged, password protected, or outside the preview limits, or the Linux sandbox may be unavailable.')
-            return _decode(output.read(MAX_RASTER + 1))
+            result_bytes = output.read(limit + 1)
+            if len(result_bytes) >= limit:
+                raise UnsupportedPDF('PDF preview output reached its size limit.')
+            return result_bytes
     except subprocess.TimeoutExpired as exc:
         raise UnsupportedPDF('PDF preview exceeded its time limit.') from exc
     except OSError as exc:
         raise PreviewUnavailable('Could not start the Linux PDF preview sandbox.') from exc
+
+
+def render_pdf(data, page=1):
+    """Render one page to inert RGB bytes. No paths, commands or fallback."""
+    _validate_input(data)
+    if type(page) is not int or not 1 <= page <= MAX_PAGE:
+        raise UnsupportedPDF(f'Preview supports pages 1 to {MAX_PAGE}.')
+    options = ('-f', str(page), '-l', str(page), '-singlefile', '-hide-annotations', '-scale-to', str(MAX_SIDE))
+    return _decode(_run_pdf(data, _RENDER, options, MAX_RASTER))
+
+
+def _decode_count(info):
+    # Only accept one exact count line. PDF-supplied metadata might contain
+    # line breaks, so duplicate count lines are ambiguous and must not win.
+    lines = [line for line in info.split(b'\n') if line.startswith(b'Pages:')]
+    if len(lines) != 1:
+        return None
+    match = re.fullmatch(rb'Pages:[ \t]+([1-9][0-9]{0,8})', lines[0])
+    return int(match[1]) if match else None
+
+
+def page_count(data):
+    """Return only the bounded count of pages, never raw PDF metadata."""
+    _validate_input(data)
+    try:
+        # Contextually derived UI hint only. The rasterizer still validates
+        # the requested page independently, and the cap applies regardless.
+        return _decode_count(_run_pdf(data, _INFO, (), _MAX_INFO))
+    except (PreviewUnavailable, UnsupportedPDF):
+        return None

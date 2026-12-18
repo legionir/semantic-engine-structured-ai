@@ -173,21 +173,85 @@ pix.savev(sys.argv[1], 'png', [], [])
             app.refresh()
             choose(app, sample.name)
 
-            def pdf_zoom(widgets):
+            import pdf_preview
+            actual_render = pdf_preview.render_pdf
+            requests = []
+
+            def trace_pdf(data, page=1):
+                requests.append(page)
+                return actual_render(data, page)
+
+            def interact_pdf(widgets):
                 captions = [item for item in widgets if isinstance(item, Gtk.Label)]
-                require(any('Static document.PDF · First page only' == item.get_text() for item in captions), 'PDF window identifies the exact file and scope')
+                require(any('Static document.PDF' == item.get_text() for item in captions), 'PDF window identifies the exact file')
                 image = next(item for item in widgets if isinstance(item, Gtk.Image) and item.get_pixbuf() is not None)
                 require(image.get_pixbuf().get_width() == 768, 'A real static raster is visible at 75%')
                 buttons = {item.get_label(): item for item in widgets if isinstance(item, Gtk.Button)}
+                require('Page 1 of 2' in [item.get_text() for item in captions] and requests == [1], 'Page 2 is not rendered before selection')
+                require(not buttons['Previous page'].get_sensitive(), 'Previous is unavailable at the first page')
                 buttons['+'].clicked()
                 require(image.get_pixbuf().get_width() == 1024 and not buttons['+'].get_sensitive(), 'Zoom preserves the raster bound')
                 buttons['−'].clicked()
                 require(image.get_pixbuf().get_width() == 768, 'Zoom out works without re-reading the PDF')
+                buttons['Next page'].clicked()
+                settle(lambda: 'Page 2 of 2' in [item.get_text() for item in captions])
+                require(requests == [1, 2] and not buttons['Next page'].get_sensitive(), 'Only the requested page is rendered and end-of-document disables Next')
+                require(image.get_pixbuf().get_height() == 768, 'Showing the second page’s own raster')
+                buttons['Previous page'].clicked()
+                settle(lambda: 'Page 1 of 2' in [item.get_text() for item in captions])
+                require(requests == [1, 2, 1] and not buttons['Previous page'].get_sensitive(), 'Previous returns to exact page 1')
+                buttons['Next page'].clicked()
+                settle(lambda: 'Page 2 of 2' in [item.get_text() for item in captions])
+                buttons['−'].clicked()
+                require(image.get_pixbuf().get_height() == 512, '50% zoom fits the square second page in the preview')
 
-            respond('PDF preview', Gtk.ResponseType.CLOSE, validation=pdf_zoom, shot='native-pdf-preview')
-            button(app, 'Preview').clicked()
-            ready(app, 'PDF first-page preview closed')
+            with patch.object(pdf_preview, 'render_pdf', trace_pdf):
+                respond('PDF preview', Gtk.ResponseType.CLOSE, validation=interact_pdf, shot='native-pdf-preview-pages')
+                button(app, 'Preview').clicked()
+                ready(app, 'PDF preview closed')
             require(sample.read_bytes() == sample_original, 'Preview does not modify PDF bytes')
+
+            def failed_pdf(data, page=1):
+                if page == 2:
+                    raise pdf_preview.UnsupportedPDF('Synthetic render failure')
+                return actual_render(data, page)
+
+            def failed_and_changed(widgets):
+                captions = [item for item in widgets if isinstance(item, Gtk.Label)]
+                buttons = {item.get_label(): item for item in widgets if isinstance(item, Gtk.Button)}
+                buttons['Next page'].clicked()
+                settle(lambda: any('could not be rendered' in item.get_text() for item in captions))
+                require('Page 1 of 2' in [item.get_text() for item in captions], 'On failure the last good page stays visible')
+                sample.write_bytes(sample_original + b'\n% Changed during reading\n')
+                buttons['Next page'].clicked()
+                require(any('changed or is unavailable' in item.get_text() for item in captions), 'Stale file asks to reopen')
+                require(not buttons['Next page'].get_sensitive(), 'No stale navigation after replacement or edit')
+
+            with patch.object(pdf_preview, 'render_pdf', failed_pdf):
+                respond('PDF preview', Gtk.ResponseType.CLOSE, validation=failed_and_changed)
+                button(app, 'Preview').clicked()
+                ready(app, 'PDF preview closed')
+            sample.write_bytes(sample_original)
+            app.refresh()
+            choose(app, sample.name)
+
+            def replace_while_rendering(data, page=1):
+                raster = actual_render(data, page)
+                if page == 2:
+                    sample.write_bytes(sample_original + b'\n% Changed during rendering\n')
+                return raster
+
+            def reject_delayed_page(widgets):
+                captions = [item for item in widgets if isinstance(item, Gtk.Label)]
+                buttons = {item.get_label(): item for item in widgets if isinstance(item, Gtk.Button)}
+                buttons['Next page'].clicked()
+                settle(lambda: any('changed or is unavailable' in item.get_text() for item in captions))
+                require('Page 1 of 2' in [item.get_text() for item in captions], 'A newly rendered page is never displayed after the source changes')
+
+            with patch.object(pdf_preview, 'render_pdf', replace_while_rendering):
+                respond('PDF preview', Gtk.ResponseType.CLOSE, validation=reject_delayed_page)
+                button(app, 'Preview').clicked()
+                ready(app, 'PDF preview closed')
             sample.write_bytes(b'%PDF-1.4\nSynthetic broken file')
             app.refresh()
             choose(app, sample.name)
@@ -196,7 +260,7 @@ pix.savev(sys.argv[1], 'png', [], [])
             sample.unlink()
             app.refresh()
             choose(app, 'Meeting notes.txt')
-            print('PASS: native first-page PDF preview, raster zoom, unchanged input and readable corrupt-file error')
+            print('PASS: bounded native PDF page navigation, on-demand rendering, zoom, stale/failing page behavior, and corrupt-file error')
         edited_text = 'Revised fixture text.\n'
         respond('Edit text file', Gtk.ResponseType.OK, body=edited_text)
         # The follow-up editor and discard dialog each open only after their predecessor closes.
