@@ -33,7 +33,7 @@ export function summarizeJUnit(bytes, parser = new DOMParser()) {
     const root = report.documentElement;
     if (!root || report.doctype || report.getElementsByTagNameNS("*", "parsererror").length) throw invalid();
     let suites = 0, cases = 0;
-    const details = [];
+    const details = [], suiteRows = [];
     function inspectCase(node, suite) {
         if (++cases > MAX_CASES) throw invalid();
         const marks = new Set();
@@ -48,23 +48,30 @@ export function summarizeJUnit(bytes, parser = new DOMParser()) {
             name: sample(node.getAttribute("name"), "Unnamed test case") });
         return result;
     }
-    function inspectSuite(node, depth) {
+    function inspectSuite(node, depth, ancestors = []) {
         if (++suites > MAX_SUITES || depth > MAX_DEPTH) throw invalid();
         const type = nameOf(node);
         if (type !== "testsuite" && type !== "testsuites") throw invalid();
         const counts = blank();
-        const label = sample(node.getAttribute("name"), "Unnamed suite");
+        const label = sample(node.getAttribute("name"), "");
+        const trail = label ? [...ancestors, label] : ancestors;
+        const own = blank(), name = label || "Unnamed suite";
+        if (type === "testsuite") suiteRows.push({ name, parents: ancestors, own });
         for (const child of node.children) {
             const name = nameOf(child);
             if (name === "testsuite" || name === "testsuites") {
-                const branch = inspectSuite(child, depth + 1);
+                const branch = inspectSuite(child, depth + 1, trail);
                 for (const key of keys) counts[key] += branch[key];
-            } else if (type === "testsuite" && name === "testcase") counts[inspectCase(child, label)]++;
-            else if (!diagnostic.has(name)) throw invalid();
+            } else if (type === "testsuite" && name === "testcase") {
+                const result = inspectCase(child, label || "Unnamed suite");
+                counts[result]++;
+                own[result]++;
+            } else if (!diagnostic.has(name)) throw invalid();
         }
         consistent(node, counts);
         return counts;
     }
     const counts = inspectSuite(root, 1);
-    return { ...counts, cases: total(counts), details, limited: counts.failed + counts.errors > details.length };
+    return { ...counts, cases: total(counts), details, limited: counts.failed + counts.errors > details.length,
+        suiteSummaries: suiteRows.filter(row => total(row.own)).map(({ name, parents, own }) => ({ name, parents, ...own, cases: total(own) })) };
 }

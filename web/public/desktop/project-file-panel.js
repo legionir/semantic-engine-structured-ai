@@ -105,7 +105,9 @@ export function projectReportList(parent, entries, spec) {
         const end = Math.min(start + perPage, matches.length);
         list.replaceChildren();
         for (const row of matches.slice(start, end)) spec.render(element(list, "li"), row);
-        range.textContent = matches.length ? `Showing ${start + 1} to ${end} of ${matches.length} ${spec.countLabel}.` : spec.empty;
+        const countLabel = matches.length === 1 && spec.countLabelSingular ? spec.countLabelSingular : spec.countLabel;
+        const shown = start + 1 === end && spec.countLabelSingular ? `${end}` : `${start + 1} to ${end}`;
+        range.textContent = matches.length ? `Showing ${shown} of ${matches.length} ${countLabel}.` : spec.empty;
         back.disabled = start === 0;
         next.disabled = end >= matches.length;
         nav.hidden = back.disabled && next.disabled;

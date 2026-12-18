@@ -70,7 +70,7 @@ Open **Documentation** in a Project Workspace, then choose **Preview document** 
 
 ### Project test results
 
-The **Test results** pane reads a saved `junit.xml` or `reports/junit.xml` from the exact project's existing admin File API, only when you choose **Show results**. It shows passed, failed, errored and skipped case records in that file, with the first 20 failure or error names. For the repository's JUnit runner, each record represents one test file. The pane does not display test logs, failure messages or arbitrary report metadata. It rejects unsupported or inconsistent XML and caps a read at 256 KiB and 2,500 case records. It does not run tests, request CI artifacts or infer current test health.
+The **Test results** pane reads a saved `junit.xml` or `reports/junit.xml` from the exact project's existing admin File API, only when you choose **Show results**. It shows passed, failed, errored and skipped case records in that file, with the first 20 failure or error names. Open **Suites in this report** to see case counts for each suite and filter by its name. Nested suites are shown separately, so no case is counted twice. For the repository's JUnit runner, each record represents one test file. The pane does not display test logs, failure messages or arbitrary report metadata. It rejects unsupported or inconsistent XML and caps a read at 256 KiB and 2,500 case records. It does not run tests, request CI artifacts or infer current test health.
 
 ### Saved API reference
 

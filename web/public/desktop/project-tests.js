@@ -1,7 +1,23 @@
-import { element, projectFilePanel } from "./project-file-panel.js";
+import { element, projectFilePanel, projectReportList } from "./project-file-panel.js";
 import { summarizeJUnit } from "./junit-summary.mjs";
 
 const paths = Object.freeze(["junit.xml", "reports/junit.xml"]);
+
+function showSuites(content, suites) {
+    const panel = element(content, "details");
+    panel.className = "os-project-test-suites";
+    element(panel, "summary", "Suites in this report");
+    element(panel, "p", "Each row counts the test cases recorded directly in that suite. Nested suite cases are listed separately.");
+    projectReportList(panel, suites, {
+        label: "Filter suites by name", placeholder: "Example: smoke tests", noun: "suites", countLabel: "suites", countLabelSingular: "suite",
+        ariaLabel: "Saved test suites", empty: "No suites match this filter.", match: row => [...row.parents, row.name].join(" "),
+        render(li, row) {
+            element(li, "strong", row.name);
+            if (row.parents.length) element(li, "span", row.parents.join(" / "));
+            element(li, "span", `${row.passed} passed · ${row.failed} failed · ${row.errors} ${row.errors === 1 ? "error" : "errors"} · ${row.skipped} skipped`);
+        }
+    });
+}
 
 export function projectTests(parent, projectId) {
     return projectFilePanel(parent, projectId, {
@@ -28,6 +44,7 @@ export function projectTests(parent, projectId) {
                 }
                 if (report.limited) element(content, "p", "Showing the first 20 failures or errors. Counts include all reported cases.");
             }
+            if (report.suiteSummaries.length) showSuites(content, report.suiteSummaries);
             return `${selected} · Saved report · ${report.cases} test ${report.cases === 1 ? "case" : "cases"}`;
         }
     });

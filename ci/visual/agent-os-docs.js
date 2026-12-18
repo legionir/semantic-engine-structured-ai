@@ -21,8 +21,9 @@ const api = ".os-window.is-active .os-project-api";
 const symbols = ".os-window.is-active .os-project-symbols";
 const database = ".os-window.is-active .os-project-database";
 const cases = `<?xml version="1.0" encoding="UTF-8"?><testsuite name="Fixture suite" tests="4" failures="1" errors="1" skipped="1">
-<testcase name="passes"/><testcase name="checks résumé &lt;case&gt;"><failure message="Synthetic detail withheld">Synthetic stdout withheld</failure></testcase>
-<testcase name="setup issue"><error>Secret-looking synthetic report log</error></testcase><testcase name="later"><skipped/></testcase></testsuite>`;
+<testcase name="checks résumé &lt;case&gt;"><failure message="Synthetic detail withheld">Synthetic stdout withheld</failure></testcase>
+<testcase name="setup issue"><error>Secret-looking synthetic report log</error></testcase>
+<testsuite name="Browser fixtures" tests="2" skipped="1"><testcase name="passes"/><testcase name="later"><skipped/></testcase></testsuite></testsuite>`;
 const archived = '<testsuite name="Other project" tests="1" skipped="1"><testcase name="only other"><skipped/></testcase></testsuite>';
 
 function reference(otherProject = false) {
@@ -140,8 +141,19 @@ async function checkReports(page, size, out, requests) {
         ["Failed: checks résumé <case> · Fixture suite", "Error: setup issue · Fixture suite"]);
     const text = await page.$eval(tests, node => node.textContent);
     assert(!text.includes("withheld") && !text.includes("synthetic report log"));
+    const callsBeforeSuite = requests.length;
+    const suitePanel = `${tests} .os-project-test-suites`;
+    await page.click(`${suitePanel} summary`);
+    assert.deepEqual(await page.$$eval(`${suitePanel} li > strong`, nodes => nodes.map(node => node.textContent)), ["Fixture suite", "Browser fixtures"]);
+    const counts = await page.$$eval(`${suitePanel} li`, nodes => nodes.map(node => node.textContent));
+    assert.match(counts[0], /0 passed · 1 failed · 1 error · 0 skipped/);
+    assert.match(counts[1], /1 passed · 0 failed · 0 errors · 1 skipped/);
+    await page.type(`${suitePanel} input`, "Browser");
+    assert.deepEqual(await page.$$eval(`${suitePanel} li > strong`, nodes => nodes.map(node => node.textContent)), ["Browser fixtures"]);
+    assert.equal(await page.$eval(`${suitePanel} [role=status]`, node => node.textContent), "Showing 1 of 1 suite.");
+    assert.equal(requests.length, callsBeforeSuite, "filtering and expanding suites do not fetch a file or run a test");
     if (out) {
-        await page.$eval(tests, element => element.scrollIntoView({ block: "nearest" }));
+        await page.$eval(suitePanel, element => element.scrollIntoView({ block: "center", behavior: "instant" }));
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await page.screenshot({ path: path.join(out, `agent-os-project-tests-${size}.png`) });
     }

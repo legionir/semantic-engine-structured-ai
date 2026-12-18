@@ -71,6 +71,7 @@
 .os-project-test-counts li { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; padding: var(--sp-2); background: var(--s-bg); border-radius: var(--r-sm); border: 1px solid var(--s-line); }
 .os-project-test-counts strong { font-size: 1.15rem; }
 @media (max-width: 700px) { .os-project-test-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.os-project-test-suites { overflow-wrap: anywhere; margin-block-start: var(--sp-2); }
 .os-project-test-issues li { overflow-wrap: anywhere; margin-block: var(--sp-1); }
 .os-project-api p, .os-project-api h4 { margin-block: var(--sp-2); }
 .os-project-api h4, .os-project-api-operations li { overflow-wrap: anywhere; }

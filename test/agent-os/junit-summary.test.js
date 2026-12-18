@@ -20,7 +20,9 @@ test("counts only actual JUnit test case records, not report output or timings",
         <testcase name="not run"><skipped/></testcase></testsuite><testsuite name="Other" tests="2">
         <testcase/><testcase name="error case"><error>not projected</error></testcase></testsuite></testsuites>`);
     assert.deepEqual(result, { passed: 2, failed: 1, errors: 1, skipped: 1, cases: 5,
-        details: [{ result: "failed", suite: "Unit résumé", name: "failure <case>" }, { result: "errors", suite: "Other", name: "error case" }], limited: false });
+        details: [{ result: "failed", suite: "Unit résumé", name: "failure <case>" }, { result: "errors", suite: "Other", name: "error case" }], limited: false,
+        suiteSummaries: [{ name: "Unit résumé", parents: [], passed: 1, failed: 1, errors: 0, skipped: 1, cases: 3 },
+            { name: "Other", parents: [], passed: 1, failed: 0, errors: 1, skipped: 0, cases: 2 }] });
     assert.equal(count('<testsuite name="Empty"><system-out>not a recorded case</system-out></testsuite>').cases, 0);
 });
 
@@ -43,4 +45,18 @@ test("caps retained failure names, validates all counts, and refuses excessive s
     assert.throws(() => count(new Uint8Array(256 * 1024 + 1)), { code: "JUNIT_INVALID" });
     assert.throws(() => count(`${'<testsuite>'.repeat(13)}${'</testsuite>'.repeat(13)}`), { code: "JUNIT_INVALID" });
     assert.throws(() => count(`<testsuite>${'<testcase/>'.repeat(2501)}</testsuite>`), { code: "JUNIT_INVALID" });
+});
+
+
+test("suite rows partition actual test cases without doubling nested counts", async () => {
+    const count = await tool();
+    const result = count(`<testsuites name="Fixture job" tests="3"><testsuite name="Parent" tests="3" failures="1" skipped="1">
+        <testcase name="own"/><testsuite name="Child" tests="2" failures="1" skipped="1">
+        <testcase name="failed test"><failure>private details</failure></testcase><testcase name="pending"><skipped/></testcase>
+        </testsuite></testsuite><testsuite name="empty"><system-err>private output</system-err></testsuite></testsuites>`);
+    assert.equal(result.cases, 3);
+    assert.deepEqual(result.suiteSummaries, [{ name: "Parent", parents: ["Fixture job"], passed: 1, failed: 0, errors: 0, skipped: 0, cases: 1 },
+        { name: "Child", parents: ["Fixture job", "Parent"], passed: 0, failed: 1, errors: 0, skipped: 1, cases: 2 }]);
+    assert.equal(result.suiteSummaries.reduce((sum, row) => sum + row.cases, 0), result.cases);
+    assert.doesNotMatch(JSON.stringify(result), /private details|private output/);
 });
