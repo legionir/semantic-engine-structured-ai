@@ -224,11 +224,26 @@ class StorageTest(unittest.TestCase):
         self.assertEqual((self.a / 'Old folder' / 'note.txt').read_bytes(), b'recover me')
         self.assertEqual(s.list_trash(self.src), ([], False))
 
+    def replace_fixture_text(self, target, content):
+        selected = s.inspect(self.src, target.name)
+        return s.replace_text(self.src, target.name, selected, content, original=s.edit_bytes(self.src, target.name, selected))
+
+    def test_replace_requires_the_open_editor_bytes(self):
+        target = self.a / 'Draft.txt'
+        target.write_bytes(b'April notes\n')
+        selected = s.inspect(self.src, target.name)
+        _, _, source = s.read_edit_text(self.src, target.name, selected)
+        self.assertEqual(source, target.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'file bytes changed'):
+            s.replace_text(self.src, target.name, selected, b'New notes\n', original=b'Other notes\n')
+        self.assertEqual(target.read_bytes(), source)
+        self.assertEqual(s.list_trash(self.src), ([], False))
+
     def test_text_replace_keeps_revision_for_recovery(self):
         target = self.a / 'Draft.txt'
         target.write_bytes(b'old draft\n')
         target.chmod(0o640)
-        token = s.replace_text(self.src, target.name, s.inspect(self.src, target.name), b'new draft\n')
+        token = self.replace_fixture_text(target, b'new draft\n')
         self.assertEqual(target.read_bytes(), b'new draft\n')
         self.assertEqual(target.stat().st_mode & 0o777, 0o640)
         self.assertIn((token, target.name), s.list_trash(self.src)[0])
@@ -247,11 +262,12 @@ class StorageTest(unittest.TestCase):
             before = mark + original.encode(codec)
             target.write_bytes(before)
             selected = s.inspect(self.src, target.name)
-            text, encoding = s.read_edit_text(self.src, target.name, selected)
+            text, encoding, snapshot = s.read_edit_text(self.src, target.name, selected)
+            self.assertEqual(snapshot, before)
             self.assertEqual(text, original)
             updated = encode_text(changed, encoding)
             self.assertEqual(updated, mark + changed.encode(codec))
-            token = s.replace_text(self.src, target.name, selected, updated)
+            token = s.replace_text(self.src, target.name, selected, updated, original=snapshot)
             self.assertEqual(target.read_bytes(), updated)
             restored = target.name + '.original'
             s.restore(self.src, token, restored)
@@ -265,7 +281,7 @@ class StorageTest(unittest.TestCase):
                BOM_UTF16_BE + b'\x00\x00', BOM_UTF16_BE + 'x'.encode('utf-16-be') * (s.EDIT // 2)]
         for content in bad:
             with self.assertRaises(ValueError):
-                s.replace_text(self.src, target.name, s.inspect(self.src, target.name), content)
+                self.replace_fixture_text(target, content)
         self.assertEqual(target.read_bytes(), original)
         for payload in [BOM_UTF32_BE + 'X'.encode('utf-32-be'), b'X\x00Y\x00', b'\xff', BOM_UTF16_BE + b'\x00']:
             with self.assertRaises(ValueError):
@@ -284,7 +300,7 @@ class StorageTest(unittest.TestCase):
     def test_restore_alternate_name_keeps_both_versions_and_refuses_replacement(self):
         current = self.a / 'Draft.txt'
         current.write_bytes(b'previous draft')
-        token = s.replace_text(self.src, current.name, s.inspect(self.src, current.name), b'new draft')
+        token = self.replace_fixture_text(current, b'new draft')
         occupied = self.a / 'Occupied.txt'
         occupied.write_bytes(b'already here')
         with self.assertRaises(FileExistsError):
@@ -299,7 +315,7 @@ class StorageTest(unittest.TestCase):
         target.write_bytes(b'original')
         with patch.object(s, '_rename', side_effect=InterruptedError('fixture before commit')):
             with self.assertRaises(InterruptedError):
-                s.replace_text(self.src, target.name, s.inspect(self.src, target.name), b'staged')
+                self.replace_fixture_text(target, b'staged')
         self.assertEqual(target.read_bytes(), b'original')
         self.assertEqual(s.list_trash(self.src), ([], True))
 
@@ -312,7 +328,7 @@ class StorageTest(unittest.TestCase):
             raise InterruptedError('fixture after commit')
         with patch.object(s, '_rename', side_effect=after_swap):
             with self.assertRaises(InterruptedError):
-                s.replace_text(self.src, target.name, s.inspect(self.src, target.name), b'updated')
+                self.replace_fixture_text(target, b'updated')
         self.assertEqual(target.read_bytes(), b'updated')
         items, extra = s.list_trash(self.src)
         self.assertEqual([name for _, name in items], [target.name])
@@ -326,7 +342,7 @@ class StorageTest(unittest.TestCase):
         source.write_bytes(b'original')
         source.chmod(0o400)
         with self.assertRaises(PermissionError):
-            s.replace_text(self.src, source.name, s.inspect(self.src, source.name), b'updated')
+            self.replace_fixture_text(source, b'updated')
         self.assertEqual(source.read_bytes(), b'original')
         self.b.chmod(0o777)
         with self.assertRaises(PermissionError):

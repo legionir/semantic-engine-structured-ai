@@ -439,7 +439,7 @@ def _trash(directory, create_if_missing=False):
         yield holding
 
 
-def _recoverable(directory, entry, expected, content=None):
+def _recoverable(directory, entry, expected, content=None, original=None):
     name(entry)
     mutable_parent(directory)
     if not (is_regular(expected) or is_directory(expected)):
@@ -470,7 +470,10 @@ def _recoverable(directory, entry, expected, content=None):
                         os.fchown(edited, -1, expected.st_gid)
                     os.fchmod(edited, stat.S_IMODE(expected.st_mode))
                     os.fsync(edited)
-            check_identity(inspect(directory, entry), expected)
+            if content is None:
+                check_identity(inspect(directory, entry), expected)
+            elif edit_bytes(directory, entry, expected) != original:
+                raise ValueError('The file bytes changed since the editor opened.')
             flags = RENAME_NOREPLACE if content is None else RENAME_EXCHANGE
             _rename(directory, entry, slot, RECOVERY_ENTRY, flags)
     return token
@@ -480,7 +483,7 @@ def trash(directory, entry, expected):
     return _recoverable(directory, entry, expected)
 
 
-def read_edit_text(directory, entry, expected):
+def edit_bytes(directory, entry, expected):
     if expected.st_size > EDIT:
         raise ValueError('Editing is limited to text files up to 64 KiB.')
     with file_for_read(directory, entry, expected) as stream:
@@ -489,17 +492,24 @@ def read_edit_text(directory, entry, expected):
     check_identity(inspect(directory, entry), expected)
     if len(original) > EDIT:
         raise ValueError('Editing is limited to text files up to 64 KiB.')
-    return decode_text(original)
+    return original
 
 
-def replace_text(directory, entry, expected, content):
-    if len(content) > EDIT:
+def read_edit_text(directory, entry, expected):
+    original = edit_bytes(directory, entry, expected)
+    return (*decode_text(original), original)
+
+
+def replace_text(directory, entry, expected, content, *, original):
+    if len(content) > EDIT or len(original) > EDIT:
         raise ValueError('Editing is limited to text files up to 64 KiB.')
-    _, before_encoding = read_edit_text(directory, entry, expected)
+    if edit_bytes(directory, entry, expected) != original:
+        raise ValueError('The file bytes changed since the editor opened.')
+    _, before_encoding = decode_text(original)
     _, edited_encoding = decode_text(content)
     if edited_encoding != before_encoding:
         raise ValueError('Replacement must keep the original text encoding and byte-order mark.')
-    return _recoverable(directory, entry, expected, content)
+    return _recoverable(directory, entry, expected, content, original)
 
 
 def _slot_entry(slot):

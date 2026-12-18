@@ -413,7 +413,7 @@ class Window:
         self.verify()
         entry = self.selected()
         before = self.s.inspect(self.folder, entry)
-        original, encoding = self.s.read_edit_text(self.folder, entry, before)
+        original, encoding, original_bytes = self.s.read_edit_text(self.folder, entry, before)
         draft, feedback, copy_only = original, '', False
         while True:
             action = 'Save a copy…' if copy_only else 'Review replacement…'
@@ -462,7 +462,7 @@ class Window:
                 continue
             try:
                 self.verify()
-                self.s.replace_text(self.folder, entry, before, text)
+                self.s.replace_text(self.folder, entry, before, text, original=original_bytes)
             except (OSError, ValueError) as error:
                 feedback = 'Replacement not confirmed. Your draft is kept and can be saved under a new name. ' + visible(str(error))
                 copy_only = True
