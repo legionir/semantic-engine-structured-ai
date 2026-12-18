@@ -56,12 +56,17 @@ async function jsonBody(req, maxBytes) {
 function deleteExpectation(query) {
     const stamp = query.get("expected_mtime_ms");
     const type = query.get("expected_type");
-    if (stamp === null && type === null) return null; // existing non-UI clients
+    const revisions = query.getAll("expected_delete_revision");
+    if (stamp === null && type === null && !revisions.length) return null; // existing non-UI clients
     if (stamp === null || !/^-?\d+$/.test(stamp) || !Number.isSafeInteger(Number(stamp)) ||
         !["file", "directory", "symlink", "other"].includes(type)) {
         throw Object.assign(new Error("Deletion check requires the listed modification time and entry type."), { status: 400 });
     }
-    return { mtimeMs: Number(stamp), type };
+    if (revisions.length && (revisions.length !== 1 || !validRevision(revisions[0]) || query.getAll("projectId").length > 1 ||
+        query.getAll("path").length !== 1 || !query.get("path") || query.get("projectId") === "")) {
+        throw Object.assign(new Error("Deletion review requires one listed item in the selected workspace."), { status: 400 });
+    }
+    return { mtimeMs: Number(stamp), type, ...(revisions.length ? { revision: revisions[0], projectId: query.get("projectId") } : {}) };
 }
 
 function listRevision(query, projectId) {
@@ -107,12 +112,14 @@ module.exports = async function FileRoutes(shared, request) {
             if (req.method === "GET") {
                 const projectId = query.get("projectId");
                 const reviewed = query.get("view") === "desktop-listed";
-                if (reviewed && (!projectId || query.getAll("projectId").length !== 1)) {
-                    sendJson(res, 400, { error: "Choose one exact project for the listed file copy." });
+                const deleteView = query.get("view") === "console-delete";
+                if ((reviewed && (!projectId || query.getAll("projectId").length !== 1)) ||
+                    (deleteView && (projectId === "" || query.getAll("projectId").length > 1))) {
+                    sendJson(res, 400, { error: "Choose one workspace for this listed review." });
                     return true;
                 }
                 const files = openConsoleProjectStorage(shared, projectId);
-                sendJson(res, 200, await files.list(query.get("path") || ".", { copyProject: reviewed ? projectId : "" }));
+                sendJson(res, 200, await files.list(query.get("path") || ".", { copyProject: reviewed ? projectId : "", deleteProject: deleteView ? projectId : undefined }));
                 return true;
             }
 

@@ -82,7 +82,7 @@ export async function listDirectory(dirPath = files().path) {
     target.notice = "";
     changed();
 
-    const result = await apiRequest(`/api/files${query(scoped({ path: dirPath }, project))}`);
+    const result = await apiRequest(`/api/files${query(scoped({ path: dirPath, view: "console-delete" }, project))}`);
     if (request !== listingRequest || files() !== target || target.projectId !== project) return false;
 
     target.loading = false;
@@ -436,7 +436,7 @@ export async function openFolderIn(projectId, folder) {
         fileIntent === editor && files() === target && !isDirty(target) && !target.upload?.active;
     if (!canOpen()) return false;
     const intent = ++listingRequest;
-    const result = await apiRequest(`/api/files${query({ projectId, path: folder })}`, {
+    const result = await apiRequest(`/api/files${query({ projectId, path: folder, view: "console-delete" })}`, {
         cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000)
     });
     if (!canOpen() || intent !== listingRequest || !result.ok || result.payload?.path !== folder ||

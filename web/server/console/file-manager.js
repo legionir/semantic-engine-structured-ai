@@ -32,7 +32,7 @@ const {
 const { archiveKind, archiveStem, extractArchive } = require("./archive-extract");
 const BestEffort = core.BestEffort;
 const publishWindowsDirectory = require("./windows-directory-publish");
-const { listedFileRevision } = require("./reviewed-file-copy");
+const { listedFileRevision, listedDeletionRevision } = require("./reviewed-file-copy");
 
 function failure(status, message, extra = {}) {
     return Object.assign(new Error(message), { status, ...extra });
@@ -95,11 +95,9 @@ class FileManager {
         }
     }
 
-
     relative(target) {
         return posix(toRelativeInRoot(this.root, target));
     }
-
 
     describe(target, stats) {
         const type = stats.isDirectory() ? "directory" : stats.isSymbolicLink() ? "symlink" : stats.isFile() ? "file" : "other";
@@ -113,7 +111,7 @@ class FileManager {
         };
     }
 
-    async list(relative, { copyProject = "" } = {}) {
+    async list(relative, { copyProject = "", deleteProject } = {}) {
         const target = this.resolve(relative, { mustExist: true });
         try {
             const stats = await fs.promises.stat(target);
@@ -124,10 +122,11 @@ class FileManager {
             for (const name of names.slice(0, listMax)) {
                 const child = path.join(target, name);
                 /* removed while listing: nothing to describe */
-                const lstats = await fs.promises.lstat(child, { bigint: Boolean(copyProject), throwIfNoEntry: false });
+                const lstats = await fs.promises.lstat(child, { bigint: Boolean(copyProject) || deleteProject !== undefined, throwIfNoEntry: false });
                 if (!lstats) continue;
                 const entry = this.describe(child, lstats);
                 if (copyProject && lstats.isFile()) entry.revision = listedFileRevision(copyProject, this.root, entry.path, lstats);
+                if (deleteProject !== undefined) entry.deletionRevision = listedDeletionRevision(deleteProject, this.root, entry.path, lstats);
                 if (lstats.isSymbolicLink()) {
                     entry.target_type = await this.linkTargetType(child);
                 }
@@ -147,7 +146,6 @@ class FileManager {
             throw translate(error, relative);
         }
     }
-
 
     /* what a link points at, only when that is still inside the root */
     async linkTargetType(link) {
@@ -449,8 +447,10 @@ class FileManager {
         const target = this.resolve(relative, { noFollow: true, mustExist: true });
         if (target === this.root) throw failure(400, "The root itself cannot be deleted.");
         try {
-            const stats = await fs.promises.lstat(target);
-            if (expected && (Math.trunc(stats.mtimeMs) !== expected.mtimeMs || this.describe(target, stats).type !== expected.type))
+            const stats = await fs.promises.lstat(target, { bigint: expected?.revision !== undefined });
+            const entry = this.describe(target, stats);
+            if (expected && (entry.mtime_ms !== expected.mtimeMs || entry.type !== expected.type ||
+                (expected.revision !== undefined && listedDeletionRevision(expected.projectId, this.root, entry.path, stats) !== expected.revision)))
                 throw failure(409, "This item changed since it was listed. Refresh and confirm deletion again.");
             if (!stats.isSymbolicLink()) {
                 assertNotSecretStoreOrAncestor(target, relative);

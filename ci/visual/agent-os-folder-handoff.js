@@ -89,6 +89,11 @@ async function checkDelete(page, base, root, other, out) {
         try { await button.asElement().click(); }
         finally { await button.dispose(); }
     };
+    const fixed = 1_000_000_000;
+    fs.utimesSync(exactFile, fixed, fixed);
+    const beforeListing = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/files");
+    await page.locator(`${modal} .files-refresh`).click();
+    assert.equal((await beforeListing).status(), 200);
     await ask();
     if (out) await page.screenshot({ path: path.join(out, "agent-os-exact-project-delete.png"), captureBeyondViewport: false });
     await act("Cancel");
@@ -97,9 +102,16 @@ async function checkDelete(page, base, root, other, out) {
     assert.deepEqual(fs.readFileSync(exactFile), original);
 
     await ask();
-    fs.writeFileSync(exactFile, "Updated in the fixture before confirmation");
-    const later = new Date(Date.now() + 5000);
-    fs.utimesSync(exactFile, later, later);
+    const identity = fs.statSync(exactFile, { bigint: true });
+    const changed = Buffer.from("Revision2");
+    assert.equal(changed.length, original.length);
+    const staged = `${exactFile}.fixture-new`;
+    fs.writeFileSync(staged, changed, { flag: "wx" });
+    fs.utimesSync(staged, fixed, fixed);
+    fs.renameSync(staged, exactFile);
+    const current = fs.statSync(exactFile, { bigint: true });
+    assert.equal(current.mtimeNs, identity.mtimeNs);
+    assert.equal(current.size, identity.size);
     const waitDelete = () => page.waitForResponse(response => response.request().method() === "DELETE" && new URL(response.url()).pathname === "/api/files");
     const stale = waitDelete();
     await act("Permanently delete");
@@ -109,9 +121,13 @@ async function checkDelete(page, base, root, other, out) {
     assert.equal(rejected.searchParams.get("projectId"), target);
     assert.equal(rejected.searchParams.get("path"), `${folder}/${filename}`);
     assert.equal(rejected.searchParams.get("expected_type"), "file");
-    assert(rejected.searchParams.has("expected_mtime_ms"));
-    assert.equal(fs.readFileSync(exactFile, "utf8"), "Updated in the fixture before confirmation");
+    assert.equal(Number(rejected.searchParams.get("expected_mtime_ms")), Number(current.mtimeMs));
+    const oldRevision = rejected.searchParams.get("expected_delete_revision");
+    assert.match(oldRevision, /^[a-f0-9]{64}$/);
+    assert.deepEqual(fs.readFileSync(exactFile), changed);
     assert.deepEqual(fs.readFileSync(siblingFile), preserved);
+    await page.waitForFunction(selector => document.querySelector(selector)?.innerText.includes("This item changed since it was listed"), {}, modal);
+    if (out) await page.screenshot({ path: path.join(out, "agent-os-exact-project-delete-stale.png"), captureBeyondViewport: false });
 
     const refresh = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/files");
     await page.locator(`${modal} .files-refresh`).click();
@@ -119,7 +135,11 @@ async function checkDelete(page, base, root, other, out) {
     await ask();
     const approved = waitDelete();
     await act("Permanently delete");
-    assert.equal((await approved).status(), 200);
+    const completed = await approved;
+    assert.equal(completed.status(), 200);
+    const newRevision = new URL(completed.url()).searchParams.get("expected_delete_revision");
+    assert.match(newRevision, /^[a-f0-9]{64}$/);
+    assert.notEqual(newRevision, oldRevision);
     assert.equal(count, 2);
     assert.equal(fs.existsSync(exactFile), false);
     assert.deepEqual(fs.readFileSync(siblingFile), preserved);
@@ -132,7 +152,7 @@ async function checkDelete(page, base, root, other, out) {
     const upload = entries.find(entry => entry.details?.tool === "console_files_upload" && entry.details?.outcome === "done");
     assert.equal(upload?.project_id, target);
     assert(!JSON.stringify([...deletes, upload]).includes(filename));
-    assert(!JSON.stringify(deletes).includes("Updated in the fixture before confirmation"));
+    assert(!JSON.stringify(deletes).includes("Revision2"));
 }
 
 async function checkUpload(browser, base, root, other, scratch, out) {

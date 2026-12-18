@@ -174,6 +174,43 @@ test("guarded text preview refuses an old revision and preserves strict UTF-8 an
     await expect(preview(await revision()), 413);
 });
 
+test("a reviewed permanent deletion is scoped to the listed item identity", async ({ call, roots }) => {
+    const name = "delete control.txt";
+    const selected = path.join(roots[0], name), sibling = path.join(roots[1], name);
+    const fixed = 1_000_000_000;
+    fs.writeFileSync(selected, "Fixture A");
+    fs.utimesSync(selected, fixed, fixed);
+    fs.writeFileSync(sibling, "Fixture Z");
+    const list = async projectId => (await expect(call(`/api/files?${new URLSearchParams({ projectId, view: "console-delete" })}`), 200)).entries.find(item => item.name === name);
+    const perform = (projectId, entry, token) => call(`/api/files?${new URLSearchParams({ projectId, path: name,
+        expected_mtime_ms: entry.mtime_ms, expected_type: entry.type, expected_delete_revision: entry.deletionRevision })}`, { method: "DELETE", token });
+    const old = await list(first);
+    assert.match(old.deletionRevision, /^[a-f0-9]{64}$/);
+    await expect(perform(first, old, limited), 403);
+    assert.notEqual((await list(second)).deletionRevision, old.deletionRevision);
+    await expect(perform(second, old), 409);
+    const originalStamp = fs.statSync(selected, { bigint: true });
+    const replacement = `${selected}.replacement`;
+    fs.writeFileSync(replacement, "Fixture B", { flag: "wx" });
+    fs.utimesSync(replacement, fixed, fixed);
+    fs.renameSync(replacement, selected);
+    const updated = await list(first);
+    assert.equal(fs.statSync(selected, { bigint: true }).mtimeNs, originalStamp.mtimeNs);
+    assert.equal(updated.mtime_ms, old.mtime_ms);
+    assert.equal(updated.size, old.size);
+    assert.notEqual(updated.deletionRevision, old.deletionRevision);
+    await expect(perform(first, old), 409);
+    assert.equal(fs.readFileSync(selected, "utf8"), "Fixture B");
+    await expect(perform(first, { ...updated, deletionRevision: "fixture-invalid" }), 400);
+    await expect(perform(first, updated), 200);
+    assert.equal(fs.existsSync(selected), false);
+    const legacy = "legacy-delete-control.txt";
+    fs.writeFileSync(path.join(roots[0], legacy), "Legacy fixture");
+    await expect(call(`/api/files?${new URLSearchParams({ projectId: first, path: legacy })}`, { method: "DELETE" }), 200);
+    assert.equal(fs.existsSync(path.join(roots[0], legacy)), false);
+    assert.equal(fs.readFileSync(sibling, "utf8"), "Fixture Z");
+});
+
 test("a tagged widget read cannot override the normal private-network refusal", async ({ call }) => {
     let connections = 0;
     const destination = http.createServer((_request, res) => {

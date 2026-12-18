@@ -14,8 +14,8 @@ const tooLarge = () => Object.assign(new Error("The listed file exceeds this rea
 
 // This is an opaque comparison token for one authorized listing, not a
 // content signature or an access credential. No inode or host path is sent.
-function listedFileRevision(projectId, root, relative, stats) {
-    return createHash("sha256").update(JSON.stringify(["listed-file-v1", projectId, root, relative,
+function listedFileRevision(projectId, root, relative, stats, purpose = "listed-file-v1") {
+    return createHash("sha256").update(JSON.stringify([purpose, projectId, root, relative,
         ...["dev", "ino", "size", "mtimeNs", "ctimeNs"].map(key => String(stats[key]))])).digest("hex");
 }
 
@@ -61,4 +61,5 @@ function requirePreviewBytes(data, expected) {
     if (expected !== undefined && sha256(data) !== expected) throw changed();
 }
 
-module.exports = { sha256, validRevision, listedFileRevision, readReviewedCopy, readReviewedText, requirePreviewBytes };
+const listedDeletionRevision = (projectId, root, relative, stats) => listedFileRevision(projectId, root, relative, stats, "listed-delete-v1");
+module.exports = { sha256, validRevision, listedFileRevision, listedDeletionRevision, readReviewedCopy, readReviewedText, requirePreviewBytes };

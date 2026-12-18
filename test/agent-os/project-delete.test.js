@@ -2,10 +2,11 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+const revision = "ab".repeat(32);
 const app = import("../../web/public/app/files-delete.js");
 
 function fixture() {
-    const entry = { path: "Planning/agenda.txt", type: "file", mtime_ms: 123 };
+    const entry = { path: "Planning/agenda.txt", type: "file", mtime_ms: 123, deletionRevision: revision };
     const files = { projectId: "prj-logbook", listing: { path: "Planning", entries: [entry] }, open: null };
     const calls = [];
     const hook = { files: () => files, active: () => true, isDirty: target => target.open?.draft !== target.open?.content,
@@ -27,7 +28,7 @@ test("confirmation names the exact project and preserves the bound path and obse
         }, send
     });
     assert.equal(await action(), true);
-    assert.deepEqual(calls, [["/api/files?projectId=prj-logbook&path=Planning%2Fagenda.txt&expected_mtime_ms=123&expected_type=file", {
+    assert.deepEqual(calls, [[`/api/files?projectId=prj-logbook&path=Planning%2Fagenda.txt&expected_mtime_ms=123&expected_type=file&expected_delete_revision=${revision}`, {
         method: "DELETE", redirect: "error"
     }]]);
 });
@@ -47,4 +48,15 @@ test("no write on cancellation, a project/listing change, unavailable confirmati
     assert.equal(await projectDelete(entry, hook, { confirm: async () => true, send })(), false);
     assert.deepEqual(calls, []);
     assert.equal(files.open.draft, "Keep this");
+});
+
+
+test("a cached listing without a verified deletion revision is refused before confirmation", async () => {
+    const { projectDelete } = await app;
+    const { files, entry, calls, hook, send } = fixture();
+    delete entry.deletionRevision;
+    const action = projectDelete(entry, hook, { confirm: async () => assert.fail("must refresh before asking"), send });
+    assert.equal(await action(), false);
+    assert.match(files.error, /Refresh/);
+    assert.deepEqual(calls, []);
 });

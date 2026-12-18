@@ -8,13 +8,15 @@ function affects(path, file) {
 export function projectDelete(entry, ui, { confirm = confirmDialog, send = apiRequest } = {}) {
     const target = ui.files();
     const { projectId, listing } = target;
-    const { path, type, mtime_ms: stamp } = entry;
+    const { path, type, mtime_ms: stamp, deletionRevision } = entry;
     const current = () => ui.active() && ui.files() === target && !target.loading && target.projectId === projectId && target.listing === listing;
     const reports = message => { target.error = message; ui.changed(); return false; };
     const dirty = () => affects(path, target.open) && ui.isDirty(target);
     return async () => {
         if (!current()) return false;
-        if (!listing?.entries?.includes(entry) || !Number.isSafeInteger(stamp)) return reports("Refresh this folder before deleting anything.");
+        if (!listing?.entries?.includes(entry) || !Number.isSafeInteger(stamp) || typeof deletionRevision !== "string" || !/^[a-f0-9]{64}(?![\s\S])/.test(deletionRevision)) {
+            return reports("Refresh this folder before deleting anything.");
+        }
         if (dirty()) return reports("Save or discard the open draft before deleting its file or folder.");
         const name = ui.projectName(projectId);
         const item = type === "directory" ? `folder ${path} and everything inside it` : `file ${path}`;
@@ -27,7 +29,7 @@ export function projectDelete(entry, ui, { confirm = confirmDialog, send = apiRe
         const open = target.open;
         const draft = open?.draft;
         const result = await send(`/api/files${query({ projectId, path, recursive: type === "directory" ? "1" : undefined,
-            expected_mtime_ms: stamp, expected_type: type })}`, { method: "DELETE", redirect: "error" });
+            expected_mtime_ms: stamp, expected_type: type, expected_delete_revision: deletionRevision })}`, { method: "DELETE", redirect: "error" });
         if (!current()) return result.ok;
         if (!result.ok) return reports(result.error);
         if (affects(path, target.open)) {
