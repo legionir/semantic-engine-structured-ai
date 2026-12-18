@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
 const { waitFor } = require("../../test/helpers/wait-for");
+const sqliteInventory = require("../../test/agent-os/fixtures/sqlite-tables.json");
 
 const admin = "agent-os-docs-fixture-admin-long";
 const scoped = "agent-os-docs-fixture-scoped-long";
@@ -18,6 +19,7 @@ const panel = ".os-window.is-active .os-project-docs";
 const tests = ".os-window.is-active .os-project-tests";
 const api = ".os-window.is-active .os-project-api";
 const symbols = ".os-window.is-active .os-project-symbols";
+const database = ".os-window.is-active .os-project-database";
 const cases = `<?xml version="1.0" encoding="UTF-8"?><testsuite name="Fixture suite" tests="4" failures="1" errors="1" skipped="1">
 <testcase name="passes"/><testcase name="checks résumé &lt;case&gt;"><failure message="Synthetic detail withheld">Synthetic stdout withheld</failure></testcase>
 <testcase name="setup issue"><error>Secret-looking synthetic report log</error></testcase><testcase name="later"><skipped/></testcase></testsuite>`;
@@ -62,12 +64,19 @@ async function seed(base, root) {
             fs.writeFileSync(path.join(directory, "CONTRIBUTING.md"), Buffer.alloc(128 * 1024 + 1, 65));
             fs.writeFileSync(path.join(directory, "CHANGELOG.md"), Buffer.from([0x41, 0xfe, 0x42]));
             fs.mkdirSync(path.join(directory, "reports"));
+            fs.writeFileSync(path.join(directory, "reports", "sqlite-tables.json"), Buffer.from("SQLite format 3\0"));
             fs.writeFileSync(path.join(directory, "reports", "tags.jsonl"), "{invalid json fixture}");
             fs.writeFileSync(path.join(directory, "reports", "junit.xml"), '<testsuite tests="9"><testcase name="incomplete"/></testsuite>');
         } else fs.writeFileSync(path.join(directory, "CHANGELOG.md"), "");
         fs.writeFileSync(path.join(directory, "junit.xml"), i === 0 ? cases : archived);
         fs.writeFileSync(path.join(directory, "openapi.json"), reference(i !== 0));
         fs.writeFileSync(path.join(directory, "tags.jsonl"), symbolIndex(i !== 0));
+        const table = sqliteInventory.find(row => row.name === "records");
+        const sqlite = i ? [{ ...table, name: "calendar_items" }] : [...sqliteInventory,
+            { ...table, schema: "temp", name: "temporary-table-fixture" },
+            ...Array.from({ length: 27 }, (_, idx) => ({ ...table, name: `synthetic_table_${idx + 1}` }))];
+        sqlite[0] = { ...sqlite[0], rowData: "must not display fixture rows", sql: "https://fixture.invalid/unused" };
+        fs.writeFileSync(path.join(directory, "sqlite-tables.json"), JSON.stringify(sqlite));
     }
 }
 
@@ -243,6 +252,55 @@ async function checkSymbols(page, size, out, requests) {
         ...(size === "wide" ? [[projects[1], "tags.jsonl"], [projects[1], "reports/tags.jsonl"]] : [])]);
 }
 
+async function checkDatabase(page, size, out, requests) {
+    await launchProject(page, titles[0]);
+    const before = requests.length;
+    await page.click(`${database} summary`);
+    assert.equal(requests.length, before, "opening Database tables does not fetch or connect to a database");
+    const show = async (file, phrase) => {
+        await page.select(`${database} select`, file);
+        await page.click(`${database} .os-project-file-controls button`);
+        await page.waitForFunction((panel, text) => document.querySelector(`${panel} [role=status]`)?.textContent.includes(text), {}, database, phrase);
+    };
+    const shown = () => page.$$eval(`${database} li code`, nodes => nodes.map(node => node.textContent));
+    if (size === "scoped") {
+        await show("sqlite-tables.json", "requires Console admin");
+        assert.deepEqual(await shown(), []);
+        assert.deepEqual(requests.slice(before), [{ method: "GET", projectId: projects[0], path: "sqlite-tables.json" }]);
+        return;
+    }
+    await show("sqlite-tables.json", "Saved SQLite inventory");
+    assert.equal((await shown()).length, 25);
+    const text = await page.$eval(database, node => node.textContent);
+    assert.match(text, /2 internal, unsupported or non-main records were omitted.*record_keys.*WITHOUT ROWID.*record_index.*View · 1 column.*records.*STRICT/s);
+    assert.doesNotMatch(text, /fixture\.invalid|sqlite_schema|temporary-table-fixture|calendar_items|fixture rows/);
+    assert.equal(await page.$(`${database} a`), null);
+    const next = await page.waitForFunction(panel => [...document.querySelectorAll(`${panel} button`)].find(node => node.textContent === "Next objects"), {}, database);
+    await next.asElement().click();
+    assert.equal((await shown()).length, 5);
+    await page.type(`${database} input`, "RECORD");
+    assert.deepEqual(await shown(), ["record_keys", "record_index", "records"]);
+    assert.equal(requests.length, before + 1, "paging and filtering stay local");
+    if (out) {
+        await page.$eval(database, el => el.scrollIntoView({ block: "center" }));
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await page.screenshot({ path: path.join(out, `agent-os-project-database-${size}.png`) });
+    }
+    await show("reports/sqlite-tables.json", "not a supported, bounded SQLite");
+    assert.deepEqual(await shown(), []);
+    if (size === "wide") {
+        await launchProject(page, titles[1]);
+        await page.click(`${database} summary`);
+        await show("sqlite-tables.json", "Saved SQLite inventory");
+        assert.deepEqual(await shown(), ["calendar_items"]);
+        await show("reports/sqlite-tables.json", "not available in this project");
+        assert.deepEqual(await shown(), []);
+    }
+    assert.deepEqual(requests.slice(before).map(item => [item.projectId, item.path]), [
+        [projects[0], "sqlite-tables.json"], [projects[0], "reports/sqlite-tables.json"],
+        ...(size === "wide" ? [[projects[1], "sqlite-tables.json"], [projects[1], "reports/sqlite-tables.json"]] : [])]);
+}
+
 async function main([out]) {
     const puppeteer = loadModule(["puppeteer-core"]), executable = findBrowser();
     assert.ok(puppeteer && executable, "The docs fixture requires optional puppeteer-core and local Chrome.");
@@ -332,12 +390,13 @@ async function main([out]) {
                 await checkReports(page, size, out, requests);
                 await checkReference(page, size, out, requests);
                 await checkSymbols(page, size, out, requests);
+                await checkDatabase(page, size, out, requests);
                 assert.deepEqual(externalApi, []);
                 assert.deepEqual(writes, []);
                 assert.deepEqual(errors, []);
             } finally { await context.close(); }
         }
-        console.log("PASS: real Chrome verified exact project Documentation, saved JUnit results, offline OpenAPI reference and saved code indexes, including file gates, limits, stale reads and no writes or API calls.");
+        console.log("PASS: real Chrome verified exact project Documentation, saved JUnit results, offline OpenAPI reference, saved code indexes and SQLite inventories, including file gates, limits, stale reads and no writes or API calls.");
     } finally {
         if (browser) await browser.close();
         if (app) await app.close();

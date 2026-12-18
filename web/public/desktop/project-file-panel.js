@@ -75,3 +75,43 @@ export function projectFilePanel(parent, projectId, spec) {
     read.addEventListener("click", show);
     return { hide: clear, dispose() { disposed = true; clear(); } };
 }
+
+// Shared local filter and paging for data already selected and parsed by a
+// report pane. Row rendering is limited to the caller's chosen display fields.
+export function projectReportList(parent, entries, spec) {
+    const label = element(parent, "label", spec.label);
+    label.className = "os-project-api-filter";
+    const field = element(label, "input");
+    field.type = "search";
+    field.maxLength = 80;
+    field.placeholder = spec.placeholder;
+    const range = element(parent, "p");
+    range.setAttribute("role", "status");
+    const list = element(parent, "ul");
+    list.className = "os-project-api-operations";
+    if (spec.ariaLabel) list.setAttribute("aria-label", spec.ariaLabel);
+    const nav = element(parent, "div");
+    nav.className = "os-project-api-pages";
+    const back = element(nav, "button", `Previous ${spec.noun}`);
+    const next = element(nav, "button", `Next ${spec.noun}`);
+    next.type = back.type = "button";
+    const perPage = 25;
+    let page = 0;
+
+    function draw() {
+        const term = field.value.trim().toLowerCase();
+        const matches = entries.filter(row => spec.match(row).toLowerCase().includes(term));
+        const start = page * perPage;
+        const end = Math.min(start + perPage, matches.length);
+        list.replaceChildren();
+        for (const row of matches.slice(start, end)) spec.render(element(list, "li"), row);
+        range.textContent = matches.length ? `Showing ${start + 1} to ${end} of ${matches.length} ${spec.countLabel}.` : spec.empty;
+        back.disabled = start === 0;
+        next.disabled = end >= matches.length;
+        nav.hidden = back.disabled && next.disabled;
+    }
+    field.addEventListener("input", () => { page = 0; draw(); });
+    back.addEventListener("click", () => { if (page > 0) { page--; draw(); } });
+    next.addEventListener("click", () => { if (!next.disabled) { page++; draw(); } });
+    draw();
+}

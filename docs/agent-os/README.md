@@ -66,6 +66,13 @@ In **Code index**, choose `tags.jsonl` or `reports/tags.jsonl`, then **Show symb
 
 The preview accepts up to 256 KiB, 4,096 lines and 2,000 tag records. It supports output version 1.0 when the version marker is present. Unsupported names, paths or line numbers are counted and omitted. The pane never runs an indexer, evaluates tag search patterns, or opens a file mentioned by the index. Absolute paths are not displayed. No symbols stay open when the panel closes or the workspace is hidden.
 
+### Saved database table inventory
+
+In **Database tables**, choose `sqlite-tables.json` or `reports/sqlite-tables.json`, then **Show tables**. Use saved SQLite 3.37 or later JSON output from [`PRAGMA main.table_list`](https://sqlite.org/pragma.html#pragma_table_list). For a database you already administer, you can produce the report with the SQLite CLI in read-only mode; on Linux, `sqlite3 -batch -bail -init /dev/null -readonly -json "$DATABASE" 'PRAGMA main.table_list;'` writes JSON to stdout. Review the inventory before saving it in the project. Table names can be sensitive even without table data.
+
+The pane reads only the chosen report through the existing exact-project admin gate. It lists main-schema ordinary tables and views, recorded column counts (including generated and hidden columns), and `STRICT` or `WITHOUT ROWID` flags. It omits attached/temporary schemas, internal SQLite objects, virtual and shadow tables. Reads are capped at 128 KiB and 1,000 records; filters and 25-row pages operate locally. It does not connect to a database, run SQL, read row values, open database files or infer whether the inventory is current.
+
+
 
 ### Media preview
 

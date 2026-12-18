@@ -96,7 +96,7 @@ async function main() {
                 assert.equal(module.status, 200);
                 assert.match(module.headers.get("content-type"), /javascript/);
                 await module.arrayBuffer();
-                for (const asset of ["project-symbols.js", "ctags-summary.mjs"]) {
+                for (const asset of ["project-symbols.js", "ctags-summary.mjs", "project-database.js", "sqlite-tables-summary.mjs"]) {
                     const source = await fetch(`${base}/desktop/${asset}`, { signal: AbortSignal.timeout(5000) });
                     assert.equal(source.status, 200, `${asset} is included in the runtime package`);
                     assert.match(source.headers.get("content-type"), /javascript/);

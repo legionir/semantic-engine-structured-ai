@@ -56,6 +56,9 @@ Existing Files preview and Console editor use the original Console administrator
 
 The **Code index** panel uses that same exact-project download route only for `tags.jsonl` or `reports/tags.jsonl`, at most 256 KiB. The browser projects saved symbol data locally. It does not call an indexing service or fetch reported locations. There is no new API, file grant or server-side Ctags dependency.
 
+**Database tables** uses the existing authorized download route for `sqlite-tables.json` or `reports/sqlite-tables.json`, up to 128 KiB. It projects only saved SQLite main-schema table/view metadata in the browser. There is no API for SQL, database connections or row access.
+
+
 
 The Console UI warns that deleting is permanent and names the project and exact relative path before sending `DELETE /api/files`. It sends optional `expected_type` and `expected_mtime_ms` together; a 409 means the listed item changed, and the UI does not retry deletion. This check only compares the addressed entry's type and millisecond modification time, not the contents of a directory tree or concurrent native filesystem writers. Older clients can omit both parameters and keep the existing behavior. The separate Linux Owner File Manager uses its own recoverable Trash, not the Console delete route.
 
