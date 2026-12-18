@@ -9,6 +9,7 @@ import re
 import stat
 import uuid
 from contextlib import contextmanager
+from threading import Event, Lock
 
 TRASH = '.agent-os-owner-trash'
 STAGE = '.agent-os-stage-'
@@ -23,6 +24,43 @@ BUFFER = 1024 * 1024
 PREVIEW = 8192
 EDIT = 65536
 SAFE_TOKEN = re.compile('[0-9a-f]{32}\\Z')
+
+
+class CopyCancelled(Exception):
+    """Copy canceled before publication of the destination entry."""
+
+
+class CopyControl:
+    def __init__(self):
+        self.stopping = Event()
+        self.commit_guard = Lock()
+        self.committed = False
+        self.copied_bytes = 0
+
+    def check(self):
+        if self.stopping.is_set():
+            raise CopyCancelled('Copy canceled before publication.')
+
+    def advance(self, count):
+        self.copied_bytes += count
+        self.check()
+
+    def cancel(self):
+        if not self.commit_guard.acquire(blocking=False):
+            return False
+        try:
+            if self.committed:
+                return False
+            self.stopping.set()
+            return True
+        finally:
+            self.commit_guard.release()
+
+    def publish(self, operation):
+        with self.commit_guard:
+            self.check()
+            operation()
+            self.committed = True
 
 
 def name(value):
@@ -233,7 +271,9 @@ def _reject_child(source_info, destination):
         os.close(current)
 
 
-def copy(source, entry, expected, destination, new):
+def copy(source, entry, expected, destination, new, control=None):
+    control = control if control is not None else CopyControl()
+    control.check()
     name(entry)
     name(new)
     mutable_parent(destination)
@@ -246,6 +286,7 @@ def copy(source, entry, expected, destination, new):
 
     def branch(origin, key, before, target, out, depth):
         nonlocal remaining
+        control.check()
         remaining -= 1
         if remaining < 0 or depth > 32:
             raise ValueError('Copy limit reached (10,000 entries or 32 folder levels).')
@@ -270,6 +311,7 @@ def copy(source, entry, expected, destination, new):
                             raise ValueError('The source changed during the copy.')
                         sink.write(block)
                         to_copy -= len(block)
+                        control.advance(len(block))
                     if src.read(1):
                         raise ValueError('The source changed during the copy.')
                     check_identity(os.fstat(src.fileno()), before)
@@ -280,7 +322,7 @@ def copy(source, entry, expected, destination, new):
 
     with _stage(destination) as temp:
         branch(source, entry, expected, temp, 'new', 0)
-        _rename(temp, 'new', destination, new, RENAME_NOREPLACE)
+        control.publish(lambda: _rename(temp, 'new', destination, new, RENAME_NOREPLACE))
 
 
 @contextmanager

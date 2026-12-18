@@ -71,6 +71,28 @@ class StorageTest(unittest.TestCase):
         self.assertEqual(actual.hexdigest(), expected_hash.hexdigest())
         self.assertEqual(source.stat().st_size, dest.stat().st_size)
 
+    def test_cancel_after_staging_first_chunk(self):
+        source = self.a / 'Cancelable.bin'
+        source.write_bytes(b'Q' * (2 * s.BUFFER))
+        control = s.CopyControl()
+        advance = control.advance
+        def stop(count):
+            self.assertTrue(control.cancel())
+            advance(count)
+        with patch.object(control, 'advance', side_effect=stop):
+            with self.assertRaises(s.CopyCancelled):
+                s.copy(self.src, source.name, s.inspect(self.src, source.name), self.dst, 'Unpublished', control)
+        self.assertEqual(control.copied_bytes, s.BUFFER)
+        self.assertEqual(list(self.b.iterdir()), [])
+        self.assertEqual(source.stat().st_size, 2 * s.BUFFER)
+
+    def test_cancel_does_not_report_success_after_publication(self):
+        (self.a / 'Small.txt').write_bytes(b'committed')
+        control = s.CopyControl()
+        s.copy(self.src, 'Small.txt', s.inspect(self.src, 'Small.txt'), self.dst, 'Committed.txt', control)
+        self.assertFalse(control.cancel())
+        self.assertEqual((self.b / 'Committed.txt').read_bytes(), b'committed')
+
     def test_copy_folder_and_refuse_existing_destination(self):
         (self.a / 'Tree' / 'Nested').mkdir(parents=True)
         (self.a / 'Tree' / 'Nested' / 'File.txt').write_bytes(b'from the tree')

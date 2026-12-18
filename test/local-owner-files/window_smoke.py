@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import time
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
@@ -89,7 +90,7 @@ def session():
         (source / 'Archive α' / '2026 sample.txt').write_text('synthetic archive\n', encoding='utf-8')
         original = b'Synthetic meeting notes.\nFollow up on the sample proposal.\n'
         (source / 'Meeting notes.txt').write_bytes(original)
-        app = window.Window(Gtk, GLib, storage)
+        app = window.Window(Gtk, GLib, storage, Dialogs)
         captured = []
         app.window.show_all()
         settle(lambda: app.window.get_window() is not None)
@@ -124,6 +125,32 @@ def session():
         button(app, 'Copy to…').clicked()
         ready(app, 'Copy complete')
         require((destination / 'Local copy.txt').read_bytes() == original, 'Copy matches selected source')
+        # Hold a synthetic copy at its first staged write, then use the actual Cancel Copy button.
+        cancel_source = source / 'Cancelable.bin'
+        cancel_source.write_bytes(b'C' * (2 * storage.BUFFER))
+        app.refresh()
+        choose(app, cancel_source.name)
+        original_advance = storage.CopyControl.advance
+        def hold_for_click(control, count):
+            original_advance(control, count)
+            if not control.stopping.wait(4):
+                raise ValueError('Copy cancel was not observed by the worker')
+            control.check()
+        with patch.object(storage.CopyControl, 'advance', hold_for_click):
+            respond('Copy entry', Gtk.ResponseType.OK, fields=(str(destination), 'Canceled copy.bin'))
+            GLib.timeout_add(300, lambda: (respond('Confirm copy', Gtk.ResponseType.OK), False)[1])
+            button(app, 'Copy to…').clicked()
+            settle(lambda: '1,048,576 bytes staged' in app.status.get_text())
+            presented = time.monotonic() + 0.12
+            settle(lambda: time.monotonic() >= presented)
+            snap(app.window, 'copy-progress')
+            app.cancel_copy_button.clicked()
+            ready(app, 'Copy canceled')
+        require(not (destination / 'Canceled copy.bin').exists(), 'No file published by canceled copy')
+        require(not any(item.name.startswith('.agent-os-stage-') for item in destination.iterdir()), 'No partial staging residue')
+        require(cancel_source.stat().st_size == 2 * storage.BUFFER, 'Source unchanged after cancellation')
+        cancel_source.unlink()
+        app.refresh()
         choose(app, 'Meeting notes.txt')
         respond('Confirm Move to Trash', Gtk.ResponseType.OK)
         button(app, 'Move to Trash…').clicked()
@@ -148,6 +175,6 @@ def session():
 if __name__ == '__main__':
     shots_arg = os.environ.get('OWNER_FILES_SMOKE_SHOTS')
     shots = Path(shots_arg) if shots_arg else None
-    Gtk, GLib, storage = window.set_up()
+    Gtk, GLib, storage, Dialogs = window.set_up()
     require(session(), 'GTK fixture ran')
-    print('PASS: native GTK browse, nested Unicode search, preview, canceled replacement, exact copy, Trash and restore')
+    print('PASS: native GTK browse, nested Unicode search, preview, canceled replacement, exact copy, canceled staged copy, Trash and restore')

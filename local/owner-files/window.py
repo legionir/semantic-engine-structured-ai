@@ -34,20 +34,23 @@ def set_up():
     except (ImportError, ValueError) as error:
         raise ValueError('The graphical preview requires system GTK 3 and Python GObject bindings.') from error
     import storage
+    from dialogs import Dialogs
     if not Gtk.init_check()[0]:
         raise ValueError('Could not connect to the local graphical desktop.')
-    return Gtk, GLib, storage
+    return Gtk, GLib, storage, Dialogs
 
 
 class Window:
-    def __init__(self, gtk, glib, storage):
+    def __init__(self, gtk, glib, storage, dialogs):
         self.g, self.loop, self.s = gtk, glib, storage
+        self.copy_control = None
         self.folder = None
         self.path = None
         self.search_mode = False
         self.busy = False
         self.selection = ExitStack()
         self.window = gtk.Window(title='Agent OS | Owner File Manager')
+        self.dialogs = dialogs(self)
         self.window.set_default_size(980, 645)
         self.window.connect('delete-event', self.close)
         self.window.connect('destroy', lambda _window: gtk.main_quit())
@@ -107,8 +110,14 @@ class Window:
         self.folder_buttons = [self.button(self.actions, label, callback) for label, callback in (
             ('New text file…', self.new_file), ('New folder…', self.mkdir), ('Open Trash…', self.recovery),
         )]
+        feedback = gtk.Box(spacing=8)
         self.status = gtk.Label(label='Open a folder to begin. No folders have been read.', xalign=0, wrap=True, selectable=True)
-        pad.pack_end(self.status, False, False, 0)
+        feedback.pack_start(self.status, True, True, 0)
+        self.cancel_copy_button = gtk.Button(label='Cancel copy')
+        self.cancel_copy_button.set_no_show_all(True)
+        self.cancel_copy_button.connect('clicked', self.cancel_copy)
+        feedback.pack_start(self.cancel_copy_button, False, False, 0)
+        pad.pack_end(feedback, False, False, 0)
         self.update_actions()
 
     def button(self, box, label, callback):
@@ -240,51 +249,6 @@ class Window:
         else:
             self.preview()
 
-    def dialog(self, title, action=None):
-        dlg = self.g.Dialog(title=title, transient_for=self.window, modal=True, destroy_with_parent=True)
-        dlg.get_content_area().set_spacing(8)
-        dlg.get_content_area().set_border_width(14)
-        if action:
-            dlg.add_button('Cancel', self.g.ResponseType.CANCEL)
-            dlg.add_button(action, self.g.ResponseType.OK)
-        else:
-            dlg.add_button('Close', self.g.ResponseType.CLOSE)
-        return dlg
-
-    def prompt(self, title, action, message, fields=(), text=None, editable=False):
-        dlg = self.dialog(title, action)
-        try:
-            content = dlg.get_content_area()
-            label = self.g.Label(label=message, xalign=0, wrap=True, max_width_chars=72, selectable=True)
-            content.pack_start(label, False, False, 0)
-            inputs = []
-            for caption, value in fields:
-                box = self.g.Entry(text=value, width_chars=50)
-                content.pack_start(self.g.Label(label=caption, xalign=0), False, False, 0)
-                content.pack_start(box, False, False, 0)
-                inputs.append(box)
-            view = None
-            if text is not None:
-                view = self.g.TextView(monospace=True, editable=editable,
-                                       wrap_mode=self.g.WrapMode.WORD_CHAR)
-                view.get_buffer().set_text(text)
-                scroll = self.g.ScrolledWindow(shadow_type=self.g.ShadowType.IN, min_content_height=240,
-                                               min_content_width=560)
-                scroll.add(view)
-                content.pack_start(scroll, True, True, 0)
-            dlg.show_all()
-            if inputs:
-                inputs[0].grab_focus()
-            if dlg.run() != self.g.ResponseType.OK:
-                return None
-            values = [box.get_text() for box in inputs]
-            if view:
-                buf = view.get_buffer()
-                values.append(buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True))
-            return values
-        finally:
-            dlg.destroy()
-
     def preview(self):
         self.verify()
         entry = self.selected()
@@ -296,7 +260,7 @@ class Window:
         except (UnicodeError, ValueError):
             text = 'Binary file. First bytes: ' + payload[:32].hex(' ')
         excerpt = '\n'.join(visible(line) for line in text.split('\n'))
-        self.prompt('File preview', None, visible(entry) + (' · First 8 KiB' if more else ''), text=excerpt)
+        self.dialogs.prompt('File preview', None, visible(entry) + (' · First 8 KiB' if more else ''), text=excerpt)
 
     def edit(self):
         self.verify()
@@ -307,11 +271,11 @@ class Window:
             raise ValueError('Editing is limited to UTF-8 files up to 64 KiB.')
         text = payload.decode('utf-8')
         self.s.check_identity(self.s.inspect(self.folder, entry), before)
-        form = self.prompt('Edit text file', 'Review replacement…', f'{visible(entry)} · UTF-8, up to 64 KiB', text=text, editable=True)
+        form = self.dialogs.prompt('Edit text file', 'Review replacement…', f'{visible(entry)} · UTF-8, up to 64 KiB', text=text, editable=True)
         if form is None:
             self.status.set_text('Canceled. No change.')
             return
-        if self.prompt('Confirm replacement', 'Replace file',
+        if self.dialogs.prompt('Confirm replacement', 'Replace file',
                        f'Replace {visible(entry)} in {visible(self.path)}? The previous file will remain in this folder’s Trash.') is None:
             self.status.set_text('Canceled. No change.')
             return
@@ -329,7 +293,7 @@ class Window:
 
     def new_file(self):
         self.verify()
-        form = self.prompt('New text file', 'Create file', f'Target folder: {visible(self.path)}',
+        form = self.dialogs.prompt('New text file', 'Create file', f'Target folder: {visible(self.path)}',
                            fields=(('Name', ''),), text='', editable=True)
         if form is not None:
             name, text = form
@@ -342,7 +306,7 @@ class Window:
 
     def mkdir(self):
         self.verify()
-        form = self.prompt('New folder', 'Create folder', f'Target folder: {visible(self.path)}', fields=(('Name', ''),))
+        form = self.dialogs.prompt('New folder', 'Create folder', f'Target folder: {visible(self.path)}', fields=(('Name', ''),))
         if form is not None:
             self.verify()
             self.s.create(self.folder, form[0])
@@ -352,7 +316,7 @@ class Window:
         self.verify()
         entry = self.selected()
         before = self.s.inspect(self.folder, entry)
-        form = self.prompt('Rename entry', 'Rename', f'{visible(entry)} in {visible(self.path)}. Nothing existing will be replaced.',
+        form = self.dialogs.prompt('Rename entry', 'Rename', f'{visible(entry)} in {visible(self.path)}. Nothing existing will be replaced.',
                            fields=(('New name', entry if entry.isprintable() else ''),))
         if form is not None:
             self.verify()
@@ -363,7 +327,7 @@ class Window:
         self.verify()
         entry = self.selected()
         before = self.s.inspect(self.folder, entry)
-        if self.prompt('Confirm Move to Trash', 'Move to Trash',
+        if self.dialogs.prompt('Confirm Move to Trash', 'Move to Trash',
                        f'Move {visible(entry)} in {visible(self.path)} to this folder’s recoverable Trash?') is not None:
             self.verify()
             self.s.trash(self.folder, entry, before)
@@ -375,28 +339,54 @@ class Window:
         self.verify()
         entry = self.selected()
         before = self.s.inspect(self.folder, entry)
-        form = self.prompt(verb.title() + ' entry', 'Review destination…', f'From {visible(self.path)}: {visible(entry)}',
+        form = self.dialogs.prompt(verb.title() + ' entry', 'Review destination…', f'From {visible(self.path)}: {visible(entry)}',
                            fields=(('Absolute destination folder', ''), ('Destination name', entry if entry.isprintable() else '')))
         if form is None:
             return
         path, name = form
         with self.s.folder(path) as target:
-            if self.prompt('Confirm ' + verb, verb.title(), f'{verb.title()} {visible(entry)} to {visible(path)} as {visible(name)}? '
+            if self.dialogs.prompt('Confirm ' + verb, verb.title(), f'{verb.title()} {visible(entry)} to {visible(path)} as {visible(name)}? '
                            'Existing entries will not be replaced.') is None:
                 self.status.set_text('Canceled. No change.')
                 return
             self.verify()
             self.verify(target, path)
             dest = os.dup(target)
+        control = self.s.CopyControl() if verb == 'copy' else None
         def work():
             with self.s.fd(dest):
-                getattr(self.s, verb)(self.folder, entry, before, dest, name)
+                if control is None:
+                    self.s.move(self.folder, entry, before, dest, name)
+                else:
+                    self.s.copy(self.folder, entry, before, dest, name, control)
+        self.copy_control = control
         try:
             self.background(verb.title() + ' in progress…', work,
                             lambda _result: self.changed('Copy complete.' if verb == 'copy' else 'Move complete.'))
         except RuntimeError:
+            self.copy_control = None
             os.close(dest)
             raise ValueError('The background operation could not start. No changes were made.') from None
+        if control is not None:
+            self.cancel_copy_button.set_sensitive(True)
+            self.cancel_copy_button.show()
+            self.loop.timeout_add(150, self.show_progress, control)
+
+    def show_progress(self, control):
+        if self.copy_control is not control:
+            return False
+        if not control.stopping.is_set() and self.cancel_copy_button.get_sensitive():
+            self.status.set_text(f'Copy in progress: {control.copied_bytes:,} bytes staged.')
+        return True
+
+    def cancel_copy(self, *_args):
+        if self.copy_control is None:
+            return
+        self.cancel_copy_button.set_sensitive(False)
+        if self.copy_control.cancel():
+            self.status.set_text('Canceling copy. Waiting for the current write or filesystem call to finish…')
+        else:
+            self.status.set_text('The copy is publishing. Wait for the result.')
 
     def recovery(self):
         self.verify()
@@ -404,7 +394,7 @@ class Window:
         if not items and not extra:
             self.status.set_text('This folder has nothing in Trash.')
             return
-        dlg = self.dialog('Folder Trash', 'Restore selected item')
+        dlg = self.dialogs.dialog('Folder Trash', 'Restore selected item')
         try:
             content = dlg.get_content_area()
             content.pack_start(self.g.Label(label='Restores to this folder. Existing entries will not be replaced.', xalign=0), False, False, 0)
@@ -432,8 +422,12 @@ class Window:
         self.status.set_text(message)
         def finish(result, error):
             self.busy = False
+            self.copy_control = None
+            self.cancel_copy_button.hide()
             try:
-                if error is not None:
+                if isinstance(error, self.s.CopyCancelled):
+                    self.status.set_text('Copy canceled. No destination entry was created.')
+                elif error is not None:
                     self.failure(error)
                 else:
                     done(result)
@@ -443,7 +437,7 @@ class Window:
         def worker():
             try:
                 result = operation()
-            except (OSError, ValueError) as error:
+            except (OSError, ValueError, self.s.CopyCancelled) as error:
                 self.loop.idle_add(finish, None, error)
             else:
                 self.loop.idle_add(finish, result, None)
@@ -457,11 +451,11 @@ class Window:
 
 def main():
     try:
-        gtk, glib, storage = set_up()
+        gtk, glib, storage, dialogs = set_up()
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 2
-    app = Window(gtk, glib, storage)
+    app = Window(gtk, glib, storage, dialogs)
     app.window.show_all()
     gtk.main()
     return 0
