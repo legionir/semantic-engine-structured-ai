@@ -1,6 +1,6 @@
 # One-package backup, local operator preview
 
-This is the first implementation slice of [CREATOR-801](creator-portability-plan.md). The browser can process files you already hold. The separate operator CLI can explicitly restore a newly disabled catalog entry. Neither verifies creator ownership, restores executable app data, or publishes to a marketplace.
+This is the first implementation slice of [CREATOR-801](creator-portability-plan.md). The browser can process files you already hold. The separate operator CLI can explicitly restore a newly disabled catalog entry. Neither verifies creator ownership, restores executable app data, or publishes to a marketplace. The [private draft backend](creator-draft-boundary.md) is a separate fixture-verified ownership prerequisite and is not exposed in either workflow.
 
 ## Package Files window
 

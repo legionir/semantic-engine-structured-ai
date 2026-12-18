@@ -4,7 +4,7 @@ This addendum extends the submitted implementation plan. It does not change the 
 
 | ID | Priority | Depends on | Status |
 | --- | --- | --- | --- |
-| CREATOR-801 | P1, first | APP-301 and APP-302 for declarative packages; APP-304, APP-306 and scoped storage before executable artifacts or app-owned data | Partial: [browser file-only and local operator workflows](portable-package.md). Selecting verified creator-owned installed items is open. |
+| CREATOR-801 | P1, first | APP-301 and APP-302 for declarative packages; APP-304, APP-306 and scoped storage before executable artifacts or app-owned data | Partial: [browser file-only and local operator workflows](portable-package.md), plus an unwired [private creator draft backend](creator-draft-boundary.md) verified with signed fixture identities. Live identity and creator-owned installed selection are open. |
 | CREATOR-802 | P2, after CREATOR-801 | The portable artifact contract, authenticated creator ownership, and an approved destination and publication policy | Open |
 
 ## CREATOR-801: Export and restore one app or widget
@@ -26,3 +26,5 @@ This addendum extends the submitted implementation plan. It does not change the 
 Existing Console credentials authorize administration or a project scope. They do not name a stable creator, and a package does not own itself. A password-only single-owner installation is not a multi-user identity provider. Do not derive ownership from a token string, project permission, package ID, local file, manifest author field, or who currently has an admin tab open.
 
 The installed-item feature needs a verified principal supplied by the deployment's identity boundary and an explicit ownership record written by the server when a creator creates an item. An import creates a new private item under the verified destination creator; it does not inherit the source subject or permissions. Legacy items without proven ownership stay unassigned until explicitly assigned by the authorized operator. Authorize the record before inspecting or returning its contents, and keep denied/missing behavior from disclosing another creator's inventory. Tests must cover two real isolated creator principals, session expiry, reassignment and resubmission races. Marketplace drafts can depend on those same records; a submitted artifact or its checksum is never proof of ownership.
+
+The [private draft backend](creator-draft-boundary.md) verifies these boundaries for a separate, non-installed store with synthetic subjects. It does not assign legacy entries, reassign ownership, grant installed inventory access, or provide production login.

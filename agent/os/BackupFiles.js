@@ -33,9 +33,10 @@ function checkedBytes(file, expected) {
     }
 }
 
-function readEnvelope(file, cap) {
+function parseEnvelope(bytes, cap) {
+    if (!Buffer.isBuffer(bytes) || bytes.length > cap) throw invalid();
     let outer;
-    try { outer = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(boundedBytes(file, cap))); }
+    try { outer = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
     catch (error) {
         if (error instanceof SyntaxError || error.code === "ERR_ENCODING_INVALID_ENCODED_DATA") throw invalid();
         throw error;
@@ -46,6 +47,8 @@ function readEnvelope(file, cap) {
         typeof checksum !== "string" || !/^[a-f0-9]{64}$/.test(checksum) || sha256(JSON.stringify(payload)) !== checksum) throw invalid();
     return { payload, checksum };
 }
+
+function readEnvelope(file, cap) { return parseEnvelope(boundedBytes(file, cap), cap); }
 
 function publishBackup(target, payload, maxPayload, verify) {
     const text = JSON.stringify(payload);
@@ -62,4 +65,4 @@ function publishBackup(target, payload, maxPayload, verify) {
     return { checksum };
 }
 
-module.exports = { checkedBytes, invalid, privateMode, publishBackup, readEnvelope };
+module.exports = { checkedBytes, invalid, parseEnvelope, privateMode, publishBackup, readEnvelope };
