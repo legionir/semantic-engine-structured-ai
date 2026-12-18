@@ -32,6 +32,23 @@ node bin/agent-os-portable-package.js restore-disabled copy.agent-os-package.jso
 
 Unsupported or out-of-date IDs do not fall back to another catalog item. A linked Home widget, dependency-bearing card, executable app, corrupt artifact, incompatible format or artifact carrying unknown fields is refused. The tool does not connect to a widget source, network, registry service or marketplace.
 
+## Optional encrypted file, Linux only
+
+If you already exported a supported static package file, the local operator CLI can wrap its exact bytes in a separate authenticated encrypted file. This does not change the portable v1 format, touch a catalog, or claim ownership. The regular Package Files window and existing restore commands still use plain JSON and do not open the encrypted wrapper. No credential structures, capabilities, grants, app data or source connection fields can be put into this wrapper, because it accepts only a verified portable package. Free text can still contain private material.
+
+Use private directories (normally `0700`) owned by the Linux operator. The source JSON must be an ordinary private file, not a link. Supply a separately stored random 32-byte key via a trusted local input stream; do not put a key in command arguments, an environment variable, chat, or beside the backup. This workflow does not manage or recover lost keys. The commands below use an already-protected key file path as an example, not a key value:
+
+```sh
+node bin/agent-os-portable-package.js preview-seal copy.agent-os-package.json
+node bin/agent-os-portable-package.js seal copy.agent-os-package.json copy.agent-os-package.aosenc --expect-sha256 PACKAGE_SHA256 --key-stdin < PROTECTED_KEY_FILE
+node bin/agent-os-portable-package.js verify-sealed copy.agent-os-package.aosenc --key-stdin < PROTECTED_KEY_FILE
+node bin/agent-os-portable-package.js unseal copy.agent-os-package.aosenc recovered.agent-os-package.json --expect-sha256 CIPHERTEXT_SHA256 --key-stdin < PROTECTED_KEY_FILE
+```
+
+Use `packageSha256` from `preview-seal`, not the checksum inside the original JSON. After verifying the encrypted file, use the returned `ciphertextSha256` to recover that exact file to a **new** private plaintext path. Commands refuse changed bytes, wrong keys and occupied targets. Recovery does not register, execute or enable anything. The original plaintext stays untouched; wrapping does not encrypt or delete that copy. Keep any recovered plaintext private. After abrupt process termination during recovery, a hidden mode-0600 staging file may remain inside the private destination; do not use it as a verified output. These checks do not prove secure deletion or protect plaintext from the OS account that is operating on it.
+
+The encrypted wrapper uses the existing Linux backup codec's AES-256-GCM with a format-specific key-derivation context, fresh salt and fresh nonce, and authenticates before interpreting the package. This is separate from the installation and encrypted Notes/layout backup formats.
+
 ## Check the extracted private candidate
 
-The [private packed-headless fixture](release-checklist.md#compare-the-private-runtime-only-candidate) runs the portable CLI from the extracted candidate. It exports exactly one synthetic static card from a separate source catalog, checks the archive contents, refuses a bad checksum or a review tied to another directory, and registers the selected version as disabled. The existing destination rows and prior audit records stay unchanged. A replay is refused. On both Core boots, the restored launcher entry is disabled and its body is withheld; a project-scoped token cannot read the operator cards or validation views or write the Notes document. This is local operator evidence, not authenticated creator ownership, a marketplace operation or Windows filesystem proof.
+The [private packed-headless fixture](release-checklist.md#compare-the-private-runtime-only-candidate) runs the portable CLI from the extracted candidate. It exports exactly one synthetic static card from a separate source catalog, checks the archive contents, on Linux verifies encrypted wrapping and byte-exact plaintext recovery, refuses a bad checksum or a review tied to another directory, and registers the selected version as disabled. The existing destination rows and prior audit records stay unchanged. A replay is refused. On both Core boots, the restored launcher entry is disabled and its body is withheld; a project-scoped token cannot read the operator cards or validation views or write the Notes document. This is local operator evidence, not authenticated creator ownership, a marketplace operation or Windows filesystem proof.

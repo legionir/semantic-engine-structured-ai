@@ -5,7 +5,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { createHash } = require("node:crypto");
+const { createHash, randomBytes } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 
 function restoreFixture({ distribution, root, store, cwd, env, card }) {
@@ -17,8 +17,8 @@ function restoreFixture({ distribution, root, store, cwd, env, card }) {
     const manifest = { ...card, id: "fixture.packed-portability", name: "Synthetic portable card",
         view: { ...card.view, body: "Only this source card: café fixture" } };
     const omitted = { ...manifest, id: "fixture.not-in-backup", view: { ...card.view, body: "Must not be copied" } };
-    const cmd = (script, args, errorPattern) => {
-        const result = spawnSync(process.execPath, [script, ...args], { cwd, env, encoding: "utf8", timeout: 8000, windowsHide: true });
+    const cmd = (script, args, errorPattern, input) => {
+        const result = spawnSync(process.execPath, [script, ...args], { cwd, env, encoding: "utf8", timeout: 8000, windowsHide: true, input });
         assert.ifError(result.error);
         if (errorPattern) {
             assert.equal(result.status, 1);
@@ -52,6 +52,22 @@ function restoreFixture({ distribution, root, store, cwd, env, card }) {
     assert.equal(sha256, createHash("sha256").update(JSON.stringify(payload)).digest("hex"));
     assert.equal(sha256, preview.sha256);
     assert.deepEqual(cmd(packedPortability, ["inspect", archive]).definition, definition);
+    if (process.platform === "linux") {
+        const encrypted = path.join(root, "reviewed item.agent-os-package.aosenc");
+        const recovered = path.join(root, "private copy.agent-os-package.json");
+        const key = randomBytes(32);
+        try {
+            const exact = cmd(packedPortability, ["preview-seal", archive]);
+            assert.equal(exact.packageSha256, createHash("sha256").update(original).digest("hex"));
+            const review = cmd(packedPortability, ["seal", archive, encrypted, "--expect-sha256", exact.packageSha256, "--key-stdin"], undefined, key);
+            assert.deepEqual(cmd(packedPortability, ["verify-sealed", encrypted, "--key-stdin"], undefined, key), review);
+            assert(!fs.readFileSync(encrypted).includes(Buffer.from(definition.body)));
+            assert.deepEqual(cmd(packedPortability, ["unseal", encrypted, recovered, "--expect-sha256", review.ciphertextSha256, "--key-stdin"], undefined, key), review);
+            assert.deepEqual(fs.readFileSync(recovered), original);
+            assert.deepEqual(fs.readFileSync(targetFile), targetBefore);
+            console.log("Packed Linux sealed one static package and recovered exact bytes to a new file without catalog changes.");
+        } finally { key.fill(0); }
+    }
     const changed = path.join(root, "changed item.agent-os-package.json");
     fs.writeFileSync(changed, JSON.stringify({ sha256, payload: { ...payload, definition: { ...definition, body: "changed fixture" } } }), { mode: 0o600 });
     cmd(packedPortability, ["preview-restore", changed, sibling], /OS_PORTABLE_INVALID/);

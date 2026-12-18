@@ -41,6 +41,7 @@ const GROUPS = [
             "test/agent-os/project-storage.test.js",
             "test/agent-os/project-delete.test.js",
             "test/agent-os/portable-package.test.js",
+            "test/agent-os/sealed-portable-package.test.js",
             "test/agent-os/creator-portability.test.js",
             "test/agent-os/creator-installed-backup.test.js",
             "test/agent-os/global-prefix-lock.test.js",
