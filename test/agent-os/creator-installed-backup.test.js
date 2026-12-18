@@ -368,12 +368,16 @@ test("invalid checkpoint, active lock and an identical directory clone never def
 });
 
 
-function processAssignmentReader(f) {
+function processAssignmentConfig(f) {
     const publicPem = key => key.export({ type: "spki", format: "pem" });
     const { catalogStamp, realm } = f.bindings[0];
-    const config = { assignment: { directory: f.assignment.directory, publicKey: publicPem(f.assignment.publicKey),
+    return { assignment: { directory: f.assignment.directory, publicKey: publicPem(f.assignment.publicKey),
         maxLifetimeMs: f.assignment.maxLifetimeMs, checkpointDirectory: f.directory }, catalogDirectory: f.cfg.directory,
         creatorPublicKey: publicPem(f.cfg.publicKey), realm, catalogStamp };
+}
+
+function processAssignmentReader(f) {
+    const config = processAssignmentConfig(f);
     return now => {
         return JSON.parse(execFileSync(process.execPath, [path.join(__dirname, "fixtures", "creator-assignment-reader.js"), distribution], {
             input: JSON.stringify({ ...config, now }), encoding: "utf8", timeout: 5000
@@ -444,6 +448,58 @@ test("an abruptly stopped checkpoint lock holder does not clear the retained wit
     assert.equal(JSON.parse(fs.readFileSync(f.file)).sequence, 3);
 });
 
+
+async function interruptCheckpoint(f, mode, now) {
+    const probe = path.join(__dirname, "fixtures", "creator-assignment-reader.js");
+    const child = spawn(process.execPath, [probe, distribution, mode], { stdio: ["pipe", "pipe", "inherit"] });
+    const closed = once(child, "close");
+    child.stdin.end(JSON.stringify({ ...processAssignmentConfig(f), now }));
+    try {
+        const message = await Promise.race([once(child.stdout, "data", { signal: AbortSignal.timeout(5000) }), closed]);
+        assert.equal(String(message[0]), "checkpoint rename paused\n");
+    } finally {
+        child.kill("SIGKILL");
+        assert.deepEqual(await closed, [null, "SIGKILL"]);
+    }
+    return child.pid;
+}
+
+test("process interruption on either side of replacement leaves one intact checkpoint and does not unlock it", linux, async t => {
+    const f = checkpointFixture(t);
+    const lock = path.join(f.directory, "run.lock");
+    const check = processAssignmentReader(f);
+    const catalog = fs.readFileSync(f.catalogFile);
+    f.initialize();
+    const original = f.envelope(f.payload(1, f.bindings));
+    const withdrawal = f.envelope(f.payload(2, []));
+    f.write(original);
+    assert.deepEqual(check(67_000), { available: true, count: 2 });
+    const before = fs.readFileSync(f.file);
+    f.write(withdrawal);
+    const interruptedBefore = await interruptCheckpoint(f, "--pause-before-rename", 67_001);
+    assert.deepEqual(fs.readFileSync(f.file), before);
+    const [pending] = fs.readdirSync(f.directory).filter(name => name.startsWith(`installed-assignment-checkpoint.json.tmp-${interruptedBefore}-`));
+    assert.ok(pending);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(f.directory, pending))).sequence, 2);
+    assert.equal(JSON.parse(fs.readFileSync(lock)).pid, interruptedBefore);
+    assert.deepEqual(check(67_002), { available: false });
+    assert.deepEqual(fs.readFileSync(f.file), before);
+    // The child is stopped; only this fixture owns this directory now.
+    fs.unlinkSync(lock);
+    const interruptedAfter = await interruptCheckpoint(f, "--pause-after-rename", 67_003);
+    const committed = fs.readFileSync(f.file);
+    assert.equal(JSON.parse(committed).sequence, 2);
+    assert.equal(JSON.parse(fs.readFileSync(lock)).pid, interruptedAfter);
+    assert.deepEqual(check(67_004), { available: false });
+    assert.deepEqual(fs.readFileSync(f.file), committed);
+    fs.unlinkSync(lock);
+    f.write(original);
+    assert.deepEqual(check(67_005), { available: false });
+    assert.deepEqual(fs.readFileSync(f.file), committed);
+    f.write(withdrawal);
+    assert.deepEqual(check(67_006), { available: true, count: 0 });
+    assert.deepEqual(fs.readFileSync(f.catalogFile), catalog);
+});
 
 test("a different process with an earlier clock cannot reopen an observed expired assignment", linux, t => {
     const f = checkpointFixture(t);

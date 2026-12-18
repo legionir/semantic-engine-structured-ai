@@ -16,9 +16,27 @@ if (process.argv[3] === "--hold-test-lock") {
     run();
 }
 
+function pauseCheckpointRename(mode, directory) {
+    if (!['--pause-before-rename', '--pause-after-rename'].includes(mode)) throw new TypeError('Unknown fixture phase.');
+    const expected = path.join(directory, 'installed-assignment-checkpoint.json');
+    const rename = fs.renameSync;
+    const pause = () => {
+        fs.writeSync(1, 'checkpoint rename paused\n');
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000);
+        throw new Error('Parent did not stop the paused fixture.');
+    };
+    fs.renameSync = (from, to) => {
+        if (to !== expected || !from.startsWith(`${expected}.tmp-${process.pid}-`)) return rename(from, to);
+        if (mode === '--pause-before-rename') pause();
+        rename(from, to);
+        pause();
+    };
+}
+
 function run() {
     const { creatorAssignmentSnapshot } = require(path.join(target, "agent/os/CreatorAssignmentSnapshot"));
     const { assignment, catalogDirectory, creatorPublicKey, realm, catalogStamp, now } = JSON.parse(fs.readFileSync(0, "utf8"));
+    if (process.argv[3]) pauseCheckpointRename(process.argv[3], assignment.checkpointDirectory);
     const read = creatorAssignmentSnapshot({ ...assignment, now: () => now, publicKey: createPublicKey(assignment.publicKey) }, {
         catalogDirectory, creatorKey: createPublicKey(creatorPublicKey), realm, catalogStamp,
         // This probe checks the persisted floor, not owner authorization. The
