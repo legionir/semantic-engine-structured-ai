@@ -6,9 +6,14 @@ const { taskWake } = require("./QueueWake");
 
 const statusPhase = Object.freeze({ queued: "waiting", blocked: "review-required", paused: "paused", failed: "failed", cancelled: "cancelled" });
 
-function report(root, id) {
+function find(root, id) {
     const row = read(root).tasks.find(task => task.id === id);
     if (!row) throw new ContractError("OS_TASK_NOT_FOUND", "No validation task with that exact ID exists in this store.");
+    return row;
+}
+
+function report(root, id) {
+    const row = find(root, id);
     const last = row.attempts.at(-1);
     const proof = last?.checkpoint;
     const activeProof = proof && ["running", "completed"].includes(row.status);
@@ -37,4 +42,20 @@ function report(root, id) {
     });
 }
 
-module.exports = { report };
+// Existing validated queue data only. This portable diagnostic intentionally
+// omits the private submission key, lease, manifest and proof digest.
+function trace(root, id) {
+    const row = find(root, id);
+    return {
+        schemaVersion: 1, kind: "manifest-validation-attempt-trace", taskId: row.id,
+        packageId: row.manifest.id, scope: row.manifest.scope, status: row.status,
+        priorAttemptCount: row.priorAttemptCount,
+        attempts: row.attempts.map(attempt => ({
+            attemptId: attempt.id, number: attempt.number, worker: attempt.worker,
+            startedAt: attempt.startedAt, endedAt: attempt.endedAt, outcome: attempt.outcome,
+            checkpointRecorded: attempt.checkpoint !== null
+        }))
+    };
+}
+
+module.exports = { report, trace };

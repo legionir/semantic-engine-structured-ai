@@ -5,13 +5,38 @@ const path = require("path");
 const fs = require("fs");
 const { bootApp } = require("../../ci/visual/harness");
 const queue = require("../../agent/os/TaskStore");
-const { workOnce } = require("../../agent/os/TaskRunner");
+const { execFileSync, spawn } = require("node:child_process");
+const { once } = require("node:events");
+const readline = require("node:readline");
+const { waitFor } = require("../helpers/wait-for");
+const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
 const example = require("../../docs/agent-os/example-card.json");
 const admin = "agent-os-desktop-summary-admin-fixture";
 const scoped = "agent-os-desktop-summary-scope-fixture";
 const first = "prj-summary-first", second = "prj-summary-second";
 
 const workerView = "desktop-summary?view=manifest-validation";
+
+async function daemonOutcome(store, taskId) {
+    const child = spawn(process.execPath, [cli, store, "worker"], { env: { ...process.env, AGENT_ENV_FILE: "none" }, stdio: ["ignore", "pipe", "pipe"] });
+    const exited = once(child, "exit");
+    const stdout = readline.createInterface({ input: child.stdout });
+    const rows = [];
+    stdout.on("line", line => { if (line.startsWith('{') && line.endsWith('}')) rows.push(JSON.parse(line)); });
+    let stderr = "";
+    child.stderr.on("data", chunk => { stderr += chunk.toString(); });
+    try {
+        await waitFor(() => {
+            assert.equal(child.exitCode, null, stderr);
+            return rows.some(row => row.taskId === taskId);
+        }, { label: "standalone daemon reports the exact retried task", timeoutMs: 8000, intervalMs: 40 });
+        return rows.find(row => row.taskId === taskId);
+    } finally {
+        stdout.close();
+        if (child.exitCode === null && child.signalCode === null) child.kill(process.platform === "win32" ? "SIGKILL" : "SIGTERM");
+        await exited;
+    }
+}
 
 async function checkWorkerView(get, store) {
     const call = (credential = admin, id = first, view = workerView) => get(id, credential, view);
@@ -34,8 +59,30 @@ async function checkWorkerView(get, store) {
         view: { kind: "text-card", body: "worker-body-private-fixture" } });
     const started = Date.now() - 5000;
     const sibling = queue.enqueue(store, manifest("fixture.related-worker", second), { at: started, readyAt: started + 60_000 });
-    const own = queue.enqueue(store, manifest("fixture.related-worker", first), { at: started });
-    assert.deepEqual(await workOnce(store), { taskId: own, accepted: true });
+    const own = queue.enqueue(store, manifest("fixture.related-worker", first), { at: started, requestId: "private-trace-submission" });
+    const interrupted = queue.claim(store, { at: started + 1, leaseMs: 50, worker: "worker-synthetic-interrupted" });
+    assert.equal(interrupted.id, own);
+    const stdout = await daemonOutcome(store, own);
+    assert.deepEqual(stdout, { taskId: own, accepted: true, attemptId: stdout.attemptId, outcome: "completed", taskStatus: "completed" });
+    const traceBytes = execFileSync(process.execPath, [cli, store, "trace", own], { encoding: "utf8", timeout: 8000 });
+    const trace = JSON.parse(traceBytes);
+    assert.equal(trace.schemaVersion, 1);
+    assert.equal(trace.kind, "manifest-validation-attempt-trace");
+    assert.deepEqual(trace.scope, { kind: "project", id: first });
+    assert.equal(trace.taskId, stdout.taskId);
+    assert.equal(trace.status, stdout.taskStatus);
+    assert.equal(trace.priorAttemptCount, 0);
+    assert.equal(trace.attempts.length, 2);
+    assert.deepEqual(trace.attempts[0], { attemptId: interrupted.attempts[0].id, number: 1, worker: "worker-synthetic-interrupted",
+        startedAt: started + 1, endedAt: trace.attempts[0].endedAt, outcome: "interrupted", checkpointRecorded: false });
+    assert.ok(trace.attempts[0].endedAt > interrupted.lease.until);
+    assert.equal(trace.attempts[1].attemptId, stdout.attemptId);
+    assert.equal(trace.attempts[1].number, 2);
+    assert.equal(trace.attempts[1].outcome, stdout.outcome);
+    assert.equal(trace.attempts[1].checkpointRecorded, true);
+    for (const hidden of [interrupted.lease.token, "private-trace-submission", "worker-body-private-fixture", sibling, store, "digest"]) {
+        assert.ok(!traceBytes.includes(hidden), hidden);
+    }
     const held = queue.enqueue(store, manifest("fixture.denied-worker", first), { holdForReview: true, requestId: "worker-private-request" });
     const decided = Date.now();
     assert.equal(queue.reviewTask(store, held, false, decided), true);
@@ -61,15 +108,17 @@ async function checkWorkerView(get, store) {
     assert.ok(projection.tasks.every((item, i) => i === 0 || item.updated_at <= projection.tasks[i - 1].updated_at));
     const completed = projection.tasks.find(row => row.task_id === own);
     assert.deepEqual(completed, { task_id: own, package_id: "fixture.related-worker", status: "completed",
-        updated_at: completed.updated_at, checkpoint_recorded: true, review: null });
+        updated_at: completed.updated_at, checkpoint_recorded: true, last_attempt_id: stdout.attemptId, review: null });
     assert.deepEqual(projection.tasks.find(row => row.task_id === held).review, { decision: "refused", at: decided });
     assert.deepEqual(projection.tasks.find(row => row.task_id === approved).review, { decision: "approved", at: approvedAt });
-    for (const secret of [sibling, system, user, second, store, "worker-body-private-fixture", "worker-private-request", "digest", "lease", "local-operator"]) {
+    for (const secret of [sibling, system, user, second, store, "worker-body-private-fixture", "worker-private-request", "private-trace-submission", interrupted.attempts[0].id, "worker-synthetic-interrupted", "digest", "lease", "local-operator"]) {
         assert.ok(!text.includes(secret), `unprojected fixture: ${secret}`);
     }
     const other = await (await call(admin, second)).json();
     assert.equal(other.project_id, second);
     assert.deepEqual(other.tasks.map(row => row.task_id), [sibling]);
+    assert.equal(other.tasks[0].last_attempt_id, null);
+    assert.ok(!JSON.stringify(other).includes(stdout.attemptId));
     const global = await fetch(new URL("/api/agent-os/v1/validation-status", response.url), { headers: { authorization: `Bearer ${admin}` } });
     assert.equal(global.status, 200);
     assert.deepEqual((await global.json()).tasks.map(row => row.id), [system]);

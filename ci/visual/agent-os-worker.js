@@ -45,8 +45,8 @@ async function checkProjectValidation(page, first, out) {
     const entries = await page.$$eval(`${selector} li`, rows => rows.map(row => row.textContent));
     assert.equal(entries.length, first ? 2 : 1);
     if (first) {
-        assert.match(entries.find(row => row.startsWith(expect)), /Completed.*Validation checkpoint recorded.*Review approved/s);
-        assert.match(entries.find(row => row.startsWith("fixture.logbook-refused")), /Canceled.*Review denied/s);
+        assert.match(entries.find(row => row.startsWith(expect)), /Completed.*Validation checkpoint recorded.*Review approved.*Task ID: [a-f0-9-]{36}.*Latest attempt: attempt-[a-f0-9-]{36}/s);
+        assert.match(entries.find(row => row.startsWith("fixture.logbook-refused")), /Canceled.*Review denied.*Task ID: [a-f0-9-]{36}/s);
         assert.doesNotMatch(entries.join(" "), /calendar-held/);
         if (out) {
             await page.click('[aria-label="Maximize Logbook"]');

@@ -40,6 +40,7 @@ async function snapshotProject(root, projectId) {
             status: row.status,
             updated_at: row.updatedAt,
             checkpoint_recorded: row.attempts.at(-1)?.checkpoint != null,
+            last_attempt_id: row.attempts.at(-1)?.id ?? null,
             review: row.review ? { decision: row.review.decision, at: row.review.decidedAt ?? row.review.requestedAt } : null
         })),
         truncated: exact.length > 10

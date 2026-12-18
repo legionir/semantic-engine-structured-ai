@@ -9,7 +9,7 @@ const { execFileSync } = require("node:child_process");
 const { validate } = require("../../agent/os/Contracts");
 const queue = require("../../agent/os/TaskStore");
 const { activeAttempt, digestManifest } = require("../../agent/os/TaskHistory");
-const { report } = require("../../agent/os/TaskReport");
+const { report, trace } = require("../../agent/os/TaskReport");
 const manifest = require("../../docs/agent-os/example-card.json");
 
 function fixture(run) {
@@ -92,6 +92,11 @@ test("a paused proof is not credit for a future attempt; a v1 result has no inve
     assert.equal(historical.attempt, null);
     assert.equal(historical.evidence, null);
     assert.deepEqual(historical.completed, []);
+    const before = fs.readFileSync(path.join(root, "tasks.json"));
+    assert.deepEqual(trace(root, id), { schemaVersion: 1, kind: "manifest-validation-attempt-trace", taskId: id, packageId: manifest.id,
+        scope: manifest.scope, status: "completed", priorAttemptCount: 1, attempts: [] });
+    assert.deepEqual(fs.readFileSync(path.join(root, "tasks.json")), before);
+    assert.throws(() => trace(root, "missing"), { code: "OS_TASK_NOT_FOUND" });
 }));
 
 test("a fresh process reports real validation measurements without exposing the manifest", () => fixture(root => {

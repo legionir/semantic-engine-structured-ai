@@ -70,6 +70,8 @@ const workerStatus = new Map([
 ]);
 const reviewStatus = new Map([["pending", "Review pending"], ["approved", "Review approved"],
     ["refused", "Review denied"], ["cancelled", "Review canceled"]]);
+const taskId = /^[a-f0-9-]{36}$/;
+const attemptId = /^attempt-[a-f0-9-]{36,64}$/;
 const packageId = /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/;
 
 function workerTime(at) {
@@ -82,6 +84,8 @@ function workerLabel(item) {
     const lines = [`${item.package_id}: ${workerStatus.get(item.status)}${workerTime(item.updated_at)}`];
     if (item.checkpoint_recorded) lines.push("Validation checkpoint recorded");
     if (review) lines.push(`${review}${item.review.at === item.updated_at ? "" : workerTime(item.review.at)}`);
+    if (typeof item.task_id === "string" && taskId.test(item.task_id)) lines.push(`Task ID: ${item.task_id}`);
+    if (typeof item.last_attempt_id === "string" && attemptId.test(item.last_attempt_id)) lines.push(`Latest attempt: ${item.last_attempt_id}`);
     return lines.join("\n");
 }
 
