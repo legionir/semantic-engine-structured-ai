@@ -72,9 +72,7 @@ function rollback(root, input, meta) {
     });
 }
 
-// Reconcile a lost removal result only against the exact installation's
-// audited history. An identical manifest can be installed again later.
-function checkRemoval(state, key, active, manifest, expected) {
+function latestLifecycle(state, key) {
     let latest, before;
     for (let i = state.events.length - 1; i >= 0; i--) {
         const event = state.events[i];
@@ -82,6 +80,19 @@ function checkRemoval(state, key, active, manifest, expected) {
         if (latest) { before = event; break; }
         latest = event;
     }
+    return { latest, before };
+}
+
+function validateExpectedLifecycle(expectedLifecycle) {
+    if (expectedLifecycle !== undefined && (typeof expectedLifecycle !== "string" || !validEventId.test(expectedLifecycle) || /[\r\n]/.test(expectedLifecycle))) {
+        throw new ContractError("OS_PACKAGE_REVISION_INVALID", "Use the lifecycle event ID from the exact catalog entry.");
+    }
+}
+
+// Reconcile a lost removal result only against the exact installation's
+// audited history. An identical manifest can be installed again later.
+function checkRemoval(state, key, active, manifest, expected) {
+    const { latest, before } = latestLifecycle(state, key);
     if (active) {
         if (activeLifecycleId(latest, active.version) === expected && isDeepStrictEqual(active, manifest)) return;
     } else if (latest?.name === removalName && latest.payload.version === manifest.version && activeLifecycleId(before, manifest.version) === expected) {
@@ -92,9 +103,7 @@ function checkRemoval(state, key, active, manifest, expected) {
 
 function remove(root, input, meta, { expectedLifecycle } = {}) {
     const manifest = validate("manifest", input);
-    if (expectedLifecycle !== undefined && (typeof expectedLifecycle !== "string" || !validEventId.test(expectedLifecycle))) {
-        throw new ContractError("OS_PACKAGE_REVISION_INVALID", "Use the lifecycle event ID from the exact catalog entry.");
-    }
+    validateExpectedLifecycle(expectedLifecycle);
     const key = manifestKey(manifest);
     return transaction(root, state => {
         const index = state.packages.findIndex(item => manifestKey(item.active) === key);
@@ -108,12 +117,28 @@ function remove(root, input, meta, { expectedLifecycle } = {}) {
     });
 }
 
-function setEnabled(root, input, enabled, meta) {
+function checkStateChange(state, key, row, manifest, enabled, expected) {
+    const { latest, before } = latestLifecycle(state, key);
+    const matching = activeLifecycleId(latest, manifest.version);
+    if (isDeepStrictEqual(row.active, manifest)) {
+        if (matching === expected) return;
+        const action = enabled ? "os.package.enabled.v1" : "os.package.disabled.v1";
+        // The requested transition immediately followed the reviewed event.
+        // A later reversal or reinstall must not be mistaken for this retry.
+        if (matching && latest.name === action && (row.enabled !== false) === enabled && activeLifecycleId(before, manifest.version) === expected) return;
+    }
+    throw new ContractError("OS_PACKAGE_CONFLICT", "The exact catalog lifecycle changed or cannot be verified. Recheck the installation before changing its state.");
+}
+
+function setEnabled(root, input, enabled, meta, { expectedLifecycle } = {}) {
     const manifest = validate("manifest", input);
     if (typeof enabled !== "boolean") throw new ContractError("OS_PACKAGE_STATE_INVALID", "The requested package state is invalid.");
+    validateExpectedLifecycle(expectedLifecycle);
+    const key = manifestKey(manifest);
     return transaction(root, state => {
-        const row = state.packages.find(item => manifestKey(item.active) === manifestKey(manifest));
+        const row = state.packages.find(item => manifestKey(item.active) === key);
         if (!row || row.active.version !== manifest.version) throw new ContractError("OS_PACKAGE_CONFLICT", "The expected installed version is unavailable.");
+        if (expectedLifecycle !== undefined) checkStateChange(state, key, row, manifest, enabled, expectedLifecycle);
         if ((row.enabled !== false) === enabled) return "unchanged";
         if (!enabled) clearServiceGrants(state, row);
         row.enabled = enabled;

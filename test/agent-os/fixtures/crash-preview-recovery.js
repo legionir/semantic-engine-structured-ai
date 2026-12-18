@@ -39,7 +39,7 @@ if (mode === "restore-commit") {
 } else {
     const original = fs.renameSync.bind(fs);
     const serviceMode = mode === "service-update" || mode === "service-rollback";
-    const installMode = mode === "static-install" || mode === "guarded-remove";
+    const installMode = ["static-install", "guarded-remove", "guarded-disable"].includes(mode);
     const matches = to => mode === "restore" ? path.basename(to) === "tasks.json" &&
         path.dirname(path.dirname(to)) === root && path.basename(path.dirname(to)).startsWith("agent-os-restored-") :
         to === path.join(root, (serviceMode || installMode) ? stores.catalog.file : stores[mode].file);
@@ -53,7 +53,8 @@ if (mode === "restore-commit") {
     else if (installMode) {
         const meta = { actor: "local-fixture", correlationId: "install-transaction" };
         if (mode === "static-install") catalog.register(root, serviceUpgrade.provider, meta);
-        else catalog.remove(root, serviceUpgrade.provider, meta, { expectedLifecycle: backupPath });
+        else if (mode === "guarded-remove") catalog.remove(root, serviceUpgrade.provider, meta, { expectedLifecycle: backupPath });
+        else catalog.setEnabled(root, serviceUpgrade.provider, false, meta, { expectedLifecycle: backupPath });
     }
     else stores[mode].update(root, boundary);
 }

@@ -140,6 +140,48 @@ test("offline guarded removal cannot remove a reinstalled identical version or a
     assert.equal(store.read(root).events.filter(event => event.name === "os.package.removed.v1").length, 1);
 }));
 
+test("guarded CLI state changes bind exact content, scope and revision and reconcile one transition", () => scratch(root => {
+    const { registry } = require("../../agent/os/RegistryView");
+    const file = path.join(root, "provider.json"), payload = path.join(root, "catalog.json");
+    const save = manifest => fs.writeFileSync(file, JSON.stringify(manifest));
+    const bytes = () => fs.readFileSync(payload);
+    const current = (scope = "system", scopeId) => registry(root, { q: provider.id, scope, scopeId }).packages[0].lifecycleEventId;
+    const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
+    const run = (operation, revision) => spawnSync(process.execPath, [cli, root, operation, file, "--expect-lifecycle", revision], { encoding: "utf8", timeout: 8000 });
+    const sibling = { ...provider, scope: { kind: "project", id: "fixture-project" } };
+    for (const item of [provider, consumer, sibling]) catalog.register(root, item, meta);
+    catalog.serviceAccess(root, consumer, true, meta);
+    const initial = current();
+    const before = bytes();
+    save(provider);
+    assert.match(run("disable", current("project", sibling.scope.id)).stderr, /OS_PACKAGE_CONFLICT/);
+    assert.match(run("disable", initial + "\n").stderr, /OS_PACKAGE_REVISION_INVALID/);
+    save({ ...provider, name: "Different content at the same version" });
+    assert.match(run("disable", initial).stderr, /OS_PACKAGE_CONFLICT/);
+    assert.deepEqual(bytes(), before);
+    save(provider);
+    assert.deepEqual(JSON.parse(run("disable", initial).stdout), { result: "disabled" });
+    const afterDisable = bytes(), disabled = current();
+    assert.deepEqual(JSON.parse(run("disable", initial).stdout), { result: "unchanged" });
+    assert.deepEqual(bytes(), afterDisable);
+    const disabledRows = store.read(root).packages;
+    assert.equal(disabledRows.find(row => row.active.id === consumer.id).serviceGrant, undefined);
+    assert.equal(disabledRows.find(row => row.active.scope.kind === "project").enabled, true);
+    assert.match(run("enable", initial).stderr, /OS_PACKAGE_CONFLICT/);
+    assert.deepEqual(JSON.parse(run("enable", disabled).stdout), { result: "enabled" });
+    const afterEnable = bytes();
+    assert.deepEqual(JSON.parse(run("enable", disabled).stdout), { result: "unchanged" });
+    assert.deepEqual(bytes(), afterEnable);
+    assert.equal(store.read(root).packages.find(row => row.active.id === consumer.id).serviceGrant, undefined);
+    assert.match(run("disable", initial).stderr, /OS_PACKAGE_CONFLICT/);
+    catalog.remove(root, provider, meta);
+    catalog.register(root, provider, meta);
+    const reinstalled = bytes();
+    assert.match(run("disable", initial).stderr, /OS_PACKAGE_CONFLICT/);
+    assert.match(run("enable", disabled).stderr, /OS_PACKAGE_CONFLICT/);
+    assert.deepEqual(bytes(), reinstalled);
+}));
+
 test("lifecycle revision remains readable past a truncated page of decision audit", () => scratch(root => {
     const { registry } = require("../../agent/os/RegistryView");
     catalog.register(root, consumer, meta);

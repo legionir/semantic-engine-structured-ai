@@ -165,33 +165,39 @@ async function main() {
         }
     }
 
-    for (const mode of ["static-install", "guarded-remove"]) {
+    for (const mode of ["static-install", "guarded-remove", "guarded-disable"]) {
         for (const phase of ["before", "after"]) {
             await test(`${mode}: cut ${phase} publish keeps registry, audit and data consistent`, async root => {
                 const { provider, consumers: [consumer] } = serviceUpgrade;
                 const meta = { actor: "local-fixture", correlationId: "adopt-install-transaction" };
-                const remove = mode === "guarded-remove";
+                const remove = mode === "guarded-remove", disable = mode === "guarded-disable";
                 const published = phase === "after";
                 const catalogPath = path.join(root, "catalog.json");
                 const notePath = path.join(root, "notes.json");
                 stores.notes.seed(root);
                 const note = fs.readFileSync(notePath);
                 catalog.register(root, consumer, meta);
-                if (remove) {
+                if (remove || disable) {
                     catalog.register(root, provider, meta);
                     catalog.serviceAccess(root, consumer, true, meta);
                 }
                 const before = stores.catalog.read(root).events;
                 const revision = registry(root, { q: provider.id }).packages[0]?.lifecycleEventId;
-                if (remove) assert.ok(revision);
-                const operation = () => remove ? catalog.remove(root, provider, meta, { expectedLifecycle: revision }) : catalog.register(root, provider, meta);
+                if (remove || disable) assert.ok(revision);
+                const operation = () => {
+                    if (remove) return catalog.remove(root, provider, meta, { expectedLifecycle: revision });
+                    if (disable) return catalog.setEnabled(root, provider, false, meta, { expectedLifecycle: revision });
+                    return catalog.register(root, provider, meta);
+                };
                 const inspect = didPublish => {
                     const { packages, events } = stores.catalog.read(root);
-                    assert.equal(packages.some(row => row.active.id === provider.id), remove !== didPublish);
+                    const installed = packages.find(row => row.active.id === provider.id);
+                    assert.equal(Boolean(installed), disable || remove !== didPublish);
+                    if (disable) assert.equal(installed.enabled, !didPublish);
                     const dependent = packages.find(row => row.active.id === consumer.id);
-                    assert.equal(dependent.serviceGrant?.serviceId ?? null, remove && !didPublish ? provider.id : null);
+                    assert.equal(dependent.serviceGrant?.serviceId ?? null, (remove || disable) && !didPublish ? provider.id : null);
                     assert.deepEqual(events.slice(0, before.length), before);
-                    assert.deepEqual(events.slice(before.length).map(row => row.name), didPublish ? [remove ? "os.package.removed.v1" : "os.package.registered.v1"] : []);
+                    assert.deepEqual(events.slice(before.length).map(row => row.name), didPublish ? [remove ? "os.package.removed.v1" : disable ? "os.package.disabled.v1" : "os.package.registered.v1"] : []);
                     assert.deepEqual(fs.readFileSync(notePath), note);
                 };
                 const { pid, result } = await interrupt(mode, root, phase, revision, owner => {
@@ -203,7 +209,7 @@ async function main() {
                 assert.deepEqual(fs.readFileSync(catalogPath), result);
                 assert.equal(RunLock.read(root)?.pid, pid);
                 fs.unlinkSync(path.join(root, "run.lock"));
-                assert.equal(operation(), remove ? !published : published ? "unchanged" : "registered");
+                assert.equal(operation(), remove ? !published : published ? "unchanged" : disable ? "disabled" : "registered");
                 inspect(true);
                 if (published) assert.deepEqual(fs.readFileSync(catalogPath), result);
             });
