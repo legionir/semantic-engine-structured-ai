@@ -10,9 +10,18 @@ const { createHash } = require("node:crypto");
 const { bootApp } = require("../../ci/visual/harness");
 const { terminalFixture } = require("../../ci/visual/agent-os-terminal");
 const { checkProjectFileCapabilities } = require("./fixtures/project-file-capability-gate");
-const catalog = require("../../agent/os/Catalog");
-const producer = require("../../docs/agent-os/example-service.json");
-const consumer = require("../../docs/agent-os/example-service-card.json");
+const sourceRoot = fs.realpathSync(path.join(__dirname, "../.."));
+assert.ok(process.argv.length <= 3, "Supply at most one audited private distribution path.");
+const distribution = process.argv[2] ? fs.realpathSync(process.argv[2]) : sourceRoot;
+assert.ok(!process.argv[2] || distribution !== sourceRoot, "Pass a separate distribution, not the source checkout.");
+function component(relative) {
+    const located = fs.realpathSync(path.join(distribution, relative));
+    assert.ok(located.startsWith(distribution + path.sep), "Fixture module must come from the chosen distribution.");
+    return require(located);
+}
+const catalog = component("agent/os/Catalog.js");
+const producer = component("docs/agent-os/example-service.json");
+const consumer = component("docs/agent-os/example-service-card.json");
 
 const admin = "test-security-gate-master-fixture";
 const limited = "test-security-gate-single-project-fixture";
@@ -216,7 +225,7 @@ test("a reviewed permanent deletion is scoped to the listed item identity", asyn
 });
 
 test("reviewed upload independently checks the selected overwrite before and after staging", async ({ call, roots }) => {
-    const { FileManager } = require("../../web/server/console/file-manager");
+    const { FileManager } = component("web/server/console/file-manager.js");
     const name = "replace control.bin", target = path.join(roots[0], name), foreign = path.join(roots[1], name);
     const old = Buffer.from("fixture-a"), newer = Buffer.from("fixture-b"), rival = Buffer.from("fixture-c");
     const payload = Buffer.from([0, 100, 255]);
@@ -276,8 +285,8 @@ test("Console editor conflict review cannot replace a second revision under the 
     const secondReview = await expect(write(first, firstReview.currentEditRevision), 409);
     assert.notEqual(secondReview.currentEditRevision, firstReview.currentEditRevision);
     assert.equal(fs.readFileSync(file, "utf8"), "delta\r\n");
-    const { FileManager } = require("../../web/server/console/file-manager");
-    const { writeEditor } = require("../../web/server/console/reviewed-text-edit");
+    const { FileManager } = component("web/server/console/file-manager.js");
+    const { writeEditor } = component("web/server/console/reviewed-text-edit.js");
     const files = new FileManager({ root: roots[0] });
     const stage = files.stage.bind(files);
     files.stage = parent => {
@@ -309,7 +318,7 @@ test("Console editor conflict review cannot replace a second revision under the 
 });
 
 test("large folder enumeration stops at one lookahead and closes its directory handle", async ({ roots }) => {
-    const { FileManager } = require("../../web/server/console/file-manager");
+    const { FileManager } = component("web/server/console/file-manager.js");
     const root = fs.mkdtempSync(path.join(roots[0], "bounded listing café-"));
     for (let index = 0; index < 200; index++) fs.writeFileSync(path.join(root, `row-${index}.txt`), "fixture");
     const opendir = fs.promises.opendir;
@@ -388,8 +397,8 @@ test("explicit filename search is bounded and does not follow links or search si
     for (let index = 0; index < 124; index++) fs.writeFileSync(path.join(left, `bounded-${index}.txt`), "Fixture");
     const counted = await expect(call(params(first, dir, "bounded-")), 200);
     assert.deepEqual([counted.entries.length, counted.truncated], [120, true]);
-    const { searchFolder } = require("../../web/server/console/file-name-search");
-    const { FileManager } = require("../../web/server/console/file-manager");
+    const { searchFolder } = component("web/server/console/file-name-search.js");
+    const { FileManager } = component("web/server/console/file-manager.js");
     const opendir = fs.promises.opendir;
     let yielded = 0, closed = false;
     fs.promises.opendir = async () => ({ async *[Symbol.asyncIterator]() {
@@ -509,7 +518,7 @@ async function main() {
             AGENT_CONSOLE_TOKENS: JSON.stringify({ [limited]: { allowedProjects: [first], permissions: ["project:read"] } }) });
         const meta = { actor: "fixture", correlationId: "setup" };
         for (const record of [producer, consumer]) catalog.register(store, record, meta);
-        app = await bootApp(admin, { terminal: terminal.options });
+        app = await bootApp(admin, { terminal: terminal.options, distribution });
         const call = getResponse(app.base);
         const roots = [];
         for (const [index, id] of [first, second].entries()) {
@@ -525,7 +534,7 @@ async function main() {
             try { await run({ call, roots, terminal, store }); passed++; console.log(`  ok   ${name}`); }
             catch (error) { console.error(`  FAIL ${name}\n${error.stack}`); }
         }
-        console.log(`${passed}/${cases.length} passed`);
+        console.log(`${passed}/${cases.length} passed (${distribution === sourceRoot ? "checkout security gate" : "exact distribution security gate"})`);
         process.exitCode = passed === cases.length ? 0 : 1;
     } finally {
         await app?.close();

@@ -13,7 +13,7 @@ This is a defensive review of the branch, not authorization to run or release ex
 
 ## OPS-706: current sensitive preview inventory
 
-This inventory covers Agent OS preview additions and the existing Console effects they expose, not every legacy server route or potential future App capability. The linked cases use synthetic data and no external service. The live defensive suite is in the curated contract group and in the full CI suite by selection; this does not claim a remote run on this commit.
+This inventory covers Agent OS preview additions and the existing Console effects they expose, not every legacy server route or potential future App capability. The linked cases use synthetic data and no external service. The live defensive suite is in the curated contract group and in the full CI suite by selection. Local private-candidate extraction and offline global-prefix fixtures also require the same suite using Core, routes and storage modules solely from the audited package. This does not claim a remote run on this commit.
 
 | Capability family | Gate and direct fixture evidence | Audit or release gap |
 | --- | --- | --- |

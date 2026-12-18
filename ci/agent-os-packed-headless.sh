@@ -45,5 +45,6 @@ AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/te
 if [[ $review == --verify-private-candidate && $(uname -s) == Linux ]]; then
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/creator-installed-backup.test.js" "$extracted"
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/creator-portability.test.js" "$extracted"
+    AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/security-gate.test.js" "$extracted"
 fi
 printf '%s\n' 'Linux packed payload start, from-scratch static card, disabled portability, scoped refusals, project activity, Notes persistence, and clean restart passed.'

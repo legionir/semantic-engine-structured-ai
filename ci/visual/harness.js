@@ -65,7 +65,15 @@ function loadModule(names) {
     return null;
 }
 
-async function bootApp(token, { seedDataHome, terminal } = {}) {
+async function bootApp(token, { seedDataHome, terminal, distribution = REPO } = {}) {
+    const servingRoot = fs.realpathSync(distribution);
+    const appFile = name => {
+        const selected = fs.realpathSync(path.join(servingRoot, name));
+        if (!selected.startsWith(servingRoot + path.sep)) throw new Error("Fixture app module is outside the chosen distribution.");
+        return selected;
+    };
+    const agentFile = appFile("agent/agent.js");
+    const webFile = appFile("web/server.js");
 
     const WS = fs.mkdtempSync(path.join(os.tmpdir(), "ui-gate-ws-"));
     const DH = fs.mkdtempSync(path.join(os.tmpdir(), "ui-gate-data-"));
@@ -83,8 +91,8 @@ async function bootApp(token, { seedDataHome, terminal } = {}) {
     await new Promise(resolve => model.listen(0, "127.0.0.1", resolve));
     process.env.AGENT_BASE_URL = `http://127.0.0.1:${model.address().port}/v1`;
 
-    const runtime = require(path.join(REPO, "agent", "agent.js"));
-    const { createServer } = require(path.join(REPO, "web", "server.js"));
+    const runtime = require(agentFile);
+    const { createServer } = require(webFile);
     const web = createServer(runtime, { token, apiRateLimit: 100000, ...(terminal ? { terminal } : {}) });
     const addr = await web.listen(0, "127.0.0.1");
 
