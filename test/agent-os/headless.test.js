@@ -10,6 +10,7 @@ const { once } = require("events");
 const { waitFor } = require("../helpers/wait-for");
 const distribution = path.resolve(process.argv[2] || path.join(__dirname, "../.."));
 const cli = path.join(distribution, "bin/agent.js");
+const linkedCli = process.argv[3] && path.resolve(process.argv[3]);
 const catalogCli = path.join(distribution, "bin/agent-os-catalog.js");
 const cardFile = path.join(distribution, "docs/agent-os/example-card.json");
 const card = JSON.parse(fs.readFileSync(cardFile, "utf8"));
@@ -42,13 +43,24 @@ async function main() {
         function catalog(...args) {
             return JSON.parse(execFileSync(process.execPath, [catalogCli, store, ...args], { cwd: workspace, env, timeout: 10_000, encoding: "utf8" }));
         }
+        if (linkedCli) {
+            assert.equal(fs.realpathSync(linkedCli), fs.realpathSync(cli), "global bin points to the packed CLI");
+            const pkg = JSON.parse(fs.readFileSync(path.join(distribution, "package.json"), "utf8"));
+            const version = execFileSync(linkedCli, ["--version"], { cwd: workspace, env, timeout: 10000, encoding: "utf8" });
+            assert.equal(version.trim(), pkg.version);
+        }
+        const before = catalog("doctor");
+        assert.equal(before.worker, "one-shot-manifest-validation");
+        assert.equal(before.catalog.entries, 0);
+        assert.equal(before.queue.entries, 0);
         catalog("register", cardFile);
         const { taskId } = catalog("queue-validation", cardFile);
         assert.deepEqual(catalog("work-once"), { taskId, accepted: true });
         for (const attempt of [1, 2]) {
             const port = await freePort();
             const base = `http://127.0.0.1:${port}`;
-            const proc = spawn(process.execPath, [cli, "--serve", String(port), "--host", "127.0.0.1"], {
+            const args = ["--serve", String(port), "--host", "127.0.0.1"];
+            const proc = spawn(linkedCli || process.execPath, linkedCli ? args : [cli, ...args], {
                 cwd: workspace, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true
             });
             let output = "";
@@ -144,7 +156,12 @@ async function main() {
         assert.equal(rows[0].status, "completed");
         assert.equal(rows[0].result, "manifest-valid");
         assert.equal(rows[0].attempts.length, 1);
-        console.log("1/1 headless restart, note, project activity and manifest validation passed");
+        const after = catalog("doctor");
+        assert.equal(after.catalog.entries, 1);
+        assert.equal(after.queue.entries, 2);
+        assert.equal(after.queue.running, 0);
+        assert.equal(after.notes.hasSavedNote, true);
+        console.log("1/1 headless restart, diagnostics, note, project activity and manifest validation passed");
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
