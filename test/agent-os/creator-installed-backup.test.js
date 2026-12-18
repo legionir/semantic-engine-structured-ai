@@ -4,14 +4,20 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { createHash, generateKeyPairSync, randomUUID, sign } = require("node:crypto");
 const { test } = require("node:test");
-const { register, rollback, remove, setEnabled } = require("../../agent/os/Catalog");
-const { creatorInstalledBackup, privateCatalogStamp } = require("../../agent/os/CreatorInstalledBackup");
-const { trustedCreatorIssuer } = require("../../agent/os/CreatorIdentity");
-const { creatorPortability } = require("../../agent/os/CreatorPortability");
-const { read } = require("../../agent/os/PlatformStore");
-const [app, service, widget] = require("../../docs/agent-os/package-manifest-v1-examples.json");
+// The private pack gate can supply the audited extracted/installed tree.
+// Never fall back to checkout files if an explicit distribution is incomplete.
+assert(process.argv.length <= 3, "Choose at most one private audited distribution path.");
+const distribution = fs.realpathSync(process.argv[2] ?? path.join(__dirname, "../.."));
+const component = relative => path.join(distribution, relative);
+const { register, rollback, remove, setEnabled } = require(component("agent/os/Catalog"));
+const { creatorInstalledBackup, privateCatalogStamp } = require(component("agent/os/CreatorInstalledBackup"));
+const { trustedCreatorIssuer } = require(component("agent/os/CreatorIdentity"));
+const { creatorPortability } = require(component("agent/os/CreatorPortability"));
+const { read } = require(component("agent/os/PlatformStore"));
+const [app, service, widget] = require(component("docs/agent-os/package-manifest-v1-examples.json"));
 const laterApp = { ...app, version: "2.0.0", view: { ...app.view, body: "Replacement version fixture" } };
 const unrelated = { ...app, id: "fixture.unassigned", view: { ...app.view, body: "Unrelated fixture text" } };
 const actorA = "fixture-creator-a", actorB = "fixture-creator-b";
@@ -74,7 +80,7 @@ for (const [manifest, actor] of [[app, "a"], [widget, "b"]]) {
         await assert.rejects(creatorInstalledBackup({ ...f.cfg, bindings: f.bindings }).exportBackup(auth, id, version, review.reviewId), code("REVIEW"));
         const bytes = await commit(auth, review.reviewId);
         await assert.rejects(commit(auth, review.reviewId), code("REVIEW"));
-        const { inspectInput } = await import("../../web/public/shared/portable-package.mjs");
+        const { inspectInput } = await import(pathToFileURL(component("web/public/shared/portable-package.mjs")).href);
         const inspected = await inspectInput(JSON.parse(bytes));
         assert.deepEqual(inspected.definition, review.definition);
         assert.equal(inspected.sha256, review.sha256);

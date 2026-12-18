@@ -70,4 +70,8 @@ else
 fi
 bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/headless.test.js" \
     "$fixture/prefix/lib/node_modules/structured-ai" "$fixture/prefix/bin/agent"
+if [[ $mode == --offline-locked-deps ]]; then
+    AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/creator-installed-backup.test.js" \
+        "$fixture/prefix/lib/node_modules/structured-ai"
+fi
 printf '%s\n' 'Linux disposable global prefix and legacy CLI verified. No Windows, native dependency setup, service install, or publication proof.'
