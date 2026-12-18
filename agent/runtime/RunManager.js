@@ -39,6 +39,8 @@ class RunManager {
        with it is possible any more */
     static ISSUED_TTL_MS = 60_000;
 
+    #identity = new WeakMap();
+
     constructor() {
 
         this.active = new Map();
@@ -225,7 +227,14 @@ class RunManager {
                 projectAccess
             });
 
+        this.#identity.set(context, context.runId);
         return context;
+
+    }
+
+    issuedContext(context) {
+
+        return typeof context?.runId === "string" && this.#identity.get(context) === context.runId;
 
     }
 

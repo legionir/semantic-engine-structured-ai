@@ -123,3 +123,102 @@ test("single-host static validation admission uses only the opt-in exact-project
         }
     }
 });
+
+test("trusted Core links an existing exact Run to the pure Worker and cold local trace", { timeout: 15_000 }, async () => {
+    const { execFileSync } = require("node:child_process");
+    const { RunManager, runManager } = require(path.join(distribution, "agent/runtime/RunManager"));
+    const { restrict } = require(path.join(distribution, "agent/runtime/RunProjectAccess"));
+    const { createProjectContext } = require(path.join(distribution, "agent/projects/ProjectContext"));
+    const { load, save } = require(path.join(distribution, "agent/projects/ProjectStore"));
+    const { admitFromCurrentRun, status } = require(path.join(distribution, "agent/os/ProjectValidationAdmission"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-linked-validation-"));
+    try {
+        const store = path.join(root, "catalog");
+        const registry = path.join(root, "projects.json");
+        const records = Object.fromEntries([a, b].map(id => {
+            const rootPath = path.join(root, id);
+            fs.mkdirSync(rootPath);
+            return [id, { id, name: id, rootPath, dataRoot: path.join(rootPath, "private-data") }];
+        }));
+        save({ projects: records }, registry);
+        const project = id => createProjectContext(load(registry).projects[id]);
+        const makeRun = (id, options) => runManager.createRun({ project: project(id), projectAccess: restrict(id),
+            task: "fixture private Run input", ...options });
+        const runA = makeRun(a), runB = makeRun(b);
+        assert.throws(() => admitFromCurrentRun(store, a, submitBody(a)), { code: "OS_PROJECT_VALIDATION_RUN_SCOPE" });
+        await runManager.execute(makeRun(a, { planMode: true }), () => {
+            assert.throws(() => admitFromCurrentRun(store, a, submitBody(a)), { code: "OS_PROJECT_VALIDATION_RUN_SCOPE" });
+        });
+        await runManager.execute(makeRun(a), current => {
+            current.cancellation.abort();
+            assert.throws(() => admitFromCurrentRun(store, a, submitBody(a)), { code: "OS_PROJECT_VALIDATION_RUN_SCOPE" });
+        });
+        const otherManager = new RunManager();
+        const foreign = otherManager.createRun({ project: project(a) });
+        await runManager.execute(foreign, () => {
+            assert.throws(() => admitFromCurrentRun(store, a, submitBody(a)), { code: "OS_PROJECT_VALIDATION_RUN_SCOPE" });
+        });
+
+        // Representative prior-format task in the same catalog; it remains unlinked.
+        const existing = queue.enqueue(store, submitBody(a).manifest, { readyAt: Date.now() + 60_000, requestId: "prior-local-request" });
+        const oldRow = queue.read(store).tasks.find(row => row.id === existing);
+        let first, second, firstAttempt;
+        await runManager.execute(runA, async current => {
+            assert.throws(() => admitFromCurrentRun(store, b, submitBody(b)), { code: "OS_PROJECT_VALIDATION_RUN_SCOPE" });
+            assert.throws(() => admitFromCurrentRun(store, a, { ...submitBody(a), run_id: runB.runId }), { code: "OS_PROJECT_VALIDATION_INPUT" });
+            first = admitFromCurrentRun(store, a, submitBody(a));
+            assert.equal(first.run_id, current.runId);
+            assert.match(first.correlation_id, /^pvalrun1\.[a-f0-9]{64}$/);
+            assert.deepEqual(admitFromCurrentRun(store, a, submitBody(a)), first);
+            assert.throws(() => admitFromCurrentRun(store, a, { ...submitBody(a), manifest: { ...submitBody(a).manifest, name: "Different text" } }),
+                { code: "OS_TASK_REQUEST_CONFLICT" });
+            const row = queue.read(store).tasks.find(task => task.id === first.task_id);
+            assert.equal(row.status, "queued", "receipt precedes Worker execution");
+            assert.equal(row.runId, current.runId);
+            assert.equal(row.requestId, first.correlation_id);
+            assert.equal(await status(store, a, row.id), null, "existing HTTP receipt lookup does not expose a linked admission");
+            const since = Date.now();
+            const held = queue.claim(store, { at: since, worker: "fixture-held", leaseMs: 10_000 });
+            assert.equal(held.id, row.id);
+            firstAttempt = activeAttempt(held).id;
+            // Admission in a real sibling Run does not wait for the first claim.
+            await runManager.execute(runB, () => { second = admitFromCurrentRun(store, b, submitBody(b)); });
+            assert.equal(second.run_id, runB.runId);
+            assert.notEqual(second.correlation_id, first.correlation_id);
+            assert.equal(queue.read(store).tasks.find(task => task.id === row.id).status, "running");
+            const outcome = await workOnce(store, { includeOutcome: true });
+            assert.deepEqual(outcome, { taskId: second.task_id, accepted: true, attemptId: outcome.attemptId, outcome: "completed",
+                taskStatus: "completed", projectId: b, runId: runB.runId, correlationId: second.correlation_id });
+            assert.match(outcome.attemptId, /^attempt-/);
+            assert.equal(queue.checkpoint(store, row.id, held.lease.token, { attemptId: firstAttempt, digest: digestManifest(held.manifest) }, since + 1), true);
+            const replacement = execFileSync(process.execPath, ["-e", `
+                const [modulePath, root, at] = process.argv.slice(1);
+                const result = require(modulePath).claim(root, { at: Number(at), worker: "fixture-replacement" });
+                process.stdout.write(JSON.stringify(result));
+            `, path.join(distribution, "agent/os/TaskStore"), store, String(since + 10_000)], { encoding: "utf8" });
+            assert.equal(JSON.parse(replacement), null, "replacement settles the durable proof without claiming another attempt");
+            assert.equal(queue.finish(store, row.id, held.lease.token, true, since + 10_001), false);
+        });
+
+        // A fresh process has no live Run context but can read the durable, redacted trace.
+        const trace = id => JSON.parse(execFileSync(process.execPath, [path.join(distribution, "bin/agent-os-catalog.js"), store, "trace", id], { encoding: "utf8" }));
+        for (const receipt of [first, second]) {
+            const diagnostic = trace(receipt.task_id);
+            assert.equal(diagnostic.runId, receipt.run_id);
+            assert.equal(diagnostic.correlationId, receipt.correlation_id);
+            assert.deepEqual(diagnostic.scope, { kind: "project", id: receipt.project_id });
+            assert.equal(diagnostic.status, "completed");
+            assert.equal(diagnostic.attempts.length, 1);
+            assert.equal(diagnostic.attempts[0].checkpointRecorded, true);
+            assert.doesNotMatch(JSON.stringify(diagnostic), /synthetic-request-key01|fixture private Run input|lease|digest/i);
+        }
+        const [recovered] = trace(first.task_id).attempts;
+        assert.equal(recovered.attemptId, firstAttempt);
+        assert.equal(recovered.outcome, "recovered");
+        assert.equal(trace(existing).runId, undefined);
+        assert.deepEqual(queue.read(store).tasks.find(row => row.id === existing), oldRow);
+        assert.deepEqual(fs.readdirSync(records[a].rootPath), []);
+        assert.deepEqual(fs.readdirSync(records[b].rootPath), []);
+        assert.deepEqual(fs.readdirSync(store), ["tasks.json"]);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

@@ -11,7 +11,8 @@ function observedOutcome(root, task, accepted) {
     const attempt = row?.attempts.find(candidate => candidate.id === attemptId);
     // A later claim may already have moved the task. Report this attempt's
     // durable outcome separately from the enclosing task's observed state.
-    return { taskId: task.id, accepted, attemptId, outcome: attempt?.outcome ?? null, taskStatus: row?.status ?? null };
+    return { taskId: task.id, accepted, attemptId, outcome: attempt?.outcome ?? null, taskStatus: row?.status ?? null,
+        ...(task.runId ? { projectId: task.manifest.scope.id, runId: task.runId, correlationId: task.requestId } : {}) };
 }
 
 async function workOnce(root, { start, includeOutcome = false, onClaim } = {}) {

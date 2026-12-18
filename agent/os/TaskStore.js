@@ -21,7 +21,17 @@ const DEFAULT_RETRY = Object.freeze({ maxAttempts: 4, baseMs: 500, maxMs: 2000 }
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
 const STATES = new Set(["queued", "running", "paused", "blocked", ...TERMINAL]);
 const safeId = /^[a-z][a-z0-9-]{0,63}$/;
+const linkedRequest = /^pvalrun1\.[a-f0-9]{64}(?![\s\S])/;
+const runtimeRunId = /^run-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(?:-r[1-9]\d{0,9})?(?![\s\S])/;
 const resultCodes = new Set(["manifest-valid", "interrupted", "worker-failed", "max-attempts"]);
+
+function validRunBinding(row) {
+    // Older stores allowed arbitrary request IDs. Only an explicit binding
+    // opts into these constraints; existing rows never acquire a Run ID.
+    if (!Object.hasOwn(row, "runId")) return true;
+    return row.manifest.scope.kind === "project" && typeof row.requestId === "string" && linkedRequest.test(row.requestId) &&
+        typeof row.runId === "string" && runtimeRunId.test(row.runId);
+}
 
 function error(code, message) { return new ContractError(code, message); }
 function corrupt() { return error("OS_TASK_STORE_INVALID", "The task store is invalid; it was not modified."); }
@@ -69,7 +79,7 @@ function verify(state) {
             if (!row.lease || row.attempt < 1 || !/^[a-f0-9-]{36}$/.test(row.lease.token) || !validTime(row.lease.until) || typeof row.lease.worker !== "string" || !safeId.test(row.lease.worker)) throw corrupt();
         } else if (row.lease !== null) throw corrupt();
         if (row.status === "completed" && row.result !== "manifest-valid") throw corrupt();
-        if (!history.validHistory(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
+        if (!validRunBinding(row) || !history.validHistory(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
         if (row.requestId) requestIds.add(row.requestId);
     }
     return state;
@@ -143,7 +153,7 @@ function modify(root, operation) {
 }
 
 function enqueue(root, input, options = {}) {
-    const { at = Date.now(), readyAt = at, priority = 1, requestId = null, holdForReview = false } = options;
+    const { at = Date.now(), readyAt = at, priority = 1, requestId = null, holdForReview = false, runId } = options;
     const retryPolicy = retryOptions(options.retryPolicy);
     const requestedReadyAt = options.readyAt ?? null;
     const manifest = structuredClone(validate("manifest", input));
@@ -152,12 +162,14 @@ function enqueue(root, input, options = {}) {
     const review = holdForReview ? { requestedAt: at, requestedBy: "local-operator", capability: "validate-manifest",
         reason: "validation-review", decision: "pending", decidedAt: null, decidedBy: null } : null;
     const row = { id: randomUUID(), kind: "validate-manifest", manifest, status: review ? "blocked" : "queued", createdAt: now(at),
-        updatedAt: at, readyAt: now(readyAt), result: null, attempt: 0, lease: null, attempts: [], priorAttemptCount: 0, priority, requestId, requestedReadyAt, lastWake: null, review, retryPolicy };
+        updatedAt: at, readyAt: now(readyAt), result: null, attempt: 0, lease: null, attempts: [], priorAttemptCount: 0, priority, requestId, requestedReadyAt, lastWake: null, review, retryPolicy,
+        ...(runId === undefined ? {} : { runId }) };
+    if (!validRunBinding(row)) throw error("OS_TASK_INPUT", "Invalid validation Run binding.");
     return modify(root, tasks => {
         const existing = requestId && tasks.find(item => item.requestId === requestId);
         if (existing) {
             const sameRetry = Object.keys(DEFAULT_RETRY).every(key => existing.retryPolicy[key] === retryPolicy[key]);
-            if (history.digestManifest(existing.manifest) !== history.digestManifest(manifest) || existing.priority !== priority || existing.requestedReadyAt !== requestedReadyAt || Boolean(existing.review) !== holdForReview || !sameRetry) {
+            if (existing.runId !== runId || history.digestManifest(existing.manifest) !== history.digestManifest(manifest) || existing.priority !== priority || existing.requestedReadyAt !== requestedReadyAt || Boolean(existing.review) !== holdForReview || !sameRetry) {
                 throw error("OS_TASK_REQUEST_CONFLICT", "The request ID is already in use by another task.");
             }
             return existing.id;
