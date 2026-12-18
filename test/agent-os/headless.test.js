@@ -71,6 +71,19 @@ async function main() {
         assert.deepEqual(widgetPlan.widgets.map(row => [row.widgetId, row.result]), [["sample-note", "copy-eligible"]]);
         assert.doesNotMatch(JSON.stringify(widgetPlan), /Fixture text remains private/);
         assert.deepEqual(fs.readFileSync(path.join(store, "catalog.json")), registryBefore);
+        const copied = [];
+        if (process.platform === "linux") {
+            const widgetSource = path.join(widgetCopy, "sample-note.json");
+            const widgetBytes = fs.readFileSync(widgetSource);
+            const review = catalog("review-widget-copy", widgetCopy, "1.0.0", "sample-note");
+            assert.equal(review.activation, "disabled");
+            assert.doesNotMatch(JSON.stringify(review), /Fixture text remains private/);
+            assert.deepEqual(fs.readFileSync(path.join(store, "catalog.json")), registryBefore);
+            const result = catalog("apply-widget-copy", widgetCopy, "1.0.0", review.reviewSha256, "sample-note");
+            assert.deepEqual(result.widgets, review.widgets);
+            assert.deepEqual(fs.readFileSync(widgetSource), widgetBytes);
+            copied.push(...result.widgets);
+        }
         for (const attempt of [1, 2]) {
             const port = await freePort();
             const base = `http://127.0.0.1:${port}`;
@@ -100,6 +113,12 @@ async function main() {
                 assert.deepEqual(desktopCards.find(row => row.id === portable.id), {
                     id: portable.id, name: portable.name, version: portable.version, body: null, status: "disabled"
                 }, "the portable card remains disabled on both boots");
+                for (const { packageId, version } of copied) {
+                    assert.deepEqual(desktopCards.find(row => row.id === packageId), {
+                        id: packageId, name: "Headless sample", version, kind: "widget", section: "Widgets", status: "disabled", body: null
+                    }, "the reviewed static widget stays disabled and its body is withheld across both Core boots");
+                    assert.doesNotMatch(JSON.stringify(desktopCards), /Fixture text remains private/);
+                }
                 assert.ok(!JSON.stringify(desktopCards).includes(portable.withheldBody));
                 assert.ok(!desktopCards.some(row => row.id === portable.omitted));
                 const desktop = await fetch(`${base}/desktop.html`, { signal: AbortSignal.timeout(5000) });
@@ -199,7 +218,7 @@ async function main() {
         assert.equal(rows[0].result, "manifest-valid");
         assert.equal(rows[0].attempts.length, 1);
         const after = catalog("doctor");
-        assert.equal(after.catalog.entries, 2);
+        assert.equal(after.catalog.entries, 2 + copied.length);
         assert.equal(after.queue.entries, 2);
         assert.equal(after.queue.running, 0);
         assert.equal(after.notes.hasSavedNote, true);

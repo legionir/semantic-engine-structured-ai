@@ -20,9 +20,9 @@ const equalStat = (a, b) => a.dev === b.dev && a.ino === b.ino && a.size === b.s
 const stamp = name => fs.lstatSync(name, { bigint: true });
 const decode = bytes => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 
-function checkedFile(file, limit) {
+function checkedFile(file, limit, { privateSource = false } = {}) {
     const before = stamp(file);
-    if (!before.isFile()) throw unsafe();
+    if (!before.isFile() || (privateSource && (before.nlink !== 1n || before.uid !== BigInt(process.getuid()) || (before.mode & 0o022n) !== 0n))) throw unsafe();
     if (before.size > BigInt(limit)) throw new ContractError("OS_WIDGET_FILE_LIMIT", "Definition exceeds its preview size limit.");
     const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
     try {
@@ -103,4 +103,4 @@ function planWidgetImport(root, catalog, version = "1.0.0") {
     }
 }
 
-module.exports = { planWidgetImport };
+module.exports = { planWidgetImport, checkedFile };

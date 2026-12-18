@@ -16,9 +16,10 @@ const { runMigration } = require("../agent/os/StoreMigration");
 const { registry, parseRegistryArgs } = require("../agent/os/RegistryView");
 const { manifestForWidget } = require("../agent/os/WidgetImport");
 const { planWidgetImport } = require("../agent/os/WidgetMigrationPlan");
+const { reviewWidgetCopy, applyWidgetCopy } = require("../agent/os/WidgetReviewedCopy");
 
 const LIMIT = 64 * 1024;
-const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|check-service|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true --max-attempts N --retry-base-ms N --retry-max-ms N]; DIRECTORY report|trace|pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup|verify-backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY migrate [--apply]; DIRECTORY registry [--q QUERY --scope KIND --scope-id ID --offset N --limit N]; DIRECTORY remove MANIFEST.json --expect-lifecycle EVENT_ID; DIRECTORY wake TASK_ID EVENT_ID; DIRECTORY import-widget WIDGET.json [--version VERSION]; DIRECTORY plan-widget-import WIDGETS_DIRECTORY [--version VERSION]";
+const usage = "Usage: node bin/agent-os-catalog.js DIRECTORY list|status|tasks|work-once|worker|doctor; DIRECTORY validate|register|rollback|remove|enable|disable|check-service|grant-service|revoke-service|queue-validation MANIFEST.json [--priority N --ready-at-ms N --request-id ID --hold-for-review true --max-attempts N --retry-base-ms N --retry-max-ms N]; DIRECTORY report|trace|pause|resume|cancel|approve-review|refuse-review TASK_ID; DIRECTORY backup|verify-backup *.agent-os-backup.json; PARENT restore *.agent-os-backup.json; DIRECTORY migrate [--apply]; DIRECTORY registry [--q QUERY --scope KIND --scope-id ID --offset N --limit N]; DIRECTORY remove MANIFEST.json --expect-lifecycle EVENT_ID; DIRECTORY wake TASK_ID EVENT_ID; DIRECTORY import-widget WIDGET.json [--version VERSION]; DIRECTORY plan-widget-import WIDGETS_DIRECTORY [--version VERSION]; DIRECTORY review-widget-copy OFFLINE_WIDGETS VERSION WIDGET_ID [WIDGET_ID ...]; DIRECTORY apply-widget-copy OFFLINE_WIDGETS VERSION REVIEW_SHA256 WIDGET_ID [WIDGET_ID ...]";
 
 async function loadManifest(file) {
     const stream = fs.createReadStream(file, { highWaterMark: LIMIT });
@@ -62,6 +63,14 @@ async function main([directory, operation, input, ...rest]) {
     if (directory && operation === "plan-widget-import" && input) {
         if (rest.length !== 0 && (rest.length !== 2 || rest[0] !== "--version")) throw new Error(usage);
         return planWidgetImport(path.resolve(input), path.resolve(directory), rest[1]);
+    }
+    if (directory && operation === "review-widget-copy" && input && rest.length >= 2) {
+        const [version, ...ids] = rest;
+        return reviewWidgetCopy(path.resolve(input), path.resolve(directory), version, ids);
+    }
+    if (directory && operation === "apply-widget-copy" && input && rest.length >= 3) {
+        const [version, expected, ...ids] = rest;
+        return applyWidgetCopy(path.resolve(input), path.resolve(directory), version, ids, expected);
     }
     if (directory && operation === "import-widget" && input) {
         if (rest.length !== 0 && (rest.length !== 2 || rest[0] !== "--version")) throw new Error(usage);
