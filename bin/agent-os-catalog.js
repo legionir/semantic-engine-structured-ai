@@ -86,7 +86,8 @@ async function main([directory, operation, input, ...rest]) {
     if (operation === "tasks") return queue.list(root);
     if (operation === "work-once") return runner.workOnce(root);
     if (operation === "worker") {
-        const worker = watchQueue(root, { onOutcome: result => console.log(JSON.stringify(result)) });
+        const worker = watchQueue(root, { onOutcome: result => console.log(JSON.stringify(result)),
+            onObservationError: () => console.error("Worker queue check could not be recorded. Validation will continue.") });
         const stop = () => worker.stop();
         process.once("SIGINT", stop);
         process.once("SIGTERM", stop);

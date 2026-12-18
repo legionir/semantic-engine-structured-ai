@@ -48,12 +48,25 @@ function renderTask(root, task, notices) {
     if (sample) add(details, "p", `Worker sample: ${(sample.rssBytes / 1024 ** 2).toFixed(1)} MiB RSS after validation; ${(sample.cpuMicros / 1000).toFixed(2)} ms validation CPU; ${(sample.validationMicros / 1000).toFixed(2)} ms validation elapsed. Not peak memory.`);
 }
 
+function daemonStatus(info) {
+    if (!info || info.state === "not-reported") return "No standalone Worker queue check has been recorded here.";
+    if (!Number.isSafeInteger(info.lastCheckedAt) || info.lastCheckedAt < 0 || Number.isNaN(+new Date(info.lastCheckedAt))) {
+        return "The last standalone Worker queue check is unavailable.";
+    }
+    const last = time(info.lastCheckedAt);
+    if (info.state === "recent") return `Recent standalone Worker queue check: ${last}. A recent check does not prove the Worker is still running.`;
+    if (info.state === "stale") return `Stale standalone Worker queue check: ${last}. No recent check is available.`;
+    return "The last standalone Worker queue check is unavailable.";
+}
+
 export function validationPane(pane, { notices = false } = {}) {
     const details = add(pane, "details", "");
     details.className = "os-system-details os-validation";
     add(details, "summary", notices ? "Worker notifications" : "Local validation Worker records");
     const status = add(details, "p", "");
     status.setAttribute("role", "status");
+    const daemon = notices ? null : add(details, "p", "");
+    if (daemon) { daemon.className = "os-worker-observation"; daemon.hidden = true; }
     const refresh = add(details, "button", "Refresh validation records");
     refresh.type = "button";
     refresh.hidden = true;
@@ -65,6 +78,7 @@ export function validationPane(pane, { notices = false } = {}) {
         pending = current;
         refresh.disabled = true;
         rows.replaceChildren();
+        if (daemon) daemon.hidden = true;
         status.textContent = "Loading validation records…";
         try {
             const response = await apiFetch("/api/agent-os/v1/validation-status", {
@@ -83,6 +97,7 @@ export function validationPane(pane, { notices = false } = {}) {
             const counts = [...statuses].filter(([key]) => Number.isSafeInteger(data.counts?.[key]) && data.counts[key] > 0)
                 .map(([key, label]) => `${data.counts[key]} ${key === "blocked" ? "awaiting review" : label.toLowerCase()}`);
             status.textContent = counts.length ? `In the preview catalog directory: ${counts.join(", ")}.${data.truncated ? " Showing the latest 10 records." : ""}` : "No system validation records in the preview catalog directory.";
+            if (daemon) { daemon.textContent = daemonStatus(data.daemonObservation); daemon.hidden = false; }
             const seen = new Set();
             for (const task of data.tasks.slice(0, 10)) {
                 if (!statuses.has(task?.status) || typeof task.id !== "string" || seen.has(task.id)) continue;
@@ -99,7 +114,7 @@ export function validationPane(pane, { notices = false } = {}) {
             if (pending === current) { pending = null; refresh.disabled = false; }
         }
     }
-    function reset() { pending?.abort(); pending = null; rows.replaceChildren(); refresh.disabled = false; }
+    function reset() { pending?.abort(); pending = null; rows.replaceChildren(); refresh.disabled = false; if (daemon) daemon.hidden = true; }
     details.addEventListener("toggle", () => { if (details.open) load(); else reset(); });
     refresh.addEventListener("click", load);
     return reset;

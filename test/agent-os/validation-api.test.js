@@ -4,6 +4,9 @@ const assert = require("assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+const { waitFor } = require("../helpers/wait-for");
 const { bootApp } = require("../../ci/visual/harness");
 const queue = require("../../agent/os/TaskStore");
 const { workOnce } = require("../../agent/os/TaskRunner");
@@ -15,7 +18,7 @@ async function main() {
     delete process.env.AGENT_OS_DECLARATIVE_CATALOG;
     process.env.AGENT_CONSOLE_TOKENS = JSON.stringify({ [scoped]: { allowedProjects: ["prj-fixture"], permissions: ["project:read"] } });
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-validation-api-"));
-    let app;
+    let app, daemon;
     try {
         app = await bootApp(token);
         const endpoint = `${app.base}/api/agent-os/v1/validation-status`;
@@ -35,7 +38,8 @@ async function main() {
         assert.equal(response.status, 200);
         assert.equal(response.headers.get("cache-control"), "no-store");
         const page = await response.json();
-        assert.deepEqual(Object.keys(page).sort(), ["counts", "kind", "schemaVersion", "tasks", "truncated"]);
+        assert.deepEqual(Object.keys(page).sort(), ["counts", "daemonObservation", "kind", "schemaVersion", "tasks", "truncated"]);
+        assert.deepEqual(page.daemonObservation, { state: "not-reported", lastCheckedAt: null }, "one-shot work does not report a daemon");
         assert.equal(page.schemaVersion, 1);
         assert.equal(page.kind, "manifest-validation");
         assert.equal(page.truncated, true);
@@ -59,12 +63,40 @@ async function main() {
         for (const marker of ["private fixture label", "hidden.project-package", "fixture-private-key", root]) {
             assert.ok(!JSON.stringify(page).includes(marker) && !JSON.stringify(latest).includes(marker));
         }
+        const stopped = path.join(root, "worker-observation.json");
+        const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
+        daemon = spawn(process.execPath, [cli, root, "worker"], { env: { ...process.env, AGENT_ENV_FILE: "none" }, stdio: "ignore" });
+        const exited = once(daemon, "exit");
+        let seen;
+        await waitFor(async () => {
+            const report = await (await get(token)).json();
+            seen = report.daemonObservation;
+            return seen?.state === "recent";
+        }, { label: "a real idle daemon reads and reports the selected queue", timeoutMs: 8000, intervalMs: 40 });
+        assert.deepEqual(Object.keys(seen).sort(), ["lastCheckedAt", "state"]);
+        assert(Number.isSafeInteger(seen.lastCheckedAt) && seen.lastCheckedAt <= Date.now());
+        if (process.platform !== "win32") {
+            assert.equal(fs.statSync(stopped).mode & 0o777, 0o600);
+            daemon.kill("SIGTERM");
+            assert.deepEqual(await exited, [0, null]);
+        } else { daemon.kill(); await exited; }
+        const afterStop = await (await get(token)).json();
+        assert.deepEqual(afterStop.daemonObservation, seen, "a recent observation is not asserted as liveness or removed by stop");
+        fs.writeFileSync(stopped, JSON.stringify({ schemaVersion: 1, lastCheckedAt: Date.now() - 60_000 }));
+        assert.equal((await (await get(token)).json()).daemonObservation.state, "stale");
+        fs.writeFileSync(stopped, JSON.stringify({ schemaVersion: 1, lastCheckedAt: Date.now() + 60_000 }));
+        assert.deepEqual((await (await get(token)).json()).daemonObservation, { state: "unavailable", lastCheckedAt: null });
         fs.writeFileSync(path.join(root, ".restore-in-progress"), "partial fixture");
         const down = await get(token);
         assert.equal(down.status, 503);
         assert.deepEqual(await down.json(), { schemaVersion: 1, code: "OS_VALIDATION_UNAVAILABLE", error: "The validation queue could not be opened." });
         console.log("1/1 passed");
     } finally {
+        if (daemon && daemon.exitCode === null && daemon.signalCode === null) {
+            const exited = once(daemon, "exit");
+            daemon.kill("SIGKILL");
+            await exited;
+        }
         if (app) await app.close();
         fs.rmSync(root, { recursive: true, force: true });
     }

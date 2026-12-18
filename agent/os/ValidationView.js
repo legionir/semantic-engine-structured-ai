@@ -1,6 +1,7 @@
 "use strict";
 
 const { readForDisplay } = require("./TaskStore");
+const { readWorkerObservation } = require("./WorkerObservation");
 
 function view(row) {
     const last = row.attempts.at(-1);
@@ -24,7 +25,8 @@ async function snapshot(root) {
     const system = tasks.filter(row => row.manifest.scope.kind === "system");
     const counts = { queued: 0, running: 0, blocked: 0, paused: 0, completed: 0, failed: 0, cancelled: 0 };
     for (const row of system) counts[row.status]++;
-    return { schemaVersion: 1, kind: "manifest-validation", counts, tasks: latest(system).slice(0, 10).map(view), truncated: system.length > 10 };
+    return { schemaVersion: 1, kind: "manifest-validation", counts, tasks: latest(system).slice(0, 10).map(view),
+        truncated: system.length > 10, daemonObservation: await readWorkerObservation(root) };
 }
 
 async function snapshotProject(root, projectId) {
