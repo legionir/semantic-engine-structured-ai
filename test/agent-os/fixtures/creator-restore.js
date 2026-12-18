@@ -1,14 +1,26 @@
 "use strict";
 
-// Fixed fixture for the same reviewed restore in separate Linux processes.
+// Fixed two-phase fixture for competing reviewed restores in Linux processes.
 const { createPublicKey } = require("node:crypto");
 const { creatorPortability } = require("../../../agent/os/CreatorPortability");
 let body = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", chunk => { body += chunk; });
 process.stdin.on("end", async () => {
-    const { settings, key, now, assertion, artifact, review } = JSON.parse(body);
+    const { settings, key, now, assertion, artifact } = JSON.parse(body);
     const api = creatorPortability({ ...settings, publicKey: createPublicKey(key), now: () => now });
-    try { process.stdout.write(JSON.stringify(await api.restoreDraft(assertion, Buffer.from(artifact, "base64"), review))); }
-    catch (error) { process.stdout.write(JSON.stringify({ code: error.code })); }
+    const bytes = Buffer.from(artifact, "base64");
+    function done(result) {
+        process.stdout.write(JSON.stringify(result));
+        process.disconnect();
+    }
+    try {
+        const preview = await api.previewRestore(assertion, bytes);
+        process.once("message", async phase => {
+            if (phase !== "commit") { done({ code: "BAD_FIXTURE_PHASE" }); return; }
+            try { done(await api.restoreDraft(assertion, bytes, preview.reviewId)); }
+            catch (error) { done({ code: error.code }); }
+        });
+        process.send("prepared");
+    } catch (error) { done({ code: error.code }); }
 });
