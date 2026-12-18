@@ -31,6 +31,24 @@ node offline-tools/check.mjs index path/to/candidate-catalog path/to/previous-ca
 
 Checks are structural. They cannot verify who owns a work, whether the body contains private material, whether terms were accepted or who may merge. The local verifier does not open GitHub, execute a package, install anything, sign the index, or approve a release. Use only a trusted local copy of these tools.
 
+## Maintainer rehearsal and handoff
+
+Keep the trusted starter tools outside both candidate and base directories. Use two separate, ordinary local copies that nothing is editing during the review. Do not run commands or code supplied with a submission. To rehearse with the sample, use the empty `catalog-repo/` as the base and the disposable listing copy from the previous step as the candidate:
+
+```sh
+node offline-tools/check.mjs receipt list path/to/listing-copy catalog-repo
+```
+
+To rehearse a withdrawal, retain the reviewed listing copy, create a second copy, remove the artifact and its now-empty package directories, and move the record from `entries` to `withdrawn`. Keep only `catalogId`, `packageId`, `version` and `artifactSha256` in the withdrawal record. Check that withdrawal against the reviewed listing:
+
+```sh
+node offline-tools/check.mjs receipt withdraw path/to/withdrawal-copy path/to/listing-copy
+```
+
+A receipt requires exactly one action of the requested kind. It records the catalog and package IDs, version, exact artifact digest, and SHA-256 fingerprints for both sets of reviewed paths and bytes, including their indexes and policy files. No action, an action of the wrong kind, or a change to governance alongside an entry is refused. Compare a withdrawal's base fingerprint to the previous listing's candidate fingerprint to verify the two reviews used the same listing bytes.
+
+For a future real PR, also record the exact base and proposed commit IDs and review the actual Git diff for file types, modes, unexpected files, rights and disclosure. In a private review record, keep the receipt and note who checked the submission terms and the rendered text; a receipt alone proves none of that. Before an authorized merge, obtain fresh copies of the current base and proposed change and run the same command. Stop if either commit ID or either receipt fingerprint changed. Get a fresh review rather than reusing the old one. This tool fingerprints file paths and bytes, not Git history or modes, and never merges or opens intake.
+
 ## Before asking anyone to submit
 
 1. Decide the exact GitHub owner, repository name and visibility. A public fork or PR can reveal the submission before approval. If you need private submissions, choose invitation-only access and verify the organization's fork policy instead.

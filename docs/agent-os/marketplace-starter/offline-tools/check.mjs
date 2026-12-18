@@ -127,7 +127,8 @@ function checkTree(root, files) {
 async function readIndex(directory) {
     const root = localDirectory(directory);
     const controls = governance(root);
-    const index = json(bytesAt(path.join(root, "catalog.json"), 256 * 1024));
+    const indexBytes = bytesAt(path.join(root, "catalog.json"), 256 * 1024);
+    const index = json(indexBytes);
     assert.ok(shape(index, ["schemaVersion", "entries", "withdrawn"]) && index.schemaVersion === 1 &&
         Array.isArray(index.entries) && Array.isArray(index.withdrawn) && index.entries.length + index.withdrawn.length <= 500, "Invalid or oversized v1 index.");
     const entries = new Map(), withdrawn = new Map(), ids = new Map(), files = new Set();
@@ -151,7 +152,11 @@ async function readIndex(directory) {
         const { entry } = await review(row.catalogId, path.join(root, row.path));
         assert.ok(same(row, entry, ENTRY_FIELDS), "Index metadata or exact-file digest disagrees with the checked package.");
     }
-    return { entries, withdrawn, ids, controls };
+    const inventory = [...controls, ["catalog.json", digest(indexBytes)],
+        ...Array.from(entries.values(), row => [row.path, row.artifactSha256])];
+    inventory.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    const snapshotSha256 = digest(JSON.stringify(["agent-os-catalog-snapshot/v1", inventory]));
+    return { entries, withdrawn, ids, controls, snapshotSha256 };
 }
 
 function checkChange(current, previous) {
@@ -176,9 +181,24 @@ function checkChange(current, previous) {
     return changes;
 }
 
-async function main([command, first, second, ...extra]) {
-    assert.ok(["review", "index"].includes(command) && first && !extra.length && (command !== "review" || second),
-        "Use review CATALOG_ID PACKAGE_FILE or index CATALOG_DIR [PREVIOUS_CATALOG_DIR].");
+async function main(args) {
+    const [command, first, second, third] = args;
+    const usage = "Use review CATALOG_ID PACKAGE_FILE, index CATALOG_DIR [PREVIOUS_CATALOG_DIR], or receipt list|withdraw CANDIDATE_DIR BASE_DIR.";
+    if (command === "receipt") {
+        assert.ok(args.length === 4 && ["list", "withdraw"].includes(first) && second && third, usage);
+        const base = await readIndex(third);
+        const candidate = await readIndex(second);
+        const changes = checkChange(candidate, base);
+        assert.ok(changes.length === 1 && changes[0].action === first, `Expected exactly one ${first} action.`);
+        const entry = (first === "list" ? candidate : base).entries.get(changes[0].entry);
+        return {
+            schemaVersion: 1, action: first, baseSnapshotSha256: base.snapshotSha256,
+            candidateSnapshotSha256: candidate.snapshotSha256, entry,
+            authorizationChecked: false, published: false,
+        };
+    }
+    assert.ok(first && ((command === "review" && args.length === 3 && second) ||
+        (command === "index" && (args.length === 2 || (args.length === 3 && second)))), usage);
     if (command === "review") return review(first, second);
     const current = await readIndex(first);
     const changes = second ? checkChange(current, await readIndex(second)) : undefined;
