@@ -87,3 +87,18 @@ test("guide is linked from both entry points and all its Markdown links resolve 
         assert.ok(headings.includes(anchor), `missing heading: ${destination}`);
     }
 });
+
+
+test("the static authoring walkthrough is linked and tracks the real operator entry points", () => {
+    const name = "first-static-package.md";
+    for (const parent of ["README.md", "release-checklist.md", "usage-and-troubleshooting.md"]) {
+        assert.ok(read(`docs/agent-os/${parent}`).includes(`](${name})`), parent);
+    }
+    const how = read(`docs/agent-os/${name}`);
+    for (const action of ["validate", "queue-validation", "approve-review", "work-once", "report", "trace", "register", "registry"]) {
+        assert.ok(how.includes(`bin/agent-os-catalog.js "$catalog" ${action} `) ||
+            new RegExp(`bin/agent-os-catalog\\.js "\\$catalog" ${action}$`, "m").test(how), action);
+    }
+    assert.match(how, /--hold-for-review true/);
+    assert.match(how, /Ctrl\+C/);
+});

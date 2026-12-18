@@ -10,6 +10,7 @@ const { once } = require("events");
 const { waitFor } = require("../helpers/wait-for");
 const { restoreFixture } = require("./fixtures/packed-portability");
 const { checkPackedOwnerState } = require("./fixtures/packed-owner-state");
+const { checkAuthoringWalkthrough } = require("./fixtures/packed-authoring");
 const distribution = path.resolve(process.argv[2] || path.join(__dirname, "../.."));
 const cli = path.join(distribution, "bin/agent.js");
 const linkedCli = process.argv[3] && path.resolve(process.argv[3]);
@@ -34,6 +35,7 @@ async function main() {
     const store = path.join(root, "catalog");
     const workspace = path.join(root, "workspace");
     fs.mkdirSync(workspace);
+    fs.mkdirSync(store, { mode: 0o700 });
     let savedNote, projectTasks;
     try {
         const env = {
@@ -58,7 +60,7 @@ async function main() {
         assert.equal(before.worker, "one-shot-manifest-validation");
         assert.equal(before.catalog.entries, 0);
         assert.equal(before.queue.entries, 0);
-        catalog("register", cardFile);
+        const { card: authored, taskId } = checkAuthoringWalkthrough({ cli: catalogCli, root, store, cwd: workspace, env, catalog });
         const portable = restoreFixture({ distribution, root, store, cwd: workspace, env, card });
         const widgetCopy = path.join(root, "offline Home widget copy");
         fs.mkdirSync(widgetCopy, { mode: 0o700 });
@@ -69,8 +71,6 @@ async function main() {
         assert.deepEqual(widgetPlan.widgets.map(row => [row.widgetId, row.result]), [["sample-note", "copy-eligible"]]);
         assert.doesNotMatch(JSON.stringify(widgetPlan), /Fixture text remains private/);
         assert.deepEqual(fs.readFileSync(path.join(store, "catalog.json")), registryBefore);
-        const { taskId } = catalog("queue-validation", cardFile);
-        assert.deepEqual(catalog("work-once"), { taskId, accepted: true });
         for (const attempt of [1, 2]) {
             const port = await freePort();
             const base = `http://127.0.0.1:${port}`;
@@ -94,7 +94,9 @@ async function main() {
                 const cards = await fetch(`${base}/api/agent-os/v1/cards`, { headers, signal: AbortSignal.timeout(5000) });
                 assert.equal(cards.status, 200);
                 const desktopCards = (await cards.json()).cards;
-                assert.equal(desktopCards.find(row => row.id === card.id).status, "installed");
+                assert.deepEqual(desktopCards.find(row => row.id === authored.id), {
+                    id: authored.id, name: authored.name, version: authored.version, status: "installed", body: authored.view.body
+                }, "the card made from the documented manifest is visible on both boots");
                 assert.deepEqual(desktopCards.find(row => row.id === portable.id), {
                     id: portable.id, name: portable.name, version: portable.version, body: null, status: "disabled"
                 }, "the portable card remains disabled on both boots");
