@@ -149,6 +149,8 @@ module.exports = async function liveConfigurationCases(ctx) {
             // checks have a floor and ceilings when notifications are lost.
             ["agent/os/ManifestWorkerAdapter.js", ["DEADLINE_MS", "HEARTBEAT_MS"]],
             ["agent/os/QueueWake.js", ["MIN_TICK_MS", "NORMAL_CHECK_MS", "IDLE_CHECK_MS"]],
+            // A bounded local audit envelope, not a retry or runtime setting.
+            ["agent/os/TaskControlAudit.js", ["MAX_CONTROL_RECORDS"]],
             ["agent/os/TaskHistory.js", ["EVIDENCE_VERSION"]],
             ["agent/os/TaskStore.js", ["SCHEMA_VERSION", "MAX_BYTES", "MAX_TASKS", "MAX_PREVIEW_LEASE_MS", "MIN_RETRY_BACKOFF_MS", "MAX_RETRY_BACKOFF_MS"]],
             ["agent/os/WorkerDaemon.js", ["MIN_LOCK_RETRY_MS"]],

@@ -109,6 +109,12 @@ test("single-host static validation admission uses only the opt-in exact-project
         assert.equal((await submit(b, { request_key: key + "widget", manifest: { ...widget, view: { ...widget.view, sourceId: "external" } } })).status, 400);
         const widgetTask = await submit(b, { request_key: key + "widget", manifest: widget });
         assert.equal(widgetTask.status, 202);
+        assert.equal(queue.control(root, widgetTask.value.task_id, "pause"), true);
+        const paused = await lookup(b, widgetTask.value.task_id);
+        assert.equal(paused.value.status, "paused");
+        assert.equal(check.validate(routes.projectValidationTask.success, paused.value), true, check.errorsText());
+        assert.equal(Object.hasOwn(paused.value, "controlAudit"), false);
+        assert.equal(queue.control(root, widgetTask.value.task_id, "resume"), true);
         assert.deepEqual(await workOnce(root), { taskId: widgetTask.value.task_id, accepted: true });
         assert.equal((await lookup(b, widgetTask.value.task_id)).value.status, "completed");
         const legacy = await request(`/api/projects/${a}/desktop-summary?view=manifest-validation`);

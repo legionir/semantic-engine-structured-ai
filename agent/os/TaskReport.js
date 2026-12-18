@@ -51,6 +51,7 @@ function trace(root, id) {
         packageId: row.manifest.id, scope: row.manifest.scope, status: row.status,
         priorAttemptCount: row.priorAttemptCount,
         ...(row.runId ? { runId: row.runId, correlationId: row.requestId } : {}),
+        ...(row.controlAudit ? { controlAudit: row.controlAudit } : {}),
         attempts: row.attempts.map(attempt => ({
             attemptId: attempt.id, number: attempt.number, worker: attempt.worker,
             startedAt: attempt.startedAt, endedAt: attempt.endedAt, outcome: attempt.outcome,

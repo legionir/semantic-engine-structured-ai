@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const queue = require("../../../agent/os/TaskStore");
 
-const [, , directory, at] = process.argv;
+const [, , directory, at, taskId] = process.argv;
 const target = path.join(directory, "tasks.json");
 const rename = fs.renameSync.bind(fs);
 fs.renameSync = (from, to) => {
@@ -16,4 +16,5 @@ fs.renameSync = (from, to) => {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000);
     throw new Error("The recovery fixture did not stop the writer.");
 };
-queue.enqueue(directory, require("../../../docs/agent-os/example-card.json"), { at: 20, requestId: "atomic-retry-fixture" });
+if (taskId) queue.control(directory, taskId, "pause", 20);
+else queue.enqueue(directory, require("../../../docs/agent-os/example-card.json"), { at: 20, requestId: "atomic-retry-fixture" });

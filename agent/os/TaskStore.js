@@ -7,6 +7,7 @@ const { ContractError, validate } = require("./Contracts");
 const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
 const history = require("./TaskHistory");
+const { recordControl, validControlAudit } = require("./TaskControlAudit");
 const wakes = require("./QueueWake");
 const { requireReady, requireReadyAsync } = require("./StoreGuard");
 
@@ -79,7 +80,7 @@ function verify(state) {
             if (!row.lease || row.attempt < 1 || !/^[a-f0-9-]{36}$/.test(row.lease.token) || !validTime(row.lease.until) || typeof row.lease.worker !== "string" || !safeId.test(row.lease.worker)) throw corrupt();
         } else if (row.lease !== null) throw corrupt();
         if (row.status === "completed" && row.result !== "manifest-valid") throw corrupt();
-        if (!validRunBinding(row) || !history.validHistory(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
+        if (!validRunBinding(row) || !history.validHistory(row) || !validControlAudit(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
         if (row.requestId) requestIds.add(row.requestId);
     }
     return state;
@@ -274,6 +275,8 @@ function control(root, id, action, at = Date.now()) {
     return modify(root, tasks => {
         const row = tasks.find(item => item.id === id);
         if (!row || TERMINAL.has(row.status)) return false;
+        const from = row.status;
+        const attemptId = activeAttempt(row)?.id ?? null;
         if (action === "pause" && ["queued", "running"].includes(row.status)) {
             history.closeAttempt(row, at, "paused");
             row.status = "paused";
@@ -293,6 +296,7 @@ function control(root, id, action, at = Date.now()) {
         } else return false;
         row.lease = null;
         row.updatedAt = at;
+        recordControl(row, action, from, attemptId, at);
         return true;
     });
 }
@@ -335,7 +339,7 @@ function nextWake(root) { return wakes.nextWake(read(root).tasks); }
 function nextCheck(root) { return nextWake(root).at; }
 
 function list(root) {
-    return read(root).tasks.map(({ manifest, lease, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
+    return read(root).tasks.map(({ manifest, lease, controlAudit, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
 module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, empty, enqueue, finish, heartbeat, list, nextWake, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };

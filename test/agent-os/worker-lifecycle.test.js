@@ -262,6 +262,19 @@ for (const action of ["pause", "cancel"]) {
             assert.equal(done.attempts[0].checkpoint, null);
             assert.equal(queue.control(root, taskId, "pause"), false);
             assert.equal(queue.control(root, taskId, "cancel"), false);
+            const cold = spawnSync(process.execPath, [cli, root, "trace", taskId], { encoding: "utf8", timeout: 8000 });
+            assert.equal(cold.status, 0, cold.stderr);
+            const traced = JSON.parse(cold.stdout);
+            assert.equal(traced.controlAudit.dropped, 0);
+            const expected = action === "pause" ? ["pause", "resume"] : ["cancel"];
+            assert.deepEqual(traced.controlAudit.entries.map(entry => entry.action), expected);
+            const [control] = traced.controlAudit.entries;
+            assert.equal(control.actor, "local-operator");
+            assert.equal(control.capability, "validate-manifest");
+            assert.equal(control.attemptId, oldAttempt);
+            assert.equal(control.from, "running");
+            assert.equal(control.to, action === "pause" ? "paused" : "cancelled");
+            assert.equal(control.at, traced.attempts[0].endedAt);
         } finally {
             if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
             await working;

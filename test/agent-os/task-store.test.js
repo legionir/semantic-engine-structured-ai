@@ -365,6 +365,69 @@ for (const at of ["before", "after"]) {
     }));
 }
 
+for (const boundary of ["before", "after"]) {
+    test(`abrupt stop ${boundary} control rename exposes both state and audit or neither`, () => scratch(async root => {
+        const script = path.join(__dirname, "fixtures", "crash-during-write.js");
+        const target = path.join(root, "tasks.json");
+        const id = queue.enqueue(root, manifest, { at: 10 });
+        const original = fs.readFileSync(target);
+        const child = spawn(process.execPath, [script, root, boundary, id], { stdio: ["ignore", "pipe", "pipe"] });
+        const closed = once(child, "close");
+        try {
+            const [chunk] = await once(child.stdout, "data", { signal: AbortSignal.timeout(5000) });
+            assert.match(String(chunk), /transaction checkpoint/);
+        } finally { child.kill("SIGKILL"); await closed; }
+        const cold = spawnSync(process.execPath, [cli, root, "trace", id], { encoding: "utf8", timeout: 8000 });
+        assert.equal(cold.status, 0, cold.stderr);
+        const traced = JSON.parse(cold.stdout);
+        if (boundary === "before") {
+            assert.deepEqual(fs.readFileSync(target), original);
+            assert.equal(traced.status, "queued");
+            assert.equal(traced.controlAudit, undefined);
+        } else {
+            assert.equal(traced.status, "paused");
+            assert.deepEqual(traced.controlAudit, { schemaVersion: 1, dropped: 0, entries: [{ action: "pause", actor: "local-operator",
+                capability: "validate-manifest", reason: "operator-paused-validation", at: 20, from: "queued", to: "paused", attemptId: null }] });
+        }
+        assert.throws(() => queue.control(root, id, "cancel", 21), { code: "RUN_LOCKED" });
+    }));
+}
+
+test("local control audit is bounded, leaves refusals unchanged and rejects invalid records", () => scratch(root => {
+    const id = queue.enqueue(root, manifest, { at: 10 });
+    const file = path.join(root, "tasks.json");
+    const before = fs.readFileSync(file);
+    assert.equal(queue.read(root).tasks[0].controlAudit, undefined);
+    assert.equal(queue.control(root, id, "resume", 11), false);
+    assert.equal(queue.control(root, id, "unknown", 11), false);
+    assert.equal(queue.control(root, "missing-task", "cancel", 11), false);
+    assert.deepEqual(fs.readFileSync(file), before);
+    for (let index = 0; index < 6; index++) {
+        assert.equal(queue.control(root, id, "pause", 20 + 2 * index), true);
+        assert.equal(queue.control(root, id, "resume", 21 + 2 * index), true);
+    }
+    assert.equal(queue.control(root, id, "cancel", 32), true);
+    const persisted = fs.readFileSync(file);
+    assert.equal(queue.control(root, id, "cancel", 33), false);
+    assert.deepEqual(fs.readFileSync(file), persisted);
+    const store = JSON.parse(persisted);
+    const audit = store.tasks[0].controlAudit;
+    assert.equal(audit.dropped, 5);
+    assert.deepEqual(audit.entries.map(entry => entry.at), [25, 26, 27, 28, 29, 30, 31, 32]);
+    assert.equal(audit.entries.at(-1).reason, "operator-cancelled-validation");
+    assert.equal(queue.list(root)[0].controlAudit, undefined);
+    const archive = path.join(root, "controls.agent-os-backup.json");
+    backup.exportBackup(root, archive);
+    const copy = backup.restoreBackup(root, archive);
+    assert.deepEqual(queue.read(copy.root).tasks[0].controlAudit, audit);
+    audit.entries[0].actor = "unexpected-actor";
+    const invalid = JSON.stringify(store);
+    fs.writeFileSync(file, invalid);
+    assert.throws(() => queue.read(root), { code: "OS_TASK_STORE_INVALID" });
+    assert.throws(() => queue.control(root, id, "cancel", 33), { code: "OS_TASK_STORE_INVALID" });
+    assert.equal(fs.readFileSync(file, "utf8"), invalid);
+}));
+
 test("priority determines ready order and an internal request ID deduplicates", () => scratch(root => {
     const low = queue.enqueue(root, manifest, { at: 10, priority: 3, requestId: "run-1" });
     const high = queue.enqueue(root, manifest, { at: 11, priority: 0 });
@@ -447,12 +510,17 @@ test("queue data migrates from the previous preview without inventing prior hist
     fs.writeFileSync(file, payload);
     const [preview] = queue.list(root);
     assert.equal(preview.attempts[0].startedAt, null);
+    assert.equal(queue.read(root).tasks[0].controlAudit, undefined);
     assert.equal(fs.readFileSync(file, "utf8"), payload);
     queue.claim(root, { worker, at: 22 });
     const disk = JSON.parse(fs.readFileSync(file, "utf8"));
     assert.equal(disk.schemaVersion, 3);
     assert.equal(disk.tasks[0].id, id);
     assert.equal(disk.tasks[0].attempts[0].outcome, "interrupted");
+    assert.equal(queue.control(root, id, "cancel", 23), true);
+    const [entry] = queue.read(root).tasks[0].controlAudit.entries;
+    assert.equal(entry.action, "cancel");
+    assert.equal(entry.attemptId, null);
 }));
 
 test("backup and restore preserve the catalog and tasks without replacing existing data", () => scratch(root => {
