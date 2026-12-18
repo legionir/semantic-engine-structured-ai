@@ -450,12 +450,8 @@ class FileManager {
         if (target === this.root) throw failure(400, "The root itself cannot be deleted.");
         try {
             const stats = await fs.promises.lstat(target);
-            if (expected) {
-                const entry = this.describe(target, stats);
-                if (entry.mtime_ms !== expected.mtimeMs || entry.type !== expected.type) {
-                    throw failure(409, "This item changed since it was listed. Refresh and confirm deletion again.");
-                }
-            }
+            if (expected && (Math.trunc(stats.mtimeMs) !== expected.mtimeMs || this.describe(target, stats).type !== expected.type))
+                throw failure(409, "This item changed since it was listed. Refresh and confirm deletion again.");
             if (!stats.isSymbolicLink()) {
                 assertNotSecretStoreOrAncestor(target, relative);
             }
@@ -471,7 +467,6 @@ class FileManager {
         }
     }
 
-
     /* an existing regular file, for the download route to stream */
     async openForDownload(relative) {
         const target = this.resolve(relative, { mustExist: true });
@@ -483,7 +478,6 @@ class FileManager {
             throw translate(error, relative);
         }
     }
-
 
     /* a folder to zip for the download route (archive=1) */
     async openFolderForDownload(relative) {
