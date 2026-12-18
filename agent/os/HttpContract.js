@@ -2,7 +2,7 @@
 
 // Data-only, JSON Schema draft-07. This registry describes the shipped
 // preview; it is not a router, authorizer or grant. See docs/agent-os/api.md.
-const { id, opaqueId, object, oneOf, version, timestamp } = require("./DomainSchemas");
+const { id, opaqueId, object, oneOf, version, timestamp, ownerDesktopBuiltIns } = require("./DomainSchemas");
 const { packageHistoryNames } = require("./EventCatalog");
 const bool = { type: "boolean" };
 const integer = (minimum, maximum) => ({ type: "integer", minimum, ...(maximum === undefined ? {} : { maximum }) });
@@ -25,7 +25,7 @@ const source = oneOf(...globalSource.enum, "project", "session");
 const configurationKey = oneOf("AGENT_TEMPERATURE", "AGENT_VERBOSE", "KEEP_RECENT_EXCHANGES", "MAX_ITERATIONS", "MAX_PARALLEL_TOOLS");
 const spaceId = pattern("^space-[1-9][0-9]{0,3}$");
 const desktopTarget = { anyOf: [
-    oneOf(...["welcome", "console", "widgets", "notifications", "system", "terminal"].map(name => `built-in:${name}`)),
+    oneOf(...ownerDesktopBuiltIns.map(name => `built-in:${name}`)),
     pattern("^(?:project:|resource:project-activity:)[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"),
     { ...pattern("^card:[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"), maxLength: 105 }
 ] };
@@ -53,6 +53,10 @@ const eventFields = { project_id: opaqueId, ordinal: integer(0, 19), type: event
 const workerAttempt = nullable(object({ id: attemptId, worker: workerName,
     outcome: oneOf("running", "completed", "recovered", "interrupted", "worker-failed", "paused", "cancelled"),
     hasCheckpoint: bool, metrics: nullable(object({ validationMicros: timestamp, cpuMicros: timestamp, rssBytes: integer(1) })) }));
+const daemonObservation = { oneOf: [
+    object({ state: oneOf("recent", "stale"), lastCheckedAt: timestamp }),
+    object({ state: oneOf("not-reported", "unavailable"), lastCheckedAt: { type: "null" } })
+] };
 const safeError = (codes) => versioned({ code: oneOf(...codes), error: text(undefined, 1) });
 const consoleError = { type: "object", properties: { error: text(undefined, 1), schemaVersion: false }, required: ["error"] };
 const defaults = { 401: consoleError, 429: consoleError };
@@ -88,7 +92,7 @@ const routes = {
         versionedErrors({ 400: "OS_CORE_RESOURCES_QUERY", 403: "OS_SYSTEM_FORBIDDEN", 503: "OS_CORE_RESOURCES_UNAVAILABLE" }), object({})),
     validation: read(operatorPath("validation-status"), admin, versioned({ kind: validationKind, counts: object(values(workerStates)),
         tasks: array(object({ id: taskId, packageId: id, status: oneOf(...workerStates), updatedAt: timestamp, readyAt: nullable(timestamp),
-            leaseUntil: nullable(timestamp), reviewRequired: bool, attempts: integer(0, 4), lastAttempt: workerAttempt }), 10), truncated: bool }),
+            leaseUntil: nullable(timestamp), reviewRequired: bool, attempts: integer(0, 4), lastAttempt: workerAttempt }), 10), truncated: bool, daemonObservation }),
         versionedErrors({ 403: "OS_VALIDATION_FORBIDDEN", 404: "OS_CATALOG_DISABLED", 503: "OS_VALIDATION_UNAVAILABLE" })),
     notes: read(operatorPath("notes"), admin, notesResult, versionedErrors(notesErrors)),
     saveNotes: contract("PUT", operatorPath("notes"), admin, notesResult, versionedErrors({ ...notesErrors, 400: "OS_NOTES_INVALID",
@@ -102,7 +106,7 @@ const routes = {
     desktop: read(projectPath("desktop-summary"), exact, projectView({ status: oneOf("idle", "running", "complete", "completed", "done", "error", "failed", "paused", "planned", "cancelled", "unknown"),
         ...values(["queue_length", "active_count", "approval_count"]), events: array(object(eventFields, Object.keys(eventFields).filter(k => k !== "decision")), 20) }), scoped),
     projectWorker: read(projectPath("desktop-summary"), exactAdmin, projectView({ kind: validationKind, tasks: array(object({ task_id: taskId, package_id: id,
-        status: oneOf(...workerStates), updated_at: timestamp, checkpoint_recorded: bool, review: nullable(object({ decision: oneOf("pending", "approved", "refused", "cancelled"), at: timestamp })) }), 10),
+        status: oneOf(...workerStates), updated_at: timestamp, checkpoint_recorded: bool, last_attempt_id: nullable(attemptId), review: nullable(object({ decision: oneOf("pending", "approved", "refused", "cancelled"), at: timestamp })) }), 10),
     truncated: bool }), { ...scoped, ...versionedErrors({ 400: "OS_PROJECT_VALIDATION_QUERY", 503: "OS_PROJECT_VALIDATION_UNAVAILABLE" }),
         404: { anyOf: [consoleError, safeError(["OS_PROJECT_VALIDATION_DISABLED"])] } }, object({ view: validationKind })),
     agents: read(projectPath("agents"), exact, projectView({ agents: array(object({ name: text() })) }), scoped),

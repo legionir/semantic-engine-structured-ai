@@ -14,8 +14,12 @@ const gate = "AGENT_OS_ENFORCE_LINUX_VALIDATOR_LIMITS";
 const profile = { cpuSeconds: 2, addressSpaceMiB: 1536, coreDumpBytes: 0 };
 const prlimit = "/usr/bin/prlimit";
 const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
-const supported = process.platform === "linux" && process.arch === "x64" && process.versions.node.startsWith("22.") && fs.existsSync(prlimit) && ["/usr", "/usr/bin", prlimit].every(file => fs.lstatSync(file).uid === 0);
-const linux = { skip: !supported && "Requires local Linux x64 Node 22 and known root-owned util-linux prlimit" };
+const supported = process.platform === "linux" && process.arch === "x64" && process.versions.node.startsWith("22.") &&
+    ["/usr", "/usr/bin", prlimit].every(file => {
+        const row = fs.lstatSync(file, { throwIfNoEntry: false });
+        return row?.uid === 0 && !(row.mode & 0o6022) && (file === prlimit ? row.isFile() && (row.mode & 0o111) !== 0 : row.isDirectory());
+    });
+
 
 function home(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-worker-limits-"));
@@ -31,12 +35,15 @@ function envFlag(t, name, value) {
 
 const full = { ...widget, id: "fixture.max-text", resources: { maxViewBytes: 8192 }, view: { ...widget.view, body: "🙂".repeat(2000) } };
 
-test("opt-in limits are active in a real child, including on the maximum static widget", linux, async t => {
+test(supported ? "opt-in limits are active in a real child, including on the maximum static widget" :
+    "an unsupported or unmapped launcher is declared unavailable, not measured as active", async t => {
     const root = home(t);
     envFlag(t, gate, "1");
     envFlag(t, "NODE_OPTIONS", "--max-old-space-size=256");
     envFlag(t, "AGENT_OS_VALIDATOR_TEST_SECRET", "synthetic-worker-boundary-value");
-    assert.deepEqual(diagnostic(root).workerResourcePolicy, { mode: "linux-prlimit-requested", kernelLimits: profile });
+    assert.ok(supported || process.env.AGENT_OS_TEST_REQUIRE_KERNEL_PROFILE !== "1", "the required real kernel probe needs trusted system prlimit on Linux x64 Node 22");
+    assert.deepEqual(diagnostic(root).workerResourcePolicy, { mode: supported ? "linux-prlimit-requested" : "linux-prlimit-unavailable", kernelLimits: profile });
+    if (!supported) return;
     const actual = queue.enqueue(root, full);
     assert.deepEqual(await workOnce(root), { taskId: actual, accepted: true });
     const inspected = queue.enqueue(root, full);
@@ -49,15 +56,18 @@ test("opt-in limits are active in a real child, including on the maximum static 
     assert(queue.read(root).tasks.every(row => row.status === "completed" && row.attempt === 1));
 });
 
-test("the requested but unavailable Linux limiter rejects before a new task is claimed", { ...linux, timeout: 10_000 }, t => {
+test("a requested but unavailable kernel profile rejects before a claim or heartbeat", { timeout: 10_000 }, t => {
     const root = home(t);
     const taskId = queue.enqueue(root, full);
     const before = fs.readFileSync(path.join(root, "tasks.json"));
     const env = { ...process.env, [gate]: "1", AGENT_ENV_FILE: "none" };
-    // A child under an already tighter hard CPU limit cannot raise it. Use
-    // that benign configuration to prove the preflight does not enter a queue.
     for (const action of ["work-once", "worker"]) {
-        const result = spawnSync(prlimit, ["--cpu=1:1", "--", process.execPath, cli, root, action], { env, encoding: "utf8", timeout: 7000 });
+        // An unsupported launcher refuses directly. On a supported platform,
+        // use a tighter inherited CPU limit to exercise preflight refusal.
+        const args = [cli, root, action];
+        const result = supported ?
+            spawnSync(prlimit, ["--cpu=1:1", "--", process.execPath, ...args], { env, encoding: "utf8", timeout: 7000 }) :
+            spawnSync(process.execPath, args, { env, encoding: "utf8", timeout: 7000 });
         assert.equal(result.status, 1, result.error?.message || result.stderr);
         assert.match(result.stderr, /OS_WORKER_KERNEL_LIMITS_UNAVAILABLE/);
         assert.equal(result.stdout, "");

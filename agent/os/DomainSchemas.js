@@ -20,6 +20,8 @@ const lifecycleNext = Object.freeze({
     uninstalled: Object.freeze([])
 });
 const status = oneOf(...Object.keys(lifecycleNext));
+// Shared data-only layout vocabulary for the owner store and API contract.
+const ownerDesktopBuiltIns = Object.freeze(["welcome", "console", "widgets", "notifications", "system", "terminal", "files", "package-files"]);
 const runtimeEntry = { kind: oneOf("declarative"), entry: id };
 
 const domainSchemas = {
@@ -51,4 +53,4 @@ const domainSchemas = {
     lifecycleTransition: object({ schemaVersion: { const: 1 }, id, lifecycleId: id, from: status, to: status })
 };
 
-module.exports = { domainSchemas, lifecycleNext, id, opaqueId, version, object, oneOf, timestamp, scope };
+module.exports = { ownerDesktopBuiltIns, domainSchemas, lifecycleNext, id, opaqueId, version, object, oneOf, timestamp, scope };

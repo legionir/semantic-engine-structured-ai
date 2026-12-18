@@ -82,7 +82,12 @@ test("each declared success, auth boundary and write replay is exercised over li
         catalog.register(root, widget.manifestForWidget({ id: "fixture-note", title: "Fixture note", section: "Fixture", text: "One" }, "fixture-note"), meta);
         const sys = queue.enqueue(root, card);
         assert.deepEqual(await workOnce(root), { taskId: sys, accepted: true });
-        queue.enqueue(root, { ...card, scope: { kind: "project", id: first } }, { holdForReview: true });
+        const ownManifest = { ...card, scope: { kind: "project", id: first } };
+        const ownTask = queue.enqueue(root, ownManifest);
+        const attempt = await workOnce(root, { includeOutcome: true });
+        assert.equal(attempt.taskId, ownTask);
+        assert.equal(attempt.outcome, "completed");
+        const heldTask = queue.enqueue(root, ownManifest, { holdForReview: true });
         const runtime = require("../../agent/agent");
         runtime.events.emit("approval:resolved", { project_id: first, approved: true });
 
@@ -93,7 +98,7 @@ test("each declared success, auth boundary and write replay is exercised over li
             saveNotes: { revision: 0, text: "Fixture note" },
             saveOwner: { revision: 0, layout: { spaces: ["space-1"], selected: "space-1",
                 windows: [{ id: `project:${first}`, space: "space-1", bounds: { x: 9, y: 9, w: 424, h: 450 }, maximized: false, minimized: false }],
-                pins: [`card:${card.id}`] }, restoreOnSignIn: false }
+                pins: [`card:${card.id}`, "built-in:files", "built-in:package-files"] }, restoreOnSignIn: false }
         };
         for (const [name, route] of Object.entries(routes)) {
             const p = id => route.path.replace(":projectId", id) + (name === "projectWorker" ? "?view=manifest-validation" : "");
@@ -108,6 +113,11 @@ test("each declared success, auth boundary and write replay is exercised over li
             const refused = await call(scopePath, { ...context, headers: auth(limited) });
             assert.equal(refused.status, 403, name);
             conforms(route.errors[403], await refused.json(), `${name} scoped denial`);
+            if (route.auth === "owner-password-session") {
+                const master = await call(p(first), { ...context, headers: auth(admin) });
+                assert.equal(master.status, 403, `${name} requires password session even for a Console admin`);
+                conforms(route.errors[403], await master.json(), `${name} bearer denial`);
+            }
             const headers = route.auth === "owner-password-session" ? { cookie } : auth(route.auth === "exact-project-read" ? limited : admin);
             const allowed = () => call(p(first), { ...context, headers });
             const response = await allowed();
@@ -116,6 +126,17 @@ test("each declared success, auth boundary and write replay is exercised over li
             assert.equal(response.headers.get("cache-control"), "no-store", name);
             conforms(route.success, body, name);
             assert.equal(check.validate(route.success, { ...body, unexpected: true }), false, `${name} projection excludes undeclared fields`);
+            if (name === "validation") {
+                assert.deepEqual(body.daemonObservation, { state: "not-reported", lastCheckedAt: null });
+                assert.equal(check.validate(route.success, { ...body, daemonObservation: { state: "recent", lastCheckedAt: null } }), false);
+                assert.equal(check.validate(route.success, { ...body, daemonObservation: { ...body.daemonObservation, worker: "fixture" } }), false);
+            }
+            if (name === "projectWorker") {
+                assert.equal(body.tasks.find(row => row.task_id === ownTask).last_attempt_id, attempt.attemptId);
+                assert.equal(body.tasks.find(row => row.task_id === heldTask).last_attempt_id, null);
+                const redacted = body.tasks.map(row => ({ ...row, attempt_secret: "fixture" }));
+                assert.equal(check.validate(route.success, { ...body, tasks: redacted }), false);
+            }
             const rows = { cards: "cards", history: "events", validation: "tasks", projectWorker: "tasks", agents: "agents", jobs: "jobs", desktop: "events" };
             if (rows[name]) assert.ok(body[rows[name]].length > 0, `${name} nested rows exercised`);
             if (input) {
@@ -126,6 +147,14 @@ test("each declared success, auth boundary and write replay is exercised over li
                 assert.equal(unchanged.status, 200, name);
                 assert.deepEqual(conforms(route.success, await unchanged.json(), `${name} revision retry`), body);
             }
+        }
+        const observationFile = path.join(root, "worker-observation.json");
+        for (const [timestamp, expected] of [[Date.now(), "recent"], [Date.now() - 60_000, "stale"], [Date.now() + 60_000, "unavailable"]]) {
+            fs.writeFileSync(observationFile, JSON.stringify({ schemaVersion: 1, lastCheckedAt: timestamp }), { mode: 0o600 });
+            const response = await call(routes.validation.path, { headers: auth(admin) });
+            assert.equal(response.status, 200);
+            const body = conforms(routes.validation.success, await response.json(), `validation observation ${expected}`);
+            assert.deepEqual(body.daemonObservation, { state: expected, lastCheckedAt: expected === "unavailable" ? null : timestamp });
         }
         const crossOrigin = await call(routes.saveOwner.path, { method: "PUT", headers: { cookie, origin: "http://fixture.invalid" }, input: inputs.saveOwner });
         assert.equal(crossOrigin.status, 403);
@@ -143,5 +172,6 @@ test("each declared success, auth boundary and write replay is exercised over li
         const owner = conforms(routes.owner.success, await savedOwner.json(), "saved owner targets");
         assert.deepEqual(owner.targets.projects.map(row => row.id), [first]);
         assert.deepEqual(owner.targets.cards.map(row => row.id), [card.id]);
+        assert.deepEqual(owner.layout.pins, inputs.saveOwner.layout.pins);
     } finally { await app.close(); }
 });
