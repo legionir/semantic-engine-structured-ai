@@ -16,6 +16,8 @@ This addendum extends the submitted implementation plan. It does not change the 
 
 ## CREATOR-802: Publish an app or widget to a marketplace
 
+The [private GitHub PR catalog proposal](creator-marketplace-proposal.md) compares a separate repository with a branch. It is design preparation only; it does not change the readiness, creator-ownership, or publication gates below.
+
 - Use the same reviewed portable artifact. Store creator ownership and version provenance separately from claims in an imported package. A private draft or preview never makes the package discoverable.
 - Show the exact package, version, audience, and destination before an explicit, authorized publication action. Separate marketplace review/quarantine, published visibility, version updates, and withdrawal from local export and installation. Unlisted/private and discoverable states must not be confused.
 - A published artifact never conveys local permission, access tokens, credentials or installation grants. Installation remains an independent review and acceptance step. Do not auto-run packages from the marketplace.
