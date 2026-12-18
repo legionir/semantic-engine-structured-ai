@@ -70,3 +70,17 @@ AGENT_ENV_FILE=none bash ci/test-network.sh node ci/visual/agent-os-package-file
 ```
 
 The broad fixture expects File Manager and Package Files in the scoped launcher, but their presence does not grant project storage or package install access. It opens built-ins by stable identity. An unsupported card renderer makes the SDK reject the response; the gate checks that no card or window opens and that Retry can recover. The download check verifies the proposed Unicode filename in the UI and exactly one completed local file with the original bytes. Chrome can save a blob under its generic `download` filename even when the proposed name is correct. The gate accepts that exact browser fallback, not arbitrary filenames. These tests do not publish packages or test a production browser host.
+
+### QA-006: Local Linux runtime compatibility after the Editor, Files and native changes
+
+The clean private source checkpoint `1a626f1f111b468812a1928a288f14d48063170d` passed all 56 curated contract files under each of Node 20.20.2, 22.24.0 and 24.24.0 on Linux x64. Each run used the repository's loopback-only test namespace. Node 20 and 24 came from the official Linux x64 archives checked against the respective [`v20.20.2` checksums](https://nodejs.org/dist/v20.20.2/SHASUMS256.txt) and [`v24.24.0` checksums](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt). Test one runtime at a time when comparing results; running all three simultaneously exceeded the available command window, so the interrupted attempts are not counted.
+
+Reproduce on an already verified Linux x64 runtime with its `node` first in `PATH`, exact locked test dependencies, and a clean checkout:
+
+```sh
+node --version
+git rev-parse HEAD
+AGENT_ENV_FILE=none bash ci/test-network.sh node ci/run-tests.js --group contracts
+```
+
+This is the curated contract group, not the full P0/default matrix or evidence of Windows, Docker, a service manager, hosted CI, or production deployment. The checked source commit is named above because later commits do not inherit its result automatically.
