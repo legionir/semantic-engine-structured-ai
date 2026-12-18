@@ -1,6 +1,7 @@
 """Run the real GTK widgets on a disposable local display and synthetic files."""
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import time
@@ -47,11 +48,22 @@ def session():
     def snap(widget, key):
         if not shots:
             return
-        from gi.repository import Gdk
         native = widget.get_window()
-        pix = Gdk.pixbuf_get_from_window(native, 0, 0, native.get_width(), native.get_height())
-        require(pix is not None, 'The native window must have rendered pixels')
-        pix.savev(str(shots / (key + '.png')), 'png', [], [])
+        x, y = native.get_root_origin()
+        snapshot = """
+import sys
+import gi
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk
+root = Gdk.get_default_root_window()
+pix = Gdk.pixbuf_get_from_window(root, *map(int, sys.argv[2:]))
+if pix is None: raise RuntimeError('Native window has no visible pixels')
+pix.savev(sys.argv[1], 'png', [], [])
+"""
+        # Capture through a separate X client, not the app's Cairo UI drawing context.
+        subprocess.run([sys.executable, '-c', snapshot, str(shots / (key + '.png')),
+                        *map(str, (x, y, native.get_width(), native.get_height()))], check=True, timeout=6)
+
 
     def respond(title, confirmation, fields=(), body=None, validation=None, shot=None):
         def action():
@@ -113,12 +125,32 @@ def session():
         respond('File preview', Gtk.ResponseType.CLOSE, validation=verify_preview)
         button(app, 'Preview').clicked()
         require(not captured, str(captured))
-        respond('Edit text file', Gtk.ResponseType.OK, body='Revised fixture text.\n')
-        # The second callback must run after the first modal closes.
+        edited_text = 'Revised fixture text.\n'
+        respond('Edit text file', Gtk.ResponseType.OK, body=edited_text)
+        # The follow-up editor and discard dialog each open only after their predecessor closes.
         GLib.timeout_add(300, lambda: (respond('Confirm replacement', Gtk.ResponseType.CANCEL, shot='replacement-confirmation'), False)[1])
+        def keep_draft(widgets):
+            buff = next(widget for widget in widgets if isinstance(widget, Gtk.TextView)).get_buffer()
+            require(buff.get_text(buff.get_start_iter(), buff.get_end_iter(), True) == edited_text, 'Cancel retains the exact draft')
+        GLib.timeout_add(580, lambda: (respond('Edit text file', Gtk.ResponseType.CANCEL, validation=keep_draft, shot='retained-edit-draft'), False)[1])
+        GLib.timeout_add(860, lambda: (respond('Discard unsaved text?', Gtk.ResponseType.OK), False)[1])
         button(app, 'Edit text…').clicked()
-        ready(app, 'Canceled')
+        ready(app, 'No draft was saved')
         require((source / 'Meeting notes.txt').read_bytes() == original, 'Canceled replacement changed no bytes')
+        choose(app, 'Meeting notes.txt')
+        respond('Edit text file', Gtk.ResponseType.OK, body=edited_text)
+        def alter_source(_widgets):
+            (source / 'Meeting notes.txt').write_bytes(b'External update in the fixture.\n')
+        GLib.timeout_add(300, lambda: (respond('Confirm replacement', Gtk.ResponseType.OK, validation=alter_source), False)[1])
+        GLib.timeout_add(580, lambda: (respond('Edit text file', Gtk.ResponseType.OK, validation=keep_draft), False)[1])
+        GLib.timeout_add(860, lambda: (respond('Save draft as new file', Gtk.ResponseType.OK, fields=('Recovered edit.txt',)), False)[1])
+        button(app, 'Edit text…').clicked()
+        ready(app, 'Draft saved as a new file')
+        require((source / 'Recovered edit.txt').read_text(encoding='utf-8') == edited_text, 'Draft saved exactly under new name')
+        require((source / 'Meeting notes.txt').read_bytes() == b'External update in the fixture.\n', 'Newer file was not overwritten')
+        (source / 'Recovered edit.txt').unlink()
+        (source / 'Meeting notes.txt').write_bytes(original)
+        app.refresh()
         choose(app, 'Meeting notes.txt')
         respond('Copy entry', Gtk.ResponseType.OK, fields=(str(destination), 'Local copy.txt'))
         GLib.timeout_add(300, lambda: (respond('Confirm copy', Gtk.ResponseType.OK), False)[1])
@@ -216,4 +248,4 @@ if __name__ == '__main__':
     shots = Path(shots_arg) if shots_arg else None
     Gtk, GLib, storage, Dialogs, Transfers = window.set_up()
     require(session(), 'GTK fixture ran')
-    print('PASS: native GTK browse, nested Unicode search, preview, canceled replacement, exact copy, canceled staged copy, Trash and restore')
+    print('PASS: native GTK browse, nested Unicode search, preview, retained drafts after cancellation and stale edit, exact copy, canceled staged copy, Trash and restore')

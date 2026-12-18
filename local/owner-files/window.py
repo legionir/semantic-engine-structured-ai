@@ -271,19 +271,59 @@ class Window:
         payload, more = self.s.read(self.folder, entry, self.s.EDIT)
         if more or b'\x00' in payload:
             raise ValueError('Editing is limited to UTF-8 files up to 64 KiB.')
-        text = payload.decode('utf-8')
+        original = payload.decode('utf-8')
         self.s.check_identity(self.s.inspect(self.folder, entry), before)
-        form = self.dialogs.prompt('Edit text file', 'Review replacement…', f'{visible(entry)} · UTF-8, up to 64 KiB', text=text, editable=True)
-        if form is None:
-            self.status.set_text('Canceled. No change.')
+        draft, feedback, copy_only = original, '', False
+        while True:
+            action = 'Save a copy…' if copy_only else 'Review replacement…'
+            prompt = f'{visible(entry)} · UTF-8, up to 64 KiB'
+            if feedback:
+                prompt += '\n' + feedback
+            accepted, form = self.dialogs.prompt('Edit text file', action, prompt, text=draft, editable=True,
+                                                 retain_dismissed=True, cancel_label='Close editor')
+            draft = form[0]
+            if not accepted:
+                if draft != original and self.dialogs.prompt('Discard unsaved text?', 'Discard draft',
+                                                              'This draft is not saved. Discard the draft without changing the file?',
+                                                              cancel_label='Keep editing') is None:
+                    continue
+                self.status.set_text('Editor closed. No draft was saved.')
+                return
+            if draft == original and not copy_only:
+                self.status.set_text('No changes to save.')
+                return
+            text = draft.encode('utf-8')
+            if len(text) > self.s.EDIT:
+                feedback = 'Draft kept. Shorten the text to 64 KiB before saving.'
+                continue
+            if copy_only:
+                target = self.dialogs.prompt('Save draft as new file', 'Create copy',
+                                             f'Save a new file in {visible(self.path)}. Nothing existing will be replaced.',
+                                             fields=(('New name', ''),))
+                if target is None:
+                    continue
+                try:
+                    self.verify()
+                    self.s.create(self.folder, target[0], text)
+                except (OSError, ValueError) as error:
+                    feedback = 'Draft kept. The copy could not be created: ' + visible(str(error))
+                    continue
+                self.changed('Draft saved as a new file. The original was not replaced.')
+                return
+            if self.dialogs.prompt('Confirm replacement', 'Replace file',
+                                   f'Replace {visible(entry)} in {visible(self.path)}? The previous version will stay in Trash.',
+                                   cancel_label='Keep editing') is None:
+                feedback = 'Replacement canceled. Your draft is still here.'
+                continue
+            try:
+                self.verify()
+                self.s.replace_text(self.folder, entry, before, text)
+            except (OSError, ValueError) as error:
+                feedback = 'Replacement not confirmed. Your draft is kept and can be saved under a new name. ' + visible(str(error))
+                copy_only = True
+                continue
+            self.changed('Replaced. The previous file is in this folder’s Trash.')
             return
-        if self.dialogs.prompt('Confirm replacement', 'Replace file',
-                       f'Replace {visible(entry)} in {visible(self.path)}? The previous file will remain in this folder’s Trash.') is None:
-            self.status.set_text('Canceled. No change.')
-            return
-        self.verify()
-        self.s.replace_text(self.folder, entry, before, form[0].encode('utf-8'))
-        self.changed('Replaced. The previous file is in this folder’s Trash.')
 
     def changed(self, text):
         try:

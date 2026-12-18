@@ -6,19 +6,19 @@ class Dialogs:
         self.g = owner.g
         self.window = owner.window
 
-    def dialog(self, title, action=None):
+    def dialog(self, title, action=None, cancel_label="Cancel"):
         dlg = self.g.Dialog(title=title, transient_for=self.window, modal=True, destroy_with_parent=True)
         dlg.get_content_area().set_spacing(8)
         dlg.get_content_area().set_border_width(14)
         if action:
-            dlg.add_button('Cancel', self.g.ResponseType.CANCEL)
+            dlg.add_button(cancel_label, self.g.ResponseType.CANCEL)
             dlg.add_button(action, self.g.ResponseType.OK)
         else:
             dlg.add_button('Close', self.g.ResponseType.CLOSE)
         return dlg
 
-    def prompt(self, title, action, message, fields=(), text=None, editable=False):
-        dlg = self.dialog(title, action)
+    def prompt(self, title, action, message, fields=(), text=None, editable=False, *, retain_dismissed=False, cancel_label="Cancel"):
+        dlg = self.dialog(title, action, cancel_label)
         try:
             content = dlg.get_content_area()
             label = self.g.Label(label=message, xalign=0, wrap=True, max_width_chars=72, selectable=True)
@@ -41,12 +41,13 @@ class Dialogs:
             dlg.show_all()
             if inputs:
                 inputs[0].grab_focus()
-            if dlg.run() != self.g.ResponseType.OK:
+            accepted = dlg.run() == self.g.ResponseType.OK
+            if not accepted and not retain_dismissed:
                 return None
             values = [box.get_text() for box in inputs]
             if view:
                 buf = view.get_buffer()
                 values.append(buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True))
-            return values
+            return (accepted, values) if retain_dismissed else values
         finally:
             dlg.destroy()
