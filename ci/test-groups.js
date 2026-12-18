@@ -32,6 +32,7 @@ const GROUPS = [
             "test/agent-os/desktop-sdk.test.js",
             "test/agent-os/project-storage.test.js",
             "test/agent-os/project-delete.test.js",
+            "test/agent-os/portable-package.test.js",
             "test/agent-os/project-settings-backup.test.js",
             "test/agent-os/headless.test.js",
             "test/agent-os/notes-api.test.js",

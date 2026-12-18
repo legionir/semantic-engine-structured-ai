@@ -9,7 +9,7 @@ const runtimeTrees = Object.freeze(["agent/", "web/public/", "web/server/"]);
 const runtimeFiles = new Set([
     ".env.example", "README.md", "package.json", "web/server.js",
     "bin/agent.js", "bin/interactive.js", "bin/backfill-eventstore.js",
-    "bin/agent-os-catalog.js", "bin/agent-os-config.js", "bin/agent-os-owner-backup.js", "bin/agent-os-project-backup.js",
+    "bin/agent-os-catalog.js", "bin/agent-os-config.js", "bin/agent-os-owner-backup.js", "bin/agent-os-project-backup.js", "bin/agent-os-portable-package.js",
     "docs/agent-os/example-card.json", "docs/agent-os/example-manifest.json", "docs/agent-os/example-service-card.json",
     "docs/agent-os/example-service.json", "docs/agent-os/package-manifest-v1-examples.json"
 ]);

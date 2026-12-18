@@ -1,0 +1,107 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createHash, randomUUID } = require("node:crypto");
+const { spawnSync } = require("node:child_process");
+const { test } = require("node:test");
+const { register } = require("../../agent/os/Catalog");
+const { validate } = require("../../agent/os/Contracts");
+const [sampleApp,, sampleWidget] = require("../../docs/agent-os/package-manifest-v1-examples.json");
+const serviceCard = require("../../docs/agent-os/example-service-card.json");
+const cli = path.resolve(__dirname, "../../bin/agent-os-portable-package.js");
+const review = "--expect-sha256";
+
+function fixture(t) {
+    const area = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-portable-"));
+    t.after(() => fs.rmSync(area, { recursive: true, force: true }));
+    const root = path.join(area, "source catalog café");
+    const catalog = path.join(root, "catalog.json");
+    const exportPath = path.join(area, "chosen.agent-os-package.json");
+    const target = path.join(area, "copy.agent-os-manifest.json");
+    const other = { ...sampleApp, id: "sample.unrelated", name: "Unrelated definition fixture" };
+    function seed(manifest) { register(root, manifest, { actor: "fixture", correlationId: randomUUID(), at: 0 }); }
+    [sampleApp, sampleWidget, other, serviceCard].forEach(seed);
+    return { area, root, catalog, exportPath, target, seed, call: (...args) => spawnSync(process.execPath, [cli, ...args], {
+        encoding: "utf8", timeout: 7000, env: { ...process.env, AGENT_ENV_FILE: "none" }
+    }) };
+}
+
+function okay(output) {
+    assert.equal(output.status, 0, output.stderr);
+    return JSON.parse(output.stdout);
+}
+
+function failed(result, pattern) {
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, pattern);
+}
+
+function exportFrom(f, item) {
+    const preview = okay(f.call("preview-export", f.root, item.id, item.version));
+    const result = okay(f.call("export", f.root, item.id, item.version, f.exportPath, review, preview.sha256));
+    assert.equal(result.sha256, preview.sha256);
+    return preview;
+}
+
+for (const item of [sampleApp, sampleWidget]) {
+    test(`one ${item.type} round trips through separate CLI processes with nothing activated`, t => {
+        const f = fixture(t);
+        const before = fs.readFileSync(f.catalog);
+        const preview = exportFrom(f, item);
+        assert.deepEqual(okay(f.call("inspect", f.exportPath)), preview);
+        const archive = fs.readFileSync(f.exportPath, "utf8");
+        assert(!archive.includes("Unrelated definition fixture"));
+        assert(!archive.includes("sourceId") && !archive.includes("scope") && !archive.includes("capabilities"));
+        assert.equal(preview.definition.body, item.view.body);
+        const restored = okay(f.call("restore-manifest", f.exportPath, f.target, review, preview.sha256));
+        assert.equal(restored.activation, "not-registered");
+        const manifest = validate("manifest", JSON.parse(fs.readFileSync(f.target, "utf8")));
+        assert.deepEqual(manifest, { ...item, view: item.type === "widget" ? { ...item.view, sourceId: "portable" } : item.view });
+        assert.deepEqual(fs.readFileSync(f.catalog), before);
+        assert.deepEqual(fs.readdirSync(f.area).sort(), ["chosen.agent-os-package.json", "copy.agent-os-manifest.json", "source catalog café"].sort());
+        if (process.platform !== "win32") {
+            assert.equal(fs.statSync(f.exportPath).mode & 0o777, 0o600);
+            assert.equal(fs.statSync(f.target).mode & 0o777, 0o600);
+        }
+    });
+}
+
+test("no unsupported or changed source, overwrite, fallback or automatic restore", t => {
+    const f = fixture(t);
+    failed(f.call("preview-export", f.root, serviceCard.id, serviceCard.version), /OS_PORTABLE_UNSUPPORTED/);
+    failed(f.call("preview-export", f.root, "sample.missing", "1.0.0"), /OS_PORTABLE_NOT_FOUND/);
+    const preview = exportFrom(f, sampleApp);
+    const exactBytes = fs.readFileSync(f.exportPath);
+    failed(f.call("export", f.root, sampleApp.id, sampleApp.version, f.exportPath, review, preview.sha256), /OS_PORTABLE_OCCUPIED/);
+    assert.deepEqual(fs.readFileSync(f.exportPath), exactBytes);
+    f.seed({ ...sampleApp, version: "2.0.0" });
+    failed(f.call("export", f.root, sampleApp.id, sampleApp.version, f.exportPath, review, preview.sha256), /OS_PORTABLE_NOT_FOUND/);
+    failed(f.call("restore-manifest", f.exportPath, f.target, review, "0".repeat(64)), /OS_PORTABLE_REVIEW/);
+    assert.equal(fs.existsSync(f.target), false);
+    fs.writeFileSync(f.target, "Existing fixture manifest");
+    failed(f.call("restore-manifest", f.exportPath, f.target, review, preview.sha256), /OS_PORTABLE_OCCUPIED/);
+    assert.equal(fs.readFileSync(f.target, "utf8"), "Existing fixture manifest");
+});
+
+test("damaged, oversized, unknown-format, and extra-field artifacts never reach destination staging", t => {
+    const f = fixture(t);
+    const preview = exportFrom(f, sampleWidget);
+    const original = JSON.parse(fs.readFileSync(f.exportPath, "utf8"));
+    fs.writeFileSync(f.exportPath, JSON.stringify({ ...original, sha256: "0".repeat(64) }));
+    failed(f.call("inspect", f.exportPath), /OS_PORTABLE_INVALID/);
+    for (const mutate of [value => { value.schemaVersion = 2; }, value => { value.definition.unexpected = "fixture data"; }]) {
+        const payload = structuredClone(original.payload);
+        mutate(payload);
+        const sha256 = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+        fs.writeFileSync(f.exportPath, JSON.stringify({ payload, sha256 }));
+        failed(f.call("restore-manifest", f.exportPath, f.target, review, sha256), /OS_PORTABLE_INVALID/);
+        assert.equal(fs.existsSync(f.target), false);
+    }
+    fs.writeFileSync(f.exportPath, Buffer.alloc(64 * 1024, 32));
+    failed(f.call("restore-manifest", f.exportPath, f.target, review, preview.sha256), /OS_PORTABLE_INVALID/);
+    assert.equal(fs.existsSync(f.target), false);
+    assert.deepEqual(fs.readdirSync(f.area).sort(), ["chosen.agent-os-package.json", "source catalog café"].sort());
+});
