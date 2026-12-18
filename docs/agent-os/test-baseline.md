@@ -84,3 +84,5 @@ AGENT_ENV_FILE=none bash ci/test-network.sh node ci/run-tests.js --group contrac
 ```
 
 This is the curated contract group, not the full P0/default matrix or evidence of Windows, Docker, a service manager, hosted CI, or production deployment. The checked source commit is named above because later commits do not inherit its result automatically.
+
+The later clean checkpoint `55959063d796419afa107908d541e61d5d81fc00` passed the exact private Linux package extraction/restart gate on Node 20.20.2, 22.24.0 and 24.24.0. Each run audited the same 1,322-file tarball (`61aeb2db62cab9d92f31f63548cc7b27aa6ff17cf5e9c971860e81a072609f4c`), exercised the Console editor and Core restart, and ran all 12 installed-creator and 10 private-draft cases from the extracted payload. The separate cached-dependency global-prefix gate passed on Node 22.24.0 only. These checks are not a later all-version contract run, ordinary registry install, Windows setup or service-manager restart.
