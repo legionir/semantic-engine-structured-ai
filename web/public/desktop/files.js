@@ -5,7 +5,7 @@ import { AUDIO_LIMIT, audioPreview } from "./audio.js";
 import { VIDEO_LIMIT, videoPreview } from "./video.js";
 
 const entriesPerPage = 120;
-const audioType = { tag: "audio", name: "Audio", limit: AUDIO_LIMIT, label: "PCM WAV", fetch: audioPreview, fileHint: "small, uncompressed 16-bit PCM WAV files" };
+const audioType = { tag: "audio", name: "Audio", limit: AUDIO_LIMIT, label: "PCM WAV", fetch: audioPreview, fileHint: "small, uncompressed 8-bit or 16-bit PCM WAV files" };
 const videoType = { tag: "video", name: "Video", limit: VIDEO_LIMIT, label: "VP8 WebM", fetch: videoPreview, fileHint: "small, video-only VP8 WebM files" };
 
 function create(parent, tag, text) {
@@ -316,7 +316,7 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
             finishPreview?.(data.previewSha256, format.tag);
             body.replaceChildren();
             const label = create(body, "p", `${row.name} · ${format.label}`);
-            if (format.tag === "audio") label.textContent += ` · ${data.seconds.toFixed(1)} s`;
+            if (format.tag === "audio") label.textContent += ` · ${data.bits}-bit · ${data.seconds.toFixed(1)} s`;
             const player = create(body, format.tag);
             player.controls = true;
             player.preload = "metadata";

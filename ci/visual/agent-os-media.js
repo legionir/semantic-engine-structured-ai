@@ -2,13 +2,16 @@
 
 const assert = require("assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
+const { setTimeout: delay } = require("node:timers/promises");
 const { createHash } = require("node:crypto");
 const path = require("path");
 
-function wavFixture(seconds) {
+function wavFixture(seconds, bits = 16, odd = false) {
     const rate = 8000;
-    const sampleBytes = 2;
-    const bytes = Buffer.alloc(44 + seconds * rate * sampleBytes);
+    const sampleBytes = bits / 8;
+    const dataSize = (seconds * rate + Number(odd)) * sampleBytes;
+    const bytes = Buffer.alloc(44 + dataSize + dataSize % 2);
     bytes.write("RIFF", 0);
     bytes.writeUInt32LE(bytes.length - 8, 4);
     bytes.write("WAVEfmt ", 8);
@@ -18,10 +21,24 @@ function wavFixture(seconds) {
     bytes.writeUInt32LE(rate, 24);
     bytes.writeUInt32LE(rate * sampleBytes, 28);
     bytes.writeUInt16LE(sampleBytes, 32);
-    bytes.writeUInt16LE(16, 34);
+    bytes.writeUInt16LE(bits, 34);
     bytes.write("data", 36);
-    bytes.writeUInt32LE(bytes.length - 44, 40);
+    bytes.writeUInt32LE(dataSize, 40);
+    if (bits === 8) bytes.fill(128, 44, 44 + dataSize);
     return bytes; // silence: tests playback mechanics, not output hardware
+}
+
+function seedWav(folder, use8Bit) {
+    fs.writeFileSync(path.join(folder, "preview.wav"), use8Bit ? wavFixture(3, 8, true) : wavFixture(4));
+    if (use8Bit) {
+        const badPadding = wavFixture(1, 8, true);
+        badPadding[badPadding.length - 1] = 1;
+        fs.writeFileSync(path.join(folder, "invalid-padding.wav"), badPadding);
+    }
+    const invalid = wavFixture(1);
+    invalid.writeUInt16LE(7, 20); // Format is not PCM.
+    fs.writeFileSync(path.join(folder, "unavailable.wav"), invalid);
+    fs.writeFileSync(path.join(folder, "oversize.wav"), Buffer.alloc(2 * 1024 * 1024 + 1));
 }
 
 async function checkAudio({ page, files, clickFile, fileImage, isLogbook, reopen }) {
@@ -36,11 +53,17 @@ async function checkAudio({ page, files, clickFile, fileImage, isLogbook, reopen
     assert.deepEqual(downloadRequests, []);
     await clickFile("unavailable.wav");
     await page.waitForFunction(selector => document.querySelector(`${selector} .os-file-content`)?.textContent.startsWith("Audio unavailable"), {}, files);
+    if (isLogbook) {
+        await clickFile("invalid-padding.wav");
+        await page.waitForFunction(selector => document.querySelector(`${selector} .os-file-content`)?.textContent.startsWith("Audio unavailable"), {}, files);
+        assert.equal(await page.$(`${files} audio`), null);
+    }
     await clickFile("preview.wav");
     const player = `${files} audio`;
     await page.waitForFunction(selector => document.querySelector(selector)?.readyState >= HTMLMediaElement.HAVE_METADATA, {}, player);
     const media = await page.$eval(player, audio => ({ duration: audio.duration, paused: audio.paused, url: audio.src }));
-    assert.equal(media.duration, isLogbook ? 3 : 4);
+    assert.ok(Math.abs(media.duration - (isLogbook ? 3 + 1 / 8000 : 4)) < 0.000001);
+    assert.match(await page.$eval(`${files} .os-file-content`, node => node.textContent), isLogbook ? /8-bit/ : /16-bit/);
     assert.equal(media.paused, true);
     assert.match(media.url, /^blob:/);
     await page.$eval(player, async audio => { await audio.play(); });
@@ -50,14 +73,28 @@ async function checkAudio({ page, files, clickFile, fileImage, isLogbook, reopen
         const audio = document.querySelector(selector);
         return audio?.paused && !audio.seeking && audio.currentTime === 1.25;
     }, {}, player);
-    assert.deepEqual(downloadRequests, ["preview-fixture/unavailable.wav", "preview-fixture/preview.wav"]);
+    assert.deepEqual(downloadRequests, ["preview-fixture/unavailable.wav", ...(isLogbook ? ["preview-fixture/invalid-padding.wav"] : []), "preview-fixture/preview.wav"]);
     const prepare = `${files} .os-file-download button:not([hidden])`;
     const preparedRequest = page.waitForRequest(request => new URL(request.url()).pathname === "/api/files/download" && Boolean(request.headers()["x-agent-os-preview-sha256"]));
     await page.locator(prepare).click();
     const prepared = await preparedRequest;
-    const expected = createHash("sha256").update(wavFixture(isLogbook ? 3 : 4)).digest("hex");
+    const expected = createHash("sha256").update(isLogbook ? wavFixture(3, 8, true) : wavFixture(4)).digest("hex");
     assert.equal(prepared.headers()["x-agent-os-preview-sha256"], expected);
     await page.waitForFunction(sel => document.querySelector(`${sel} .os-download-note`)?.textContent.includes("Matches the audio preview file"), {}, files);
+    const downloadRoot = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-wav-copy-"));
+    const cdp = await page.createCDPSession();
+    try {
+        await cdp.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: downloadRoot });
+        await page.locator(`${files} .os-file-download a[download]:not([hidden])`).click();
+        const destination = path.join(downloadRoot, "preview.wav");
+        for (let i = 0; i < 100 && !fs.existsSync(destination); i++) await delay(50);
+        assert.equal(createHash("sha256").update(fs.readFileSync(destination)).digest("hex"), expected,
+            "The downloaded copy retains the exact original bytes including any padding.");
+    } finally {
+        await cdp.send("Page.setDownloadBehavior", { behavior: "default" });
+        await cdp.detach();
+        fs.rmSync(downloadRoot, { recursive: true, force: true });
+    }
     page.off("request", capture);
     if (fileImage && isLogbook) {
         await page.click('[aria-label="Maximize Logbook"]');
@@ -166,4 +203,4 @@ async function checkWebp({ page, files, clickFile, fileImage }) {
     }
 }
 
-module.exports = { wavFixture, checkAudio, checkVideo, seedWebp, checkWebp };
+module.exports = { seedWav, checkAudio, checkVideo, seedWebp, checkWebp };

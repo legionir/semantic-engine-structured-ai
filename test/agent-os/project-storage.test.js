@@ -147,3 +147,17 @@ test("filename search accepts only one exact folder and a bounded result", async
     await assert.rejects(store.searchFolder(folder, "read"), { code: "STORAGE_NOT_FOUND" });
     assert.deepEqual(calls.map(item => pathnameAndParams(item.url)), Array(4).fill(["/api/files", { projectId: target, path: folder, view: "desktop-listed", name_query: "read" }]));
 });
+
+test("canonical PCM WAVE accounts for pad and rejects nonmatching audio structure", async () => {
+    const { pcmWav } = await import("../../web/public/desktop/audio.js");
+    const pcm8 = Buffer.from("524946462800000057415645666d74201000000001000100401f0000401f0000010008006461746103000000807f8000", "hex");
+    const pcm16 = Buffer.from("524946462800000057415645666d74201000000001000200401f0000007d000004001000646174610400000000000000", "hex");
+    assert.deepEqual(pcmWav(pcm8), { bits: 8, seconds: 3 / 8000 });
+    assert.deepEqual(pcmWav(pcm16), { bits: 16, seconds: 1 / 8000 });
+    assert.equal(pcmWav(pcm8.subarray(0, -1)), null);
+    for (const [offset, value] of [[4, 39], [20, 7], [22, 2], [28, 0], [32, 4], [34, 24], [36, 0], [40, 0], [47, 1]]) {
+        const invalid = Buffer.from(pcm8);
+        invalid[offset] = value;
+        assert.equal(pcmWav(invalid), null, `Unexpected PCM format byte at ${offset}`);
+    }
+});

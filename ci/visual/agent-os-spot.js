@@ -11,7 +11,7 @@ const card = require("../../docs/agent-os/example-card.json");
 const provider = require("../../docs/agent-os/example-service.json");
 const consumer = require("../../docs/agent-os/example-service-card.json");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
-const { wavFixture, checkAudio, checkVideo, seedWebp, checkWebp } = require("./agent-os-media");
+const { seedWav, checkAudio, checkVideo, seedWebp, checkWebp } = require("./agent-os-media");
 const { checkScopedNotifications, checkWorkerNotices } = require("./agent-os-notifications");
 const { checkShortcuts, checkScopedActivityShortcut } = require("./agent-os-shortcuts");
 const { checkEditor } = require("./agent-os-editor");
@@ -57,11 +57,7 @@ async function fixtures(base, widgetSource) {
         }
         seedWebp(folder);
         fs.writeFileSync(path.join(folder, "unavailable.png"), "This fixture is text, not an image.");
-        fs.writeFileSync(path.join(folder, "preview.wav"), wavFixture(i + 3));
-        const invalidWav = wavFixture(1);
-        invalidWav.writeUInt16LE(7, 20); // Format is not PCM.
-        fs.writeFileSync(path.join(folder, "unavailable.wav"), invalidWav);
-        fs.writeFileSync(path.join(folder, "oversize.wav"), Buffer.alloc(2 * 1024 * 1024 + 1));
+        seedWav(folder, i === 0);
         fs.writeFileSync(path.join(folder, "unavailable.webm"), fs.readFileSync(path.join(folder, "preview.webm")).subarray(0, 200));
         const agentDir = path.join(payload.project.rootPath, ".agent", "agents");
         fs.mkdirSync(agentDir, { recursive: true });
