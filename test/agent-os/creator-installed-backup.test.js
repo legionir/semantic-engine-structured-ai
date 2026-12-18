@@ -7,6 +7,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { createHash, generateKeyPairSync, randomUUID, sign } = require("node:crypto");
 const { test } = require("node:test");
+const { execFileSync } = require("node:child_process");
 // The private pack gate can supply the audited extracted/installed tree.
 // Never fall back to checkout files if an explicit distribution is incomplete.
 assert(process.argv.length <= 3, "Choose at most one private audited distribution path.");
@@ -363,4 +364,35 @@ test("invalid checkpoint, active lock and an identical directory clone never def
     fs.writeFileSync(f.file, lastGood, { mode: 0o600 });
     await assert.rejects(f.open().previewExport(f.a, id, version), code("NOT_FOUND"));
     assert.deepEqual(fs.readFileSync(f.file), lastGood);
+});
+
+
+test("the retained private floor rejects a replay in a different Linux process", linux, t => {
+    const f = checkpointFixture(t);
+    f.initialize();
+    const publicPem = key => key.export({ type: "spki", format: "pem" });
+    const { catalogStamp, realm } = f.bindings[0];
+    const config = { assignment: { directory: f.assignment.directory, publicKey: publicPem(f.assignment.publicKey),
+        maxLifetimeMs: f.assignment.maxLifetimeMs, checkpointDirectory: f.directory }, catalogDirectory: f.cfg.directory,
+        creatorPublicKey: publicPem(f.cfg.publicKey), realm, catalogStamp };
+    function check(now) {
+        return JSON.parse(execFileSync(process.execPath, [path.join(__dirname, "fixtures", "creator-assignment-reader.js"), distribution], {
+            input: JSON.stringify({ ...config, now }), encoding: "utf8", timeout: 5000
+        }));
+    }
+    const source = fs.readFileSync(f.catalogFile);
+    const earlier = f.envelope(f.payload(1, f.bindings));
+    f.write(earlier);
+    assert.deepEqual(check(67_000), { available: true, count: 2 });
+    f.write(f.envelope(f.payload(2, [])));
+    assert.deepEqual(check(67_001), { available: true, count: 0 });
+    const recorded = fs.readFileSync(f.file);
+    f.write(earlier);
+    assert.deepEqual(check(67_002), { available: false });
+    assert.deepEqual(fs.readFileSync(f.file), recorded);
+    assert.equal(JSON.parse(recorded).sequence, 2);
+    f.write(f.envelope(f.payload(3, f.bindings)));
+    assert.deepEqual(check(67_003), { available: true, count: 2 });
+    assert.equal(JSON.parse(fs.readFileSync(f.file)).sequence, 3);
+    assert.deepEqual(fs.readFileSync(f.catalogFile), source);
 });
