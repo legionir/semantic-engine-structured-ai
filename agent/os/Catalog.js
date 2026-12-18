@@ -16,10 +16,13 @@ function compare(a, b) {
 }
 
 // Registry only. This is not an installer for executable content.
-function register(root, input, meta) {
+function register(root, input, meta, { expectedLifecycle } = {}) {
     const manifest = structuredClone(validate("manifest", input));
+    validateExpectedLifecycle(expectedLifecycle);
+    const key = manifestKey(manifest);
     return transaction(root, state => {
-        const row = state.packages.find(item => manifestKey(item.active) === manifestKey(manifest));
+        const row = state.packages.find(item => manifestKey(item.active) === key);
+        if (expectedLifecycle !== undefined) checkUpdate(state, key, row, manifest, expectedLifecycle);
         if (row && isDeepStrictEqual(row.active, manifest)) return "unchanged";
         if (row && (row.active.type !== manifest.type || compare(manifest.version, row.active.version) <= 0)) {
             throw new ContractError("OS_PACKAGE_CONFLICT", "A change needs a newer version of the same package type.");
@@ -57,10 +60,15 @@ function restoreInactiveStatic(root, input, meta) {
     });
 }
 
-function rollback(root, input, meta) {
+function rollback(root, input, meta, { expectedLifecycle } = {}) {
     const manifest = validate("manifest", input);
+    validateExpectedLifecycle(expectedLifecycle);
+    const key = manifestKey(manifest);
     return transaction(root, state => {
-        const row = state.packages.find(item => manifestKey(item.active) === manifestKey(manifest));
+        const row = state.packages.find(item => manifestKey(item.active) === key);
+        if (expectedLifecycle !== undefined && activeLifecycleId(latestLifecycle(state, key).latest, manifest.version) !== expectedLifecycle) {
+            throw new ContractError("OS_PACKAGE_CONFLICT", "The exact catalog lifecycle changed or cannot be verified. Recheck the current and prior versions before rollback.");
+        }
         if (!row || !isDeepStrictEqual(row.active, manifest) || row.previous === null) {
             throw new ContractError("OS_PACKAGE_CONFLICT", "The exact current manifest or its rollback target is unavailable.");
         }
@@ -87,6 +95,19 @@ function validateExpectedLifecycle(expectedLifecycle) {
     if (expectedLifecycle !== undefined && (typeof expectedLifecycle !== "string" || !validEventId.test(expectedLifecycle) || /[\r\n]/.test(expectedLifecycle))) {
         throw new ContractError("OS_PACKAGE_REVISION_INVALID", "Use the lifecycle event ID from the exact catalog entry.");
     }
+}
+
+function checkUpdate(state, key, row, next, expected) {
+    if (row) {
+        const { latest, before } = latestLifecycle(state, key);
+        const matching = activeLifecycleId(latest, row.active.version);
+        if (matching === expected) return;
+        // There is still enough durable evidence to recognize the exact
+        // update only while its written manifest and direct predecessor survive.
+        if (matching && latest.name === "os.package.updated.v1" && row.previous &&
+            activeLifecycleId(before, row.previous.version) === expected && isDeepStrictEqual(row.active, next)) return;
+    }
+    throw new ContractError("OS_PACKAGE_CONFLICT", "The exact catalog lifecycle changed or cannot be verified. Recheck the installed version before updating it.");
 }
 
 // Reconcile a lost removal result only against the exact installation's

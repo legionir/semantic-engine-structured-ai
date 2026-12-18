@@ -38,7 +38,7 @@ if (mode === "restore-commit") {
     backup.exportBackup(root, backupPath);
 } else {
     const original = fs.renameSync.bind(fs);
-    const serviceMode = mode === "service-update" || mode === "service-rollback";
+    const serviceMode = /^(?:guarded-)?service-(?:update|rollback)$/.test(mode);
     const installMode = ["static-install", "guarded-remove", "guarded-disable"].includes(mode);
     const matches = to => mode === "restore" ? path.basename(to) === "tasks.json" &&
         path.dirname(path.dirname(to)) === root && path.basename(path.dirname(to)).startsWith("agent-os-restored-") :
@@ -49,7 +49,7 @@ if (mode === "restore-commit") {
         return checkpoint();
     };
     if (mode === "restore") backup.restoreBackup(root, backupPath);
-    else if (serviceMode) serviceUpgrade.act(root, mode === "service-rollback");
+    else if (serviceMode) serviceUpgrade.act(root, mode.endsWith("rollback"), backupPath);
     else if (installMode) {
         const meta = { actor: "local-fixture", correlationId: "install-transaction" };
         if (mode === "static-install") catalog.register(root, serviceUpgrade.provider, meta);

@@ -67,7 +67,19 @@ function checkAuthoringWalkthrough({ cli, root, store, cwd, env, catalog }) {
     assert.deepEqual(fs.readFileSync(path.join(store, "catalog.json")), disabledBytes);
     assert.deepEqual(catalog("enable", manifest, "--expect-lifecycle", paused.lifecycleEventId), { result: "enabled" });
     assert.equal(current().status, "installed");
-    console.log("From a blank manifest: checked documented JSON, reviewed validation, exact proof, static registration and guarded state changes without grants.");
+    const replacement = path.join(root, "new static card manifest.json");
+    const update = { ...card, version: "2.0.0", view: { ...card.view, body: "Reviewed static replacement" } };
+    fs.writeFileSync(replacement, JSON.stringify(update), { mode: 0o600 });
+    const baseRevision = current().lifecycleEventId;
+    assert.deepEqual(catalog("register", replacement, "--expect-lifecycle", baseRevision), { result: "updated" });
+    const published = fs.readFileSync(path.join(store, "catalog.json"));
+    assert.deepEqual(catalog("register", replacement, "--expect-lifecycle", baseRevision), { result: "unchanged" });
+    assert.deepEqual(fs.readFileSync(path.join(store, "catalog.json")), published);
+    const reviewedUpdate = current();
+    assert.equal(reviewedUpdate.version, update.version);
+    assert.deepEqual(catalog("rollback", replacement, "--expect-lifecycle", reviewedUpdate.lifecycleEventId), { result: card });
+    assert.equal(current().version, card.version);
+    console.log("From a blank manifest: checked documented JSON, reviewed validation, exact proof, static registration and guarded updates, rollback and state changes without grants.");
     return { card, taskId };
 }
 
