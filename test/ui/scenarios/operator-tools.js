@@ -486,15 +486,17 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
             ...Object.keys(disk).map(name => ({ name, path: name, type: "file", size: disk[name].content.length, mtime_ms: disk[name].mtime_ms }))
         ]
     }));
+    const editorRevision = stamp => stamp.toString(16).padStart(64, "0");
     server.on("GET", "/api/files/content", ({ query }) => {
         const file = disk[query.get("path")];
-        return file ? { name: query.get("path"), path: query.get("path"), type: "file", size: file.content.length, mtime_ms: file.mtime_ms, binary: false, too_large: false, content: file.content } : { __status: 404, body: { error: "Not found" } };
+        return file ? { name: query.get("path"), path: query.get("path"), type: "file", size: file.content.length, mtime_ms: file.mtime_ms, binary: false, too_large: false, content: file.content, editRevision: editorRevision(file.mtime_ms) } : { __status: 404, body: { error: "Not found" } };
     });
     server.on("PUT", "/api/files/content", ({ body }) => {
         const file = disk[body.path];
-        if (body.expected_mtime_ms !== undefined && file.mtime_ms !== body.expected_mtime_ms) return { __status: 409, body: { error: "changed", current_mtime_ms: file.mtime_ms } };
+        if (body.expected_edit_revision !== editorRevision(file.mtime_ms)) return { __status: 409,
+            body: { error: "changed", current_mtime_ms: file.mtime_ms, currentEditRevision: editorRevision(file.mtime_ms) } };
         disk[body.path] = { content: body.content, mtime_ms: file.mtime_ms + 1 };
-        return { entry: { name: body.path, path: body.path, type: "file", size: body.content.length, mtime_ms: file.mtime_ms + 1 } };
+        return { entry: { name: body.path, path: body.path, type: "file", size: body.content.length, mtime_ms: file.mtime_ms + 1, editRevision: editorRevision(file.mtime_ms + 1) } };
     });
 
     await test("the Files dialog opens a file in a separate editor modal, edits and saves it with Ctrl+S, and resolves a conflict", async () => {
@@ -561,7 +563,8 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         await settle(10);
         assert.equal(disk["README.md"].content, "mine\n", "confirmed: overwritten");
         const puts = server.calls.filter(call => call.method === "PUT");
-        assert.equal(puts.at(-1).body.expected_mtime_ms, undefined, "the overwrite does not send the stale mtime");
+        assert.equal(puts.at(-1).body.expected_mtime_ms, undefined, "the editor uses exact revisions, not the previous mtime-only format");
+        assert.equal(puts.at(-1).body.expected_edit_revision, editorRevision(5000));
 
         const footerButtons = [...editorModal.querySelectorAll(".files-editor-actions button, .files-editor-actions a")];
         assert.equal(footerButtons.find(button => button.textContent === "Close"), undefined, "Close button was removed from footer");

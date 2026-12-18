@@ -252,6 +252,52 @@ test("reviewed upload independently checks the selected overwrite before and aft
     assert.deepEqual(fs.readFileSync(target), old);
 });
 
+test("Console editor conflict review cannot replace a second revision under the same path", async ({ call, roots }) => {
+    const name = "guarded editor.txt";
+    const file = path.join(roots[0], name), sibling = path.join(roots[1], name);
+    fs.writeFileSync(file, "alpha\r\n");
+    fs.writeFileSync(sibling, "other\r\n");
+    const read = projectId => call(`/api/files/content?${new URLSearchParams({ projectId, path: name, view: "console-editor" })}`);
+    const write = (projectId, revision, token) => call("/api/files/content", { method: "PUT", token,
+        input: { projectId, path: name, content: "\uFEFFmine\r\n", expected_edit_revision: revision } });
+    const opened = await expect(read(first), 200);
+    assert.match(opened.editRevision, /^[a-f0-9]{64}$/);
+    await expect(write(first, opened.editRevision, limited), 403);
+    await expect(write(second, opened.editRevision), 409);
+    replaceFixture(file, "bravo\r\n");
+    const firstReview = await expect(write(first, opened.editRevision), 409);
+    assert.notEqual(firstReview.currentEditRevision, opened.editRevision);
+    replaceFixture(file, "delta\r\n");
+    const secondReview = await expect(write(first, firstReview.currentEditRevision), 409);
+    assert.notEqual(secondReview.currentEditRevision, firstReview.currentEditRevision);
+    assert.equal(fs.readFileSync(file, "utf8"), "delta\r\n");
+    const { FileManager } = require("../../web/server/console/file-manager");
+    const { writeEditor } = require("../../web/server/console/reviewed-text-edit");
+    const files = new FileManager({ root: roots[0] });
+    const stage = files.stage.bind(files);
+    files.stage = parent => {
+        const prepared = stage(parent);
+        replaceFixture(file, "third\r\n");
+        return prepared;
+    };
+    await assert.rejects(writeEditor(files, first, name, "must not save", secondReview.currentEditRevision), { status: 409 });
+    assert.equal(fs.readFileSync(file, "utf8"), "third\r\n");
+    assert.ok(fs.readdirSync(roots[0]).every(name => !name.startsWith(".file-stage-")));
+    const latest = await expect(read(first), 200);
+    const saved = await expect(write(first, latest.editRevision), 200);
+    assert.equal(saved.entry.editRevision, (await expect(read(first), 200)).editRevision);
+    assert.deepEqual(fs.readFileSync(file), Buffer.from("\uFEFFmine\r\n"));
+    assert.equal(fs.readFileSync(sibling, "utf8"), "other\r\n");
+    fs.writeFileSync(file, Buffer.from([0, 129, 0]));
+    const binary = await expect(write(first, saved.entry.editRevision), 409);
+    assert.equal(binary.currentEditRevision, undefined);
+    assert.deepEqual(fs.readFileSync(file), Buffer.from([0, 129, 0]));
+    fs.unlinkSync(file);
+    const missing = await expect(write(first, saved.entry.editRevision), 409);
+    assert.equal(missing.currentEditRevision, undefined);
+    assert.ok(!fs.existsSync(file));
+});
+
 test("a tagged widget read cannot override the normal private-network refusal", async ({ call }) => {
     let connections = 0;
     const destination = http.createServer((_request, res) => {

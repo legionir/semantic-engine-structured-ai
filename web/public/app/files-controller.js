@@ -113,7 +113,7 @@ async function loadFile(filePath) {
     target.fileLoading = true;
     changed();
 
-    const result = await apiRequest(`/api/files/content${query(scoped({ path: filePath, encoding: "utf8-strict" }, project))}`);
+    const result = await apiRequest(`/api/files/content${query(scoped({ path: filePath, encoding: "utf8-strict", view: "console-editor" }, project))}`);
     if (request !== fileRequest || intent !== fileIntent || files() !== target || target.projectId !== project) return false;
 
     target.fileLoading = false;
@@ -239,30 +239,32 @@ const actions = {
         const target = files();
         const file = target.open;
         if (!file || file.content === null || file.mixedLineEndings || file.saving) return false;
-        const { path, draft, mtime_ms } = file;
+        const { path, draft, editRevision } = file;
+        const validRevision = value => typeof value === "string" && /^[a-f0-9]{64}(?![\s\S])/.test(value);
+        if (!validRevision(editRevision)) { file.error = "Reload from disk before saving this file."; changed(); return false; }
         const project = target.projectId;
         const key = JSON.stringify([project || "", path]);
         if (writes.has(key)) return false;
         const current = () => files() === target && target.projectId === project && target.open === file && file.path === path;
-        const write = force => apiRequest("/api/files/content", {
+        const write = revision => apiRequest("/api/files/content", {
             method: "PUT",
-            json: scoped({ path, content: diskText(file, draft), expected_mtime_ms: force ? undefined : mtime_ms }, project)
+            json: scoped({ path, content: diskText(file, draft), expected_edit_revision: revision }, project)
         });
         writes.add(key);
         file.saving = true;
         file.error = null;
         changed();
         try {
-            let result = await write(false);
+            let result = await write(editRevision);
             if (!current()) return result.ok;
-            if (result.status === 409) {
+            if (result.status === 409 && validRevision(result.payload?.currentEditRevision)) {
                 const overwrite = await confirmed(`${path} changed on disk. Save the originally submitted text over it?`, "Overwrite", "danger");
                 if (!current()) return false;
                 if (!overwrite || file.draft !== draft) {
                     file.error = "Not saved: the file changed on disk, or your draft changed during confirmation. Use Save again or Reload from disk.";
                     return false;
                 }
-                result = await write(true);
+                result = await write(result.payload.currentEditRevision);
                 if (!current()) return result.ok;
             }
             if (!result.ok) {

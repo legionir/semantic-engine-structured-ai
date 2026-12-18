@@ -38,7 +38,7 @@ async function checkEditor(context, base, id, otherId, link, out, limited) {
         assert.equal(writes[0].projectId, id);
         assert.equal(writes[0].path, "preview-fixture/sample.txt");
         assert.equal(writes[0].content, "Logbook fixture text edited safely");
-        assert.ok(Number.isFinite(writes[0].expected_mtime_ms));
+        assert.match(writes[0].expected_edit_revision, /^[a-f0-9]{64}$/);
         const persisted = await editor.evaluate(async projects => Promise.all(projects.map(async projectId => {
             const query = new URLSearchParams({ projectId, path: "preview-fixture/sample.txt" });
             const result = await fetch(`/api/files/content?${query}`);
@@ -121,6 +121,17 @@ async function checkTextFormat(page, base, id, otherId, limited, out) {
     assert.equal(fs.readFileSync(encoded, "utf8"), `${bom}disk update\r\n`);
     assert.equal(await page.$eval(input, node => node.value), `${first}\nchanged safely\n`);
     if (out) await page.screenshot({ path: path.join(out, "agent-os-editor-kept-draft.png"), captureBeyondViewport: false });
+    await button(modal, "Save");
+    await page.waitForSelector(".confirm-modal", { visible: true });
+    const intervened = `${bom}next update\r\n`;
+    const replacement = `${encoded}.fixture-next`;
+    fs.writeFileSync(replacement, intervened, { flag: "wx" });
+    fs.renameSync(replacement, encoded);
+    await button(".confirm-modal", "Overwrite");
+    await page.waitForFunction(sel => document.querySelector(`${sel} [role=alert]`)?.textContent.includes("opened file changed on disk"), {}, modal);
+    assert.equal(fs.readFileSync(encoded, "utf8"), intervened);
+    assert.equal(await page.$eval(input, node => node.value), `${first}\nchanged safely\n`);
+    if (out) await page.screenshot({ path: path.join(out, "agent-os-editor-second-conflict.png"), captureBeyondViewport: false });
     await button(modal, "Save");
     await button(".confirm-modal", "Overwrite");
     await page.waitForFunction(sel => document.querySelector(`${sel} .files-message`)?.textContent === "Saved.", {}, modal);

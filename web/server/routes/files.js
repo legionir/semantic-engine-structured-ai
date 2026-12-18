@@ -35,6 +35,7 @@ const { readBody } = require("../RequestBody");
 const { sendJson } = require("../Response");
 const { openConsoleProjectStorage, changeConsoleProjectStorage } = require("../services/project-file-storage");
 const { createZip } = require("../console/archive-create");
+const { readEditor, writeEditor } = require("../console/reviewed-text-edit");
 const { sha256, validRevision, readReviewedCopy, readReviewedText, requirePreviewBytes } = require("../console/reviewed-file-copy");
 
 
@@ -162,14 +163,25 @@ module.exports = async function FileRoutes(shared, request) {
                 const projectId = query.get("projectId");
                 const revision = listRevision(query, projectId);
                 const files = openConsoleProjectStorage(shared, projectId);
-                if (revision) sendJson(res, 200, await readReviewedText(files, projectId, query.get("path"), revision));
+                if (query.get("view") === "console-editor") {
+                    if (revision || !query.get("path") || query.getAll("path").length !== 1 || query.getAll("projectId").length > 1 || projectId === "") {
+                        sendJson(res, 400, { error: "Open one exact file in the Console editor." });
+                    } else sendJson(res, 200, await readEditor(files, projectId, query.get("path")));
+                } else if (revision) sendJson(res, 200, await readReviewedText(files, projectId, query.get("path"), revision));
                 else sendJson(res, 200, await files.read(query.get("path"), { strictUtf8: query.get("encoding") === "utf8-strict" }));
                 return true;
             }
 
             if (req.method === "PUT") {
                 const body = await jsonBody(req, maxBody());
-                const entry = await change(body.projectId, "save", files => files.write(body.path, body.content, body.expected_mtime_ms));
+                const reviewed = Object.hasOwn(body, "expected_edit_revision");
+                if (reviewed && (!validRevision(body.expected_edit_revision) || typeof body.path !== "string" || !body.path || body.projectId === "")) {
+                    sendJson(res, 400, { error: "Save requires the opened file revision in the exact workspace." });
+                    return true;
+                }
+                const entry = await change(body.projectId, "save", files => reviewed
+                    ? writeEditor(files, body.projectId ?? null, body.path, body.content, body.expected_edit_revision)
+                    : files.write(body.path, body.content, body.expected_mtime_ms));
                 sendJson(res, 200, { entry });
                 return true;
             }
@@ -345,7 +357,8 @@ module.exports = async function FileRoutes(shared, request) {
             error: error.message,
             ...(error.current_mtime_ms !== undefined ? { current_mtime_ms: error.current_mtime_ms } : {}),
             ...(error.exists ? { exists: true } : {}),
-            ...(error.uploadRevision ? { uploadRevision: error.uploadRevision } : {})
+            ...(error.uploadRevision ? { uploadRevision: error.uploadRevision } : {}),
+            ...(error.currentEditRevision ? { currentEditRevision: error.currentEditRevision } : {})
         });
         return true;
     }
