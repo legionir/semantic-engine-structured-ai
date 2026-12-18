@@ -57,9 +57,11 @@ class NativeArchive(unittest.TestCase):
             self.assertEqual(len(members), 12)
             self.assertTrue(members[0].isdir())
             for member in members[1:]:
-                source = self.checkout / SOURCE / Path(member.name).name
+                relative = SOURCE / Path(member.name).name
+                source = self.checkout / relative
+                git_mode = self.git('ls-tree', 'HEAD', '--', relative).stdout.split(maxsplit=1)[0]
                 self.assertTrue(member.isfile())
-                self.assertEqual(member.mode, source.stat().st_mode & 0o777)
+                self.assertEqual(member.mode, int(git_mode, 8) & 0o777)
                 self.assertEqual(archive.extractfile(member).read(), source.read_bytes())
         refused = self.build(first)
         self.assertNotEqual(refused.returncode, 0)

@@ -47,7 +47,9 @@ From a clean Linux checkout, run `python3 ci/agent-os-native-owner-pack.py /path
 
 ## Verification and open acceptance
 
-From a disposable Linux development session as an ordinary user, run:
+From a clean checkout in a disposable Linux development session as an ordinary user, run `bash ci/agent-os-native-owner-smoke.sh`. It builds and verifies the private archive in a new temporary directory, then runs the storage, PNG, GTK and GIO launcher fixtures against the extracted files. It uses `/usr/bin/python3` with the documented GTK dependencies, Xvfb with xauth, xdotool and desktop-file-validate. It uses an isolated desktop profile and leaves no archive or installed launcher behind. Add `--pdf` to require the real, isolated PDF renderer and its basic fixture checks; this is not the separate sandbox boundary probe. Optional screenshot output requires an existing empty directory.
+
+To run the individual source fixtures:
 
 ```sh
 python3 -B test/local-owner-files/storage_test.py
