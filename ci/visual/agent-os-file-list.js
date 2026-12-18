@@ -115,11 +115,19 @@ async function checkFileList(browser, base, { token, limited, id, out }) {
             await page.screenshot({ path: path.join(out, "agent-os-file-name-search-phone.png"), captureBeyondViewport: false });
             await page.setViewport({ width: 1280, height: 900 });
         }
+        const selected = path.join(wide, notListed), staged = `${selected}.fixture-new`;
+        fs.writeFileSync(staged, "Current result after search refresh", { flag: "wx" });
+        fs.renameSync(staged, selected);
         await clickEntry(notListed);
-        await page.waitForFunction(selector => document.querySelector(`${selector} pre`)?.textContent === "A disposable text file.", {}, files);
+        await page.waitForFunction(selector => document.querySelector(`${selector} .os-file-content`)?.textContent.includes("This preview is no longer current"), {}, files);
+        await clickNamed(`${files} .os-file-download button`, "Refresh folder");
+        await waitState("Filename search in this folder only.");
+        assert.deepEqual(searchRequests, Array(2).fill([id, path.basename(wide), notListed]));
+        await clickEntry(notListed);
+        await page.waitForFunction(selector => document.querySelector(`${selector} pre`)?.textContent === "Current result after search refresh", {}, files);
         await setFilter(beyondPage);
         await waitState("Showing 1 of 1 matching item.");
-        assert.equal(searchRequests.length, 1);
+        assert.equal(searchRequests.length, 2);
 
         // A folder is fetched again on reopen, using the same scope and path.
         await page.click(`${files} summary`);

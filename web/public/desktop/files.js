@@ -62,6 +62,7 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
     let current = null;
     let originalListing = null;
     let searchTerm = null;
+    let searching = false;
     let requestedFolder = ".";
     let page = 0;
     let operation = 0;
@@ -80,6 +81,7 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
     function resetPreview() {
         operation++;
         lookup?.abort();
+        searching = false;
         search.disabled = false;
         clearMedia();
         preview.hidden = true;
@@ -166,6 +168,7 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         resetPreview();
         const request = operation;
         lookup = new AbortController();
+        searching = true;
         search.disabled = true;
         navigation.hidden = true;
         entries.replaceChildren();
@@ -187,6 +190,8 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
             status.textContent = error.code === "STORAGE_FORBIDDEN" ? "Filename search requires current Console admin file access." :
                 "Could not search this folder. The results below only use the loaded listing.";
             if (moveFocus) filter.focus();
+        } finally {
+            if (request === operation) searching = false;
         }
     }
 
@@ -385,5 +390,8 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
             draw();
         }
     });
-    return { dispose() { disposed = true; resetPreview(); }, hide: () => activeMedia?.player.pause() };
+    return { dispose() { disposed = true; resetPreview(); }, hide() {
+        activeMedia?.player.pause();
+        if (searching) { resetPreview(); draw(); }
+    } };
 }

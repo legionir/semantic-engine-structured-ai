@@ -97,6 +97,21 @@ function uploadReview(query, overwrite) {
 }
 
 
+async function sendFolderSearch(res, files, projectId, folder, term) {
+    const abort = new AbortController();
+    const closed = () => { if (!res.writableFinished) abort.abort(); };
+    res.once("close", closed);
+    try {
+        if (res.destroyed) return;
+        res.setHeader("cache-control", "no-store");
+        const result = await searchFolder(files, projectId, folder, term, abort.signal);
+        if (!res.destroyed && !abort.signal.aborted) sendJson(res, 200, result);
+    } catch (error) {
+        if (!res.destroyed && !abort.signal.aborted) throw error;
+    } finally { res.off("close", closed); }
+}
+
+
 function contentDisposition(name) {
     const fallback = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
     return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
@@ -142,9 +157,8 @@ module.exports = async function FileRoutes(shared, request) {
                 }
                 const files = openConsoleProjectStorage(shared, projectId);
                 const folder = query.get("path");
-                if (search.length) res.setHeader("cache-control", "no-store");
-                sendJson(res, 200, search.length ? await searchFolder(files, projectId, folder, search[0]) :
-                    await files.list(folder || ".", { copyProject: reviewed ? projectId : "", deleteProject: deleteView ? projectId : undefined }));
+                if (search.length) await sendFolderSearch(res, files, projectId, folder, search[0]);
+                else sendJson(res, 200, await files.list(folder || ".", { copyProject: reviewed ? projectId : "", deleteProject: deleteView ? projectId : undefined }));
                 return true;
             }
 

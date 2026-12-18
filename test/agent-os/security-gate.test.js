@@ -22,11 +22,11 @@ const cases = [];
 const test = (name, run) => cases.push({ name, run });
 
 function getResponse(base) {
-    return function call(route, { token = admin, method = "GET", input, bytes, headers: extra } = {}) {
+    return function call(route, { token = admin, method = "GET", input, bytes, headers: extra, signal = AbortSignal.timeout(5000) } = {}) {
         const headers = { ...extra };
         if (token) headers.authorization = `Bearer ${token}`;
         if (input !== undefined) headers["content-type"] = "application/json";
-        return fetch(base + route, { method, headers, body: bytes ?? (input === undefined ? undefined : JSON.stringify(input)), signal: AbortSignal.timeout(5000) });
+        return fetch(base + route, { method, headers, body: bytes ?? (input === undefined ? undefined : JSON.stringify(input)), signal });
     };
 }
 
@@ -397,6 +397,41 @@ test("explicit filename search is bounded and does not follow links or search si
         assert.deepEqual([empty.entries.length, empty.truncated, yielded, closed], [0, true, 10_001, true]);
     } finally { fs.promises.opendir = opendir; }
 
+});
+
+test("closing the local HTTP search stops enumeration and releases the directory", async ({ call, roots }) => {
+    const { waitFor } = require("../helpers/wait-for");
+    const parent = path.join(roots[0], "disposable slow listing");
+    fs.mkdirSync(parent);
+    const opendir = fs.promises.opendir;
+    let signalOpened;
+    const opened = new Promise(resolve => { signalOpened = resolve; });
+    const controller = new AbortController();
+    let yielded = 0, closed = false;
+    fs.promises.opendir = async (target, ...args) => target !== parent ? opendir(target, ...args) : ({ async *[Symbol.asyncIterator]() {
+        try {
+            signalOpened();
+            for (let i = 0; i < 100; i++) {
+                // A stand-in for filesystem enumeration that yields to HTTP.
+                await new Promise(resolve => setTimeout(resolve, 5));
+                yielded++;
+                yield { name: `other-${i}` };
+            }
+        } finally { closed = true; }
+    } });
+    try {
+        const route = `/api/files?${new URLSearchParams({ view: "desktop-listed", projectId: first, path: "disposable slow listing", name_query: "absent" })}`;
+        const pending = call(route, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
+        const refused = assert.rejects(pending, { name: "AbortError" });
+        await Promise.race([opened, pending.then(() => assert.fail("Search returned before enumeration"))]);
+        controller.abort();
+        await refused;
+        await waitFor(() => closed, { label: "aborted search iterator closed", timeoutMs: 1000 });
+        assert.ok(yielded < 100, "the backend stopped iterating instead of scanning the abandoned folder");
+    } finally {
+        controller.abort();
+        fs.promises.opendir = opendir;
+    }
 });
 
 test("a tagged widget read cannot override the normal private-network refusal", async ({ call }) => {
