@@ -164,13 +164,14 @@ function assignmentFixture(t) {
     const issuerKey = createHash("sha256").update(f.cfg.publicKey.export({ type: "spki", format: "der" })).digest("hex");
     const directory = fs.mkdtempSync(path.join(f.root, "authority-"));
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-    const assignment = { directory, publicKey };
+    let clock = 67_000;
+    const assignment = { directory, publicKey, maxLifetimeMs: 10_000, now: () => clock };
     const file = path.join(directory, "installed-creator-assignments.json");
-    const payload = (sequence, bindings) => ({ schemaVersion: 1, realm: f.bindings[0].realm, catalogStamp: f.bindings[0].catalogStamp,
-        issuerKey, sequence, bindings });
+    const payload = (sequence, bindings, time = {}) => ({ schemaVersion: 2, realm: f.bindings[0].realm, catalogStamp: f.bindings[0].catalogStamp,
+        issuerKey, sequence, issuedAtMs: clock, expiresAtMs: clock + 9000, ...time, bindings });
     const envelope = (value, key = privateKey) => {
         const body = Buffer.from(JSON.stringify(value));
-        const domain = Buffer.from("agent-os-installed-creator-assignments-v1\0");
+        const domain = Buffer.from("agent-os-installed-creator-assignments-v2\0");
         const signature = sign(null, Buffer.concat([domain, body]), key);
         return Buffer.from(JSON.stringify({ payload: body.toString("base64url"), signature: signature.toString("base64url") }));
     };
@@ -180,7 +181,7 @@ function assignmentFixture(t) {
         fs.renameSync(stage, fileName);
     };
     const open = (overrides = {}) => creatorInstalledBackup({ ...f.cfg, assignment, ...overrides });
-    return { ...f, assignment, file, payload, envelope, write, open };
+    return { ...f, assignment, file, payload, envelope, write, open, setTime: value => { clock = value; } };
 }
 
 test("signed private assignments are durable while reviews are not, and revoked bindings fail closed", linux, async t => {
@@ -244,4 +245,46 @@ test("assignment authority is distinct, fixed to the expected realm, and called 
     await assert.rejects(duringRead.exportBackup(f.a, id, version, review.reviewId), code("NOT_FOUND"));
     await assert.rejects(duringRead.previewExport(f.a, id, version), code("NOT_FOUND"));
     assert.equal(fs.statSync(f.file).mode & 0o777, 0o600);
+});
+
+test("signed assignment expiry is checked at release and after re-initialization, apart from creator freshness", linux, async t => {
+    const f = assignmentFixture(t), { id, version } = app;
+    const boundary = 70_000;
+    f.write(f.envelope(f.payload(1, f.bindings, { expiresAtMs: boundary })));
+    assert.throws(() => f.open({ assignment: { ...f.assignment, maxLifetimeMs: 0 } }), TypeError);
+    let expireDuringReview = false;
+    const live = f.open({ reviewClock: () => {
+        if (expireDuringReview) f.setTime(boundary);
+        return 0;
+    } });
+    f.setTime(boundary - 1);
+    const before = await live.previewExport(f.a, id, version);
+    expireDuringReview = true;
+    await assert.rejects(live.exportBackup(f.a, id, version, before.reviewId), code("NOT_FOUND"));
+    await assert.rejects(live.previewExport(f.a, id, version), code("NOT_FOUND"));
+    await assert.rejects(f.open().previewExport(f.session(actorA), id, version), code("NOT_FOUND"));
+    f.setTime(boundary - 1);
+    await assert.rejects(live.previewExport(f.a, id, version), code("NOT_FOUND"));
+    f.setTime(boundary);
+    f.write(f.envelope(f.payload(2, f.bindings)));
+    const current = await live.previewExport(f.a, id, version);
+    await assert.rejects(live.exportBackup(f.a, id, version, before.reviewId), code("REVIEW"));
+    assert.equal(JSON.parse(await live.exportBackup(f.a, id, version, current.reviewId)).payload.definition.body, app.view.body);
+});
+
+test("invalid windows refuse and an expired observed withdrawal cannot restore prior authority", linux, async t => {
+    const f = assignmentFixture(t), { id, version } = app;
+    const original = f.envelope(f.payload(1, f.bindings));
+    const api = f.open();
+    for (const window of [{ schemaVersion: 1 }, { issuedAtMs: 67_001 }, { expiresAtMs: 67_000 }, { expiresAtMs: 77_001 }]) {
+        f.write(f.envelope(f.payload(2, f.bindings, window)));
+        await assert.rejects(api.previewExport(f.a, id, version), code("NOT_FOUND"));
+    }
+    f.write(original);
+    assert.ok((await api.previewExport(f.a, id, version)).reviewId);
+    f.write(f.envelope(f.payload(2, [], { expiresAtMs: 68_000 })));
+    f.setTime(68_000);
+    await assert.rejects(api.previewExport(f.a, id, version), code("NOT_FOUND"));
+    f.write(original);
+    await assert.rejects(api.previewExport(f.a, id, version), code("NOT_FOUND"));
 });

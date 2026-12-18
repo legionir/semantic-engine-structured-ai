@@ -7,7 +7,8 @@ const { ContractError } = require("./Contracts");
 
 const FILE = "installed-creator-assignments.json";
 const MAX_BYTES = 384 * 1024;
-const DOMAIN = Buffer.from("agent-os-installed-creator-assignments-v1\0", "utf8");
+const MAX_FIXTURE_LIFETIME = 24 * 60 * 60 * 1000;
+const DOMAIN = Buffer.from("agent-os-installed-creator-assignments-v2\0", "utf8");
 const hex = /^[a-f0-9]{64}$/;
 const segment = /^[A-Za-z0-9_-]+(?![\s\S])/;
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -61,14 +62,15 @@ function encoded(value, size) {
 
 // Unmounted reader only. Trusted fixture composition supplies a separately
 // pinned assignment authority; this file does not enroll subjects or sign.
-function creatorAssignmentSnapshot({ directory, publicKey }, { catalogDirectory, creatorKey, realm, catalogStamp, checkBindings }) {
+function creatorAssignmentSnapshot({ directory, publicKey, maxLifetimeMs, now = Date.now }, { catalogDirectory, creatorKey, realm, catalogStamp, checkBindings }) {
     if (process.platform !== "linux" || typeof directory !== "string" || !path.isAbsolute(directory) || path.resolve(directory) !== directory ||
         directory === catalogDirectory || directory.startsWith(catalogDirectory + path.sep) || catalogDirectory.startsWith(directory + path.sep) ||
-        !publicEd25519(publicKey) || !publicEd25519(creatorKey) || fingerprint(publicKey) === fingerprint(creatorKey)) {
-        throw new TypeError("Use a distinct private assignment directory and Ed25519 assignment key.");
+        !publicEd25519(publicKey) || !publicEd25519(creatorKey) || fingerprint(publicKey) === fingerprint(creatorKey) ||
+        typeof now !== "function" || !Number.isSafeInteger(maxLifetimeMs) || maxLifetimeMs < 1 || maxLifetimeMs > MAX_FIXTURE_LIFETIME) {
+        throw new TypeError("Use a distinct private assignment directory, Ed25519 assignment key and bounded fixture lifetime.");
     }
     const root = directoryStamp(directory), issuerKey = fingerprint(creatorKey);
-    let maxSequence = 0, accepted = null;
+    let maxSequence = 0, latestTime = 0, accepted = null;
     return () => {
         try {
             const { raw, identity } = bytesAt(directory, root);
@@ -78,14 +80,24 @@ function creatorAssignmentSnapshot({ directory, publicKey }, { catalogDirectory,
             const sig = encoded(envelope.signature, 64);
             if (sig.length !== 64 || !verify(null, Buffer.concat([DOMAIN, bytes]), publicKey, sig)) throw unusable();
             const payload = decode(bytes);
-            if (!exact(payload, ["schemaVersion", "realm", "catalogStamp", "issuerKey", "sequence", "bindings"]) || payload.schemaVersion !== 1 ||
-                payload.realm !== realm || payload.catalogStamp !== catalogStamp || typeof payload.issuerKey !== "string" || !hex.test(payload.issuerKey) ||
-                payload.issuerKey !== issuerKey || !Number.isSafeInteger(payload.sequence) || payload.sequence < 1 || payload.sequence < maxSequence) throw unusable();
+            const current = now();
+            if (!Number.isSafeInteger(current) || current < latestTime) throw unusable();
+            latestTime = current;
+            if (!exact(payload, ["schemaVersion", "realm", "catalogStamp", "issuerKey", "sequence", "issuedAtMs", "expiresAtMs", "bindings"]) ||
+                payload.schemaVersion !== 2 || payload.realm !== realm || payload.catalogStamp !== catalogStamp ||
+                typeof payload.issuerKey !== "string" || !hex.test(payload.issuerKey) || payload.issuerKey !== issuerKey ||
+                !Number.isSafeInteger(payload.sequence) || payload.sequence < 1 || payload.sequence < maxSequence ||
+                !Number.isSafeInteger(payload.issuedAtMs) || payload.issuedAtMs < 0 || payload.issuedAtMs > current ||
+                !Number.isSafeInteger(payload.expiresAtMs) || payload.expiresAtMs <= payload.issuedAtMs ||
+                payload.expiresAtMs - payload.issuedAtMs > maxLifetimeMs) throw unusable();
             const contentSha = hash(raw);
             if (payload.sequence === maxSequence && contentSha !== accepted) throw unusable();
             const bindings = checkBindings(payload.bindings);
             maxSequence = payload.sequence;
             accepted = contentSha;
+            // An expired higher snapshot may already have withdrawn older
+            // authority. Observe its sequence before refusing stale access.
+            if (current >= payload.expiresAtMs) throw unusable();
             return { bindings, revision: hash(JSON.stringify([root, identity, contentSha])) };
         } catch (error) {
             if (error instanceof ContractError || error instanceof TypeError || error instanceof SyntaxError || error.syscall) throw unusable();
