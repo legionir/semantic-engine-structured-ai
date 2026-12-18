@@ -83,8 +83,8 @@ test("the byte reader checks a declared limit and cancels an oversized real stre
     const storage = OS.storage.project(target);
     await assert.rejects(storage.readBytes(file, 4 * 1024 * 1024 + 1), { code: "STORAGE_INVALID_SCOPE" });
     assert.equal(requests.length, 0);
-    await assert.rejects(storage.readBytes(file, 3), { code: "STORAGE_UNAVAILABLE" });
-    await assert.rejects(storage.readBytes(file, 3), { code: "STORAGE_UNAVAILABLE" });
+    await assert.rejects(storage.readBytes(file, 3), { code: "STORAGE_TOO_LARGE" });
+    await assert.rejects(storage.readBytes(file, 3), { code: "STORAGE_TOO_LARGE" });
     assert.equal(canceled, 2);
 });
 

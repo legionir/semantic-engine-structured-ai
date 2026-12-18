@@ -48,6 +48,10 @@ The built-in **Terminal** opens in a Desktop window. Choose a project and select
 
 A project's **Tasks and tracked Console jobs** panel lists up to 20 of its latest jobs in the existing Console job tracker. It shows the job ID and status under the same project read permission as the Console. It does not show job prompts, errors, run IDs or other projects' jobs, and it does not create, restart or cancel work. These are not the separate local validation Worker jobs.
 
+### Project documentation
+
+Open **Documentation** in a Project Workspace, then choose **Preview document** for `README.md`, `docs/README.md`, `CONTRIBUTING.md`, or `CHANGELOG.md`. Nothing is read on workspace launch or when expanding the panel. Each preview reads the exact chosen file from that project's existing Console Files API and needs enabled admin file access. It shows plain UTF-8 text up to 128 KiB. It does not render Markdown links or embedded HTML, run anything, or look in another project. If the file is missing, unsupported or too large, the pane explains why; use **Files preview** to browse other paths. A readable document can be opened in a separate Console editor tab for that exact project and file, starting in View mode. The pane itself does not edit, and it clears its preview when closed or the workspace is hidden.
+
 ### Media preview
 
 In a project's **Files preview**, a readable text file offers **Open this file in the Console editor**, in a separate tab. The existing editor opens that exact project and path in View mode. Use Edit and Save in the Console; the Desktop preview makes no write. Existing access, binary/size checks, unsaved-edit protection, and change-on-disk prompts still apply. The editor accepts UTF-8 and preserves an existing UTF-8 byte-order mark and uniform LF, CRLF or CR line endings. Files with mixed line endings can be viewed or downloaded, but editing is disabled to avoid a silent conversion. If bytes cannot be decoded as UTF-8, download the original and use an editor that supports its encoding. A failed save keeps your draft. When the file changed on disk, cancel the overwrite to keep both versions, or explicitly choose Overwrite.

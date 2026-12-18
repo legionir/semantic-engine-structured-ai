@@ -1,5 +1,6 @@
 import { apiFetch } from "../app/auth-transport.js";
 import { projectFiles } from "./files.js";
+import { projectDocs } from "./project-docs.js";
 import { projectDirectory } from "./project-directory.js";
 import { projectMemory } from "./project-memory.js";
 import { projectSettings } from "./project-settings.js";
@@ -121,6 +122,7 @@ export function projectPane(pane, app, pinActivity) {
     handoff(overview, "Open overview in Console", dashboard());
 
     const files = projectFiles(workspace, id);
+    const docs = projectDocs(workspace, id);
     projectDirectory(workspace, id, dashboard, signal);
     const git = section(workspace, "git", "Git");
     add(git, "p", app.branch ? `Branch at launch: ${app.branch}` : "No branch is available in this view.");
@@ -137,5 +139,5 @@ export function projectPane(pane, app, pinActivity) {
     add(settings, "p", "The Console applies your existing project permissions to settings.");
     handoff(settings, "Open project settings in Console", dashboard("settings"));
     projectSettings(settings, id, signal);
-    return { hide: files.hide, dispose: () => { controller.abort(); files.dispose(); } };
+    return { hide() { files.hide(); docs.hide(); }, dispose() { controller.abort(); files.dispose(); docs.dispose(); } };
 }

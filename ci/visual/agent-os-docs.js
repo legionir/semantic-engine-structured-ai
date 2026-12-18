@@ -1,0 +1,158 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { bootApp, findBrowser, launch, loadModule } = require("./harness");
+const { waitFor } = require("../../test/helpers/wait-for");
+
+const admin = "agent-os-docs-fixture-admin-long";
+const scoped = "agent-os-docs-fixture-scoped-long";
+const projects = ["prj-docs-alpha", "prj-docs-bravo"];
+const titles = ["Alpha docs", "Bravo docs"];
+const readme = "# Alpha project documentation\n\nStart here for the synthetic project.\n\n- Read the setup overview.\n- Check ordinary Unicode: résumé, 東京.\n\n<em>Printed as text, not rendered.</em>\n";
+const guides = "# Alpha docs folder guide\n\nOnly the selected project can provide this note.\n";
+const other = "# Bravo project documentation\n\nA different file under the same name.\n";
+const panel = ".os-window.is-active .os-project-docs";
+
+async function seed(base, root) {
+    for (const [i, id] of projects.entries()) {
+        const answer = await fetch(`${base}/api/projects`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${admin}` },
+            body: JSON.stringify({ id, name: titles[i], folder: `fixture-${i}`, createIfMissing: true, autoStart: false }) });
+        const response = await answer.json();
+        assert.equal(answer.status, 201);
+        const directory = path.join(root, `fixture-${i}`, "files");
+        assert.equal(response.project.rootPath, directory);
+        fs.writeFileSync(path.join(directory, "README.md"), i === 0 ? readme : other);
+        if (i === 0) {
+            fs.mkdirSync(path.join(directory, "docs"));
+            fs.writeFileSync(path.join(directory, "docs", "README.md"), guides);
+            fs.writeFileSync(path.join(directory, "CONTRIBUTING.md"), Buffer.alloc(128 * 1024 + 1, 65));
+            fs.writeFileSync(path.join(directory, "CHANGELOG.md"), Buffer.from([0x41, 0xfe, 0x42]));
+        } else fs.writeFileSync(path.join(directory, "CHANGELOG.md"), "");
+    }
+}
+
+async function launchProject(page, title) {
+    const trigger = await page.waitForFunction(name => [...document.querySelectorAll("#os-projects .os-project-open")].find(node => node.textContent === name), {}, title);
+    await trigger.asElement().click();
+    await page.waitForFunction(name => document.querySelector(".os-window.is-active h2")?.textContent === name, {}, title);
+}
+
+async function show(page, doc, expectation) {
+    if (doc) await page.select(`${panel} select`, doc);
+    await page.click(`${panel} button`);
+    await page.waitForFunction((selector, phrase) => document.querySelector(`${selector} [role=status]`)?.textContent.includes(phrase), {}, panel, expectation);
+}
+
+async function preview(page, text) {
+    assert.equal(await page.$eval(`${panel} pre`, node => node.textContent), text);
+    assert.equal(await page.$(`${panel} pre em`), null, "document markup must remain inert plain text");
+}
+
+async function screenshot(page, output, suffix) {
+    if (!output) return;
+    await page.$eval(panel, element => element.scrollIntoView({ block: "nearest" }));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.screenshot({ path: path.join(output, `agent-os-project-docs-${suffix}.png`) });
+}
+
+async function main([out]) {
+    const puppeteer = loadModule(["puppeteer-core"]), executable = findBrowser();
+    assert.ok(puppeteer && executable, "The docs fixture requires optional puppeteer-core and local Chrome.");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-docs-fixture-"));
+    const registry = path.join(root, "projects");
+    Object.assign(process.env, { PROJECTS_ROOT: registry, STRUCTURED_AI_ROOT: path.join(root, "core"),
+        STRUCTURED_AI_TRUST_FILE: path.join(root, "trusted-workspaces.json"), CONSOLE_FILE_MANAGER_ENABLED: "true",
+        AGENT_CONSOLE_TOKENS: JSON.stringify({ [scoped]: { allowedProjects: [projects[0]], permissions: ["project:read"] } }) });
+    let app, browser;
+    try {
+        app = await bootApp(admin);
+        await seed(app.base, registry);
+        browser = await launch(puppeteer, executable);
+        for (const [size, token] of [["wide", admin], ["narrow", admin], ["scoped", scoped]]) {
+            const context = await browser.createBrowserContext();
+            try {
+                const page = await context.newPage();
+                await page.setViewport({ width: size === "narrow" ? 390 : 1280, height: size === "narrow" ? 940 : 840, isMobile: size === "narrow", deviceScaleFactor: 1 });
+                const requests = [], writes = [], errors = [];
+                page.on("pageerror", error => errors.push(error.message));
+                let delayGuide = false, held;
+                await page.setRequestInterception(true);
+                page.on("request", req => {
+                    const url = new URL(req.url());
+                    if (url.pathname.startsWith("/api/files") && req.method() !== "GET") writes.push(req.method());
+                    if (url.pathname === "/api/files/download") {
+                        const item = { method: req.method(), projectId: url.searchParams.get("projectId"), path: url.searchParams.get("path") };
+                        requests.push(item);
+                        if (delayGuide && item.path === "docs/README.md") { held = req; return; }
+                    }
+                    req.continue().catch(error => { if (!/already handled|Target closed|Invalid InterceptionId|Session closed/i.test(error.message)) errors.push(error.message); });
+                });
+                await page.goto(`${app.base}/desktop.html?token=${token}`, { waitUntil: "load" });
+                await launchProject(page, titles[0]);
+                if (size === "wide") await page.click('[aria-label="Maximize Alpha docs"]');
+                await page.click(`${panel} summary`);
+                assert.deepEqual(requests, [], "opening the panel does not fetch a document");
+                if (size === "scoped") {
+                    await show(page, null, "requires Console admin");
+                    assert.equal(await page.$(`${panel} pre`), null);
+                    assert.equal(await page.$(`${panel} a`), null);
+                    assert.deepEqual(requests, [{ method: "GET", projectId: projects[0], path: "README.md" }]);
+                } else {
+                    await show(page, null, "Read-only text");
+                    await preview(page, readme);
+                    assert.deepEqual(requests, [{ method: "GET", projectId: projects[0], path: "README.md" }]);
+                    const link = await page.$eval(`${panel} a`, node => node.getAttribute("href"));
+                    assert.deepEqual(Object.fromEntries(new URL(link, app.base).searchParams), { project: projects[0], open: "project-text", file: "README.md" });
+                    await screenshot(page, out, size);
+                    if (size === "wide") {
+                        const editor = await context.newPage();
+                        try {
+                            await editor.goto(app.base + link, { waitUntil: "load" });
+                            await editor.waitForSelector(".file-editor-modal .files-editor-path");
+                            assert.equal(await editor.$eval(".file-editor-modal .files-editor-path", node => node.textContent), "README.md");
+                            assert.equal(await editor.$(".file-editor-modal textarea"), null);
+                            assert.equal(new URL(editor.url()).searchParams.get("project"), projects[0]);
+                        } finally { await editor.close(); }
+                        delayGuide = true;
+                        await page.select(`${panel} select`, "docs/README.md");
+                        await page.click(`${panel} button`);
+                        await waitFor(() => Boolean(held), { label: "held exact nested documentation request" });
+                        await show(page, "CONTRIBUTING.md", "128 KiB preview limit");
+                        delayGuide = false;
+                        await held.continue().catch(() => {}); // The superseded browser request may already be canceled.
+                        assert.equal(await page.$(`${panel} pre`), null);
+                        await show(page, "CHANGELOG.md", "not supported UTF-8 text");
+                        await show(page, "docs/README.md", "Read-only text");
+                        await preview(page, guides);
+                        await page.click('[aria-label="Minimize Alpha docs"]');
+                        assert.equal(await page.$(".os-project-docs pre"), null, "minimizing drops the document text");
+                        await launchProject(page, titles[1]);
+                        await page.click(`${panel} summary`);
+                        await show(page, "README.md", "Read-only text");
+                        await preview(page, other);
+                        await show(page, "docs/README.md", "not available in this project");
+                        assert.equal(await page.$(`${panel} pre`), null);
+                        await show(page, "CHANGELOG.md", "is empty");
+                        assert.deepEqual(requests.map(({ projectId, path: file }) => [projectId, file]), [
+                            [projects[0], "README.md"], [projects[0], "docs/README.md"], [projects[0], "CONTRIBUTING.md"],
+                            [projects[0], "CHANGELOG.md"], [projects[0], "docs/README.md"], [projects[1], "README.md"],
+                            [projects[1], "docs/README.md"], [projects[1], "CHANGELOG.md"]
+                        ]);
+                    }
+                }
+                assert.deepEqual(writes, []);
+                assert.deepEqual(errors, []);
+            } finally { await context.close(); }
+        }
+        console.log("PASS: real Chrome project documentation stays on demand and exact; admin gates, limits, stale read, two projects and editor handoff verified.");
+    } finally {
+        if (browser) await browser.close();
+        if (app) await app.close();
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+}
+
+main(process.argv.slice(2)).catch(error => { console.error(error.stack); process.exitCode = 1; });

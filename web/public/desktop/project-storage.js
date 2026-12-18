@@ -3,6 +3,7 @@ import { apiFetch } from "../app/auth-transport.js";
 const maxDownload = 4 * 1024 * 1024;
 const unavailable = () => failure("STORAGE_UNAVAILABLE");
 const badScope = () => failure("STORAGE_INVALID_SCOPE");
+const tooLarge = () => failure("STORAGE_TOO_LARGE");
 
 function failure(code) {
     return Object.assign(new Error(code), { code });
@@ -49,10 +50,13 @@ async function json(response) {
 async function readBounded(response, limit) {
     if (!response.body) throw unavailable();
     const length = response.headers.get("content-length");
-    if (response.headers.get("content-type") !== "application/octet-stream" ||
-        (length !== null && (!/^\d+$/.test(length) || Number(length) > limit))) {
+    if (response.headers.get("content-type") !== "application/octet-stream" || (length !== null && !/^\d+$/.test(length))) {
         await response.body.cancel();
         throw unavailable();
+    }
+    if (length !== null && Number(length) > limit) {
+        await response.body.cancel();
+        throw tooLarge();
     }
     const reader = response.body.getReader();
     // A listing size is a hint. Count the actual stream, even without Content-Length.
@@ -67,7 +71,7 @@ async function readBounded(response, limit) {
             }
             if (count + value.length > limit) {
                 await reader.cancel();
-                throw unavailable();
+                throw tooLarge();
             }
             output.set(value, count);
             count += value.length;
@@ -94,6 +98,7 @@ export function projectStorage(projectId) {
         if (response.ok) return response;
         if (response.status === 401 || response.status === 403) throw failure("STORAGE_FORBIDDEN");
         if (response.status === 404) throw failure("STORAGE_NOT_FOUND");
+        if (endpoint === "/download" && response.status === 413) throw tooLarge();
         throw unavailable();
     }
     return Object.freeze({
