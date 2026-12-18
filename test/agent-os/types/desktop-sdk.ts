@@ -30,6 +30,13 @@ export async function reviewedProjectCopy(signal: AbortSignal): Promise<Uint8Arr
     return storage.readBytes(entry.path, 4 * 1024 * 1024, signal, entry.revision, preview.textSha256);
 }
 
+export async function boundMediaCopy(signal: AbortSignal, path: string, revision: string): Promise<Uint8Array> {
+    const storage = OS.storage.project("prj-fixture");
+    const limit = 1024 * 1024;
+    const { previewSha256 } = await storage.previewBytes(path, limit, signal, revision);
+    return storage.readBytes(path, limit, signal, revision, previewSha256);
+}
+
 // @ts-expect-error A project must be selected explicitly.
 void OS.storage.project();
 // @ts-expect-error This client has no file mutation method.

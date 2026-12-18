@@ -1,4 +1,4 @@
-import { fileBytes } from "./file-bytes.js";
+import { filePreviewBytes } from "./file-bytes.js";
 
 export const IMAGE_LIMIT = 1024 * 1024;
 const MAX_PIXELS = 4 * 1024 * 1024;
@@ -75,10 +75,10 @@ function webpInfo(bytes) {
 }
 
 export async function imagePreview(projectId, row, signal) {
-    const bytes = await fileBytes(projectId, row.path, IMAGE_LIMIT, signal, row.revision);
+    const { bytes, previewSha256 } = await filePreviewBytes(projectId, row, IMAGE_LIMIT, signal);
     const info = /\.webp$/i.test(row.name) ? webpInfo(bytes) : /\.png$/i.test(row.name) ? pngInfo(bytes) : jpegInfo(bytes);
     if (!info) return null;
     let binary = "";
     for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    return { ...info, src: `data:${info.mime};base64,${btoa(binary)}` };
+    return { ...info, previewSha256, src: `data:${info.mime};base64,${btoa(binary)}` };
 }

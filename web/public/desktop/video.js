@@ -1,4 +1,4 @@
-import { fileBytes } from "./file-bytes.js";
+import { filePreviewBytes } from "./file-bytes.js";
 
 export const VIDEO_LIMIT = 4 * 1024 * 1024;
 const WIDTH = 1280, HEIGHT = 720;
@@ -68,7 +68,7 @@ export function webmInfo(bytes) {
 }
 
 export async function videoPreview(projectId, row, signal) {
-    const bytes = await fileBytes(projectId, row.path, VIDEO_LIMIT, signal, row.revision);
+    const { bytes, previewSha256 } = await filePreviewBytes(projectId, row, VIDEO_LIMIT, signal);
     const info = webmInfo(bytes);
-    return info && { ...info, blob: new Blob([bytes], { type: "video/webm" }) };
+    return info && { ...info, previewSha256, blob: new Blob([bytes], { type: "video/webm" }) };
 }

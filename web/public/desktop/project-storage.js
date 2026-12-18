@@ -86,22 +86,23 @@ async function readBounded(response, limit) {
 // Console File API; binding a project here creates no server-side grant.
 export function projectStorage(projectId) {
     if (typeof projectId !== "string" || !projectId.length || projectId.length > 200 || projectId.includes("\0")) throw badScope();
-    async function get(endpoint, path, cancel, revision, textSha256) {
+    async function get(endpoint, path, cancel, revision, previewSha256, mediaPreview = false) {
         if (!relative(path, !endpoint)) throw badScope();
         const query = new URLSearchParams({ projectId, path });
         if (!endpoint) query.set("view", "desktop-listed");
+        if (mediaPreview) query.set("view", "desktop-preview");
         if (endpoint === "/content") query.set("encoding", "utf8-strict");
         if (revision !== undefined) {
             if (!validRevision(revision)) throw badScope();
             query.set("expected_revision", revision);
         }
-        if (textSha256 !== undefined && (!revision || !validRevision(textSha256))) throw badScope();
+        if (previewSha256 !== undefined && (!revision || !validRevision(previewSha256))) throw badScope();
         const timeout = AbortSignal.timeout(8000);
         let response;
         try {
             response = await apiFetch(`/api/files${endpoint}?${query}`, {
                 cache: "no-store", credentials: "same-origin", redirect: "error",
-                ...(textSha256 === undefined ? {} : { headers: { "x-agent-os-text-sha256": textSha256 } }),
+                ...(previewSha256 === undefined ? {} : { headers: { "x-agent-os-preview-sha256": previewSha256 } }),
                 signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout
             });
         } catch { throw unavailable(); }
@@ -115,9 +116,19 @@ export function projectStorage(projectId) {
     return Object.freeze({
         async list(path = ".", signal) { return listing(await json(await get("", path, signal)), path); },
         async previewText(path, signal, revision) { return textPreview(await json(await get("/content", path, signal, revision)), path, revision !== undefined); },
-        async readBytes(path, limit, signal, revision, textSha256) {
+        async readBytes(path, limit, signal, revision, previewSha256) {
             if (!Number.isSafeInteger(limit) || limit < 0 || limit > maxDownload) throw badScope();
-            return readBounded(await get("/download", path, signal, revision, textSha256), limit);
+            return readBounded(await get("/download", path, signal, revision, previewSha256), limit);
+        },
+        async previewBytes(path, limit, signal, revision) {
+            if (!Number.isSafeInteger(limit) || limit < 0 || limit > maxDownload || !validRevision(revision)) throw badScope();
+            const response = await get("/download", path, signal, revision, undefined, true);
+            const previewSha256 = response.headers.get("x-agent-os-preview-sha256");
+            if (!validRevision(previewSha256)) {
+                await response.body?.cancel();
+                throw unavailable();
+            }
+            return { bytes: await readBounded(response, limit), previewSha256 };
         }
     });
 }

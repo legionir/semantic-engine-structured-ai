@@ -61,4 +61,4 @@ function requirePreviewBytes(data, expected) {
     if (expected !== undefined && sha256(data) !== expected) throw changed();
 }
 
-module.exports = { validRevision, listedFileRevision, readReviewedCopy, readReviewedText, requirePreviewBytes };
+module.exports = { sha256, validRevision, listedFileRevision, readReviewedCopy, readReviewedText, requirePreviewBytes };

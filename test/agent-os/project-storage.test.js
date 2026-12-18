@@ -41,7 +41,7 @@ test("the trusted shell binds reads to one explicit project and only projects re
     assert.equal(requests.length, 0);
     const storage = OS.storage.project(target);
     assert(Object.isFrozen(storage));
-    assert.deepEqual(Object.keys(storage), ["list", "previewText", "readBytes"]);
+    assert.deepEqual(Object.keys(storage), ["list", "previewText", "readBytes", "previewBytes"]);
     assert.deepEqual(await storage.list(folder), { path: folder, parent: expectedParent, truncated: true, entries: [{ ...entry, revision }] });
     assert.deepEqual(await storage.previewText(file, undefined, revision), { path: file, content: "Fixture", binary: false,
         too_large: false, unsupported_encoding: false, textSha256 });
@@ -51,7 +51,7 @@ test("the trusted shell binds reads to one explicit project and only projects re
         ["/api/files/content", { projectId: target, path: file, encoding: "utf8-strict", expected_revision: revision }],
         ["/api/files/download", { projectId: target, path: file, expected_revision: revision }]
     ]);
-    assert.deepEqual(requests[2].options.headers, { "x-agent-os-text-sha256": textSha256 });
+    assert.deepEqual(requests[2].options.headers, { "x-agent-os-preview-sha256": textSha256 });
     assert(requests.every(({ options }) => options.credentials === "same-origin" && options.redirect === "error" && options.cache === "no-store"));
 });
 
@@ -113,4 +113,20 @@ test("a reviewed copy refuses stale revisions and never retries without its proj
     await assert.rejects(storage.readBytes(file, 8, undefined, "no revision"), { code: "STORAGE_INVALID_SCOPE" });
     await assert.rejects(storage.readBytes(file, 8, undefined, revision), { code: "STORAGE_CHANGED" });
     assert.deepEqual(requests.map(item => pathnameAndParams(item.url)), [["/api/files/download", { projectId: target, path: file, expected_revision: revision }]]);
+});
+
+
+test("media preview carries the exact authorized response digest and requires one valid listed revision", async t => {
+    const { OS } = await sdk;
+    const bytes = Uint8Array.from([0, 1, 2]);
+    const type = { "content-type": "application/octet-stream" };
+    const requests = intercept(t, [new Response(bytes, { headers: type }),
+        new Response(bytes, { headers: { ...type, "x-agent-os-preview-sha256": textSha256 } })]);
+    const storage = OS.storage.project(target);
+    await assert.rejects(storage.previewBytes(file, 3), { code: "STORAGE_INVALID_SCOPE" });
+    await assert.rejects(storage.previewBytes(file, 3, undefined, revision), { code: "STORAGE_UNAVAILABLE" });
+    assert.deepEqual(await storage.previewBytes(file, 3, undefined, revision), { bytes, previewSha256: textSha256 });
+    assert.deepEqual(requests.map(item => pathnameAndParams(item.url)), Array(2).fill([
+        "/api/files/download", { projectId: target, path: file, view: "desktop-preview", expected_revision: revision }
+    ]));
 });

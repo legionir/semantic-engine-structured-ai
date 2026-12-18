@@ -39,7 +39,8 @@ export type ProjectStorage = Readonly<{
     previewText(path: string, signal?: AbortSignal, revision?: string): Promise<Readonly<{
         path: string; binary: boolean; too_large: boolean; unsupported_encoding: boolean; content: string | null; textSha256?: string;
     }>>;
-    readBytes(path: string, limit: number, signal?: AbortSignal, revision?: string, textSha256?: string): Promise<Uint8Array>;
+    readBytes(path: string, limit: number, signal?: AbortSignal, revision?: string, previewSha256?: string): Promise<Uint8Array>;
+    previewBytes(path: string, limit: number, signal: AbortSignal | undefined, revision: string): Promise<Readonly<{ bytes: Uint8Array; previewSha256: string }>>;
 }>;
 
 export type PreviewOs = Readonly<{

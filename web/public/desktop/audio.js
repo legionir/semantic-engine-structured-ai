@@ -1,4 +1,4 @@
-import { fileBytes } from "./file-bytes.js";
+import { filePreviewBytes } from "./file-bytes.js";
 
 export const AUDIO_LIMIT = 2 * 1024 * 1024;
 
@@ -21,7 +21,7 @@ export function pcmWav(bytes) {
 }
 
 export async function audioPreview(projectId, row, signal) {
-    const bytes = await fileBytes(projectId, row.path, AUDIO_LIMIT, signal, row.revision);
+    const { bytes, previewSha256 } = await filePreviewBytes(projectId, row, AUDIO_LIMIT, signal);
     const info = pcmWav(bytes);
-    return info && { ...info, blob: new Blob([bytes], { type: "audio/wav" }) };
+    return info && { ...info, previewSha256, blob: new Blob([bytes], { type: "audio/wav" }) };
 }

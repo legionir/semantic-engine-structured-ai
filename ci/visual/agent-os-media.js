@@ -2,6 +2,7 @@
 
 const assert = require("assert/strict");
 const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 const path = require("path");
 
 function wavFixture(seconds) {
@@ -50,9 +51,18 @@ async function checkAudio({ page, files, clickFile, fileImage, isLogbook, reopen
         return audio?.paused && !audio.seeking && audio.currentTime === 1.25;
     }, {}, player);
     assert.deepEqual(downloadRequests, ["preview-fixture/unavailable.wav", "preview-fixture/preview.wav"]);
+    const prepare = `${files} .os-file-download button:not([hidden])`;
+    const preparedRequest = page.waitForRequest(request => new URL(request.url()).pathname === "/api/files/download" && Boolean(request.headers()["x-agent-os-preview-sha256"]));
+    await page.locator(prepare).click();
+    const prepared = await preparedRequest;
+    const expected = createHash("sha256").update(wavFixture(isLogbook ? 3 : 4)).digest("hex");
+    assert.equal(prepared.headers()["x-agent-os-preview-sha256"], expected);
+    await page.waitForFunction(sel => document.querySelector(`${sel} .os-download-note`)?.textContent.includes("Matches the audio preview file"), {}, files);
     page.off("request", capture);
     if (fileImage && isLogbook) {
         await page.click('[aria-label="Maximize Logbook"]');
+        await page.$eval(`${files} .os-file-download`, node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+        await page.screenshot({ path: path.join(path.dirname(fileImage), "agent-os-audio-reviewed-copy.png"), captureBeyondViewport: false });
         await page.$eval(player, node => node.scrollIntoView({ block: "center" }));
         await page.screenshot({ path: path.join(path.dirname(fileImage), "agent-os-audio.png"), fullPage: true });
         await page.click('[aria-label="Restore Logbook"]');

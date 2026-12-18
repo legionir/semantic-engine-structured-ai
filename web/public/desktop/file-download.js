@@ -38,11 +38,12 @@ export function fileDownload(parent, projectId, row, signal, refreshFolder, pend
     save.textContent = "Save file copy";
     save.hidden = true;
     parent.append(prepare, save, note);
-    let busy = false, stale = false, copyUrl, previewSha256;
+    let busy = false, stale = false, copyUrl, previewSha256, previewKind;
     if (pending) prepare.setAttribute("aria-disabled", "true");
-    function finishTextPreview(checksum) {
+    function finishPreview(checksum, kind) {
         if (stale || signal.aborted) return;
         previewSha256 = checksum;
+        previewKind = kind;
         pending = false;
         prepare.removeAttribute("aria-disabled");
     }
@@ -78,7 +79,7 @@ export function fileDownload(parent, projectId, row, signal, refreshFolder, pend
             save.hidden = false;
             if (document.activeElement === prepare) save.focus();
             prepare.hidden = true;
-            note.textContent = `File copy ready: ${row.name}. ${previewSha256 ? "Matches the text preview. " : ""}Select Save file copy to download it.`;
+            note.textContent = `File copy ready: ${row.name}. ${previewSha256 ? `Matches the ${previewKind} preview file. ` : ""}Select Save file copy to download it.`;
         } catch (error) {
             if (stale || signal.aborted) return;
             if (isListedFileStale(error)) { markStale(); return; }
@@ -87,5 +88,5 @@ export function fileDownload(parent, projectId, row, signal, refreshFolder, pend
             busy = false;
         }
     };
-    return { markStale, finishTextPreview };
+    return { markStale, finishPreview };
 }

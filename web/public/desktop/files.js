@@ -160,7 +160,10 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         preview.hidden = false;
         if (previewName) previewName.textContent = row.name;
         const textEligible = /\.(txt|md|json|csv|log)$/i.test(row.name) && Number.isSafeInteger(row.size) && row.size <= 256 * 1024;
-        const copy = fileDownload(downloads, projectId, row, lookup.signal, () => folder(requestedFolder, true), textEligible);
+        const avType = /\.wav$/i.test(row.name) ? audioType : /\.webm$/i.test(row.name) ? videoType : null;
+        const imageType = /\.(png|jpe?g|webp)$/i.test(row.name);
+        const mediaEligible = (avType || imageType) && Number.isSafeInteger(row.size) && row.size >= 1 && row.size <= (avType?.limit ?? IMAGE_LIMIT);
+        const copy = fileDownload(downloads, projectId, row, lookup.signal, () => folder(requestedFolder, true), textEligible || mediaEligible);
         if (!row.revision) {
             body.textContent = "Preview unavailable until this folder is refreshed.";
             showPreview();
@@ -171,26 +174,25 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
             if (isListedFileStale(error)) {
                 copy?.markStale();
                 body.textContent = "This preview is no longer current.";
-            } else body.textContent = message;
+            } else { body.textContent = message; copy?.finishPreview(); }
             showPreview();
         }
-        const avType = /\.wav$/i.test(row.name) ? audioType : /\.webm$/i.test(row.name) ? videoType : null;
         if (avType) {
-            if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > avType.limit) {
+            if (!mediaEligible) {
                 body.textContent = `${avType.name} preview accepts supported ${avType.label} files up to ${avType.limit / 1024 ** 2} MiB.`;
                 showPreview();
                 return;
             }
-            await media(row, request, lookup.signal, avType, previewFailed);
+            await media(row, request, lookup.signal, avType, previewFailed, copy?.finishPreview);
             return;
         }
-        if (/\.(png|jpe?g|webp)$/i.test(row.name)) {
-            if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > IMAGE_LIMIT) {
+        if (imageType) {
+            if (!mediaEligible) {
                 body.textContent = "This view accepts images between 1 byte and 1 MiB.";
                 showPreview();
                 return;
             }
-            await picture(row, request, lookup.signal, previewFailed);
+            await picture(row, request, lookup.signal, previewFailed, copy?.finishPreview);
             return;
         }
         if (!textEligible) {
@@ -213,20 +215,20 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
                 editor.target = "_blank";
                 editor.rel = "noopener";
             }
-            copy?.finishTextPreview(data.textSha256);
+            copy?.finishPreview(data.textSha256, "text");
             showPreview();
         } catch (error) {
             previewFailed(error, error.code === "STORAGE_TOO_LARGE" ? "Text preview exceeds this Console's file size limit or 256 KiB." : "Text preview unavailable.");
-            copy?.finishTextPreview();
         }
     }
 
-    async function picture(row, request, signal, previewFailed) {
+    async function picture(row, request, signal, previewFailed, finishPreview) {
         body.textContent = "Loading image preview…";
         try {
             const data = await imagePreview(projectId, row, signal);
             if (request !== operation) return;
             if (!data) throw new Error("Unsupported image");
+            finishPreview?.(data.previewSha256, "image");
             body.replaceChildren();
             const label = create(body, "p", `${row.name} · ${data.width} × ${data.height}`);
             label.className = "os-image-info";
@@ -256,12 +258,13 @@ export function projectFiles(parent, projectId, { standalone = false } = {}) {
         }
     }
 
-    async function media(row, request, signal, format, previewFailed) {
+    async function media(row, request, signal, format, previewFailed, finishPreview) {
         body.textContent = `Loading ${format.tag} preview…`;
         try {
             const data = await format.fetch(projectId, row, signal);
             if (request !== operation) return;
             if (!data) throw new Error("Unsupported media");
+            finishPreview?.(data.previewSha256, format.tag);
             body.replaceChildren();
             const label = create(body, "p", `${row.name} · ${format.label}`);
             if (format.tag === "audio") label.textContent += ` · ${data.seconds.toFixed(1)} s`;

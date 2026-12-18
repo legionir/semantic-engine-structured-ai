@@ -50,7 +50,7 @@ function observe(page) {
         if (url.pathname === "/api/agent-os/v1/notes") noteRequests.push([request.method(), url.search]);
         if (!/^\/api\/files(?:\/|$)/.test(url.pathname)) return;
         requests.push([request.method(), url.pathname, Object.fromEntries(url.searchParams)]);
-        if (url.pathname === "/api/files/download") copyChecksums.push(request.headers()["x-agent-os-text-sha256"]);
+        if (url.pathname === "/api/files/download") copyChecksums.push(request.headers()["x-agent-os-preview-sha256"]);
     });
     return { requests, noteRequests, errors, copyChecksums };
 }
