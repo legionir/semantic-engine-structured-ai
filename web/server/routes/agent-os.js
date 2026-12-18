@@ -3,7 +3,6 @@
 const path = require("path");
 const core = require("../../../agent");
 const { sendJson } = require("../Response");
-const { sampleCoreResources } = require("../../../agent/os/CoreResources");
 const { readBytes } = require("../RequestBody");
 const systemSettingKeys = ["MAX_ITERATIONS", "MAX_RUN_MS", "RUN_HISTORY_LIMIT"];
 const maxNotesRequest = 100 * 1024;
@@ -119,7 +118,7 @@ module.exports = async function agentOsRoutes(ctx, request) {
     if (isCoreResources) {
         if (url.search) reply(400, "OS_CORE_RESOURCES_QUERY", "This route does not take a query string.");
         else {
-            try { sendJson(res, 200, sampleCoreResources()); }
+            try { sendJson(res, 200, core.AgentOsCoreResources.sampleCoreResources()); }
             catch { reply(503, "OS_CORE_RESOURCES_UNAVAILABLE", "The Core resource snapshot is unavailable."); }
         }
         return true;

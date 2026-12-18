@@ -41,6 +41,16 @@ test("the facade is lazy: requiring it loads no runtime module", () => {
     assert.equal(typeof core.config.get, "function");
 });
 
+test("the Core resource route accesses the sampler through the lazy facade", () => {
+    const sampleModule = require.resolve(path.join(REPO, "agent/os/CoreResources"));
+    assert.equal(require.cache[sampleModule], undefined);
+    require(path.join(REPO, "web/server/routes/agent-os"));
+    assert.equal(require.cache[sampleModule], undefined, "Loading the route does not load the sampler");
+    const core = require(path.join(REPO, "agent"));
+    assert.equal(typeof core.AgentOsCoreResources.sampleCoreResources, "function");
+    assert.ok(require.cache[sampleModule]);
+});
+
 test("a load-time cycle in a core directory is found; a lazy require does not count", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "arch-fixture-"));
     try {

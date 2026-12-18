@@ -22,6 +22,7 @@ const MODULES = {
     RunProjectAccess: "./runtime/RunProjectAccess",
     ConsoleAuth: "./config/ConsoleAuth",
     AgentOsCatalog: "./os/CatalogView",
+    AgentOsCoreResources: "./os/CoreResources",
     AgentOsNotes: "./os/Notes",
     AgentOsOwnerDesktop: "./os/OwnerDesktop",
     AgentOsValidation: "./os/ValidationView",
