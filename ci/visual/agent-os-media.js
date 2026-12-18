@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("assert/strict");
+const fs = require("node:fs");
 const path = require("path");
 
 function wavFixture(seconds) {
@@ -103,4 +104,56 @@ async function checkVideo({ page, files, clickFile, fileImage }) {
     return before.src;
 }
 
-module.exports = { wavFixture, checkAudio, checkVideo };
+function seedWebp(folder) {
+    const assets = path.resolve(__dirname, "../../test/agent-os/fixtures");
+    for (const name of ["preview-lossy.webp", "preview-lossless.webp"]) fs.copyFileSync(path.join(assets, name), path.join(folder, name));
+    const original = fs.readFileSync(path.join(assets, "preview-lossy.webp"));
+    const pixels = Buffer.from(original);
+    pixels.writeUInt16LE(4096, 26);
+    pixels.writeUInt16LE(4096, 28);
+    fs.writeFileSync(path.join(folder, "excess-pixels.webp"), pixels);
+    const extended = Buffer.from(original);
+    extended.write("VP8X", 12, "ascii");
+    fs.writeFileSync(path.join(folder, "unavailable.webp"), extended);
+    const incomplete = Buffer.from(original.subarray(0, 30));
+    incomplete.writeUInt32LE(incomplete.length - 8, 4);
+    incomplete.writeUInt32LE(10, 16);
+    fs.writeFileSync(path.join(folder, "incomplete.webp"), incomplete);
+}
+
+async function checkWebp({ page, files, clickFile, fileImage }) {
+    const preview = `${files} .os-file-content`;
+    for (const name of ["unavailable.webp", "excess-pixels.webp"]) {
+        await clickFile(name);
+        await page.waitForFunction(selector => document.querySelector(selector)?.textContent.startsWith("Image unavailable"), {}, preview);
+        assert.equal(await page.$(`${preview} img`), null);
+    }
+    await clickFile("incomplete.webp");
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.startsWith("This image could not be decoded"), {}, preview);
+    assert.equal(await page.$(`${preview} img`), null);
+    for (const name of ["preview-lossy.webp", "preview-lossless.webp"]) {
+        await clickFile(name);
+        await page.waitForFunction((selector, expected) => {
+            const image = document.querySelector(`${selector} img`);
+            return image?.alt === expected && image.naturalWidth === 132 && image.naturalHeight === 88;
+        }, {}, preview, name);
+        assert.match(await page.$eval(`${preview} img`, img => img.src), /^data:image\/webp;base64,/);
+    }
+    const zoom = await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} button`)].find(button => button.textContent === "Zoom image"), {}, preview);
+    try { await zoom.asElement().click(); } finally { await zoom.dispose(); }
+    assert.equal(await page.$eval(`${preview} img`, img => img.style.width), "264px");
+    if (fileImage) {
+        await page.click('[aria-label="Maximize Logbook"]');
+        await page.$eval(preview, node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+        await page.waitForFunction(selector => {
+            const image = document.querySelector(`${selector} img`);
+            const bounds = image.getBoundingClientRect();
+            const visible = image.closest(".os-pane").getBoundingClientRect();
+            return bounds.top >= visible.top && bounds.bottom <= visible.bottom && bounds.left >= visible.left && bounds.right <= visible.right;
+        }, {}, preview);
+        await page.screenshot({ path: path.join(path.dirname(fileImage), "agent-os-webp.png"), captureBeyondViewport: false });
+        await page.click('[aria-label="Restore Logbook"]');
+    }
+}
+
+module.exports = { wavFixture, checkAudio, checkVideo, seedWebp, checkWebp };

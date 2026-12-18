@@ -11,7 +11,7 @@ const card = require("../../docs/agent-os/example-card.json");
 const provider = require("../../docs/agent-os/example-service.json");
 const consumer = require("../../docs/agent-os/example-service-card.json");
 const { bootApp, findBrowser, launch, loadModule } = require("./harness");
-const { wavFixture, checkAudio, checkVideo } = require("./agent-os-media");
+const { wavFixture, checkAudio, checkVideo, seedWebp, checkWebp } = require("./agent-os-media");
 const { checkScopedNotifications, checkWorkerNotices } = require("./agent-os-notifications");
 const { checkShortcuts, checkScopedActivityShortcut } = require("./agent-os-shortcuts");
 const { checkEditor } = require("./agent-os-editor");
@@ -55,6 +55,7 @@ async function fixtures(base, widgetSource) {
         for (const filename of ["preview.png", "preview.jpg", "preview.webm"]) {
             fs.copyFileSync(path.resolve(__dirname, "../../test/agent-os/fixtures", filename), path.join(folder, filename));
         }
+        seedWebp(folder);
         fs.writeFileSync(path.join(folder, "unavailable.png"), "This fixture is text, not an image.");
         fs.writeFileSync(path.join(folder, "preview.wav"), wavFixture(i + 3));
         const invalidWav = wavFixture(1);
@@ -74,7 +75,7 @@ async function fixtures(base, widgetSource) {
         fs.writeFileSync(path.join(memoryRoot, "memory.json"), JSON.stringify({ version: 1, updated_at: "2026-12-17T00:00:00Z", facts: ["Only counts should appear in the view"] }));
     }
     for (const projectId of ids) {
-        for (const name of ["preview.wav", "preview.webm"]) {
+        for (const name of ["preview.wav", "preview.webm", "preview-lossy.webp"]) {
             const query = new URLSearchParams({ projectId, path: `preview-fixture/${name}` });
             assert.equal((await fetch(`${base}/api/files/download?${query}`, { headers: { authorization: `Bearer ${limited}` } })).status, 403);
         }
@@ -290,6 +291,7 @@ async function installedCard(browser, base, image, noteImage, fileImage, widgetR
             assert.equal(await page.evaluate(url => window.revokedPreviewUrls.includes(url), audioUrl), true);
             await page.waitForFunction(selector => document.querySelector(`${selector} .os-file-content`)?.textContent.startsWith("Image unavailable"), {}, files);
             const videoUrl = id === ids[0] ? await checkVideo({ page, files, clickFile, fileImage }) : null;
+            if (id === ids[0]) await checkWebp({ page, files, clickFile, fileImage });
             for (const file of ["preview.jpg", "preview.png"]) {
                 await clickFile(file);
                 await page.waitForFunction((selector, name) => { const image = document.querySelector(`${selector} img`); return image?.alt === name && image.naturalWidth === 132; }, {}, files, file);

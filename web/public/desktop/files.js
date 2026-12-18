@@ -167,7 +167,7 @@ export function projectFiles(parent, projectId) {
             await media(row, request, lookup.signal, avType);
             return;
         }
-        if (/\.(png|jpe?g)$/i.test(row.name)) {
+        if (/\.(png|jpe?g|webp)$/i.test(row.name)) {
             if (!Number.isSafeInteger(row.size) || row.size < 1 || row.size > IMAGE_LIMIT) {
                 body.textContent = "This view accepts images between 1 byte and 1 MiB.";
                 showPreview();
@@ -217,10 +217,15 @@ export function projectFiles(parent, projectId) {
             well.className = "os-image-well";
             const picture = create(well, "img");
             picture.alt = row.name;
-            picture.addEventListener("load", () => { if (request === operation) showPreview(); }, { once: true });
-            picture.addEventListener("error", () => {
+            const decodeFailed = () => {
                 if (request === operation) { body.textContent = "This image could not be decoded."; showPreview(); }
+            };
+            picture.addEventListener("load", () => {
+                if (request !== operation) return;
+                if (data.mime === "image/webp" && (picture.naturalWidth !== data.width || picture.naturalHeight !== data.height)) decodeFailed();
+                else showPreview();
             }, { once: true });
+            picture.addEventListener("error", decodeFailed, { once: true });
             picture.src = data.src;
             size.onclick = () => {
                 const zoomed = well.classList.toggle("is-zoomed");
@@ -229,7 +234,7 @@ export function projectFiles(parent, projectId) {
             };
         } catch {
             if (request === operation) {
-                body.textContent = "Image unavailable. This view accepts small, non-animated PNG and JPEG files.";
+                body.textContent = "Image unavailable. This view accepts small PNG, JPEG and simple static WebP files.";
                 showPreview();
             }
         }
