@@ -43,7 +43,7 @@ function fixture(t) {
             lifecycle: event.id, catalogStamp: privateCatalogStamp(directory) };
     };
     const bindings = [binding(a, app), binding(b, widget)];
-    return { root, catalogFile, cfg, binding, bindings, a, b, session, api: creatorInstalledBackup({ ...cfg, bindings }),
+    return { root, catalogFile, cfg, binding, bindings, a, b, session, identityTestKey: privateKey, api: creatorInstalledBackup({ ...cfg, bindings }),
         tick: seconds => { now += seconds; }, tickReview: ms => { reviewNow += ms; } };
 }
 
@@ -157,4 +157,91 @@ test("reviews expire independently and creator freshness is checked again after 
     await assert.rejects(fresh.exportBackup(f.a, id, version, review.reviewId), code("AUTH"));
     advance = false;
     await assert.rejects(fresh.exportBackup(f.session(actorA), id, version, review.reviewId), code("REVIEW"));
+});
+
+function assignmentFixture(t) {
+    const f = fixture(t);
+    const issuerKey = createHash("sha256").update(f.cfg.publicKey.export({ type: "spki", format: "der" })).digest("hex");
+    const directory = fs.mkdtempSync(path.join(f.root, "authority-"));
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const assignment = { directory, publicKey };
+    const file = path.join(directory, "installed-creator-assignments.json");
+    const payload = (sequence, bindings) => ({ schemaVersion: 1, realm: f.bindings[0].realm, catalogStamp: f.bindings[0].catalogStamp,
+        issuerKey, sequence, bindings });
+    const envelope = (value, key = privateKey) => {
+        const body = Buffer.from(JSON.stringify(value));
+        const domain = Buffer.from("agent-os-installed-creator-assignments-v1\0");
+        const signature = sign(null, Buffer.concat([domain, body]), key);
+        return Buffer.from(JSON.stringify({ payload: body.toString("base64url"), signature: signature.toString("base64url") }));
+    };
+    const write = (bytes, fileName = file) => {
+        const stage = `${fileName}.new`;
+        fs.writeFileSync(stage, bytes, { mode: 0o600, flag: "wx" });
+        fs.renameSync(stage, fileName);
+    };
+    const open = (overrides = {}) => creatorInstalledBackup({ ...f.cfg, assignment, ...overrides });
+    return { ...f, assignment, file, payload, envelope, write, open };
+}
+
+test("signed private assignments are durable while reviews are not, and revoked bindings fail closed", linux, async t => {
+    const f = assignmentFixture(t), { id, version } = app;
+    const before = fs.readFileSync(f.catalogFile);
+    const firstSnapshot = f.envelope(f.payload(1, f.bindings));
+    f.write(firstSnapshot);
+    const initial = f.open();
+    const old = await initial.previewExport(f.a, id, version);
+    const reloaded = f.open();
+    await assert.rejects(reloaded.exportBackup(f.a, id, version, old.reviewId), code("REVIEW"));
+    await assert.rejects(reloaded.previewExport(f.b, id, version), code("NOT_FOUND"));
+    const current = await reloaded.previewExport(f.a, id, version);
+    const verified = JSON.parse(await reloaded.exportBackup(f.a, id, version, current.reviewId));
+    assert.equal(verified.payload.definition.body, app.view.body);
+    const unspent = await initial.previewExport(f.a, id, version);
+    f.write(f.envelope(f.payload(2, [f.bindings[1]])));
+    await assert.rejects(initial.exportBackup(f.a, id, version, unspent.reviewId), code("NOT_FOUND"));
+    await initial.previewExport(f.b, widget.id, widget.version);
+    await assert.rejects(f.open().previewExport(f.a, id, version), code("NOT_FOUND"));
+    f.write(firstSnapshot);
+    await assert.rejects(initial.previewExport(f.a, id, version), code("NOT_FOUND"));
+    f.write(f.envelope(f.payload(3, f.bindings)));
+    await assert.rejects(initial.exportBackup(f.a, id, version, unspent.reviewId), code("REVIEW"));
+    const fresh = await initial.previewExport(f.a, id, version);
+    assert.deepEqual(JSON.parse(await initial.exportBackup(f.a, id, version, fresh.reviewId)), verified);
+    assert(!JSON.stringify(verified).includes(f.bindings[0].owner));
+    assert.deepEqual(fs.readFileSync(f.catalogFile), before);
+});
+
+test("assignment authority is distinct, fixed to the expected realm, and called again before release", linux, async t => {
+    const f = assignmentFixture(t), { id, version } = app;
+    assert.throws(() => f.open({ assignment: { ...f.assignment, publicKey: f.cfg.publicKey } }), TypeError);
+    assert.throws(() => f.open({ bindings: f.bindings }), TypeError);
+    const boundary = f.payload(1, f.bindings);
+    const api = f.open();
+    const forged = f.envelope(boundary, f.identityTestKey);
+    const original = f.envelope(boundary);
+    for (const bytes of [forged, f.envelope({ ...boundary, issuerKey: "f".repeat(64) }),
+        f.envelope({ ...boundary, realm: "0".repeat(64) }), f.envelope({ ...boundary, catalogStamp: "0".repeat(64) }),
+        Buffer.concat([original, Buffer.from("\n")]), Buffer.alloc(384 * 1024 + 1)]) {
+        f.write(bytes);
+        await assert.rejects(api.previewExport(f.a, id, version), code("NOT_FOUND"));
+    }
+    const alias = path.join(f.root, "assignment-link-target.json");
+    fs.writeFileSync(alias, original, { mode: 0o600 });
+    fs.unlinkSync(f.file);
+    fs.symlinkSync(alias, f.file);
+    await assert.rejects(api.previewExport(f.a, id, version), code("NOT_FOUND"));
+    fs.unlinkSync(f.file);
+    fs.linkSync(alias, f.file);
+    await assert.rejects(api.previewExport(f.a, id, version), code("NOT_FOUND"));
+    f.write(original);
+    let withdraw = false;
+    const duringRead = f.open({ reviewClock: () => {
+        if (withdraw) { f.write(f.envelope(f.payload(2, []))); withdraw = false; }
+        return 0;
+    } });
+    const review = await duringRead.previewExport(f.a, id, version);
+    withdraw = true;
+    await assert.rejects(duringRead.exportBackup(f.a, id, version, review.reviewId), code("NOT_FOUND"));
+    await assert.rejects(duringRead.previewExport(f.a, id, version), code("NOT_FOUND"));
+    assert.equal(fs.statSync(f.file).mode & 0o777, 0o600);
 });

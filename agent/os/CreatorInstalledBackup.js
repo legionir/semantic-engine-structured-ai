@@ -6,6 +6,7 @@ const { createHash } = require("node:crypto");
 const { ContractError } = require("./Contracts");
 const { trustedCreatorIssuer } = require("./CreatorIdentity");
 const { creatorReviews } = require("./CreatorReviews");
+const { creatorAssignmentSnapshot } = require("./CreatorAssignmentSnapshot");
 const { activeLifecycleId, isLifecycleEvent } = require("./EventCatalog");
 const { manifestKey, read } = require("./PlatformStore");
 const { id, version, opaqueId } = require("./DomainSchemas");
@@ -29,7 +30,7 @@ function privateCatalogStamp(directory) {
         throw new TypeError("Use a dedicated private Linux catalog directory.");
     }
     const info = fs.lstatSync(directory, { bigint: true });
-    if (!info.isDirectory() || info.uid !== BigInt(process.getuid()) || (info.mode & 0o077n) !== 0n || info.birthtimeNs <= 0n) {
+    if (fs.realpathSync(directory) !== directory || !info.isDirectory() || info.uid !== BigInt(process.getuid()) || (info.mode & 0o077n) !== 0n || info.birthtimeNs <= 0n) {
         throw new TypeError("The catalog directory identity or permissions could not be verified.");
     }
     return hash([directory, String(info.dev), String(info.ino), String(info.birthtimeNs)]);
@@ -53,18 +54,24 @@ function fixtureBindings(bindings, realm, stamp) {
 
 // Unmounted read-only fixture prerequisite. Only trusted composition may set
 // these inputs; this module assigns no creator and has no claim or restore API.
-function creatorInstalledBackup({ directory, bindings, reviewClock, ...issuerConfig }) {
+function creatorInstalledBackup({ directory, bindings, assignment, reviewClock, ...issuerConfig }) {
     const { authenticate, realm } = trustedCreatorIssuer(issuerConfig);
     const stamp = privateCatalogStamp(directory);
-    const ownership = fixtureBindings(bindings, realm, stamp);
+    if ((bindings === undefined) === (assignment === undefined)) throw new TypeError("Choose one trusted assignment source.");
+    const checkBindings = rows => fixtureBindings(rows, realm, stamp);
+    const fixed = bindings === undefined ? undefined : Object.freeze({ bindings: checkBindings(bindings), revision: "fixed-fixture" });
+    const ownership = fixed ? () => fixed : creatorAssignmentSnapshot(assignment, {
+        catalogDirectory: directory, creatorKey: issuerConfig.publicKey, realm, catalogStamp: stamp, checkBindings
+    });
     const reviews = creatorReviews(reviewClock);
     const action = "installed-backup";
 
     function select(format, owner, packageId, packageVersion) {
         if (!validId(packageId) || !validVersion(packageVersion)) throw unavailable();
-        const binding = ownership.get(packageId);
-        if (!binding || binding.owner !== owner || binding.version !== packageVersion) throw unavailable();
         try {
+            const { bindings, revision } = ownership();
+            const binding = bindings.get(packageId);
+            if (!binding || binding.owner !== owner || binding.version !== packageVersion) throw unavailable();
             if (privateCatalogStamp(directory) !== stamp) throw unavailable();
             const stat = fs.lstatSync(path.join(directory, "catalog.json"));
             if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077) !== 0) throw unavailable();
@@ -77,19 +84,25 @@ function creatorInstalledBackup({ directory, bindings, reviewClock, ...issuerCon
                 activeLifecycleId(last, packageVersion) !== binding.lifecycle || hash(row.active) !== binding.manifestSha256) throw unavailable();
             const payload = format.fromManifest(row.active);
             const checksum = hash(payload);
-            return { payload, checksum, review: hash([action, realm, stamp, owner, packageId, packageVersion, binding.lifecycle, binding.manifestSha256, checksum]) };
+            return { payload, checksum, revision, review: hash([action, realm, stamp, owner, packageId, packageVersion, binding.lifecycle, binding.manifestSha256, checksum, revision]) };
         } catch (error) {
             if (error instanceof ContractError || error instanceof TypeError || error instanceof format.PackageFormatError || error.syscall) throw unavailable();
             throw error;
         }
     }
 
+    function checkAssignments(revision) {
+        try { if (ownership().revision !== revision) throw unavailable(); }
+        catch (error) { if (error instanceof ContractError) throw unavailable(); throw error; }
+    }
+
     return Object.freeze({
         async previewExport(assertion, packageId, packageVersion) {
             const format = await codec;
             const owner = authenticate(assertion);
-            const { payload, checksum, review } = select(format, owner, packageId, packageVersion);
+            const { payload, checksum, review, revision } = select(format, owner, packageId, packageVersion);
             const reviewId = reviews.issue(owner, action, review);
+            checkAssignments(revision);
             authenticate(assertion);
             return { definition: payload.definition, sha256: checksum, reviewId,
                 includes: "Only the displayed definition. Text is copied verbatim, so review it for private material.",
@@ -98,8 +111,9 @@ function creatorInstalledBackup({ directory, bindings, reviewClock, ...issuerCon
         async exportBackup(assertion, packageId, packageVersion, reviewId) {
             const format = await codec;
             const owner = authenticate(assertion);
-            const { payload, checksum, review } = select(format, owner, packageId, packageVersion);
+            const { payload, checksum, review, revision } = select(format, owner, packageId, packageVersion);
             reviews.take(reviewId, owner, action, review);
+            checkAssignments(revision);
             authenticate(assertion);
             return Buffer.from(JSON.stringify({ sha256: checksum, payload }) + "\n");
         }
