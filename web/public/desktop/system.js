@@ -1,4 +1,5 @@
 import { apiFetch } from "../app/auth-transport.js";
+import { coreResourcePane } from "./core-resources.js";
 import { validationPane } from "./validation.js";
 
 const statusLabel = new Map([["ok", "OK"], ["degraded", "Degraded"], ["down", "Unavailable"]]);
@@ -74,6 +75,7 @@ export function systemPane(pane) {
     link.textContent = "Open console";
     pane.append(summary, refresh, settings, link);
     detailsPane(pane);
+    const disposeResources = coreResourcePane(pane);
     const resetValidation = validationPane(pane);
     async function load() {
         refresh.disabled = true;
@@ -88,5 +90,5 @@ export function systemPane(pane) {
     }
     refresh.addEventListener("click", load);
     load();
-    return { dispose: resetValidation };
+    return { dispose: () => { disposeResources(); resetValidation(); } };
 }

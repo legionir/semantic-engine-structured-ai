@@ -3,6 +3,7 @@
 const path = require("path");
 const core = require("../../../agent");
 const { sendJson } = require("../Response");
+const { sampleCoreResources } = require("../../../agent/os/CoreResources");
 const { readBytes } = require("../RequestBody");
 const systemSettingKeys = ["MAX_ITERATIONS", "MAX_RUN_MS", "RUN_HISTORY_LIMIT"];
 const maxNotesRequest = 100 * 1024;
@@ -104,16 +105,25 @@ module.exports = async function agentOsRoutes(ctx, request) {
     const isCards = pathname === "/api/agent-os/v1/cards" && req.method === "GET";
     const isHistory = pathname === "/api/agent-os/v1/package-history" && req.method === "GET";
     const isSystem = pathname === "/api/agent-os/v1/system" && req.method === "GET";
+    const isCoreResources = pathname === "/api/agent-os/v1/core-resource-status" && req.method === "GET";
     const isValidation = pathname === "/api/agent-os/v1/validation-status" && req.method === "GET";
-    if (!isCards && !isNotes && !isSystem && !isHistory && !isValidation && !isOwner) return false;
+    if (!isCards && !isNotes && !isSystem && !isCoreResources && !isHistory && !isValidation && !isOwner) return false;
     const reply = (status, code, error) => sendJson(res, status, { schemaVersion: 1, code, error });
     if (isOwner) { await ownerDesktop(ctx.runtime, request, reply); return true; }
     if (!core.ConsoleAuth.authorizeAdmin(claims).ok) {
-        const code = isValidation ? "OS_VALIDATION_FORBIDDEN" : isSystem ? "OS_SYSTEM_FORBIDDEN" : isNotes ? "OS_NOTES_FORBIDDEN" : "OS_CATALOG_FORBIDDEN";
+        const code = isValidation ? "OS_VALIDATION_FORBIDDEN" : (isSystem || isCoreResources) ? "OS_SYSTEM_FORBIDDEN" : isNotes ? "OS_NOTES_FORBIDDEN" : "OS_CATALOG_FORBIDDEN";
         reply(403, code, "An admin console session is required.");
         return true;
     }
     if (isSystem) { sendJson(res, 200, systemSnapshot(ctx.runtime.settings)); return true; }
+    if (isCoreResources) {
+        if (url.search) reply(400, "OS_CORE_RESOURCES_QUERY", "This route does not take a query string.");
+        else {
+            try { sendJson(res, 200, sampleCoreResources()); }
+            catch { reply(503, "OS_CORE_RESOURCES_UNAVAILABLE", "The Core resource snapshot is unavailable."); }
+        }
+        return true;
+    }
     const { settings } = ctx.runtime;
     const root = settings.get("AGENT_OS_DECLARATIVE_CATALOG");
     if (!root || !path.isAbsolute(root)) {

@@ -16,13 +16,14 @@ node -p 'JSON.stringify(require("./agent/os/HttpContract"), null, 2)'
 
 ## Operator routes
 
-The paths below start with `/api/agent-os/v1/` and require the existing Console administrator check. Successful responses include `schemaVersion: 1`. `system` and `owner-desktop` do not require the optional catalog directory. The request cannot choose a store. `notes` additionally requires `AGENT_OS_ENABLE_NOTES=1`.
+The paths below start with `/api/agent-os/v1/` and require the existing Console administrator check. Successful responses include `schemaVersion: 1`. `system`, `core-resource-status` and `owner-desktop` do not require the optional catalog directory. The request cannot choose a store. `notes` additionally requires `AGENT_OS_ENABLE_NOTES=1`.
 
 | Method and path | Response and bounds |
 | --- | --- |
 | `GET cards` | `cards`, `nextOffset`, `notesEnabled`. Only eligible system-scoped display cards and static widgets. `offset` defaults to 0, range 0–999999. `limit` defaults to 20, range 1–50. Optional `q` is a case-insensitive title or ID substring up to 100 characters. Filtering is before paging. A matching exact ID takes priority; `nextOffset: null` means no later page. Disabled or ungranted cards contain no body. |
 | `GET package-history` | `events`, `truncated`. Up to 20 newest appended events in the existing system catalog, with event ID/name, time, actual actor label, source, package ID/version, and whether it can be found in the launcher. Does not send full manifests, correlation IDs or other scopes. |
 | `GET system` | `settings`, `core`. Three allowlisted numeric values with actual provenance (`default`, `environment`, `override`) and the current web-server process RSS, heap in use, and uptime. No other settings, secret values or Worker measurements. |
+| `GET core-resource-status` | One on-demand `core-web` process snapshot: sample time, RSS, uptime, V8 heap used/limit, a heap level (`watch` at 75%, `high` at 90%), and cumulative user/system CPU microseconds. No query strings, Worker, host telemetry, reset, polling or enforcement. |
 | `GET validation-status` | `kind`, `counts`, `tasks`, `truncated`. Counts plus up to 10 latest updated system-scoped records from the local manifest-validation store. No manifest, exact lease token, checkpoint digest, or other-scoped records. Optional numeric attempt diagnostics are single samples, not limits or live Worker health. |
 | `GET notes` | `revision`, `text`, `updatedAt` for the optional shared operator note. The initial note is empty, revision 0. |
 | `PUT notes` | Request is JSON `{revision, text}`, no file path or other scope. Text is capped at 16 KiB of UTF-8 and normalized to LF. A compare-and-save returns the new note. Repeating the unchanged text against its current revision is a no-op; a stale revision gets 409 and preserves both the stored note and unsaved client draft. |
@@ -72,12 +73,13 @@ Use `remove MANIFEST.json --expect-lifecycle EVENT_ID` only from the trusted loc
 
 ## QA-002: contract gate on the shipped API surface
 
-The Agent OS plan adds 13 HTTP method/path pairs. `test/web/routes.test.js` checks the exact route inventory, including the routes that predate Agent OS. `test/agent-os/http-contract.test.js` matches all 13 pairs and 14 response variants to the machine-readable registry and exercises each with nonempty where applicable, authenticated, signed-out and out-of-scope live fixtures. Contract fixtures exercise the actual HTTP server with isolated local data, not only UI visibility:
+The Agent OS plan now ships 14 HTTP method/path pairs. `test/web/routes.test.js` checks the exact route inventory, including the routes that predate Agent OS. `test/agent-os/http-contract.test.js` matches all 14 pairs and 15 response variants to the machine-readable registry and exercises each with nonempty where applicable, authenticated, signed-out and out-of-scope live fixtures. Contract fixtures exercise the actual HTTP server with isolated local data, not only UI visibility:
 
 | Surface | Exact fixture under `test/agent-os/` |
 | --- | --- |
 | `GET cards`, `GET package-history` | `cards-api.test.js` |
 | `GET system` | `system-api.test.js` |
+| `GET core-resource-status` | `core-resources.test.js` |
 | `GET validation-status` | `validation-api.test.js` |
 | `GET notes`, `PUT notes` | `notes-api.test.js` |
 | `GET owner-desktop`, `PUT owner-desktop` | `owner-desktop-api.test.js` |

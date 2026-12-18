@@ -86,7 +86,7 @@ async function main() {
     await test("the complete route inventory is unique and method-aware", async () => {
 
         assert.equal(assertUnique(), true);
-        assert.equal(ROUTES.length, 173);
+        assert.equal(ROUTES.length, 174);
 
         const required = [
             "GET /auth/status",
@@ -97,6 +97,7 @@ async function main() {
             "GET /api/agent-os/v1/cards",
             "GET /api/agent-os/v1/package-history",
             "GET /api/agent-os/v1/system",
+            "GET /api/agent-os/v1/core-resource-status",
             "GET /api/agent-os/v1/validation-status",
             "GET /api/agent-os/v1/owner-desktop",
             "PUT /api/agent-os/v1/owner-desktop",

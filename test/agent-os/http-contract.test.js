@@ -35,10 +35,10 @@ test("the versioned contract compiles and covers every preview method/path", () 
         row.method === "GET" && row.path.startsWith("/api/projects/:projectId/") && projectRoutes.has(row.path.split("/").at(-1))
     ));
     assert.equal(schemaVersion, 1);
-    assert.equal(expected.length, 13);
+    assert.equal(expected.length, 14);
     const keys = Array.from(new Set(Object.values(routes).map(key))).sort();
     assert.deepEqual(keys, expected.map(key).sort());
-    assert.equal(Object.keys(routes).length, 14, "desktop summary has an independent tagged projection");
+    assert.equal(Object.keys(routes).length, 15, "desktop summary has an independent tagged projection");
     for (const route of Object.values(routes)) {
         for (const schema of [route.success, ...Object.values(route.errors), route.request?.body, route.request?.query].filter(Boolean)) check.compile(schema);
         assert.equal(check.validate(route.success, { schemaVersion: 1, unexpected: true }), false);

@@ -15,6 +15,7 @@ const ROUTES = Object.freeze([
     ["GET", "/api/agent-os/v1/cards"],
     ["GET", "/api/agent-os/v1/package-history"],
     ["GET", "/api/agent-os/v1/system"],
+    ["GET", "/api/agent-os/v1/core-resource-status"],
     ["GET", "/api/agent-os/v1/validation-status"],
     ["GET", "/api/agent-os/v1/owner-desktop"],
     ["PUT", "/api/agent-os/v1/owner-desktop"],
