@@ -62,4 +62,22 @@ function requirePreviewBytes(data, expected) {
 }
 
 const listedDeletionRevision = (projectId, root, relative, stats) => listedFileRevision(projectId, root, relative, stats, "listed-delete-v1");
-module.exports = { sha256, validRevision, listedFileRevision, listedDeletionRevision, readReviewedCopy, readReviewedText, requirePreviewBytes };
+const uploadRevision = (projectId, root, relative, stats) => listedFileRevision(projectId, root, relative, stats, "upload-replace-v1");
+function uploadChecks(files, target, review) {
+    const relative = files.relative(target);
+    const current = () => fs.lstatSync(target, { bigint: Boolean(review), throwIfNoEntry: false });
+    const revision = info => review && info?.isFile() ? uploadRevision(review.projectId, files.root, relative, info) : null;
+    return {
+        current,
+        collision(info) {
+            return Object.assign(new Error(`Already exists: ${relative}`), { status: 409, exists: true, uploadRevision: revision(info) });
+        },
+        verify(info) {
+            if (review?.expected && revision(info) !== review.expected) {
+                throw Object.assign(new Error("The upload destination changed. Choose the file and review the replacement again."), { status: 409 });
+            }
+        }
+    };
+}
+
+module.exports = { sha256, validRevision, listedFileRevision, listedDeletionRevision, uploadChecks, readReviewedCopy, readReviewedText, requirePreviewBytes };

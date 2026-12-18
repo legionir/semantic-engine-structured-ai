@@ -15,13 +15,13 @@ import { touch } from "./store.js";
 import { apiRequest, query } from "./operator-api.js";
 
 
-export async function uploadFiles(list, { files, changed, confirmed, scoped, join, validName, refresh }) {
+export async function uploadFiles(list, { files, changed, confirmed, scoped, join, validName, refresh, active }) {
     const target = files();
     const picked = Array.from(list || []).filter(file => file && typeof file.name === "string" && validName(file.name));
     if (picked.length === 0 || target.upload?.active || target.loading || !target.listing) return false;
     const dir = target.listing.path;
     const projectId = target.projectId;
-    const stillHere = () => files() === target && target.projectId === projectId && target.listing?.path === dir && !target.loading;
+    const stillHere = () => active() && files() === target && target.projectId === projectId && target.listing?.path === dir && !target.loading;
     const upload = { active: true, total: picked.length, done: 0, current: "", failed: [] };
     target.upload = upload;
     target.error = null;
@@ -33,16 +33,23 @@ export async function uploadFiles(list, { files, changed, confirmed, scoped, joi
         upload.current = file.name;
         touch("files");
         const filePath = join(dir, file.name);
-        const send = overwrite => apiRequest(`/api/files/upload${query(scoped({ path: filePath, overwrite: overwrite ? "1" : undefined }, projectId))}`, {
+        const send = revision => apiRequest(`/api/files/upload${query(scoped({ path: filePath, review_upload: "1",
+            overwrite: revision ? "1" : undefined, expected_upload_revision: revision }, projectId))}`, {
             method: "PUT",
             headers: { "content-type": "application/octet-stream" },
             body: file
         });
-        let result = await send(false);
+        let result = await send();
         if (result.status === 409 && result.payload?.exists) {
-            result = (await confirmed(`${filePath} already exists. Replace it with the uploaded file?`, "Replace", "danger")) && stillHere()
-                ? await send(true)
-                : { ok: false, error: "skipped" };
+            const revision = result.payload.uploadRevision;
+            if (typeof revision !== "string" || !/^[a-f0-9]{64}(?![\s\S])/.test(revision)) {
+                result = { ok: false, error: "No current replacement review is available. Refresh and choose the file again." };
+            } else {
+                const workspace = projectId ? `project ${projectId}` : "the default workspace";
+                result = stillHere() && (await confirmed(`${filePath} already exists in ${workspace}. Replace it with the uploaded file?`, "Replace", "danger")) && stillHere()
+                    ? await send(revision)
+                    : { ok: false, error: "skipped" };
+            }
         }
         if (!result.ok) {
             upload.failed.push(file.name);

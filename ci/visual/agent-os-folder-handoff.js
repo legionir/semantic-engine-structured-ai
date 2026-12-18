@@ -221,10 +221,40 @@ async function checkUpload(browser, base, root, other, scratch, out) {
         fs.writeFileSync(picked, "Must not replace without confirmation");
         await upload();
         await consolePage.waitForSelector(".confirm-modal");
+        const afterCancel = consolePage.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/files");
         await consolePage.locator(".confirm-modal button").filter(`button => button.textContent === "Cancel"`).click();
+        assert.equal((await afterCancel).status(), 200);
+        await consolePage.waitForSelector(`${modal} .files-upload-button:not([disabled])`);
         await consolePage.waitForFunction(sel => document.querySelector(`${sel} .files-upload-status`)?.textContent.includes("Uploaded 0 of 1"), {}, modal);
         assert.deepEqual(writes, Array(2).fill([target, exactPath, null]));
         assert.deepEqual(fs.readFileSync(exactFile), original);
+        await upload();
+        const warning = ".confirm-modal";
+        await consolePage.waitForSelector(warning, { visible: true });
+        assert.match(await consolePage.$eval(warning, node => node.innerText), new RegExp(`already exists in project ${target}`));
+        const landed = path.join(root, folder, `${filename}.replacement`);
+        const newest = Buffer.from("New entry on disk");
+        fs.writeFileSync(landed, newest, { flag: "wx" });
+        fs.renameSync(landed, exactFile);
+        const staleUpload = consolePage.waitForResponse(response => {
+            const url = new URL(response.url());
+            return url.pathname === "/api/files/upload" && url.searchParams.get("overwrite") === "1";
+        });
+        if (out) await consolePage.screenshot({ path: path.join(out, "agent-os-exact-upload-replace.png"), captureBeyondViewport: false });
+        const replace = await consolePage.waitForFunction(sel => [...document.querySelectorAll(`${sel} button`)].find(node => node.textContent === "Replace"), {}, warning);
+        try { await replace.asElement().focus(); await consolePage.keyboard.press("Enter"); }
+        finally { await replace.dispose(); }
+        const refused = await staleUpload;
+        assert.equal(refused.status(), 409);
+        const reviewed = new URL(refused.url()).searchParams;
+        assert.equal(reviewed.get("projectId"), target);
+        assert.equal(reviewed.get("path"), exactPath);
+        assert.match(reviewed.get("expected_upload_revision"), /^[a-f0-9]{64}$/);
+        await consolePage.waitForFunction(sel => document.querySelector(`${sel} .files-error`)?.textContent.includes("destination changed"), {}, modal);
+        if (out) await consolePage.screenshot({ path: path.join(out, "agent-os-exact-upload-stale.png"), captureBeyondViewport: false });
+        assert.deepEqual(fs.readFileSync(exactFile), newest);
+        assert.deepEqual(fs.readFileSync(path.join(other, folder, filename)), preserved);
+        fs.writeFileSync(exactFile, original);
         await checkDelete(consolePage, base, root, other, out);
         await checkUnavailable(context, base, consoleLink(target, "deleted fixture folder"), 404);
         assert.deepEqual(errors, []);

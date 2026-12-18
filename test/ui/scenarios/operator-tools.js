@@ -630,7 +630,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async text => { copiedText = text; } }, configurable: true });
         try {
             [...menu.querySelectorAll(".entry-menu-action")].find(button => button.textContent === "Copy absolute path").dispatch("click");
-            await settle(10);
+            await waitFor(() => copiedText !== null, { label: "the closed menu to copy the path" });
         } finally {
             if (realClipboard) Object.defineProperty(window.navigator, "clipboard", realClipboard);
             else delete window.navigator.clipboard;
@@ -641,13 +641,14 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.match(reopened.querySelector(".files-notice").textContent, /Copied .*\/src/);
 
         /* Download as ZIP on a folder: an anchor the browser downloads, no navigation */
+        menu = await menuFor("src");
         const Anchor = document.createElement("a").constructor;
         const realClick = Object.getOwnPropertyDescriptor(Anchor.prototype, "click");
         let downloaded = null;
         Anchor.prototype.click = function () { downloaded = this.href; };
         try {
             [...menu.querySelectorAll(".entry-menu-action")].find(button => button.textContent === "Download as ZIP").dispatch("click");
-            await settle(10);
+            await waitFor(() => downloaded !== null, { label: "the closed menu to request the folder ZIP" });
         } finally {
             if (realClick) Object.defineProperty(Anchor.prototype, "click", realClick);
             else delete Anchor.prototype.click;
@@ -660,7 +661,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         menu = await menuFor("README.md");
         assert.equal(menu.querySelector(".entry-menu-action.danger").textContent, "Delete file", "Delete is last and marked");
         [...menu.querySelectorAll(".entry-menu-action")].find(button => button.textContent === "Rename…").dispatch("click");
-        await settle(10);
+        await waitFor(() => document.querySelector(".modal.prompt-modal .modal-prompt-input"), { label: "the closed menu to open the rename prompt" });
         const promptModal = document.querySelector(".modal.prompt-modal");
         assert.ok(promptModal?.querySelector(".modal-prompt-input"), "Rename modal renders styled prompt input");
         [...promptModal.querySelectorAll(".modal-foot button")].find(button => button.textContent === "Cancel").dispatch("click");
@@ -675,9 +676,10 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         await waitFor(() => document.querySelectorAll(".s-sheet-backdrop").length === 0, { label: "the entry menu sheet to close" });
     });
 
+    const replaceFixtureId = "ba".repeat(32);
     server.on("PUT", "/api/files/upload", ({ query, raw, headers }) => {
         const name = query.get("path");
-        if (disk[name] && query.get("overwrite") !== "1") return { __status: 409, body: { error: `Already exists: ${name}`, exists: true } };
+        if (disk[name] && query.get("overwrite") !== "1") return { __status: 409, body: { error: `Already exists: ${name}`, exists: true, uploadRevision: replaceFixtureId } };
         if (raw && raw.tooBig) return { __status: 413, body: { error: "The upload is larger than CONSOLE_FILE_UPLOAD_MAX_BYTES (1024 bytes)." } };
         const created = !disk[name];
         disk[name] = { content: raw.text, mtime_ms: 7000, uploadedAs: headers["content-type"] };
@@ -719,6 +721,7 @@ module.exports = async function OperatorTools({ test, backdrops, console_ }) {
         assert.equal(disk["README.md"].content, "replaced readme", "confirmed: replaced");
         const uploads = server.calls.filter(call => call.url.startsWith("/api/files/upload"));
         assert.deepEqual(uploads.map(call => new URL(call.url, "http://x").searchParams.get("overwrite")), [null, null, "1"], "overwrite=1 only after the confirmation");
+        assert.equal(new URL(uploads[2].url, "http://x").searchParams.get("expected_upload_revision"), replaceFixtureId);
         assert.match(modal.querySelector(".files-upload-status").textContent, /Uploaded 2 of 2/);
         assert.ok([...modal.querySelectorAll(".file-name")].some(node => node.textContent === "logo.png"), "the listing is re-read after the upload");
 

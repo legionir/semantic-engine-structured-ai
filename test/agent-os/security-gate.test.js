@@ -22,11 +22,11 @@ const cases = [];
 const test = (name, run) => cases.push({ name, run });
 
 function getResponse(base) {
-    return function call(route, { token = admin, method = "GET", input, headers: extra } = {}) {
+    return function call(route, { token = admin, method = "GET", input, bytes, headers: extra } = {}) {
         const headers = { ...extra };
         if (token) headers.authorization = `Bearer ${token}`;
         if (input !== undefined) headers["content-type"] = "application/json";
-        return fetch(base + route, { method, headers, body: input === undefined ? undefined : JSON.stringify(input), signal: AbortSignal.timeout(5000) });
+        return fetch(base + route, { method, headers, body: bytes ?? (input === undefined ? undefined : JSON.stringify(input)), signal: AbortSignal.timeout(5000) });
     };
 }
 
@@ -209,6 +209,47 @@ test("a reviewed permanent deletion is scoped to the listed item identity", asyn
     await expect(call(`/api/files?${new URLSearchParams({ projectId: first, path: legacy })}`, { method: "DELETE" }), 200);
     assert.equal(fs.existsSync(path.join(roots[0], legacy)), false);
     assert.equal(fs.readFileSync(sibling, "utf8"), "Fixture Z");
+});
+
+test("reviewed upload independently checks the selected overwrite before and after staging", async ({ call, roots }) => {
+    const { FileManager } = require("../../web/server/console/file-manager");
+    const name = "replace control.bin", target = path.join(roots[0], name), foreign = path.join(roots[1], name);
+    const old = Buffer.from("fixture-a"), newer = Buffer.from("fixture-b"), rival = Buffer.from("fixture-c");
+    const payload = Buffer.from([0, 100, 255]);
+    fs.writeFileSync(target, old);
+    fs.writeFileSync(foreign, rival);
+    const send = (projectId, revision, token) => call(`/api/files/upload?${new URLSearchParams({ projectId, path: name, review_upload: "1",
+        ...(revision !== undefined ? { overwrite: "1", expected_upload_revision: revision } : {}) })}`, { method: "PUT", bytes: payload, token });
+    const collision = await expect(send(first), 409);
+    assert.equal(collision.exists, true);
+    assert.match(collision.uploadRevision, /^[a-f0-9]{64}$/);
+    assert.deepEqual(fs.readFileSync(target), old);
+    await expect(send(first, collision.uploadRevision, limited), 403);
+    await expect(send(second, collision.uploadRevision), 409);
+    await expect(send(first, "malformed"), 400);
+    const missing = new URLSearchParams({ projectId: first, path: name, review_upload: "1", overwrite: "1" });
+    await expect(call(`/api/files/upload?${missing}`, { method: "PUT", bytes: payload }), 400);
+    const storage = new FileManager({ root: roots[0] });
+    async function* stream() {
+        yield payload.subarray(0, 1);
+        replaceFixture(target, newer);
+        yield payload.subarray(1);
+    }
+    await assert.rejects(storage.upload(name, stream(), { overwrite: true, review: { projectId: first, expected: collision.uploadRevision } }),
+        error => error.status === 409 && /destination changed/.test(error.message));
+    assert.deepEqual(fs.readFileSync(target), newer);
+    assert.deepEqual(fs.readFileSync(foreign), rival);
+    assert.ok(fs.readdirSync(roots[0]).every(name => !name.startsWith(".file-stage-")));
+    const stale = await expect(send(first, collision.uploadRevision), 409);
+    assert.equal(stale.uploadRevision, undefined, "force a fresh collision review rather than retrying automatically");
+    const current = await expect(send(first), 409);
+    assert.notEqual(current.uploadRevision, collision.uploadRevision);
+    await expect(send(first, current.uploadRevision), 200);
+    assert.deepEqual(fs.readFileSync(target), payload);
+    assert.deepEqual(fs.readFileSync(foreign), rival);
+    const legacy = new URLSearchParams({ projectId: first, path: name, overwrite: "1" });
+    await expect(call(`/api/files/upload?${legacy}`, { method: "PUT", bytes: old }), 200);
+    assert.deepEqual(fs.readFileSync(target), old);
 });
 
 test("a tagged widget read cannot override the normal private-network refusal", async ({ call }) => {

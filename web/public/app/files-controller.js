@@ -327,7 +327,9 @@ const actions = {
 
     /* each file's raw bytes, one at a time (files-upload.js) */
     upload(list) {
-        return uploadFiles(list, { files, changed, confirmed, scoped, join, validName, refresh: listDirectory });
+        const modal = state.filesModal;
+        return uploadFiles(list, { files, changed, confirmed, scoped, join, validName, refresh: listDirectory,
+            active: () => state.filesModal === modal && modal?.isOpen() });
     },
 
     async rename(entry) {

@@ -32,7 +32,7 @@ const {
 const { archiveKind, archiveStem, extractArchive } = require("./archive-extract");
 const BestEffort = core.BestEffort;
 const publishWindowsDirectory = require("./windows-directory-publish");
-const { listedFileRevision, listedDeletionRevision } = require("./reviewed-file-copy");
+const { listedFileRevision, listedDeletionRevision, uploadChecks } = require("./reviewed-file-copy");
 
 function failure(status, message, extra = {}) {
     return Object.assign(new Error(message), { status, ...extra });
@@ -94,11 +94,9 @@ class FileManager {
             throw translate(error, input);
         }
     }
-
     relative(target) {
         return posix(toRelativeInRoot(this.root, target));
     }
-
     describe(target, stats) {
         const type = stats.isDirectory() ? "directory" : stats.isSymbolicLink() ? "symlink" : stats.isFile() ? "file" : "other";
         return {
@@ -246,7 +244,6 @@ class FileManager {
         }
     }
 
-
     /* All temporary work belongs to this request. Check identity before cleanup. */
     stage(parent) {
         const dir = fs.mkdtempSync(path.join(parent, ".file-stage-"));
@@ -268,7 +265,7 @@ class FileManager {
             }
         };
     }
-    async upload(relative, source, { overwrite = false, maxBytes } = {}) {
+    async upload(relative, source, { overwrite = false, maxBytes, review } = {}) {
         const limit = Number(maxBytes) > 0 ? Number(maxBytes) : this.maxBytes();
         if (relative != null && typeof relative !== "string") throw failure(400, "path must be a string");
         const input = !relative || relative === "/" ? "." : relative.replace(/^\/+/, "");
@@ -278,12 +275,14 @@ class FileManager {
         try {
             const target = resolveTarget();
             if (target === this.root) throw failure(400, "Is a directory: .");
-            const existing = fs.lstatSync(target, { throwIfNoEntry: false });
+            const checks = uploadChecks(this, target, review);
+            const existing = checks.current();
+            checks.verify(existing);
             if (existing && !existing.isFile()) throw failure(400, `Not a regular file: ${this.relative(target)}`);
-            if (existing && !overwrite) throw failure(409, `Already exists: ${this.relative(target)}`, { exists: true });
+            if (existing && !overwrite) throw checks.collision(existing);
             fs.mkdirSync(path.dirname(target), { recursive: true });
             staging = this.stage(path.dirname(resolveTarget()));
-            const mode = existing ? existing.mode & 0o777 : 0o644;
+            const mode = existing ? Number(existing.mode) & 0o777 : 0o644;
             let size = 0;
             const handle = await fs.promises.open(staging.path, "wx", mode);
             try {
@@ -300,14 +299,15 @@ class FileManager {
             if (current !== target) throw failure(409, "The upload destination changed.");
             staging.assertOwned();
             const staged = projectPath(this.root, this.relative(staging.path));
-            const previous = fs.lstatSync(target, { throwIfNoEntry: false });
+            const previous = checks.current();
+            checks.verify(previous);
             if (previous && !previous.isFile()) throw failure(400, `Not a regular file: ${this.relative(target)}`);
             if (overwrite) fs.renameSync(staged, target);
             else {
                 try {
                     fs.linkSync(staged, target);
                 } catch (error) {
-                    if (error.code === "EEXIST") throw failure(409, `Already exists: ${this.relative(target)}`, { exists: true });
+                    if (error.code === "EEXIST") throw checks.collision(review ? checks.current() : previous);
                     throw error;
                 }
             }

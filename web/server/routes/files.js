@@ -80,6 +80,21 @@ function listRevision(query, projectId) {
 }
 
 
+function uploadReview(query, overwrite) {
+    const marker = query.getAll("review_upload");
+    const revisions = query.getAll("expected_upload_revision");
+    if (!marker.length && !revisions.length) return undefined;
+    const projectId = query.get("projectId");
+    if (marker.length !== 1 || marker[0] !== "1" || revisions.length !== (overwrite ? 1 : 0) ||
+        query.getAll("overwrite").length !== (overwrite ? 1 : 0) ||
+        (overwrite && !validRevision(revisions[0])) || projectId === "" || query.getAll("projectId").length > 1 ||
+        !query.get("path") || query.getAll("path").length !== 1) {
+        throw Object.assign(new Error("Reviewed uploads require one selected workspace, path and replacement revision."), { status: 400 });
+    }
+    return { projectId, expected: revisions[0] };
+}
+
+
 function contentDisposition(name) {
     const fallback = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
     return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
@@ -229,10 +244,9 @@ module.exports = async function FileRoutes(shared, request) {
             }
 
             try {
-                const entry = await change(query.get("projectId"), "upload", files => files.upload(query.get("path"), req, {
-                    overwrite: query.get("overwrite") === "1",
-                    maxBytes: limit
-                }));
+                const overwrite = query.get("overwrite") === "1";
+                const review = uploadReview(query, overwrite);
+                const entry = await change(query.get("projectId"), "upload", files => files.upload(query.get("path"), req, { overwrite, maxBytes: limit, review }));
                 sendJson(res, entry.created ? 201 : 200, { entry });
             } catch (error) {
                 if (error.status === 413) {
@@ -330,7 +344,8 @@ module.exports = async function FileRoutes(shared, request) {
         sendJson(res, error.status || 500, {
             error: error.message,
             ...(error.current_mtime_ms !== undefined ? { current_mtime_ms: error.current_mtime_ms } : {}),
-            ...(error.exists ? { exists: true } : {})
+            ...(error.exists ? { exists: true } : {}),
+            ...(error.uploadRevision ? { uploadRevision: error.uploadRevision } : {})
         });
         return true;
     }
