@@ -7,6 +7,7 @@ const { execFileSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
+const { createRequire } = require("node:module");
 const os = require("node:os");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -23,9 +24,9 @@ const mark = "printf '\\nFIXTURE_LIVE_SECOND=yes\\n'\n";
 const done = "exit 42\n";
 
 function checkout() {
-    const [sha, mode, ...extra] = process.argv.slice(2);
+    const [sha, mode, supplied, ...extra] = process.argv.slice(2);
     assert.ok(!extra.length && /^[a-f0-9]{40}$/.test(sha ?? "") && ["pty", "script"].includes(mode),
-        "Pass the full expected checkout SHA and exactly pty or script.");
+        "Pass the full expected checkout SHA, exactly pty or script, and optionally an already audited private distribution.");
     assert.equal(process.platform, "linux", "Run on a disposable Linux runner.");
     assert.equal(process.versions.node.split(".")[0], "22", "Run with Node 22.");
     const interfaces = Object.values(os.networkInterfaces()).flat();
@@ -34,10 +35,12 @@ function checkout() {
     const git = (...args) => execFileSync("git", args, { cwd: root, timeout: 5000, encoding: "utf8" }).trim();
     assert.equal(git("rev-parse", "HEAD"), sha, "Wrong checkout SHA.");
     assert.equal(git("status", "--porcelain", "--untracked-files=all"), "", "Run from a clean checkout.");
-    return { sha, mode };
+    const distribution = supplied ? fs.realpathSync(supplied) : fs.realpathSync(root);
+    assert.ok(!supplied || distribution !== fs.realpathSync(root), "Use a separate audited distribution path, not the checkout.");
+    return { sha, mode, distribution, supplied: Boolean(supplied) };
 }
 
-function setup(area, admin, scoped) {
+function setup(area, admin, scoped, distribution) {
     for (const key of Object.keys(process.env)) delete process.env[key];
     const home = path.join(area, "empty home café");
     const workspace = path.join(area, "default workspace");
@@ -56,12 +59,19 @@ function setup(area, admin, scoped) {
         PROCESS_ORPHAN_SWEEP: "false", RUN_SNAPSHOTS: "false"
     });
     useTestModels();
-    const runtime = require("../agent/agent");
+    const inside = name => {
+        const file = fs.realpathSync(name);
+        assert.ok(file.startsWith(distribution + path.sep), "Runtime fixture module must come from the selected distribution.");
+        return file;
+    };
+    const load = relative => require(inside(path.join(distribution, relative)));
+    const runtime = load("agent/agent.js");
     const registry = runtime.projects.registry();
     const ids = [registry.register({ name: "Fixture Alpha", rootPath: alpha }).id,
         registry.register({ name: "Fixture Bravo", rootPath: bravo }).id];
-    const { createServer } = require("../web/server");
-    const available = selected => selected === "pty" ? require("node-pty") : null;
+    const { createServer } = load("web/server.js");
+    const runtimeRequire = createRequire(inside(path.join(distribution, "package.json")));
+    const available = selected => selected === "pty" ? require(inside(runtimeRequire.resolve("node-pty"))) : null;
     return { ids, alpha, bravo, serverFor: mode => createServer(runtime, { token: admin, apiRateLimit: 1000,
         terminal: { shell: "/bin/bash", ptyModule: available(mode), scriptPath: mode === "script" ? "/usr/bin/script" : null } }) };
 }
@@ -114,9 +124,9 @@ function procAlive(pid) {
 const bytes = events => events.filter(event => event.type === "snapshot" || event.type === "output").map(event => event.data).join("");
 const exactLine = (text, line) => text.split(/\r?\n/).includes(line);
 
-async function run(mode, area) {
+async function run(mode, area, distribution) {
     const admin = randomBytes(32).toString("hex"), scoped = randomBytes(32).toString("hex");
-    const { ids, alpha, bravo, serverFor } = setup(area, admin, scoped);
+    const { ids, alpha, bravo, serverFor } = setup(area, admin, scoped, distribution);
     const server = serverFor(mode);
     const streams = [];
     let closed = false;
@@ -215,11 +225,11 @@ async function run(mode, area) {
 }
 
 (async () => {
-    const { sha, mode } = checkout();
+    const { sha, mode, distribution, supplied } = checkout();
     const fixture = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-terminal-smoke-")));
-    try { await run(mode, fixture); }
+    try { await run(mode, fixture, distribution); }
     finally { fs.rmSync(fixture, { recursive: true, force: true }); }
-    console.log(JSON.stringify({ schemaVersion: 1, testedSha: sha, mode, os: process.platform, arch: process.arch, node: process.version,
+    console.log(JSON.stringify({ schemaVersion: 1, testedSha: sha, mode, runtime: supplied ? "supplied-private-distribution" : "checkout", os: process.platform, arch: process.arch, node: process.version,
         checks: ["admin gate", "exact two project CWDs", "concurrent real shells and cap", "credential exclusion", "kernel resize", "SSE detach and replay", "normal exit", "explicit stop", "Core shutdown"],
         scope: "Loopback only. No browser, Windows, production service, executable-app or sandbox claim." }, null, 2));
 })().catch(error => { console.error(error.message); process.exitCode = 1; });

@@ -46,5 +46,8 @@ if [[ $review == --verify-private-candidate && $(uname -s) == Linux ]]; then
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/creator-installed-backup.test.js" "$extracted"
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/creator-portability.test.js" "$extracted"
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/security-gate.test.js" "$extracted"
+    if [[ $(node -p 'process.versions.node.split(".")[0]') == 22 ]]; then
+        AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/ci/agent-os-terminal-smoke.js" "$(git -C "$source_root" rev-parse HEAD)" script "$extracted"
+    fi
 fi
 printf '%s\n' 'Linux packed payload start, from-scratch static card, disabled portability, scoped refusals, project activity, Notes persistence, and clean restart passed.'

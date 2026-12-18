@@ -75,5 +75,8 @@ if [[ $mode == --offline-locked-deps ]]; then
         "$fixture/prefix/lib/node_modules/structured-ai"
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/creator-portability.test.js" "$fixture/prefix/lib/node_modules/structured-ai"
     AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/security-gate.test.js" "$fixture/prefix/lib/node_modules/structured-ai"
+    if [[ $(node -p 'process.versions.node.split(".")[0]') == 22 ]]; then
+        AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/ci/agent-os-terminal-smoke.js" "$(git -C "$source_root" rev-parse HEAD)" script "$fixture/prefix/lib/node_modules/structured-ai"
+    fi
 fi
 printf '%s\n' 'Linux disposable global prefix and legacy CLI verified. No Windows, native dependency setup, service install, or publication proof.'

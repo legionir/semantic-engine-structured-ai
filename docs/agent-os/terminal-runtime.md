@@ -38,3 +38,5 @@ bash ci/test-network.sh node ci/agent-os-terminal-smoke.js "$sha" pty
 ```
 
 The first command needs a populated package cache. On the measured runner the pinned addon was built with the npm-bundled `node-gyp` pointed at the preinstalled local Node headers, in the same loopback-only namespace. Use the installed `node-gyp` and local headers appropriate to your runner, not an unreviewed package or downloaded alternate binary. Retain the two JSON reports separately; no report is printed when a check fails.
+
+The audited private extraction and offline global-prefix checks also run the real `script` mode when the test runtime is Node 22. They pass the audited runtime tree explicitly, and the fixture loads the Core and server from that tree with no checkout fallback. Those checks require the host's existing util-linux `script` and run in the loopback-only namespace with disposable projects. They do not test a packaged `node-pty` binary, which still needs its separately verified native build, nor a Windows terminal, service installation or App sandbox. Other Node versions can complete the package gate without claiming this Node 22 terminal result.
