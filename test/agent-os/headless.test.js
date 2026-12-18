@@ -8,6 +8,7 @@ const path = require("path");
 const { spawn, execFileSync } = require("child_process");
 const { once } = require("events");
 const { waitFor } = require("../helpers/wait-for");
+const { restoreFixture } = require("./fixtures/packed-portability");
 const distribution = path.resolve(process.argv[2] || path.join(__dirname, "../.."));
 const cli = path.join(distribution, "bin/agent.js");
 const linkedCli = process.argv[3] && path.resolve(process.argv[3]);
@@ -16,6 +17,7 @@ const cardFile = path.join(distribution, "docs/agent-os/example-card.json");
 const card = JSON.parse(fs.readFileSync(cardFile, "utf8"));
 const project = { id: "prj-headless-restart", name: "Headless restart fixture", folder: "fixture-project", createIfMissing: true, autoStart: false };
 const token = "agent-os-local-headless-test-fixture";
+const scoped = "agent-os-local-headless-reader-fixture";
 
 async function freePort() {
     const server = net.createServer();
@@ -37,7 +39,8 @@ async function main() {
             AGENT_ENV_FILE: "none", WORKSPACE_ROOT: workspace, HOME: root,
             PROJECTS_ROOT: path.join(root, "projects"), AGENT_BASE_URL: "http://127.0.0.1:9/v1", AGENT_CONSOLE_TOKEN: token,
             STRUCTURED_AI_ROOT: path.join(root, "app"), STRUCTURED_AI_DATA_HOME: path.join(root, "data"),
-            AGENT_OS_DECLARATIVE_CATALOG: store, AGENT_OS_ENABLE_NOTES: "1", AGENT_VERBOSE: "0"
+            AGENT_OS_DECLARATIVE_CATALOG: store, AGENT_OS_ENABLE_NOTES: "1", AGENT_VERBOSE: "0",
+            AGENT_CONSOLE_TOKENS: JSON.stringify({ [scoped]: { allowedProjects: [project.id], permissions: ["project:read"] } })
         };
         for (const key of ["PATH", "SystemRoot", "WINDIR", "COMSPEC", "TMP", "TEMP"]) if (process.env[key]) env[key] = process.env[key];
         function catalog(...args) {
@@ -54,6 +57,7 @@ async function main() {
         assert.equal(before.catalog.entries, 0);
         assert.equal(before.queue.entries, 0);
         catalog("register", cardFile);
+        const portable = restoreFixture({ distribution, root, store, cwd: workspace, env, card });
         const { taskId } = catalog("queue-validation", cardFile);
         assert.deepEqual(catalog("work-once"), { taskId, accepted: true });
         for (const attempt of [1, 2]) {
@@ -78,7 +82,13 @@ async function main() {
                 assert.equal(typeof (await health.json()).status, "string");
                 const cards = await fetch(`${base}/api/agent-os/v1/cards`, { headers, signal: AbortSignal.timeout(5000) });
                 assert.equal(cards.status, 200);
-                assert.equal((await cards.json()).cards[0].id, card.id);
+                const desktopCards = (await cards.json()).cards;
+                assert.equal(desktopCards.find(row => row.id === card.id).status, "installed");
+                assert.deepEqual(desktopCards.find(row => row.id === portable.id), {
+                    id: portable.id, name: portable.name, version: portable.version, body: null, status: "disabled"
+                }, "the portable card remains disabled on both boots");
+                assert.ok(!JSON.stringify(desktopCards).includes(portable.withheldBody));
+                assert.ok(!desktopCards.some(row => row.id === portable.omitted));
                 const desktop = await fetch(`${base}/desktop.html`, { signal: AbortSignal.timeout(5000) });
                 assert.equal(desktop.status, 200);
                 assert.match(await desktop.text(), /Agent OS Desktop/);
@@ -122,6 +132,19 @@ async function main() {
                         project_id: project.id, type: "approval:resolved", at, approved: true, id: "private-headless-decision-fixture"
                     }) + "\n");
                 } else {
+                    const reader = { authorization: `Bearer ${scoped}` };
+                    const own = await fetch(`${base}/api/projects/${project.id}/desktop-summary`, { headers: reader, signal: AbortSignal.timeout(5000) });
+                    assert.equal(own.status, 200);
+                    assert.equal((await own.json()).project_id, project.id);
+                    for (const endpoint of ["cards", "validation-status"]) {
+                        const denied = await fetch(`${base}/api/agent-os/v1/${endpoint}`, { headers: reader, signal: AbortSignal.timeout(5000) });
+                        assert.equal(denied.status, 403);
+                        assert.ok(!(await denied.text()).includes(portable.id));
+                    }
+                    const refused = await fetch(notes, { method: "PUT", headers: { ...reader, "content-type": "application/json" },
+                        body: JSON.stringify({ revision: savedNote.revision, text: "must not be saved" }), signal: AbortSignal.timeout(5000) });
+                    assert.equal(refused.status, 403);
+                    await refused.arrayBuffer();
                     const restartedNote = await fetch(notes, { headers, signal: AbortSignal.timeout(5000) });
                     assert.equal(restartedNote.status, 200);
                     assert.deepEqual(await restartedNote.json(), savedNote);
@@ -157,11 +180,11 @@ async function main() {
         assert.equal(rows[0].result, "manifest-valid");
         assert.equal(rows[0].attempts.length, 1);
         const after = catalog("doctor");
-        assert.equal(after.catalog.entries, 1);
+        assert.equal(after.catalog.entries, 2);
         assert.equal(after.queue.entries, 2);
         assert.equal(after.queue.running, 0);
         assert.equal(after.notes.hasSavedNote, true);
-        console.log("1/1 headless restart, diagnostics, note, project activity and manifest validation passed");
+        console.log("1/1 headless restart, diagnostics, disabled package portability, scoped refusals, note, project activity and manifest validation passed");
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }

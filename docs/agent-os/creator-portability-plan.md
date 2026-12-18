@@ -4,7 +4,7 @@ This addendum extends the submitted implementation plan. It does not change the 
 
 | ID | Priority | Depends on | Status |
 | --- | --- | --- | --- |
-| CREATOR-801 | P1, first | APP-301 and APP-302 for declarative packages; APP-304, APP-306 and scoped storage before executable artifacts or app-owned data | Partial: [browser file-only and local operator workflows](portable-package.md), plus an unwired [private creator draft backend](creator-draft-boundary.md) verified with signed fixture identities. Live identity and creator-owned installed selection are open. |
+| CREATOR-801 | P1, first | APP-301 and APP-302 for declarative packages; APP-304, APP-306 and scoped storage before executable artifacts or app-owned data | Partial: [browser file-only and extracted-package-verified local operator workflows](portable-package.md), plus an unwired [private creator draft backend](creator-draft-boundary.md) verified with signed fixture identities. Live identity and creator-owned installed selection are open. |
 | CREATOR-802 | P2, after CREATOR-801 | The portable artifact contract, authenticated creator ownership, and an approved destination and publication policy | Open |
 
 ## CREATOR-801: Export and restore one app or widget

@@ -40,4 +40,4 @@ extracted="$fixture/extract/package"
 cp -- "$source_root/package-lock.json" "$extracted/package-lock.json"
 (cd "$extracted" && npm ci --offline --ignore-scripts --omit=dev --no-audit --no-fund)
 AGENT_ENV_FILE=none bash "$source_root/ci/test-network.sh" node "$source_root/test/agent-os/headless.test.js" "$extracted"
-printf '%s\n' 'Linux packed payload start, project activity and Notes persistence, and clean restart passed.'
+printf '%s\n' 'Linux packed payload start, disabled portability, scoped refusals, project activity, Notes persistence, and clean restart passed.'
