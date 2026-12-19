@@ -441,3 +441,84 @@ test("linked assignment history survives a prior snapshot and is distinct from r
         assert.deepEqual(fs.readFileSync(file), committed);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test("unmounted admission binds only the exact existing Session, source Run and turn", async () => {
+    const { execFileSync } = require("node:child_process");
+    const { runManager } = require(path.join(distribution, "agent/runtime/RunManager"));
+    const { restrict } = require(path.join(distribution, "agent/runtime/RunProjectAccess"));
+    const { createProjectContext } = require(path.join(distribution, "agent/projects/ProjectContext"));
+    const { emit } = require(path.join(distribution, "agent/events"));
+    const sessions = require(path.join(distribution, "agent/persistence/SessionRepository"));
+    const { admitFromCurrentRun, admitFromCurrentSession, status } = require(path.join(distribution, "agent/os/ProjectValidationAdmission"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-session-link-"));
+    const state = path.join(root, "data-a"), sibling = path.join(root, "data-b"), store = path.join(root, "preview");
+    const turnId = `turn-${Date.now()}-1`;
+    const secretMarker = "private synthetic session body";
+    const session = sessions.emptySession();
+    const sessionPath = sessions.sessionPath(session.id, state);
+    const prior = process.env.SESSIONS_ENABLED;
+    process.env.SESSIONS_ENABLED = "true";
+    const options = { project: createProjectContext({ id: a, rootPath: root, dataRoot: state }), projectAccess: restrict(a), turnId };
+    const makeRun = () => runManager.createRun(options);
+    const run = makeRun();
+    const unavailable = { code: "OS_PROJECT_VALIDATION_SESSION" };
+    const admit = (id = session.id) => admitFromCurrentSession(store, a, submitBody(a), id);
+    let accepted, saved;
+    try {
+        assert.throws(() => admit(), { code: "OS_PROJECT_VALIDATION_RUN_SCOPE" });
+        await runManager.execute(run, async () => {
+            const message = { role: "user", turn_id: turnId, content: secretMarker };
+            const owner = emit("session:message", { session: session.id, project_id: a, background: true, message });
+            const start = emit("run:start", { turn_id: turnId, task: secretMarker, continued: false });
+            assert.equal(start.project_id, a);
+            assert.equal(start.run_id, run.runId);
+            assert.throws(() => admit(), unavailable, "there is no saved Session yet");
+            assert.throws(() => admit("not-source-issued"), unavailable);
+            Object.assign(session, { project_id: a, messages: [message], events: [owner, start] });
+            sessions.saveSession(session, sibling);
+            assert.throws(() => admit(), unavailable, "same Session ID in a separate root is not used");
+            sessions.saveSession(session, state);
+            saved = fs.readFileSync(sessionPath);
+            for (const change of [
+                draft => { delete draft.version; }, draft => { delete draft.id; }, draft => { draft.project_id = b; },
+                draft => { draft.events[0].session = sessions.emptySession().id; }, draft => { draft.events[1].project_id = b; },
+                draft => { draft.events[1].run_id = makeRun().runId; }, draft => { draft.events[1].turn_id = `${turnId}0`; },
+                draft => { draft.events.push({ ...draft.events[1], run_id: makeRun().runId }); },
+                draft => { draft.messages = []; }
+            ]) {
+                const changed = JSON.parse(saved);
+                change(changed);
+                fs.writeFileSync(sessionPath, JSON.stringify(changed));
+                assert.throws(() => admit(), unavailable);
+                assert.equal(fs.existsSync(store), false, "a refused reference must not allocate a preview state directory");
+            }
+            fs.writeFileSync(sessionPath, saved);
+            const copied = { ...session, id: sessions.emptySession().id };
+            sessions.saveSession(copied, state);
+            assert.throws(() => admit(copied.id), unavailable, "copying events does not change their source Session identity");
+            process.env.SESSIONS_ENABLED = "false";
+            assert.throws(() => admit(), unavailable);
+            process.env.SESSIONS_ENABLED = "true";
+            accepted = admit();
+            assert.deepEqual(admit(), accepted);
+            assert.throws(() => admitFromCurrentRun(store, a, submitBody(a)), { code: "OS_TASK_REQUEST_CONFLICT" });
+            assert.equal(await status(store, a, accepted.task_id), null, "the existing HTTP projection does not expose the private binding");
+        });
+        await runManager.execute(makeRun(), () => assert.throws(() => admit(), unavailable, "a later Run cannot use an older Run's turn record"));
+        assert.equal((await workOnce(store, { includeOutcome: true })).accepted, true);
+        const local = JSON.parse(execFileSync(process.execPath, [path.join(distribution, "bin/agent-os-catalog.js"), store, "trace", accepted.task_id], { encoding: "utf8" }));
+        assert.deepEqual(local.sessionRef, { schemaVersion: 1, sessionId: session.id, turnId });
+        assert.equal(local.runId, run.runId);
+        assert.deepEqual(local.scope, { kind: "project", id: a });
+        assert.equal(local.status, "completed");
+        assert.equal(queue.list(store)[0].sessionRef, undefined);
+        assert.doesNotMatch(JSON.stringify(local), new RegExp(secretMarker));
+        assert.doesNotMatch(fs.readFileSync(path.join(store, "tasks.json"), "utf8"), new RegExp(secretMarker));
+        assert.deepEqual(fs.readFileSync(sessionPath), saved);
+        assert.deepEqual(fs.readdirSync(store), ["tasks.json"]);
+    } finally {
+        if (prior === undefined) delete process.env.SESSIONS_ENABLED;
+        else process.env.SESSIONS_ENABLED = prior;
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});

@@ -8,6 +8,7 @@ const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
 const history = require("./TaskHistory");
 const { recordAssignment, validAssignments } = require("./TaskAssignments");
+const { validSessionRef } = require("./TaskSessionRef");
 const { recordControl, validControlAudit } = require("./TaskControlAudit");
 const { updateEvents, validEvents } = require("./ValidationEvents");
 const wakes = require("./QueueWake");
@@ -31,8 +32,9 @@ const resultCodes = new Set(["manifest-valid", "interrupted", "worker-failed", "
 function validRunBinding(row) {
     // Older stores allowed arbitrary request IDs. Only an explicit binding
     // opts into these constraints; existing rows never acquire a Run ID.
-    if (!Object.hasOwn(row, "runId")) return true;
-    return row.manifest.scope.kind === "project" && typeof row.requestId === "string" && linkedRequest.test(row.requestId) &&
+    const hasSession = Object.hasOwn(row, "sessionRef");
+    if (!Object.hasOwn(row, "runId")) return !hasSession;
+    return (!hasSession || validSessionRef(row.sessionRef)) && row.manifest.scope.kind === "project" && typeof row.requestId === "string" && linkedRequest.test(row.requestId) &&
         typeof row.runId === "string" && runtimeRunId.test(row.runId);
 }
 
@@ -156,7 +158,7 @@ function modify(root, operation) {
 }
 
 function enqueue(root, input, options = {}) {
-    const { at = Date.now(), readyAt = at, priority = 1, requestId = null, holdForReview = false, runId } = options;
+    const { at = Date.now(), readyAt = at, priority = 1, requestId = null, holdForReview = false, runId, sessionRef } = options;
     const retryPolicy = retryOptions(options.retryPolicy);
     const requestedReadyAt = options.readyAt ?? null;
     const manifest = structuredClone(validate("manifest", input));
@@ -166,14 +168,17 @@ function enqueue(root, input, options = {}) {
         reason: "validation-review", decision: "pending", decidedAt: null, decidedBy: null } : null;
     const row = { id: randomUUID(), kind: "validate-manifest", manifest, status: review ? "blocked" : "queued", createdAt: now(at),
         updatedAt: at, readyAt: now(readyAt), result: null, attempt: 0, lease: null, attempts: [], priorAttemptCount: 0, priority, requestId, requestedReadyAt, lastWake: null, review, retryPolicy,
-        ...(runId === undefined ? {} : { runId, validationEvents: [] }) };
+        ...(runId === undefined ? {} : { runId, validationEvents: [] }),
+        ...(sessionRef === undefined ? {} : { sessionRef: structuredClone(sessionRef) }) };
     if (!validRunBinding(row)) throw error("OS_TASK_INPUT", "Invalid validation Run binding.");
     updateEvents(row);
     return modify(root, tasks => {
         const existing = requestId && tasks.find(item => item.requestId === requestId);
         if (existing) {
             const sameRetry = Object.keys(DEFAULT_RETRY).every(key => existing.retryPolicy[key] === retryPolicy[key]);
-            if (existing.runId !== runId || history.digestManifest(existing.manifest) !== history.digestManifest(manifest) || existing.priority !== priority || existing.requestedReadyAt !== requestedReadyAt || Boolean(existing.review) !== holdForReview || !sameRetry) {
+            const sameSession = (!existing.sessionRef && !row.sessionRef) || (Boolean(existing.sessionRef && row.sessionRef) &&
+                existing.sessionRef.sessionId === row.sessionRef.sessionId && existing.sessionRef.turnId === row.sessionRef.turnId);
+            if (!sameSession || existing.runId !== runId || history.digestManifest(existing.manifest) !== history.digestManifest(manifest) || existing.priority !== priority || existing.requestedReadyAt !== requestedReadyAt || Boolean(existing.review) !== holdForReview || !sameRetry) {
                 throw error("OS_TASK_REQUEST_CONFLICT", "The request ID is already in use by another task.");
             }
             return existing.id;
@@ -346,7 +351,7 @@ function nextWake(root) { return wakes.nextWake(read(root).tasks); }
 function nextCheck(root) { return nextWake(root).at; }
 
 function list(root) {
-    return read(root).tasks.map(({ manifest, lease, controlAudit, validationEvents, assignmentHistory, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
+    return read(root).tasks.map(({ manifest, lease, controlAudit, validationEvents, assignmentHistory, sessionRef, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
 module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, empty, enqueue, finish, heartbeat, list, nextWake, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };

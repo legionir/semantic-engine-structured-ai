@@ -5,6 +5,7 @@ const { ContractError, validate } = require("./Contracts");
 const { enqueue, readForDisplay } = require("./TaskStore");
 const { validTime } = require("./TaskHistory");
 const { runManager } = require("../runtime/RunManager");
+const { currentSessionRef } = require("./TaskSessionRef");
 
 const keyPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{15,63}(?![\s\S])/;
 const admissionPattern = /^pval1\.[0-9a-f]{64}$/;
@@ -21,7 +22,7 @@ function ordered(value) {
     return value;
 }
 
-function admitted(root, projectId, body, runId, schedule) {
+function admitted(root, projectId, body, runId, schedule, sessionRef) {
     if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 2 ||
         !Object.hasOwn(body, "request_key") || !Object.hasOwn(body, "manifest") ||
         typeof body.request_key !== "string" || !keyPattern.test(body.request_key)) {
@@ -39,7 +40,7 @@ function admitted(root, projectId, body, runId, schedule) {
     const boundary = runId ? [projectId, runId, body.request_key] : [projectId, body.request_key];
     const correlationId = (runId ? "pvalrun1." : "pval1.") + createHash("sha256").update(JSON.stringify(boundary)).digest("hex");
     // A request becomes acknowledged only after TaskStore durably publishes it.
-    const taskId = enqueue(root, ordered(manifest), { requestId: correlationId, runId, ...schedule });
+    const taskId = enqueue(root, ordered(manifest), { requestId: correlationId, runId, ...schedule, sessionRef });
     return { schemaVersion: 1, project_id: projectId, task_id: taskId, correlation_id: correlationId, ...(runId ? { run_id: runId } : {}) };
 }
 
@@ -49,13 +50,17 @@ function admit(root, projectId, body) {
 
 // Trusted Core adapter only. No Console route, tool or package calls this.
 // It never accepts or resolves a Run ID supplied by a request or by a Worker.
-function admitFromCurrentRun(root, projectId, body, schedule) {
+function activeExactRun(projectId) {
     const run = runManager.current();
     if (!runManager.issuedContext(run) || runManager.get(run.runId) !== run || run.status !== "running" || run.cancellation.isCancelled || run.planMode || run.project?.synthetic === true ||
         typeof projectId !== "string" || !projectId || run.projectId !== projectId || (run.projectAccess && run.projectAccess.projectId !== projectId)) {
         throw new ContractError("OS_PROJECT_VALIDATION_RUN_SCOPE", "A current active Run for this exact project is required.");
     }
-    if (schedule === undefined) return admitted(root, projectId, body, run.runId);
+    return run;
+}
+
+function checkedSchedule(schedule) {
+    if (schedule === undefined) return undefined;
     const at = Date.now();
     const readyAt = schedule && typeof schedule === "object" && !Array.isArray(schedule) && Object.keys(schedule).length === 1 &&
         Object.hasOwn(schedule, "readyAt") ? schedule.readyAt : null;
@@ -64,7 +69,21 @@ function admitFromCurrentRun(root, projectId, body, schedule) {
     }
     // Keep the original absolute due time for idempotent retries, including
     // after the due time has passed. The caller cannot set the admission clock.
-    return admitted(root, projectId, body, run.runId, { at, readyAt });
+    return { at, readyAt };
+}
+
+function admitFromCurrentRun(root, projectId, body, schedule) {
+    const run = activeExactRun(projectId);
+    return admitted(root, projectId, body, run.runId, checkedSchedule(schedule));
+}
+
+// Unmounted trusted Core variant. Session lookup is explicit, exact and is
+// never attempted by the existing HTTP admission or plain Run adapter.
+function admitFromCurrentSession(root, projectId, body, sessionId, schedule) {
+    const run = activeExactRun(projectId);
+    const due = checkedSchedule(schedule);
+    const ref = currentSessionRef(run, sessionId);
+    return admitted(root, projectId, body, run.runId, due, ref);
 }
 
 async function status(root, projectId, taskId) {
@@ -78,4 +97,4 @@ async function status(root, projectId, taskId) {
         status: row.status, last_attempt_id: attempt?.id ?? null, checkpoint_recorded: Boolean(attempt?.checkpoint) };
 }
 
-module.exports = { admit, admitFromCurrentRun, status };
+module.exports = { admit, admitFromCurrentRun, admitFromCurrentSession, status };
