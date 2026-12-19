@@ -43,3 +43,21 @@ test("release evidence retains dependency names and versions only", () => {
     assert.deepEqual(dependencyVersions(installed), { root: { version: "1.2.3", dependencies: { "@sample/child": { version: "0.1.0-beta.2", dependencies: {} } } } });
     assert.throws(() => dependencyVersions({ item: { version: "file:/synthetic" } }));
 });
+
+const { comparePortableReports } = require("../../ci/agent-os-compare-platform-evidence");
+const { checks, excluded, modes } = require("../../ci/fixtures/agent-os-portable-report");
+const portable = platform => ({ schemaVersion: 1, testedSha: sha, platform, arch: "x64", osRelease: platform === "linux" ? "6.8.0-generic" : "10.0.26100",
+    osVersion: "synthetic unverified platform description", node: "v22.24.0", passed: [...checks], stopMode: modes[platform], notExercised: [...excluded] });
+
+test("platform reports must be distinct Linux and native Windows, complete, and tied to the same source", () => {
+    const [linux, windows] = [portable("linux"), portable("win32")];
+    const result = comparePortableReports(sha, linux, windows);
+    assert.deepEqual(result.targets.map(row => [row.platform, row.stopMode]), Object.entries(modes));
+    assert.equal(result.testedSha, sha);
+    assert.equal(result.evidenceKind, "matching-portable-process-report-format-only");
+    assert.doesNotMatch(JSON.stringify(result), /synthetic unverified/);
+    assert.throws(() => comparePortableReports(sha, linux, linux));
+    assert.throws(() => comparePortableReports(sha, linux, { ...windows, testedSha: "b".repeat(40) }));
+    assert.throws(() => comparePortableReports(sha, linux, { ...windows, passed: windows.passed.slice(1) }));
+    assert.throws(() => comparePortableReports(sha, linux, { ...windows, notExercised: [] }));
+});

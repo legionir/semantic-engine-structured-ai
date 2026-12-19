@@ -51,3 +51,13 @@ node ci/agent-os-windows-prefix.js C:\path\to\reviewed.tgz FULL_SOURCE_SHA ARCHI
 ```
 
 The check insists on the paired source SHA and exact archive bytes before installing. It uses empty npm configs and a fresh cache/prefix in that guest, disables npm scripts/audit/funding, and reads only public dependency packages. Allow public registry access only for this phase. When the fixture asks, disconnect external networking for **the guest only** and confirm in the terminal. It then exercises the installed npm-generated `agent.cmd` for the version and uses the installed entry point for the two loopback Core boots. Restoring host networking, guest provisioning, native dependency setup, service registration and publication are not part of the check. A valid result reports the exact source/archive SHA, versions, sanitized dependency tree, passed checks and exclusions. The network switch is operator-attested, not a tested firewall. Missing evidence or an interrupted run is pending, not success. Keep this result separate from the Windows Worker process check and any later native service test.
+
+## Compare exact portable process reports (QA-006, target runs pending)
+
+Keep the Linux and **native** Windows reports from `ci/agent-os-platform-smoke.js` as separate UTF-8 JSON files (PowerShell may need explicit UTF-8 output). Do not substitute WSL, the old Windows Server CI result, or a Linux guest report for the Windows half. After both operator-controlled runs at the same clean private SHA:
+
+```sh
+node ci/agent-os-compare-platform-evidence.js FULL_SOURCE_SHA LINUX_REPORT WINDOWS_REPORT
+```
+
+The comparator rejects unknown, incomplete, duplicate-platform and mismatched-source records and retains the distinct Linux versus Windows stop semantics. A matching JSON shape is not independent attestation, release approval, or proof of the excluded host service, global prefix, sandbox, native terminal, Docker, or full CI tests. Preserve the original execution logs separately; no tests or target setup are started by the comparison.

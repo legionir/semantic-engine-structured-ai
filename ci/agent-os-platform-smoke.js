@@ -12,6 +12,7 @@ const { spawn, execFileSync } = require("node:child_process");
 const { once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
 const { waitFor } = require("../test/helpers/wait-for");
+const { checks, excluded, modes } = require("./fixtures/agent-os-portable-report");
 
 const repo = path.resolve(__dirname, "..");
 const cli = path.join(repo, "bin", "agent.js");
@@ -232,12 +233,7 @@ async function main() {
     assert.equal(checkout(), testedSha);
     console.log(JSON.stringify({ schemaVersion: 1, testedSha, platform: process.platform, arch: process.arch,
         osRelease: os.release(), osVersion: os.version(), node: process.version,
-        passed: ["legacy-node-entry", "loopback-core-restart", "owned-worker-start-stop-restart",
-            "unicode-and-space-fixture-paths", "exact-cli-task-attempt-correlation", "historical-worker-check-and-slots-after-worker-stop-and-core-restart",
-            "claim-crash-retry", "verified-checkpoint-crash-recovery"],
-        stopMode: win ? "owned-process-forced-termination-only" : "graceful-sigterm; forced-crash-fixture",
-        notExercised: ["host-service-control", "reboot", "windows-console-ctrl-c", "native-pty", "executable-app-sandbox",
-            "agent-dispatch", "global-package-install", "full-ci"] }, null, 2));
+        passed: checks, stopMode: modes[process.platform], notExercised: excluded }, null, 2));
 }
 
 main().catch(error => { console.error(error.message); process.exitCode = 1; });
