@@ -99,7 +99,10 @@ function brokerFixture(onRead, onAudit) {
             assert.equal(signal, controller.signal);
             return onRead ? onRead() : { outcome: "read", bytes: Buffer.from("synthetic own data") };
         }, audit: event => { events.push(event); return onAudit ? onAudit(event) : true; } });
-    return { read: (input = request, context = launch) => broker.read(input, context), resolved, controller, events, reads: () => reads };
+    return { read: (input = request, context = launch) => broker.read(input, context),
+        stageReply: (input = request, context = launch) => broker.stageReply(input, context),
+        takeReply: (ticket, context = launch) => broker.takeReply(ticket, context),
+        resolved, controller, events, reads: () => reads };
 }
 
 test("broker reads only the issued context after an audit, distinguishes authorized absence and records a pending decision", async () => {
@@ -157,6 +160,56 @@ test("revocation during an in-flight read or root replacement during final audit
     confirmed.resolve(true);
     assert.deepEqual(await stale, { outcome: "denied" });
     assert.deepEqual(rotating.events.map(row => row.outcome), ["allow", "read", "withheld"]);
+});
+
+test("prepared App bytes are opaque and consumed once only by the matching context", async () => {
+    const data = Buffer.from("synthetic own data");
+    const fixture = brokerFixture(() => ({ outcome: "read", bytes: data }));
+    const held = await fixture.stageReply();
+    assert.equal(held.outcome, "prepared");
+    assert.deepEqual(Object.keys(held), ["outcome", "ticket"]);
+    assert.deepEqual(Object.keys(held.ticket), []);
+    data.fill(0);
+    assert.deepEqual(fixture.takeReply(held.ticket, Symbol("wrong context")), { outcome: "denied" });
+    assert.deepEqual(fixture.takeReply({}), { outcome: "denied" });
+    assert.deepEqual(fixture.takeReply(structuredClone(held.ticket)), { outcome: "denied" });
+    assert.deepEqual(fixture.takeReply(held.ticket), { outcome: "read", bytes: Buffer.from("synthetic own data") });
+    assert.deepEqual(fixture.takeReply(held.ticket), { outcome: "denied" });
+    assert.deepEqual(fixture.events.map(row => row.outcome), ["allow", "read"], "preparation audit is not receipt evidence");
+});
+
+test("an App reply staged before revocation, root rotation or grant withdrawal never yields bytes or absence", async () => {
+    for (const mutate of [
+        fixture => fixture.controller.abort(),
+        fixture => { fixture.resolved.reader = Symbol("new reader, same label"); },
+        fixture => { fixture.resolved.facts.storedDecision.state = "revoked"; }
+    ]) {
+        for (const outcome of [{ outcome: "read", bytes: Buffer.from("fixture bytes") }, { outcome: "missing" }]) {
+            const fixture = brokerFixture(() => outcome);
+            const held = await fixture.stageReply();
+            assert.equal(held.outcome, "prepared");
+            mutate(fixture);
+            assert.deepEqual(fixture.takeReply(held.ticket), { outcome: "denied" });
+        }
+    }
+});
+
+test("bounded mailbox accounts for in-flight reads, releases a consumed slot and expires unclaimed replies", async () => {
+    const gate = deferred();
+    const fixture = brokerFixture(() => gate.promise);
+    const entered = Array.from({ length: 8 }, () => fixture.stageReply());
+    assert.deepEqual(await fixture.stageReply(), { outcome: "denied" });
+    gate.resolve({ outcome: "missing" });
+    const pending = await Promise.all(entered);
+    assert.equal(fixture.reads(), 8);
+    assert.ok(pending.every(reply => reply.outcome === "prepared"));
+    assert.deepEqual(await fixture.stageReply(), { outcome: "denied" });
+    assert.deepEqual(fixture.takeReply(pending[0].ticket), { outcome: "missing" });
+    assert.equal((await fixture.stageReply()).outcome, "prepared");
+    await new Promise(resolve => setTimeout(resolve, 1050));
+    assert.deepEqual(fixture.takeReply(pending[1].ticket), { outcome: "denied" });
+    assert.equal((await fixture.stageReply()).outcome, "prepared");
+    fixture.controller.abort();
 });
 
 const { launchArguments, readInLinuxSandbox } = require(path.join(repo, "agent/os/AppReadSandbox"));
