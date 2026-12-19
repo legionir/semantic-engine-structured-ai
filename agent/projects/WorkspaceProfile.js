@@ -11,6 +11,7 @@ const { WORKSPACE_ROOT } = require("../context/WorkspaceBoundary");
 const WorkspaceTrust = require("./WorkspaceTrust");
 const Layout = require("./Layout");
 const { logs } = require("../runtime/LogStore");
+const { createProjectMirror } = require("./WorkspaceProfileMirror");
 
 
 /*
@@ -456,19 +457,21 @@ function persist(projectId = openedProjectId, patch, sourceTarget) {
 /* The old Console writes Global first and mirrors the changed tuning into
    the one opened workspace. Capture the target and the change together so
    a later project switch cannot move a pending write to another file. */
+const mirror = createProjectMirror(persist, message => logs.warn("settings", message));
 let watching = false;
-const pending = new Map();
 
 function watch() {
     if (watching) return false;
     watching = true;
     settings.bus.on("change", change => {
         try { mirrorChange(change); }
-        catch { logs.warn("settings", "Could not prepare the legacy project settings mirror. The Global change remains saved."); }
+        catch {
+            mirror.prepareFailed();
+            logs.warn("settings", "Could not prepare the legacy project settings mirror. The Global change remains saved.");
+        }
     });
     return true;
 }
-
 
 function mirrorChange({ key, value, reset, scope }) {
     if (scope === "project" || !BY_KEY.has(key) || SESSION_ONLY.has(key) || WorkspaceTrust.isLocked(key)) return;
@@ -476,18 +479,7 @@ function mirrorChange({ key, value, reset, scope }) {
     if (!reset && typed === undefined) return;
     const projectId = openedProjectId;
     const { workspaceFile, centralFile } = overlayFor(projectId);
-    const file = centralFile || workspaceFile;
-    const earlier = pending.get(file);
-    if (earlier) clearTimeout(earlier.timer);
-    const patch = earlier?.patch ?? new Map();
-    patch.set(key, typed);
-    const timer = setTimeout(() => {
-        pending.delete(file);
-        try { persist(projectId, patch, file); }
-        catch { logs.warn("settings", "Could not write the legacy project settings mirror. The Global change remains saved."); }
-    }, 200);
-    timer.unref();
-    pending.set(file, { timer, patch });
+    mirror.enqueue(centralFile || workspaceFile, projectId, key, typed);
 }
 
 
@@ -587,6 +579,7 @@ module.exports = {
     sessionOnly,
     persist,
     watch,
+    flushPendingProjectMirrors: mirror.flush,
     openProject,
 
     /* Phase 8 گام ۲ overlay surface */

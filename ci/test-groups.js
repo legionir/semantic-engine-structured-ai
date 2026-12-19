@@ -66,6 +66,7 @@ const GROUPS = [
             "test/agent-os/project-validation-admission.test.js",
             "test/agent-os/documentation.test.js",
             "test/agent-os/http-contract.test.js",
+            "test/agent-os/project-mirror-drain.test.js",
             "test/agent-os/scoped-configuration.test.js",
             "test/agent-os/persistence-recovery.test.js",
             "test/agent-os/reviewed-restore.test.js",
@@ -463,7 +464,6 @@ const GROUPS = [
         ]
     }
 ];
-
 
 function byName(name) {
     const group = GROUPS.find(entry => entry.name === name);
