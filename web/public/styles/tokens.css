@@ -231,3 +231,26 @@ input, select, textarea, button.toggle, .composer-box, .chip.select {
   --s-tint-violet-10: rgba(154, 125, 255, .1);
   --s-tint-warn-04: rgba(240, 184, 76, .04);
 }
+
+/* Desktop Glass shell colors, separate from imported theme colors. */
+:root {
+  --s-desktop-glass-dark-neutral: #222222;
+  --s-desktop-glass-dark-ground: #07133f;
+  --s-desktop-glass-dark-tint: #0c1843;
+  --s-desktop-glass-dark-text: #dde1ff;
+  --s-desktop-glass-dark-muted: #c5c5d7;
+  --s-desktop-glass-dark-edge: #97a8d9;
+  --s-desktop-glass-dark-focus: #50dfff;
+  --s-desktop-glass-dark-close: #581a3c;
+  --s-desktop-glass-dark-sheen: rgb(190 210 255 / .13);
+  --s-desktop-glass-light-neutral: #f3f3f3;
+  --s-desktop-glass-light-ground: #ececff;
+  --s-desktop-glass-light-tint: #fbf8ff;
+  --s-desktop-glass-light-text: #0c1843;
+  --s-desktop-glass-light-muted: #454654;
+  --s-desktop-glass-light-edge: #535f84;
+  --s-desktop-glass-light-focus: #374cd2;
+  --s-desktop-glass-light-close: #ffdad6;
+  --s-desktop-glass-light-sheen: rgb(255 255 255 / .5);
+  --s-desktop-glass-shadow: rgb(2 8 35 / .20);
+}

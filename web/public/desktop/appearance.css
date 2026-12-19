@@ -1,7 +1,7 @@
 /* Only these shell-owned surfaces consume the public v1 theme roles. */
 @media (forced-colors: none) {
-  [data-os-look] { --os-glass-neutral: #222222; }
-  :root[data-theme="light"] [data-os-look] { --os-glass-neutral: #f3f3f3; }
+  [data-os-look] { --os-glass-neutral: var(--s-desktop-glass-dark-neutral); }
+  :root[data-theme="light"] [data-os-look] { --os-glass-neutral: var(--s-desktop-glass-light-neutral); }
   [data-os-look] :is(.os-dock, .os-window):not(#os-appearance-dialog *), .os-pane[data-os-look] {
     background-color: var(--os-theme-panel, var(--s-surface));
     background-image: linear-gradient(155deg, color-mix(in srgb, var(--os-glass-neutral) var(--os-theme-glass, 0%), transparent), transparent 75%);
@@ -10,24 +10,24 @@
   :is(body, .theme-sample)[data-os-look] {
     container-name: os-appearance;
     isolation: isolate;
-    --os-float-ground: #07133f;
-    --os-float-tint: #0c1843;
-    --os-float-text: #dde1ff;
-    --os-float-muted: #c5c5d7;
-    --os-float-edge: #97a8d9;
-    --os-float-focus: #50dfff;
-    --os-float-close: #581a3c;
-    --os-float-sheen: rgb(190 210 255 / .13);
+    --os-float-ground: var(--s-desktop-glass-dark-ground);
+    --os-float-tint: var(--s-desktop-glass-dark-tint);
+    --os-float-text: var(--s-desktop-glass-dark-text);
+    --os-float-muted: var(--s-desktop-glass-dark-muted);
+    --os-float-edge: var(--s-desktop-glass-dark-edge);
+    --os-float-focus: var(--s-desktop-glass-dark-focus);
+    --os-float-close: var(--s-desktop-glass-dark-close);
+    --os-float-sheen: var(--s-desktop-glass-dark-sheen);
   }
   :root[data-theme="light"] :is(body, .theme-sample)[data-os-look] {
-    --os-float-ground: #ececff;
-    --os-float-tint: #fbf8ff;
-    --os-float-text: #0c1843;
-    --os-float-muted: #454654;
-    --os-float-edge: #535f84;
-    --os-float-focus: #374cd2;
-    --os-float-close: #ffdad6;
-    --os-float-sheen: rgb(255 255 255 / .5);
+    --os-float-ground: var(--s-desktop-glass-light-ground);
+    --os-float-tint: var(--s-desktop-glass-light-tint);
+    --os-float-text: var(--s-desktop-glass-light-text);
+    --os-float-muted: var(--s-desktop-glass-light-muted);
+    --os-float-edge: var(--s-desktop-glass-light-edge);
+    --os-float-focus: var(--s-desktop-glass-light-focus);
+    --os-float-close: var(--s-desktop-glass-light-close);
+    --os-float-sheen: var(--s-desktop-glass-light-sheen);
   }
   [data-os-look] :is(.os-launcher, .os-workspace, .os-window):not(#os-appearance-dialog *), #os-appearance-candidate[data-os-look] { border-radius: var(--os-theme-radius, var(--r-lg)); }
   [data-os-look] .os-windows:not(#os-appearance-dialog *), #os-appearance-candidate[data-os-look] .os-windows, .os-pane[data-os-look] {
@@ -87,7 +87,7 @@
       background-image: radial-gradient(ellipse at 30% 0%, var(--os-float-sheen), transparent 88%);
       border: 1px solid var(--os-float-edge);
       border-radius: var(--os-float-radius, var(--r-pill));
-      box-shadow: inset 0 1px var(--os-float-sheen), 0 3px 10px rgb(2 8 35 / .20);
+      box-shadow: inset 0 1px var(--os-float-sheen), 0 3px 10px var(--s-desktop-glass-shadow);
       font-family: Inter, var(--sans);
     }
     @supports (backdrop-filter: blur(1px)) {
