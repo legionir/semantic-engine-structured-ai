@@ -154,7 +154,7 @@ async function postSettingValue(setting, value) {
         if (state.settingsStatus.get(setting.key)?.kind === "saved") markSetting(setting.key, null);
     }, 800);
 
-    loadSettings();
+    await loadSettings();
     return true;
 }
 
@@ -329,6 +329,8 @@ function mountSettings(handle, kind, filter = "") {
                 touch("settings");
             },
             onSave: (setting, control) => tracked(saveSetting, setting, control),
+            onSaveChain: (setting, value) => tracked(postSettingValue, setting, value),
+            mainModelChain: findSetting("ENDPOINT_MAIN_MODEL_CHAIN"),
             onReset: setting => tracked(resetSetting, setting),
             onClear: setting => tracked(clearSetting, setting),
             onChangedOnly: next => { ui.changedOnly = next; touch("settings"); },

@@ -41,6 +41,7 @@
 |--------------------------------------------------------------------------|
 */
 
+const LayerModelChain = require("../config/LayerModelChain");
 const { providerNames } = require("./ProviderRegistry");
 const { bindingFor, isReserved } = require("./ProviderCredential");
 const sharedKeys = new WeakSet();
@@ -355,6 +356,18 @@ function rawSpecFor(entry, model, store, temperature) {
 }
 
 
+function validateModelChain(store, key, raw) {
+    const refs = LayerModelChain.parse(raw, key);
+    if (!refs.length) return;
+    const entries = parse(store.get("PROVIDERS"));
+    for (const [index, ref] of refs.entries()) {
+        const id = ref.slice(0, ref.indexOf("/"));
+        if (!isEnabled(findEntry(entries, id))) {
+            throw configError(`${key}: Model ${index + 1} must use an enabled provider from LLM Settings.`);
+        }
+    }
+}
+
 /* ENDPOINT_<ROLE>_FALLBACKS: a JSON list, validated on save and on use */
 function parseRoleFallbacks(role, raw) {
 
@@ -388,5 +401,6 @@ module.exports = {
     resolveApiKey,
     rawSpecFor,
     streamUsageFor,
-    parseRoleFallbacks
+    parseRoleFallbacks,
+    validateModelChain
 };

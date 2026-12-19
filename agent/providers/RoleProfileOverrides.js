@@ -298,4 +298,27 @@ function routedConfig(settings, profile) {
 }
 
 
-module.exports = { applyRoleProfileOverrides, routedConfig, hasMultiProviderConfig };
+/* One explicitly named target. Do not append legacy fallbacks, inherit
+   credentials from the primary endpoint, or read unrelated role configs. */
+function chainCandidateConfig(settings, profile) {
+    const entry = ProviderCatalog.findEntry(ProviderCatalog.parse(settings.get("PROVIDERS")), profile.provider_id);
+    if (!ProviderCatalog.isEnabled(entry)) {
+        throw new Error(`The model chain provider for ${profile.role} is no longer available.`);
+    }
+    const raw = ProviderCatalog.rawSpecFor(entry, profile.model, settings, profile.temperature);
+    const { fromProvider, ...spec } = raw;
+    return {
+        primary: {
+            ...spec,
+            origin: "chain",
+            maxRetries: 0,
+            promptCaching: settings.get("PROMPT_CACHING"),
+            contextTokens: settings.get(`ENDPOINT_${profile.role}_CONTEXT_TOKENS`) || settings.get("CONTEXT_WINDOW_TOKENS") || 0
+        },
+        roles: {},
+        fallbacks: [],
+        retry: { maxRetries: 0 }
+    };
+}
+
+module.exports = { applyRoleProfileOverrides, routedConfig, chainCandidateConfig, hasMultiProviderConfig };

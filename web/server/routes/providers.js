@@ -76,8 +76,16 @@ function isReferenced(settings, id) {
         if (matches(settings.get(`ENDPOINT_${role}_MODEL`)) ||
             catalog.parseRoleFallbacks(role, settings.get(`ENDPOINT_${role}_FALLBACKS`)).some(matches)) return true;
     }
+    if (isInChain(settings, id)) return true;
     const agents = JSON.parse(String(settings.get("AGENT_OVERRIDES") || "").trim() || "{}");
     return Object.values(agents || {}).some(item => matches(item?.model));
+}
+
+function isInChain(settings, id) {
+    return ["MAIN", "L1", "L2", "L3", "SUMMARY"].some(role => {
+        const value = settings.get(`ENDPOINT_${role}_MODEL_CHAIN`);
+        return typeof value === "string" && value.includes(`"${id}/`);
+    });
 }
 
 function referenceName(row) {
@@ -186,13 +194,16 @@ module.exports = async function ProviderRoutes(shared, request) {
         if (toggle) {
             if (typeof body.enabled !== "boolean") fail(400, "PROVIDER_INVALID_EDIT", "enabled must be true or false");
             if (Object.hasOwn(body, "revision")) compareRevision(body, current, "toggle");
+            if (!body.enabled && isInChain(runtime.settings, id)) {
+                fail(409, "PROVIDER_IN_USE", "Remove this provider from model routing chains before disabling it.");
+            }
             next = { ...current };
             if (body.enabled) delete next.enabled;
             else next.enabled = false;
             rows = rows.map(row => row === current ? next : row);
         } else if (method === "DELETE") {
             compareRevision(body, current, "delete");
-            if (isReferenced(runtime.settings, id)) fail(409, "PROVIDER_IN_USE", "Point the layers or agent overrides elsewhere before deleting this provider.");
+            if (isReferenced(runtime.settings, id)) fail(409, "PROVIDER_IN_USE", "Point the layers, model routing chains or agent overrides elsewhere before deleting this provider.");
             next = null;
             rows = rows.filter(row => row !== current).map(row => current.apiKey && row.apiKey === current.apiKey ? { ...row, keyQuarantined: true } : row);
         } else {

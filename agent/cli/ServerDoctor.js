@@ -30,6 +30,7 @@ const EnvFile = require("../config/EnvFile");
 const Layout = require("../projects/Layout");
 const ModelCatalog = require("../providers/ModelCatalog");
 const ProviderResolution = require("../providers/ProviderResolution");
+const { configuredLayerModel, ROLES } = require("../providers/EndpointProfiles");
 const { providerChecks } = require("./ProviderDoctor");
 const { resolveDataHome } = require("../projects/ProjectStore");
 const PACKAGE = require("../../package.json");
@@ -220,27 +221,6 @@ function isLoopbackUrl(value) {
 | keeps a table of vendor default URLs: an explicit endpoint is probed
 | only when a role's model actually runs on it (a bare model name).
 */
-const ROLES = ["MAIN", "L1", "L2", "L3", "SUMMARY"];
-
-function specificModel(value) {
-
-    const text = String(value || "").trim();
-
-    return text && text !== "auto-switch" ? text : "";
-}
-
-/* the model a role runs on: its layer, else (L1–L3, SUMMARY) MAIN's */
-function effectiveModel(settings, role) {
-
-    const own = specificModel(settings.get(`ENDPOINT_${role}_MODEL`));
-
-    if (own) return { chosen: own, source: "layer" };
-
-    const main = role === "MAIN" ? "" : specificModel(settings.get("ENDPOINT_MAIN_MODEL"));
-
-    return main ? { chosen: main, source: "inherited:MAIN" } : { chosen: "", source: "" };
-}
-
 /* one line: every role's model, its source and the provider it resolves to */
 function roleModelChecks(settings) {
 
@@ -249,7 +229,7 @@ function roleModelChecks(settings) {
 
     for (const role of ROLES) {
 
-        const { chosen, source } = effectiveModel(settings, role);
+        const { chosen, source, chain } = configuredLayerModel(settings, role);
 
         if (!chosen) {
             if (role === "MAIN") problems.push({ status: "warn", text: "MAIN has no model" });
@@ -257,7 +237,7 @@ function roleModelChecks(settings) {
             continue;
         }
 
-        const resolved = ProviderResolution.resolveProvider(settings, role, chosen);
+        const resolved = ProviderResolution.resolveProvider(settings, role, chosen, { namedOnly: Boolean(chain) });
 
         if (resolved.error) {
             problems.push({ status: "fail", text: `${role}: ${resolved.error.message}` });
@@ -265,7 +245,7 @@ function roleModelChecks(settings) {
             continue;
         }
 
-        lines.push(`${role}: ${chosen} (${source}) → ${resolved.provider}`);
+        lines.push(`${role}: ${chosen} (${source}) → ${resolved.provider}${chain?.length > 1 ? `; ${chain.length - 1} fallbacks` : ""}`);
     }
 
     const failed = problems.filter(item => item.status === "fail");
@@ -317,9 +297,9 @@ async function endpointCheck(settings, { fetchImpl = globalThis.fetch, timeoutMs
     let resolved = null;
 
     for (const name of ROLES) {
-        const { chosen } = effectiveModel(settings, name);
+        const { chosen, chain } = configuredLayerModel(settings, name);
         if (!chosen) continue;
-        const candidate = ProviderResolution.resolveProvider(settings, name, chosen);
+        const candidate = ProviderResolution.resolveProvider(settings, name, chosen, { namedOnly: Boolean(chain) });
         if (!candidate.error && !candidate.provider_id) {
             role = name;
             resolved = candidate;
@@ -331,7 +311,7 @@ async function endpointCheck(settings, { fetchImpl = globalThis.fetch, timeoutMs
        first-time setup learns whether the server is up */
     if (!resolved) {
         const primary = ProviderResolution.primaryBaseUrl(settings, null);
-        if (!primary.baseUrl || specificModel(settings.get("ENDPOINT_MAIN_MODEL"))) return null;
+        if (!primary.baseUrl || configuredLayerModel(settings, "MAIN").chosen) return null;
         const type = String(settings.get("AGENT_PROVIDER") || "openai-compatible");
         role = "MAIN";
         resolved = { provider_type: type, base_url: primary.baseUrl, api_key: settings.get("AGENT_API_KEY") || "", model: "" };

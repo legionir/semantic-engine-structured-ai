@@ -24,6 +24,7 @@ import { state, touch } from "./store.js";
 import { apiFetch } from "./auth-transport.js";
 
 const LAYER_MODEL_RE = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_MODEL$/;
+const LAYER_CHAIN_RE = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_MODEL_CHAIN$/;
 const LAYER_FALLBACK_RE = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_FALLBACKS$/;
 export const ID_PATTERN = /^[a-z0-9_-]+$/;
 
@@ -55,7 +56,7 @@ export function isLayerModelSetting(setting) {
 
 function layerLabel(key) {
 
-    return LAYER_LABELS[key.match(LAYER_MODEL_RE)?.[1] || key.match(LAYER_FALLBACK_RE)?.[1]] || key;
+    return LAYER_LABELS[key.match(LAYER_MODEL_RE)?.[1] || key.match(LAYER_FALLBACK_RE)?.[1] || key.match(LAYER_CHAIN_RE)?.[1]] || key;
 }
 
 
@@ -125,6 +126,7 @@ export function providersInUse(entries, settingsList) {
         let label = null;
 
         if (LAYER_MODEL_RE.test(setting.key)) label = settingLabel(setting.key);
+        else if (LAYER_CHAIN_RE.test(setting.key)) label = `${settingLabel(setting.key)} model routing`;
         else if (LAYER_FALLBACK_RE.test(setting.key)) label = `${settingLabel(setting.key)} fallbacks`;
         else continue;
 

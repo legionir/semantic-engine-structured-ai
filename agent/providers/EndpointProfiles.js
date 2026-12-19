@@ -18,9 +18,30 @@
 | reads the same profile.
 */
 
+const LayerModelChain = require("../config/LayerModelChain");
 const { resolveProvider, primaryBaseUrl, chatEndpoint } = require("./ProviderResolution");
 
 const ROLES = ["MAIN", "L1", "L2", "L3", "SUMMARY"];
+
+
+function specificModel(value) {
+    const text = String(value || "").trim();
+    return text && text !== "auto-switch" ? text : "";
+}
+
+function configuredLayerModel(settings, role) {
+    const chain = LayerModelChain.read(settings, role);
+    if (chain.length) return { chosen: chain[0], source: "chain", chain };
+    const layerModel = specificModel(settings.get(`ENDPOINT_${role}_MODEL`));
+    if (layerModel) return { chosen: layerModel, source: "layer" };
+    if (role !== "MAIN") {
+        const mainModel = specificModel(settings.get("ENDPOINT_MAIN_MODEL"));
+        if (mainModel) return { chosen: mainModel, source: "inherited:MAIN" };
+        const [first] = LayerModelChain.read(settings, "MAIN");
+        if (first) return { chosen: first, source: "inherited:MAIN-chain", chain: [first] };
+    }
+    return { chosen: "", source: "" };
+}
 
 
 function createEndpointProfiles({ settings, schemaAllowed, getRunEffort = () => null }) {
@@ -61,12 +82,6 @@ function createEndpointProfiles({ settings, schemaAllowed, getRunEffort = () => 
         } catch {
             return {};
         }
-    }
-
-    /* "auto-switch" (or an empty value) means "no specific model" */
-    function specificModel(value) {
-        const text = String(value || "").trim();
-        return text && text !== "auto-switch" ? text : "";
     }
 
     function overrideModel(name) {
@@ -115,24 +130,18 @@ function createEndpointProfiles({ settings, schemaAllowed, getRunEffort = () => 
             : "";
         if (agentModel) return { chosen: agentModel, source: "agent" };
 
-        const layerModel = specificModel(settings.get(`ENDPOINT_${name}_MODEL`));
-        if (layerModel) return { chosen: layerModel, source: "layer" };
-
-        if (name !== "MAIN") {
-            const mainModel = specificModel(settings.get("ENDPOINT_MAIN_MODEL"));
-            if (mainModel) return { chosen: mainModel, source: "inherited:MAIN" };
-        }
-
-        return { chosen: "", source: "" };
+        return configuredLayerModel(settings, name);
     }
 
-    function endpointFor(role, agentDefinition) {
+    function endpointFor(role, agentDefinition, chainRef = null) {
         const name = ROLES.includes(role) ? role : "MAIN";
-        const { chosen, source } = chosenModelFor(name, agentDefinition);
+        const { chosen, source, chain } = chainRef
+            ? { chosen: chainRef, source: "chain" }
+            : chosenModelFor(name, agentDefinition);
 
         /* the provider, endpoint, key and headers: one resolution for
            every role (ProviderResolution) */
-        const resolved = chosen ? resolveProvider(settings, name, chosen) : null;
+        const resolved = chosen ? resolveProvider(settings, name, chosen, { namedOnly: Boolean(chain || chainRef) }) : null;
         const model = resolved ? resolved.model || "" : "";
 
         const roleTemperature = settings.get(`ENDPOINT_${name}_TEMPERATURE`);
@@ -158,6 +167,7 @@ function createEndpointProfiles({ settings, schemaAllowed, getRunEffort = () => 
             model,
             model_ref: chosen,
             model_source: source,
+            ...(chain ? { model_chain: chain } : {}),
             provider: resolved ? resolved.provider || null : null,
             ...(resolved && resolved.provider_id ? { provider_id: resolved.provider_id } : {}),
             provider_type: resolved ? resolved.provider_type || null : null,
@@ -186,6 +196,7 @@ function createEndpointProfiles({ settings, schemaAllowed, getRunEffort = () => 
                 sends_schema: schemaAllowed(resolved, role),
                 ...(detail ? {
                     model_ref: resolved.model_ref,
+                    ...(resolved.model_chain ? { model_chain: resolved.model_chain } : {}),
                     provider: resolved.provider,
                     ...(resolved.endpoint_error ? { error: resolved.endpoint_error } : {})
                 } : {})
@@ -219,4 +230,4 @@ function createEndpointProfiles({ settings, schemaAllowed, getRunEffort = () => 
 }
 
 
-module.exports = { createEndpointProfiles, ROLES };
+module.exports = { createEndpointProfiles, configuredLayerModel, ROLES };

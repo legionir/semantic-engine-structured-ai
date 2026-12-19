@@ -98,6 +98,35 @@ endpoint or key, and it must name its own model. When a layer names a
 `PROVIDERS` entry, that layer wins over the same role in `PROVIDER_ROLES`
 (once-per-role warning in the log).
 
+### Model routing per layer
+
+Open **LLM Settings → Model routing**. Add models from enabled named providers,
+then drag the grip or use **Up** and **Down**. The grip also accepts arrow keys.
+Save each layer separately. Each list holds up to 10 unique provider/model
+references, including the primary model. More than one model can use the same
+provider. Model discovery uses that provider's catalog; use the picker's custom
+option if the provider accepts an ID its catalog does not list.
+
+The five real roles are `MAIN`, `L1`, `L2`, `L3` (depth 3 and deeper), and
+`SUMMARY`. In environment configuration, set `ENDPOINT_<ROLE>_MODEL_CHAIN`
+to JSON, for example `ENDPOINT_MAIN_MODEL_CHAIN='["local/chat","gateway/vendor/chat"]'`.
+Chains store provider/model names, never endpoints or credentials, and are not
+project overrides. A provider used by a chain cannot be deleted or disabled
+from the console until it is removed from that chain.
+
+A saved chain replaces that role's default single-model selection and its old
+fallback list. Session and per-agent model picks keep their existing precedence.
+An empty chain uses the earlier settings. Unconfigured lower layers still inherit
+Main's single-model setting if there is one, otherwise they can use the first
+entry in Main's chain. They do not inherit its fallbacks.
+
+Provider request errors (for example, rate limits, model not found, server or
+network failure, or no first token) can move to the next entry. The request's
+overall deadline is shared across entries. Cancellation or a failure after
+streamed output does not move to another model for that request. Tool/action
+errors after a model has answered do not activate the chain. Fallback moves
+appear in the AI log, and an exhausted chain returns the final error without replaying earlier entries.
+
 ### Editing named providers in the console
 
 Use the Providers settings form to add, edit, rotate, clear, or remove one provider at a time. Its admin API (`GET`, `PATCH`, and `DELETE /api/settings/providers/:id`) checks the row revision returned by `GET`. A `PATCH` with `revision: null` is create-only. A stale revision returns `409`; reload and review the current row before retrying. Older bulk clients must switch from `POST /api/settings` for this setting. Operator-supplied `PROVIDERS` configuration remains readable at startup.

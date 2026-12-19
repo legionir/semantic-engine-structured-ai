@@ -64,7 +64,7 @@ export function isLlmSetting(setting) {
 export function modelCatalogConfigChanged(key) {
 
     return CATALOG_KEYS.includes(key) ||
-        /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY|MODEL)$/.test(key);
+        /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY|MODEL|MODEL_CHAIN)$/.test(key);
 }
 
 
@@ -159,13 +159,14 @@ function hintText(setting, status, catalog, catalogLoading = false) {
 | A secret field starts empty (the value never comes back), so emptying it
 | changes nothing: a configured secret gets its own Clear button instead.
 */
-function SecretControl({ setting, onSave, onClear }) {
+function SecretControl({ setting, label, onSave, onClear }) {
 
     const configured = Boolean(setting.value) && !setting.fixed;
 
     return html`<div class="secret-control">
         <input
             type="password"
+            aria-label=${label || settingTitle(setting.key)}
             autocomplete="new-password"
             placeholder=${setting.value ? "Configured — enter a replacement" : undefined}
             defaultValue=""
@@ -260,7 +261,7 @@ function Control({ setting, catalog, catalogLoading = false, label, onSave, onCl
     const kind = controlKind(setting);
 
     if (kind === "secret") {
-        return html`<${SecretControl} setting=${setting} onSave=${onSave} onClear=${onClear} />`;
+        return html`<${SecretControl} setting=${setting} label=${label} onSave=${onSave} onClear=${onClear} />`;
     }
 
     const save = event => onSave(setting, event.currentTarget);

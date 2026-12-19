@@ -34,7 +34,7 @@ function record(deps, data, { profile, agent, role, request }) {
 
     if (typeof deps.recordUsage !== "function" || !data || typeof data !== "object") return null;
 
-    const provider = data.routing && data.routing.provider ? data.routing.provider : undefined;
+    const provider = data.routing?.provider_id || data.routing?.provider;
 
     return remember(data, deps.recordUsage({
         model: data.model || profile.model,
