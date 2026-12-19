@@ -119,7 +119,7 @@ function fail(code, message, extra = {}) {
 |     base_url, endpoint, api_key, headers }
 |   or { model, provider, error: { code, message } } (never throws)
 */
-function resolveProvider(settings, role, chosen) {
+function resolveProvider(settings, role, chosen, { namedOnly = false } = {}) {
 
     const roleName = role || "MAIN";
     const text = String(chosen || "").trim();
@@ -140,7 +140,7 @@ function resolveProvider(settings, role, chosen) {
     let ref;
 
     try {
-        ref = ProviderCatalog.resolveRef(text, entries, { primaryEndpoint: Boolean(primary.baseUrl) });
+        ref = ProviderCatalog.resolveRef(text, entries, { primaryEndpoint: !namedOnly && Boolean(primary.baseUrl) });
     } catch (error) {
         return fail(
             error.code || "unknown_provider",
@@ -152,6 +152,11 @@ function resolveProvider(settings, role, chosen) {
     if (ref.providerId) {
 
         const entry = ProviderCatalog.findEntry(entries, ref.providerId);
+        if (namedOnly && !ProviderCatalog.isEnabled(entry)) {
+            return fail("provider_disabled", `Role ${roleName}: provider "${entry.id}" is disabled.`, {
+                model: ref.model, provider: entry.id, provider_id: entry.id, provider_type: entry.type
+            });
+        }
         const baseUrl = trimSlash(entry.baseUrl || vendorBaseUrl(entry.type, entry));
         let apiKey;
 
@@ -186,6 +191,12 @@ function resolveProvider(settings, role, chosen) {
             api_key: apiKey,
             headers: authHeaders(entry.type, apiKey)
         };
+    }
+
+    if (namedOnly) {
+        return fail("unknown_provider", `Role ${roleName}: a model chain entry must name a configured provider.`, {
+            model: ref.model, provider: null
+        });
     }
 
     const type = String(settings.get("AGENT_PROVIDER") || "openai-compatible");

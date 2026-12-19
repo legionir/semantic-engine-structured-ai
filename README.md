@@ -511,6 +511,7 @@ AGENT_CONSOLE_PASSWORD='choose-a-long-password'
 | `ENDPOINT_MAIN_MODEL` | string | `""` | Model for the root orchestrator. Empty means no model: the role refuses to run until one is set. Accepts a Provider/Model reference (`p-anthropic/claude-opus-4-1`) into PROVIDERS. |
 | `ENDPOINT_MAIN_CONTEXT_TOKENS` | number | `0` | Configured token context window for the main endpoint model; 0 inherits CONTEXT_WINDOW_TOKENS. |
 | `ENDPOINT_MAIN_TEMPERATURE` | number | `-1` | Temperature for the root orchestrator. Minus one inherits the profile's value, then AGENT_TEMPERATURE. |
+| `ENDPOINT_<ROLE>_MODEL_CHAIN` | string | `""` | Optional ordered JSON list of up to 10 unique provider/model refs for `MAIN`, `L1`, `L2`, `L3`, or `SUMMARY`. Configure in **LLM Settings → Model routing**. See [routing behavior](agent/providers/README.md#model-routing-per-layer). |
 | `ENDPOINT_MAIN_FALLBACKS` | string · secret | `""` | JSON list of provider specs or Provider/Model refs tried in order when the root orchestrator's request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS. |
 | `ENDPOINT_L1_BASE_URL` | string | `""` | Base URL for sub-agents at depth 1. Empty inherits AGENT_BASE_URL. |
 | `ENDPOINT_L1_API_KEY` | string · secret | `""` | API key for sub-agents at depth 1. Empty inherits AGENT_API_KEY. |

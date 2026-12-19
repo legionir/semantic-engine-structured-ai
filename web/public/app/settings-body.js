@@ -25,6 +25,7 @@ import { Toggle, Segmented } from "./form-controls.js";
 import { Row, settingMatches } from "./settings-view.js";
 import { ProvidersSection, isLayerModelSetting } from "./providers-view.js";
 import { modelErrorText } from "../ui/model-errors.js";
+import { ModelRoutingSettings, isModelChain, hasModelChain } from "./model-routing-settings.js";
 import { LayerAgents } from "./layer-agents.js";
 
 
@@ -94,7 +95,7 @@ function LayersSection({ layers, agents, status, catalog, catalogLoading, term, 
 
     return html`<div class="group layers-section" hidden=${!show}>
         <h3>layers</h3>
-        <div class="group-card">${layers.map(setting => html`<${Row}
+        <div class="group-card"><p class="section-note">Single-model settings apply when a layer has no routing chain.</p>${layers.map(setting => html`<${Row}
             key=${setting.key}
             setting=${setting}
             status=${status.get(setting.key)}
@@ -175,6 +176,8 @@ const SOURCE_LABELS = Object.freeze({
     console: "this session",
     agent: "agent definition",
     layer: "layer",
+    chain: "first in routing chain",
+    "inherited:MAIN-chain": "first in Main's chain",
     "inherited:MAIN": "inherited from Main"
 });
 
@@ -216,7 +219,7 @@ export function EffectiveModels({ roles, term = "", compact = false }) {
     return html`<div class="group effective-models" hidden=${!show || list.length === 0}>
         <h3>models in effect</h3>
         <div class="group-card">
-            <p class="section-note">What each role runs on right now: a session pick (Main only) wins, then the agent's own model, then the layer; an empty L1–L3 or Summary inherits Main's model. An empty Main refuses to run.</p>
+            <p class="section-note">What each role runs on right now: a session pick (Main only) wins, then the agent's own model, then the layer's routing chain or single-model setting. An empty Main refuses to run.</p>
             ${items}
         </div>
     </div>`;
@@ -266,7 +269,7 @@ function PolicyRow({ policy, term, away = false }) {
 | never receives endpoint groups (isLlmSetting splits the list), so only
 | its own groups and the policy row are drawn there.
 */
-export function SettingsBody({ list, ui, status, catalog, roles = null, agents = null, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels, onChangedOnly, onUndo, onAppearance, hub = null, defaultModel = null, providersSetting = null, onHub, onLevel, onDefaultModel, onTheme, onDeleteLocal }) {
+export function SettingsBody({ list, ui, status, catalog, roles = null, agents = null, loading = false, catalogLoading = false, policy, onFilter, onSave, onReset, onClear, onModels, onChangedOnly, onUndo, onAppearance, hub = null, defaultModel = null, providersSetting = null, onHub, onLevel, onDefaultModel, onTheme, onDeleteLocal, onSaveChain, mainModelChain }) {
 
     const term = ui.filter;
 
@@ -293,7 +296,8 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
        section; every other key stays in its group, unchanged */
     const providers = shown.find(setting => setting.key === "PROVIDERS") || null;
     const layers = providers ? shown.filter(isLayerModelSetting) : [];
-    const claimed = new Set(layers);
+    const chains = shown.filter(isModelChain);
+    const claimed = new Set([...layers, ...chains]);
     if (providers) claimed.add(providers);
 
     const generic = shown.filter(setting => !claimed.has(setting));
@@ -311,7 +315,7 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
         setting.group !== "endpoint" && !ROLE_GROUPS.includes(setting.group)
     );
 
-    const hasLlmSections = Boolean(providers) || layers.length > 0 ||
+    const hasLlmSections = Boolean(providers) || layers.length > 0 || chains.length > 0 ||
         global.length > 0 || roleSections.some(section => section.length > 0);
 
     const shared = { status, catalog, catalogLoading, term, onSave, onReset, onClear, onModels };
@@ -327,6 +331,7 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
         ${policy && hub ? html`<${hub.DefaultModelRow}
             setting=${defaultModel}
             providers=${providersSetting}
+            chainActive=${hasModelChain(mainModelChain)}
             status=${defaultModel ? status.get(defaultModel.key) : null}
             ui=${ui}
             onChoose=${onDefaultModel}
@@ -408,6 +413,7 @@ export function SettingsBody({ list, ui, status, catalog, roles = null, agents =
         ${hasLlmSections ? html`<${ModelListBanner} catalog=${catalog} catalogLoading=${catalogLoading} onModels=${onModels} />` : null}
         ${hasLlmSections ? html`<div class="llm-sections">
             <${ProvidersSection} setting=${providers} term=${term} />
+            <${ModelRoutingSettings} settings=${chains} providers=${providersSetting} status=${status} ui=${ui} term=${term} onSave=${onSaveChain} />
             <${LayersSection}
                 layers=${layers}
                 agents=${agents}

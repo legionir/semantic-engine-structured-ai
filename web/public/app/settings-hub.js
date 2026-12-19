@@ -215,7 +215,7 @@ export function HubBar({ ui, onHub, onLevel }) {
 | offers provider groups only; a value without a known provider prefix
 | is refused here and shown as a warning when it is already stored.
 */
-export function DefaultModelRow({ setting, providers, status, ui, onChoose, onModels }) {
+export function DefaultModelRow({ setting, providers, status, ui, onChoose, onModels, chainActive = false }) {
 
     if (!setting || !sectionShown("models", ui)) return null;
 
@@ -229,7 +229,7 @@ export function DefaultModelRow({ setting, providers, status, ui, onChoose, onMo
             <div class=${`setting kind-model default-model-row${rejected || storedProblem ? " rejected" : ""}`} data-key="DEFAULT_MODEL">
                 <div>
                     <div class="setting-title"><span class="label" title="ENDPOINT_MAIN_MODEL">Default model</span></div>
-                    <div class="hint">${rejected || storedProblem || "What every role runs on unless an agent or its layer sets its own. Saved as provider/model."}</div>
+                    <div class="hint">${rejected || storedProblem || (chainActive ? "Main currently uses its chain in LLM Settings → Model routing. This single model is kept for when that chain is empty." : "Used unless an agent or its layer sets its own model or routing chain. Saved as provider/model.")}</div>
                 </div>
                 <${ModelControl}
                     setting=${setting}

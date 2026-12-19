@@ -7,7 +7,7 @@
 
 const { ProviderRouter } = require("./ProviderRouter");
 const { asProviderError } = require("./ProviderError");
-const { routedConfig } = require("./RoleProfileOverrides");
+const { routedConfig, chainCandidateConfig } = require("./RoleProfileOverrides");
 const { streamSession } = require("./ChatStream");
 const ResponseUsage = require("./ResponseUsage");
 const { clip } = require("../runtime/LogStore");
@@ -24,6 +24,7 @@ function createRoutedRequest(deps, helpers) {
         agent,
         waitingSince,
         requestSignal,
+        chainCandidate = false,
         finishWaiting,
         failureContext,
         live: shared = null,
@@ -31,16 +32,19 @@ function createRoutedRequest(deps, helpers) {
         onRequestStart = () => {},
         onRequestSlot = () => {}
     }) {
-        const config = routedConfig(deps.settings, profile);
-        const primaryProvider = config.primary.provider;
-
-        const router = new ProviderRouter({ config, transport });
         const roleKey = role || "MAIN";
+        const standardConfig = chainCandidate ? null : routedConfig(deps.settings, profile);
+        let primaryProvider = standardConfig ? standardConfig.primary.provider : profile.provider;
+        let started = false;
+        let streamed = false;
         let data;
 
         const live = shared || streamSession(deps, { agent, role: roleKey }, requestSignal);
 
         try {
+            const config = standardConfig || chainCandidateConfig(deps.settings, profile);
+            primaryProvider = config.primary.provider;
+            const router = new ProviderRouter({ config, transport });
             data = await router.complete(
                 {
                     model: request.model,
@@ -58,7 +62,7 @@ function createRoutedRequest(deps, helpers) {
                     signal: live.signal,
                     beforeAttempt: async spec => {
                         await rateLimitPolicy.respect(
-                            { ...profile, endpoint: spec.baseUrl },
+                            chainCandidate ? profile : { ...profile, endpoint: spec.baseUrl },
                             roleKey,
                             agent,
                             live.signal
@@ -67,13 +71,17 @@ function createRoutedRequest(deps, helpers) {
                         live.watchdog.useIdle(spec.idleTimeoutMs);
                         live.start();
                         onRequestStart();
+                        started = true;
                     },
                     onRateLimit: (spec, retryAfterMs) => rateLimitPolicy.defer(
-                        { ...profile, endpoint: spec.baseUrl },
+                        chainCandidate ? profile : { ...profile, endpoint: spec.baseUrl },
                         retryAfterMs,
                         roleKey
                     ),
-                    onDelta: live.providerDelta,
+                    onDelta: chainCandidate && live.providerDelta ? delta => {
+                        streamed = true;
+                        live.providerDelta(delta);
+                    } : live.providerDelta,
                     /* the watchdog + run deadline own the clock: no second,
                        raw timeout inside the provider may cut a healthy
                        stream that is still delivering chunks */
@@ -92,6 +100,10 @@ function createRoutedRequest(deps, helpers) {
                 const aborted = new Error(`Model request aborted: ${live.abortReason() || err.message}`);
                 aborted.retryable = !deps.isRunCancelled();
                 aborted.repetition = live.watchdog.kind === "repetition";
+                if (chainCandidate && started && live.watchdog.reason && !streamed && !requestSignal.signal.aborted && !aborted.repetition) {
+                    aborted.chainFailure = true;
+                    aborted.code = "first_token_timeout";
+                }
                 finishWaiting("aborted");
                 logs.record(
                     deps.isRunCancelled() ? "info" : "warn",
@@ -109,6 +121,11 @@ function createRoutedRequest(deps, helpers) {
                     : String(err.message || "Model request failed")
             );
             if (err.status) failure.status = err.status;
+            if (chainCandidate) {
+                failure.code = err.code;
+                failure.chainFailure = started && !streamed && !requestSignal.signal.aborted &&
+                    Array.isArray(err.attempts) && err.attempts.some(attempt => !attempt.ok);
+            }
             failure.retryable = err.retryable === true || (err.status ? deps.isRetryableStatus(err.status) : true);
             if (Number.isFinite(err.retryAfterMs)) {
                 failure.retryAfter = String(err.retryAfterMs / 1000);
@@ -130,9 +147,10 @@ function createRoutedRequest(deps, helpers) {
             throw failure;
         } finally {
             live.watchdog.stop();
-            requestSignal.release();
+            if (!chainCandidate) requestSignal.release();
         }
 
+        if (chainCandidate && data.routing) data.routing.provider_id = profile.provider_id;
         /* P3-05: what the response cost, against the run's cap; request:end carries its tokens */
         finishWaiting("answered", ResponseUsage.record(deps, data, { profile, agent, role: roleKey, request }));
         /* RT-21: the routed leg leaves the same debug record as the direct one */

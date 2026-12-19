@@ -23,17 +23,16 @@ const { listModelsDetailed, listModelCatalog, clearModelCatalogCache } = core.Mo
 const { catalogErrorKind } = core.CatalogErrorKind;
 const ProviderCatalog = core.ProviderCatalog;
 
-
 /* a settings write is checked before it is stored; throws a 400 naming the key */
 function validateSettingWrite(settings, key, value) {
     if (key === "AGENT_OVERRIDES") validateAgentOverrides(value);
 
     const layer = /^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_FALLBACKS$/.exec(String(key));
     if (layer) ProviderCatalog.parseRoleFallbacks(layer[1], value);
+    if (/^ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_MODEL_CHAIN$/.test(String(key))) ProviderCatalog.validateModelChain(settings, key, value);
 
     assertNoBareModels(String(key), value, settings);
 }
-
 
 /* the id of the project a run without an explicit project runs in */
 function defaultProjectIdOf(runtime) {
@@ -365,7 +364,7 @@ module.exports = async function ControlRoutes(shared, request) {
                 );
 
             if (
-                /^(AGENT_PROVIDER|AGENT_PROVIDER_REGION|AGENT_BASE_URL|AGENT_API_KEY|AGENT_PROXY_URL|AZURE_OPENAI_API_VERSION|BEDROCK_ACCESS_KEY_ID|BEDROCK_SECRET_ACCESS_KEY|BEDROCK_SESSION_TOKEN|ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY|MODEL))$/.test(String(body.key))
+                /^(AGENT_PROVIDER|AGENT_PROVIDER_REGION|AGENT_BASE_URL|AGENT_API_KEY|AGENT_PROXY_URL|AZURE_OPENAI_API_VERSION|BEDROCK_ACCESS_KEY_ID|BEDROCK_SECRET_ACCESS_KEY|BEDROCK_SESSION_TOKEN|ENDPOINT_(MAIN|L1|L2|L3|SUMMARY)_(BASE_URL|API_KEY|MODEL|MODEL_CHAIN))$/.test(String(body.key))
             ) {
                 clearModelCatalogCache();
             }

@@ -54,11 +54,12 @@ class RequestBuilder {
         responseFormat,
         role,
         reasoningEffort,
-        withSchema = true
+        withSchema = true,
+        endpointProfile = null
     }) {
 
         const profile =
-            this.endpointFor(role, agentDefinition);
+            endpointProfile || this.endpointFor(role, agentDefinition);
 
         if (responseFormat === null) {
 

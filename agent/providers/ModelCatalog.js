@@ -7,6 +7,7 @@ const { httpTransport } = require("./HttpTransport");
 const { requestFor } = require("./ModelCatalogRequest");
 const ProviderCatalog = require("./ProviderCatalog");
 const ProviderResolution = require("./ProviderResolution");
+const { configuredLayerModel } = require("./EndpointProfiles");
 
 const ROLES = new Set(["MAIN", "L1", "L2", "L3", "SUMMARY"]);
 
@@ -153,8 +154,7 @@ async function fetchModelsForRequest(options) {
    explicit endpoint (so a first model can be picked) */
 function endpointForRole(role, settingsStore) {
 
-    const own = specificModel(settingsStore.get(`ENDPOINT_${role}_MODEL`));
-    const chosen = own || (role !== "MAIN" ? specificModel(settingsStore.get("ENDPOINT_MAIN_MODEL")) : "");
+    const { chosen, chain } = configuredLayerModel(settingsStore, role);
 
     if (chosen) {
         /* a model of a switched-off provider lists nothing, before its key is even looked up */
@@ -162,7 +162,7 @@ function endpointForRole(role, settingsStore) {
         const owner = prefix ? ProviderCatalog.findEntry(safeEntries(settingsStore), prefix) : null;
         if (owner && !ProviderCatalog.isEnabled(owner)) throw ProviderCatalog.disabledError(owner.id);
 
-        const resolved = ProviderResolution.resolveProvider(settingsStore, role, chosen);
+        const resolved = ProviderResolution.resolveProvider(settingsStore, role, chosen, { namedOnly: Boolean(chain) });
 
         if (resolved.error) {
             throw Object.assign(new Error(resolved.error.message), { status: 400, code: resolved.error.code });
@@ -204,15 +204,6 @@ function safeEntries(settingsStore) {
     } catch {
         return [];
     }
-}
-
-
-/* the model a role runs on: its layer model; "auto-switch" is no model */
-function specificModel(value) {
-
-    const text = String(value || "").trim();
-
-    return text && text !== "auto-switch" ? text : "";
 }
 
 
@@ -300,13 +291,13 @@ async function listModelCatalog({ settingsStore = settings, transport = httpTran
 
     /* a layer with its own endpoint or its own model lists on its own;
        the others inherit MAIN's list (the cache shares one upstream call) */
-    const explicitRoles = [...ROLES].filter(role =>
-        role !== "MAIN" && (
-            settingsStore.get(`ENDPOINT_${role}_BASE_URL`) ||
-            settingsStore.get(`ENDPOINT_${role}_API_KEY`) ||
-            specificModel(settingsStore.get(`ENDPOINT_${role}_MODEL`))
-        )
-    );
+    const main = configuredLayerModel(settingsStore, "MAIN");
+    const explicitRoles = [...ROLES].filter(role => {
+        if (role === "MAIN") return false;
+        const layer = configuredLayerModel(settingsStore, role);
+        return settingsStore.get(`ENDPOINT_${role}_BASE_URL`) || settingsStore.get(`ENDPOINT_${role}_API_KEY`) ||
+            layer.source === "layer" || layer.source === "chain" || layer.chosen !== main.chosen;
+    });
 
     await Promise.all([...ROLES].filter(role => role !== "MAIN").map(async role => {
         if (!explicitRoles.includes(role)) {

@@ -120,7 +120,8 @@ const GROUPS = [
             "test/providers/bare-model-migration.test.js",
             "test/providers/ollama-context.test.js",
             "test/providers/model-catalog-refresh.test.js",
-            "test/providers/provider-resolution.test.js"
+            "test/providers/provider-resolution.test.js",
+            "test/providers/layer-model-chain.test.js"
         ]
     },
     {

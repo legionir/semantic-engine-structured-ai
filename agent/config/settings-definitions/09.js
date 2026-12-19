@@ -113,5 +113,13 @@ module.exports = [
         "default": "",
         "secret": true,
         "description": "JSON list of provider specs or Provider/Model refs tried in order when the summariser's request fails with 429 or a 5xx. Empty uses PROVIDER_FALLBACKS."
-    }
+    },
+    ...["MAIN", "L1", "L2", "L3", "SUMMARY"].map(role => ({
+        key: `ENDPOINT_${role}_MODEL_CHAIN`,
+        group: `endpoint.${role.toLowerCase()}`,
+        type: "string",
+        format: "layer-model-chain",
+        default: "",
+        description: "Ordered provider/model refs for this layer (up to 10). An empty list uses the existing model settings."
+    }))
 ];

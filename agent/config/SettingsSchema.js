@@ -12,6 +12,7 @@
 |--------------------------------------------------------------------------
 */
 
+const LayerModelChain = require("./LayerModelChain");
 const agentOsDefinitions = require("./settings-definitions/11");
 
 const NUMBER = "number";
@@ -127,6 +128,11 @@ function coerce(definition, raw) {
         }
 
         return text;
+    }
+
+    if (definition.format === "layer-model-chain") {
+        const refs = LayerModelChain.parse(raw, definition.key);
+        return refs.length ? JSON.stringify(refs) : "";
     }
 
     const value = String(raw);

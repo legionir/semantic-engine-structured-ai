@@ -24,3 +24,42 @@
 }
 .local-data-row .local-data-delete { min-height: var(--tap-min); }
 .theme-row .segmented { display: flex; flex-wrap: wrap; }
+
+/* Model routing uses the shell's surfaces and accent, with a compact priority
+   badge and a list that becomes two rows before it runs out of room. */
+.model-routing .routing-panel { display: grid; gap: var(--sp-2); padding: var(--sp-3); }
+.model-routing .routing-layer { min-width: 0; border: 1px solid var(--s-line); border-radius: .875rem; background: var(--s-bg-raised); }
+.routing-layer summary { cursor: pointer; padding: .75rem; font-weight: 700; min-height: var(--tap-min); }
+.routing-count { float: inline-end; color: var(--s-text-muted); font-size: .875em; font-weight: 500; }
+.routing-body { padding: 0 .75rem .75rem; display: grid; gap: .625rem; min-width: 0; }
+.routing-hint { color: var(--s-text-muted); margin: 0; font-size: .875em; }
+.routing-chain { margin: 0; padding: 0; list-style: none; display: grid; gap: .5rem; min-width: 0; }
+.routing-row { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .375rem .75rem; padding: .375rem; border: 1px solid var(--s-line); border-radius: .75rem; background: var(--s-surface); }
+.routing-row:first-child { border-color: var(--s-line-strong); }
+.routing-identity { flex: 1 1 12rem; min-width: 0; display: flex; align-items: center; gap: .625rem; }
+.routing-model, .routing-provider, .routing-name { min-width: 0; overflow-wrap: anywhere; }
+.routing-priority, .routing-provider { display: inline-block; font-size: .75em; margin-inline-end: .5rem; }
+.routing-priority { color: var(--s-text-muted); }
+.routing-provider { color: var(--s-text); border: 1px solid var(--s-line-strong); border-radius: 999px; padding: .063rem .45rem; background: var(--s-accent-faint); }
+.routing-name { display: block; color: var(--s-text); font-weight: 600; }
+.routing-actions, .routing-footer { display: flex; flex-wrap: wrap; gap: .25rem; }
+.routing-actions button, .routing-footer button, .routing-grip { min-height: var(--tap-min); }
+.routing-grip { cursor: grab; min-width: var(--tap-min); flex: none; font-size: 1.125rem; }
+.routing-grip:active { cursor: grabbing; }
+.routing-footer { gap: .5rem; align-items: center; }
+.routing-footer .routing-save { margin-inline-start: auto; }
+.routing-feedback, .routing-error { color: var(--s-text-muted); font-size: .875em; margin: 0; overflow-wrap: anywhere; }
+.routing-feedback:empty { height: 0; margin-top: -.625rem; }
+.routing-error { color: var(--s-bad-strong); }
+.providers-section .provider-actions button.ghost.danger,
+.providers-section .provider-actions button.ghost.danger:hover {
+  background: var(--s-bad-soft);
+  color: var(--s-bad-strong);
+  border-color: var(--s-bad-line);
+}
+.providers-section .provider-actions button.ghost.danger:hover { text-decoration: underline; }
+
+@media (max-width: 420px) {
+  .routing-footer button { padding-inline: .6rem; }
+  .routing-footer { gap: .375rem; }
+}

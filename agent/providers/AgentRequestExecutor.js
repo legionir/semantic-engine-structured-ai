@@ -30,9 +30,43 @@ function createAgentRequestExecutor(deps) {
         schemaRejected: mentionsSchemaRejection
     });
     async function sendAgentRequest(options) {
-        const { agentDefinition, responseFormat, role } = options;
+        const { agentDefinition, role } = options;
         const profile = deps.endpointFor(role, agentDefinition);
+        if (!profile.model_chain?.length) return sendToModel(options, profile);
 
+        // All attempts and schema negotiation share the original request deadline.
+        deps.assertRunActive("model request");
+        const signal = deps.createRequestSignal(options.timeoutMs);
+        const chain = profile.model_chain;
+        try {
+            for (let index = 0; index < chain.length; index++) {
+                const candidate = index === 0 ? profile : deps.endpointFor(role, agentDefinition, chain[index]);
+                try {
+                    const answer = await sendToModel(options, candidate, signal);
+                    if (answer.routing) Object.assign(answer.routing, {
+                        chain_position: index + 1,
+                        fallback: index > 0
+                    });
+                    return answer;
+                } catch (error) {
+                    if (!error.chainFailure || signal.signal.aborted || deps.isRunCancelled() || index === chain.length - 1) {
+                        // The legacy retry controller must not replay a finished or partial chain.
+                        error.retryable = false;
+                        throw error;
+                    }
+                    logs.record("warn", "ai", `Model routing fallback (${candidate.role}): ${chain[index]} → ${chain[index + 1]}`, {
+                        role: candidate.role, model: candidate.model, provider: candidate.provider,
+                        status: error.status, code: error.code, from: chain[index], to: chain[index + 1]
+                    });
+                }
+            }
+        } finally {
+            signal.release();
+        }
+    }
+
+    async function sendToModel(options, profile, chainSignal = null) {
+        const { agentDefinition, responseFormat, role } = options;
         if (!String(profile.model || "").trim()) {
             const message =
                 `No model is configured for role ${role || "MAIN"}; ` +
@@ -51,15 +85,18 @@ function createAgentRequestExecutor(deps) {
                 role: role || "MAIN", model: profile.model, model_source: profile.model_source || undefined,
                 provider: profile.provider || undefined, code: endpointError.code, retryable: false
             });
+            if (chainSignal && ["unknown_provider", "provider_disabled", "missing_secret", "no_endpoint"].includes(endpointError.code)) {
+                endpointError.chainFailure = true;
+            }
             throw endpointError;
         }
 
         const key = schemaKeyFor(profile, role);
 
         try {
-            return await performAgentRequest(options, profile, key);
+            return await performAgentRequest(options, profile, key, chainSignal);
         } catch (error) {
-            if (!error.schema_rejected || responseFormat === null || degradedSchemas.has(key)) {
+            if (!error.schema_rejected || (chainSignal && !error.chainFailure) || responseFormat === null || degradedSchemas.has(key)) {
                 throw error;
             }
 
@@ -76,7 +113,7 @@ function createAgentRequestExecutor(deps) {
                 dropped: "response_format"
             });
 
-            return performAgentRequest(options, profile, key);
+            return performAgentRequest(options, profile, key, chainSignal);
         }
     }
 
@@ -88,7 +125,7 @@ function createAgentRequestExecutor(deps) {
         timeoutMs,
         role,
         reasoning_effort
-    }, profile, schemaKey) {
+    }, profile, schemaKey, chainSignal = null) {
         let request = deps.buildAgentRequest({
             messages,
             agentDefinition,
@@ -96,7 +133,8 @@ function createAgentRequestExecutor(deps) {
             responseFormat,
             role,
             reasoningEffort: reasoning_effort,
-            withSchema: responseFormatAllowed(schemaKey)
+            withSchema: responseFormatAllowed(schemaKey),
+            ...(chainSignal ? { endpointProfile: profile } : {})
         });
 
         request = normalizeRequestText(request);
@@ -146,8 +184,8 @@ function createAgentRequestExecutor(deps) {
             ...extra
         });
 
-        if (hasMultiProviderConfig(deps.settings)) {
-            const requestSignal = deps.createRequestSignal(timeoutMs);
+        if (chainSignal || hasMultiProviderConfig(deps.settings)) {
+            const requestSignal = chainSignal || deps.createRequestSignal(timeoutMs);
             live = streamSession(deps, { agent, role: role || "MAIN", provider: providerKey, model: profile.model }, requestSignal, { deferWatchdog: true });
             return routedRequest.performRoutedRequest({
                 request,
@@ -157,6 +195,7 @@ function createAgentRequestExecutor(deps) {
                 agent,
                 waitingSince,
                 requestSignal,
+                chainCandidate: Boolean(chainSignal),
                 finishWaiting,
                 failureContext,
                 live,
