@@ -178,3 +178,45 @@ test("Linux reader launch has only the two read-only descriptor mounts and the f
     assert.deepEqual(await readInLinuxSandbox(3, 4, request.item, gone.signal), { outcome: "denied" });
     assert.deepEqual(await readInLinuxSandbox(-1, -1, request.item, new AbortController().signal), { outcome: "denied" });
 });
+
+const { createAppReadSdk } = require(path.join(repo, "agent/os/AppReadSdk"));
+const demo = { schemaVersion: 1, id: "fixture.private-read", name: "Private read fixture", version: "1.0.0", type: "application",
+    scope: { kind: "project", id: revision.projectId }, sdkVersion: 1, runtime: { kind: "declarative", entry: "text-card" },
+    view: { kind: "text-card", body: "Preview a synthetic own item." }, capabilities: [APP_OWNED_READ], dependencies: [] };
+
+test("the private SDK exposes only one declared read and the same broker still owns its decision", async () => {
+    const fixture = brokerFixture();
+    let submitted;
+    const sdk = createAppReadSdk(demo, request => { submitted = request; return fixture.read(request); });
+    assert.deepEqual(Object.keys(sdk), ["sdkVersion", "storage"]);
+    assert.deepEqual(Object.keys(sdk.storage), ["app"]);
+    assert.deepEqual(Object.keys(sdk.storage.app), ["read"]);
+    assert.ok(Object.isFrozen(sdk.storage.app));
+    assert.deepEqual(await sdk.storage.app.read("invalid/app.txt"), { outcome: "denied" });
+    assert.equal(submitted, undefined);
+    fixture.resolved.facts.storedDecision.state = "pending";
+    assert.deepEqual(await sdk.storage.app.read(request.item), { outcome: "approval-required" });
+    assert.deepEqual(submitted, request);
+    assert.equal(fixture.reads(), 0);
+    fixture.resolved.facts.storedDecision.state = "allow";
+    assert.deepEqual(await sdk.storage.app.read(request.item), { outcome: "read", bytes: Buffer.from("synthetic own data") });
+    fixture.controller.abort();
+    assert.deepEqual(await sdk.storage.app.read(request.item), { outcome: "denied" });
+});
+
+test("the private SDK refuses unsupported declarations and malformed adapter replies", async () => {
+    for (const invalid of [{ ...demo, sdkVersion: 2 }, { ...demo, capabilities: [] }, { ...demo, capabilities: [APP_OWNED_READ, "os.network"] },
+        { ...demo, dependencies: ["fixture.extra"] }, { ...demo, scope: { kind: "system" } }]) {
+        assert.throws(() => createAppReadSdk(invalid, () => ({ outcome: "missing" })));
+    }
+    for (const bad of [{ outcome: "denied", path: "/synthetic/private" }, { outcome: "read", bytes: Buffer.alloc(65_537) },
+        { outcome: "read", bytes: "nonbinary" }, { outcome: "unknown" }]) {
+        const sdk = createAppReadSdk(demo, () => Promise.resolve(bad));
+        assert.deepEqual(await sdk.storage.app.read(request.item), { outcome: "denied" });
+    }
+    const source = new Uint8Array([42]);
+    const sdk = createAppReadSdk(demo, async () => ({ outcome: "read", bytes: source }));
+    const read = await sdk.storage.app.read(request.item);
+    source[0] = 9;
+    assert.deepEqual(read, { outcome: "read", bytes: Buffer.from([42]) });
+});
