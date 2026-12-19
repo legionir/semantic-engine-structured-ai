@@ -16,7 +16,20 @@ export function installAppearance() {
     const inheritance = byId("os-appearance-inherit"), rollback = byId("os-appearance-rollback"), builtIn = byId("os-appearance-builtin");
     const preview = byId("os-appearance-preview"), confirm = byId("os-appearance-confirm"), candidate = byId("os-appearance-candidate");
     const mounts = new Map([[document.body, { project: null, mounted: null, seq: 0 }]]);
+    const overrideFields = [["accent", "accent.decoration"], ["wallpaper", "desktop.wallpaper"], ["density", "density.decorative"]];
+    const edit = byId("os-appearance-override-mode");
+    let draft = empty(), editMode = "dark";
     let context, plan, resetting = false, enabled = false, busy = false, opening = 0;
+    function saveEdits() {
+        for (const [field, role] of overrideFields) {
+            const value = byId(`os-appearance-${field}`).value.trim();
+            if (value) draft[editMode][role] = field === "density" ? Number(value) : value;
+            else delete draft[editMode][role];
+        }
+    }
+    function showEdits() {
+        for (const [field, role] of overrideFields) byId(`os-appearance-${field}`).value = draft[editMode][role] ?? "";
+    }
     const active = () => mounts.get(document.body);
 
     function discardPreview() {
@@ -80,20 +93,15 @@ export function installAppearance() {
         choices.replaceChildren(new Option("Choose a reviewed revision", ""));
         for (const entry of data.catalog) choices.add(new Option(`${entry.name} v${entry.version} (${entry.digest.slice(0, 10)})`, entry.digest));
         if (data.current && data.catalog.some(entry => entry.digest === data.current.bundle)) choices.value = data.current.bundle;
-        const overrides = data.current?.overrides || empty();
-        const mode = byId("os-appearance-override-mode");
-        const showOverride = () => {
-            byId("os-appearance-accent").value = overrides[mode.value]["accent.decoration"] || "";
-            byId("os-appearance-wallpaper").value = overrides[mode.value]["desktop.wallpaper"] || "";
-            byId("os-appearance-density").value = overrides[mode.value]["density.decorative"] ?? "";
+        edit.value = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+        editMode = edit.value;
+        const selectDraft = () => {
+            draft = choices.value && choices.value === data.current?.bundle ? structuredClone(data.current.overrides) : empty();
+            showEdits();
         };
-        mode.onchange = showOverride;
-        choices.onchange = () => {
-            for (const id of ["os-appearance-accent", "os-appearance-wallpaper", "os-appearance-density"]) byId(id).value = "";
-            mode.onchange = null;
-            discardPreview();
-        };
-        showOverride();
+        edit.onchange = () => { saveEdits(); editMode = edit.value; showEdits(); };
+        choices.onchange = selectDraft;
+        selectDraft();
     }
 
     async function show(node) {
@@ -135,15 +143,8 @@ export function installAppearance() {
             discardPreview();
             const bundle = action === "activate" ? choices.value : null;
             if (action === "activate" && !bundle) throw new Error("Choose a reviewed theme revision first.");
-            const overrides = bundle ? (bundle === scope.data.current?.bundle ? structuredClone(scope.data.current.overrides) : empty()) : null;
-            if (overrides) {
-                const values = overrides[byId("os-appearance-override-mode").value];
-                for (const [id, role] of [["accent", "accent.decoration"], ["wallpaper", "desktop.wallpaper"], ["density", "density.decorative"]]) {
-                    const value = byId(`os-appearance-${id}`).value.trim();
-                    if (value) values[role] = id === "density" ? Number(value) : value;
-                    else delete values[role];
-                }
-            }
+            if (bundle) saveEdits();
+            const overrides = bundle ? structuredClone(draft) : null;
             status.textContent = "Loading the exact reviewed appearance…";
             const result = await request(scope.project, "/preview", "POST", { revision: scope.data.revision, action, bundle, overrides });
             const loaded = await prepare(result.preview, scope.project);

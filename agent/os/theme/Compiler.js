@@ -6,7 +6,7 @@ const { sha256 } = require("./Assets");
 
 const version = 1;
 const fonts = (id, asset) => `os-theme-${id}-${asset}`;
-const url = (asset, extension) => `url("./${asset}.${extension}")`;
+const url = (asset, extension, directory = ".") => `url("${directory}/${asset}.${extension}")`;
 const shadows = { flat: "none", soft: "0 5px 18px rgb(5 10 30 / .18)", deep: "0 10px 36px rgb(5 10 30 / .32)" };
 const declarations = {
     "surface.panel": ["--os-theme-panel", x => x.toLowerCase()],
@@ -14,8 +14,8 @@ const declarations = {
     "accent.decoration": ["--os-theme-accent", x => x.toLowerCase()],
     "heading.font": ["--os-theme-heading-font", (x, id) => `"${fonts(id, x)}", var(--sans)`],
     "heading.size": ["--os-theme-heading-size", x => `${x}px`],
-    "desktop.icon": ["--os-theme-icon", x => url(x, "png")],
-    "desktop.wallpaper": ["--os-theme-wallpaper", x => url(x, "png")],
+    "desktop.icon": ["--os-theme-icon", (x, id, directory) => url(x, "png", directory)],
+    "desktop.wallpaper": ["--os-theme-wallpaper", (x, id, directory) => url(x, "png", directory)],
     "surface.radius": ["--os-theme-radius", x => `${x}px`],
     "surface.elevation": ["--os-theme-elevation", x => shadows[x]],
     "surface.treatment": ["--os-theme-glass", x => x === "glass" ? "14%" : "0%"],
@@ -31,7 +31,7 @@ function normalized(overrides) {
         .map(key => [key, overrides[mode][key]?.startsWith?.("#") ? overrides[mode][key].toLowerCase() : overrides[mode][key]]))]));
 }
 
-function emit(theme, overrides = empty(), scope = null) {
+function compile(theme, overrides = empty(), serving = null) {
     const personalized = normalized(overrides);
     const variants = Object.fromEntries(modes.map(mode => [mode, { ...theme.tokens[mode], ...personalized[mode] }]));
     bindAssets(variants, theme.assets);
@@ -39,12 +39,15 @@ function emit(theme, overrides = empty(), scope = null) {
     // worst RGB endpoints; any tint on text surfaces stays in this envelope.
     for (const mode of modes) for (const role of ["surface.panel", "surface.canvas"]) {
         const color = variants[mode][role];
-        if (color && color.slice(1).match(/../g).map(x => parseInt(x, 16)).some(n => mode === "dark" ? n > 38 : n < 231)) {
-            throw invalid(`${mode}.${role} must stay within the shell contrast envelope (dark channels 0–38, light 231–255).`);
+        if (color && color.slice(1).match(/../g).map(x => parseInt(x, 16)).some(n => mode === "dark" ? n > 34 : n < 243)) {
+            throw invalid(`${mode}.${role} must stay within the shell contrast envelope (dark channels 0–34, light 243–255).`);
         }
     }
     const id = sha256(JSON.stringify([version, theme.sourceDigest, personalized]));
-    const mountId = scope === null ? id : sha256(JSON.stringify([id, scope]));
+    const mountId = serving === null ? id : sha256(JSON.stringify([id, serving.scope, serving.bundle]));
+    // CSS custom-property URLs resolve in the consuming shell sheet, not
+    // in the file defining the variable. Preserve any reverse-proxy prefix.
+    const imageDirectory = serving === null ? "." : `..${serving.scope}/files/${serving.bundle}/${id}`;
     const references = new Set();
     const lines = [`/* Agent OS Desktop theme compiler v${version}. */`];
     for (const mode of modes) {
@@ -61,7 +64,7 @@ function emit(theme, overrides = empty(), scope = null) {
             const [name, format] = declarations[role];
             const value = variants[mode][role];
             if (["desktop.icon", "desktop.wallpaper"].includes(role) && value !== undefined) references.add(value);
-            lines.push(`    ${name}: ${value === undefined ? "initial" : format(value, mountId)};`);
+            lines.push(`    ${name}: ${value === undefined ? "initial" : format(value, mountId, imageDirectory)};`);
         }
         lines.push("  }", "}");
     }
@@ -72,9 +75,9 @@ function emit(theme, overrides = empty(), scope = null) {
 }
 
 function verifyCompiled(theme) {
-    const artifact = emit(theme);
+    const artifact = compile(theme);
     if (!theme.files.get("compiled/theme.css")?.equals(artifact.css)) throw invalid("compiled/theme.css differs from the canonical output. Run theme build.");
     return { ...artifact, digest: fileDigest(theme.files) };
 }
 
-module.exports = { version, emit, verifyCompiled };
+module.exports = { version, compile, verifyCompiled };

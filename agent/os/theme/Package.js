@@ -60,9 +60,25 @@ function scan(root) {
 function utf8(bytes) { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
 function json(bytes, label) {
     if (!bytes) throw invalid(`Missing ${label}.`);
-    let data;
-    try { data = JSON.parse(utf8(bytes)); }
+    let data, text;
+    try { text = utf8(bytes); data = JSON.parse(text); }
     catch { throw invalid(`Invalid UTF-8 JSON in ${label}.`); }
+    // JSON.parse otherwise silently takes the last duplicate key. Scan only
+    // after validating JSON grammar; escaped spellings have the same key.
+    const parts = text.match(/"(?:\\.|[^"\\])*"|[{}[\]:]/gs) || [];
+    const containers = [];
+    for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
+        if (part === "{") containers.push(new Set());
+        else if (part === "[") containers.push(null);
+        else if (part === "}" || part === "]") containers.pop();
+        else if (part.startsWith('"') && parts[i + 1] === ":") {
+            const key = JSON.parse(part);
+            const present = containers.at(-1);
+            if (present.has(key)) throw invalid(`Duplicate JSON key in ${label}.`);
+            present.add(key);
+        }
+    }
     return data;
 }
 

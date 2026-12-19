@@ -14,8 +14,15 @@ const runtimeFiles = new Set([
     "docs/agent-os/example-service.json", "docs/agent-os/package-manifest-v1-examples.json"
 ]);
 
+const localThemeFiles = new Set([
+    "bin/agent-os-theme.js", "docs/agent-os/desktop-themes.md", ...[
+        "manifest.json", "tokens.json", "compiled/theme.css", "LICENSES/ASSETS.txt",
+        "assets/crystal.png", "assets/sky-dark.png", "assets/sky-light.png"
+    ].map(file => `themes/agent-os-glass/${file}`)
+]);
+
 function allowed(name) {
-    return runtimeFiles.has(name) || runtimeTrees.some(root => name.startsWith(root) && name.length > root.length);
+    return runtimeFiles.has(name) || localThemeFiles.has(name) || runtimeTrees.some(root => name.startsWith(root) && name.length > root.length);
 }
 
 function selectedTree(tree) {

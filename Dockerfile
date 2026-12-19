@@ -20,6 +20,7 @@ COPY package.json ./
 COPY agent ./agent
 COPY bin ./bin
 COPY web ./web
+COPY themes/agent-os-glass ./themes/agent-os-glass
 COPY README.md ./README.md
 
 ENV NODE_ENV=production

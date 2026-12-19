@@ -4,6 +4,7 @@
 // preview; it is not a router, authorizer or grant. See docs/agent-os/api.md.
 const { domainSchemas, id, opaqueId, object, oneOf, version, timestamp, ownerDesktopBuiltIns } = require("./DomainSchemas");
 const { packageHistoryNames } = require("./EventCatalog");
+const ThemeHttp = require("./theme/HttpContract");
 const bool = { type: "boolean" };
 const integer = (minimum, maximum) => ({ type: "integer", minimum, ...(maximum === undefined ? {} : { maximum }) });
 const text = (maxLength, minLength = 0) => ({ type: "string", minLength, ...(maxLength === undefined ? {} : { maxLength }) });
@@ -84,6 +85,7 @@ const admissionErrors = { ...scoped, ...versionedErrors({ 400: "OS_PROJECT_VALID
     404: { anyOf: [consoleError, safeError(["OS_PROJECT_VALIDATION_ADMISSION_DISABLED", "OS_PROJECT_VALIDATION_NOT_FOUND"])] } };
 
 const routes = {
+    ...ThemeHttp.routes({ contract, read, versioned, versionedErrors, compareAndSave }),
     cards: read(operatorPath("cards"), admin, versioned({ cards: array(card, 50), nextOffset: nullable(integer(0)), notesEnabled: bool }),
         versionedErrors({ ...catalog, 400: "OS_INVALID_PAGE OS_INVALID_SEARCH" }),
         object({ offset: { ...integer(0, 999999), default: 0 }, limit: { ...integer(1, 50), default: 20 }, q: { ...text(100), ...pattern("^[^\\x00-\\x1f\\x7f]*$") } }, [])),

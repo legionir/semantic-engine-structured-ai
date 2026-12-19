@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { loadPackage } = require("./Package");
-const { emit, verifyCompiled } = require("./Compiler");
+const { compile, verifyCompiled } = require("./Compiler");
 const { invalid } = require("./Schema");
 const AtomicFile = require("../../persistence/AtomicFile");
 
@@ -31,13 +31,13 @@ function gallery(label, id, prefix) {
   <h2 id="${prefix}-heading">${label}</h2>
   <header class="os-top"><strong>Agent OS</strong><button type="button">Theme</button></header>
   <div class="os-main">
-    <section class="os-launcher" aria-label="Sample launcher">
+    <section class="os-launcher" aria-label="${label} sample launcher">
       <h3>Launcher</h3><div class="os-apps" role="group" aria-label="Apps">
         <button type="button">Open project</button><button disabled>Install update</button></div>
       <label for="${prefix}-search">Find a sample project</label><input id="${prefix}-search" placeholder="Search launcher" type="search">
       <p role="status">Loading recent activity…</p><p class="sample-error">Could not load the sample report.</p>
     </section>
-    <section class="os-workspace" aria-label="Sample workspace"><div class="os-windows">
+    <section class="os-workspace" aria-label="${label} sample workspace"><div class="os-windows">
       <div class="os-blank"><span class="os-kicker">WORKSPACE 01</span><h2>Your desktop</h2><p>No projects are open.</p></div>
     </div></section>
   </div></section>`;
@@ -56,7 +56,7 @@ ${standard.map(file => `<link rel="stylesheet" href="${file}">`).join("\n")}
 
 function build(directory) {
     const theme = loadPackage(directory);
-    const artifact = emit(theme);
+    const artifact = compile(theme);
     const compiled = path.resolve(directory, "compiled");
     if (!fs.existsSync(compiled)) fs.mkdirSync(compiled, { mode: 0o700 });
     if (fs.realpathSync(compiled) !== compiled || !fs.lstatSync(compiled).isDirectory()) throw invalid("compiled must be a regular local directory.");
@@ -84,7 +84,10 @@ function previewFiles(directory) {
     for (const match of fontCss.matchAll(/url\(["']?(?:\.\.\/|\/)([a-z0-9/_.-]+\.woff2)["']?\)/gi)) files.set(match[1], fs.readFileSync(path.join(publicDir, match[1])));
     files.set("sample.css", Buffer.from(sampleCss));
     files.set("theme/theme.css", artifact.css);
-    for (const entry of artifact.assets) files.set(`theme/${entry.id}.${entry.mediaType === "image/png" ? "png" : "woff2"}`, entry.bytes);
+    for (const entry of artifact.assets) {
+        if (entry.mediaType === "image/png") files.set(`desktop/${entry.id}.png`, entry.bytes);
+        else files.set(`theme/${entry.id}.woff2`, entry.bytes);
+    }
     return files;
 }
 
@@ -109,7 +112,9 @@ function servePreview(directory) {
     const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".woff2": "font/woff2" };
     const server = http.createServer((req, res) => {
         const file = req.url === "/" ? "dark.html" : req.url.slice(1);
-        if (req.headers.host !== `127.0.0.1:${server.address().port}` || req.method !== "GET" || !files.has(file)) { res.writeHead(404).end(); return; }
+        if (req.headers.host !== `127.0.0.1:${server.address().port}` || req.method !== "GET") { res.writeHead(404).end(); return; }
+        if (file === "favicon.ico") { res.writeHead(204).end(); return; }
+        if (!files.has(file)) { res.writeHead(404).end(); return; }
         res.writeHead(200, { "content-type": types[path.extname(file)], "content-security-policy": csp,
             "cache-control": "no-store", "x-content-type-options": "nosniff" }).end(files.get(file));
     });

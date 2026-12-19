@@ -62,6 +62,14 @@
     "GET /api/agent-os/v1/validation-status",
     "GET /api/agent-os/v1/owner-desktop",
     "PUT /api/agent-os/v1/owner-desktop",
+    "GET /api/agent-os/v1/appearance/desktop",
+    "PUT /api/agent-os/v1/appearance/desktop",
+    "POST /api/agent-os/v1/appearance/desktop/preview",
+    "GET /api/agent-os/v1/appearance/desktop/files/:bundle/:effective/:file",
+    "GET /api/agent-os/v1/appearance/project/:projectId",
+    "PUT /api/agent-os/v1/appearance/project/:projectId",
+    "POST /api/agent-os/v1/appearance/project/:projectId/preview",
+    "GET /api/agent-os/v1/appearance/project/:projectId/files/:bundle/:effective/:file",
     "GET /api/agent-os/v1/notes",
     "PUT /api/agent-os/v1/notes",
     "GET /api/mcp",
@@ -228,6 +236,8 @@
     "GET /projects/:projectId"
   ],
   "response_contracts": {
+    "appearance_scope": { "status": 200, "required": ["schemaVersion", "revision", "catalog", "current", "builtIn", "reason", "canRollback"] },
+    "appearance_preview": { "status": 200, "required": ["schemaVersion", "revision", "ticket", "preview", "fallback"] },
     "agent_os_owner_desktop": { "status": 200, "required": ["schemaVersion", "revision", "updatedAt", "layout", "restoreOnSignIn", "targets"] },
     "agent_os_package_history": { "status": 200, "required": ["schemaVersion", "events", "truncated"] },
     "agent_os_validation_status": { "status": 200, "required": ["schemaVersion", "kind", "counts", "tasks", "truncated"] },

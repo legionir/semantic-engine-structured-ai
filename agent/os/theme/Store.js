@@ -115,10 +115,9 @@ function admit(source, expected, review, root = localRoot()) {
 }
 
 function syncDirectory(root) {
+    if (process.platform === "win32") return;
     const fd = fs.openSync(root, "r");
-    try { fs.fsyncSync(fd); }
-    catch (err) { if (process.platform !== "win32") throw err; }
-    finally { fs.closeSync(fd); }
+    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
 }
 
 function disposition(bundle, status, root = localRoot()) {

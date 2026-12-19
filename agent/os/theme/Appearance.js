@@ -3,10 +3,11 @@
 const { randomBytes } = require("node:crypto");
 const Store = require("./Store");
 const { invalid } = require("./Schema");
-const { emit } = require("./Compiler");
+const { compile } = require("./Compiler");
 
 const pending = new Map();
 const maxPending = 32;
+const ticketPattern = /^[a-f0-9]{48}$/;
 const previewTtl = 5 * 60 * 1000;
 const catalogPath = "/api/agent-os/v1/appearance";
 const scopePath = project => project === null ? `${catalogPath}/desktop` : `${catalogPath}/project/${project}`;
@@ -15,7 +16,7 @@ const keys = (value, fields) => value && typeof value === "object" && !Array.isA
 
 function options(root, state, project, pointer, selectable = false) {
     const { entry, theme } = Store.readRevision(root, state, pointer.bundle, selectable);
-    const artifact = emit(theme, pointer.overrides, scopePath(project));
+    const artifact = compile(theme, pointer.overrides, { scope: scopePath(project), bundle: entry.digest });
     if (pointer.effective !== undefined && pointer.effective !== artifact.id) throw Store.unavailable();
     const base = `${scopePath(project)}/files/${entry.digest}/${artifact.id}`;
     const assets = artifact.assets.map(asset => ({ id: asset.id, mime: asset.mediaType,
@@ -72,7 +73,7 @@ function preview(root, owner, project, input) {
     if (pending.size >= maxPending) pending.delete(pending.keys().next().value);
     const pointer = selected ? { bundle: selected.entry.digest, effective: selected.artifact.id, overrides: selected.artifact.overrides } : current;
     pending.set(ticket, { owner, root, project, pointer, action: input.action, revision: state.revision, until: Date.now() + previewTtl });
-    return { ticket, revision: state.revision, preview: selected?.view || null, fallback: typeof current === "string" ? current : null };
+    return { schemaVersion: 1, ticket, revision: state.revision, preview: selected?.view || null, fallback: typeof current === "string" ? current : null };
 }
 
 function change(root, owner, project, input) {
@@ -84,7 +85,8 @@ function change(root, owner, project, input) {
         return snapshot(root, project);
     }
     prune();
-    const row = typeof input.ticket === "string" && pending.get(input.ticket);
+    if (typeof input.ticket !== "string" || !ticketPattern.test(input.ticket)) throw invalid("Invalid appearance preview ticket.");
+    const row = pending.get(input.ticket);
     if (!row || row.owner !== owner || row.root !== root || row.project !== project || row.revision !== input.revision) throw Store.conflict();
     Store.save(root, project, input.revision, state => {
         if (typeof row.pointer !== "string") options(root, state, project, row.pointer, row.action === "activate");

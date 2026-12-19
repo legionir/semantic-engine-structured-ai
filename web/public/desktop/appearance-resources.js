@@ -23,10 +23,12 @@ export async function prepareAppearance(view, project) {
     await Promise.all(view.assets.map(async asset => {
         if (!asset.href.startsWith(directory) || !assetName.test(asset.href.slice(directory.length)) || !sri.test(asset.integrity) ||
             !["image/png", "font/woff2"].includes(asset.mime)) throw new Error("Unverified appearance resource.");
-        const response = await fetch(asset.href, { signal: expiry, credentials: "same-origin", cache: "no-store", integrity: asset.integrity });
-        if (!response.ok || response.headers.get("content-type") !== asset.mime) throw new Error("A reviewed theme asset could not load.");
-        const bytes = await response.blob();
-        if (asset.mime === "image/png") (await createImageBitmap(bytes)).close();
+        try {
+            const response = await fetch(asset.href, { signal: expiry, credentials: "same-origin", cache: "no-store", integrity: asset.integrity });
+            if (!response.ok || response.headers.get("content-type") !== asset.mime) throw new Error("Theme asset response was not verified.");
+            const bytes = await response.blob();
+            if (asset.mime === "image/png") (await createImageBitmap(bytes)).close();
+        } catch { throw new Error("A reviewed theme asset could not load. Your current appearance was not changed."); }
     }));
     const style = document.createElement("link");
     style.rel = "stylesheet";

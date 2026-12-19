@@ -30,6 +30,8 @@ test("every new Agent OS route is indexed and has a documented contract", () => 
         if (route.endsWith("/owner-desktop")) {
             assert.ok(api.includes("`GET /api/agent-os/v1/owner-desktop`"));
             assert.ok(api.includes("`PUT` compares"));
+        } else if (route.startsWith("/api/agent-os/v1/appearance/")) {
+            assert.ok(api.includes(`| \`${method} ${route.split("/api/agent-os/v1/")[1]}\` |`), route);
         } else if (route.startsWith("/api/projects/:projectId/manifest-validation")) {
             assert.ok(api.includes(`| \`${method} ${route.split("/api/projects/:projectId/")[1]}\` |`), route);
         } else if (route.startsWith("/api/projects/")) {
