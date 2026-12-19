@@ -103,6 +103,36 @@ test("wrong target, extra content, mismatched proof, and changed member never co
     assert.throws(f.read, invalid, "the directory changed even after the visible name was removed");
 });
 
+test("a different internally complete generation is not accepted by the original independent review", linux, t => {
+    const f = fixture(t, false);
+    // Two legitimate fixture plans for the same still-empty destination.
+    // Neither one is obtained from the installed receipt.
+    const otherBytes = encodeInstallationTunings({ MAX_ITERATIONS: 45 }, []);
+    const other = beginInstallationImage(otherBytes, sha256(otherBytes), f.target, []);
+    t.after(other.close);
+    const otherReview = other.reconciliationReview(), otherFiles = other.files();
+    assert.equal(f.review.rootSha256, otherReview.rootSha256);
+    assert.equal(f.review.workspaceParentSha256, otherReview.workspaceParentSha256);
+    assert.notEqual(f.review.receiptSha256, otherReview.receiptSha256);
+    assert.deepEqual(f.read(), { outcome: "not-present" });
+    assert.deepEqual(JSON.parse(cold(f, otherReview).stdout), { outcome: "not-present" });
+    for (const { name, bytes } of otherFiles) fs.writeFileSync(path.join(f.stage, name), bytes);
+    other.close();
+    f.fixtureCut();
+
+    // Independent cold readback rejects the entire other generation, even
+    // though its receipt and every file match each other and the target.
+    const mismatch = cold(f);
+    assert.equal(mismatch.status, 1);
+    assert.equal(mismatch.stdout, "");
+    assert.equal(mismatch.stderr.trim(), invalid.code);
+    const verified = cold(f, otherReview);
+    assert.equal(verified.status, 0, verified.stderr);
+    assert.deepEqual(JSON.parse(verified.stdout), { outcome: "verified-present", archiveSha256: otherReview.archiveSha256,
+        targetDigest: otherReview.targetDigest, receiptSha256: otherReview.receiptSha256, files: 2 });
+    for (const { name, bytes } of otherFiles) assert.deepEqual(fs.readFileSync(path.join(f.active, name)), bytes);
+});
+
 test("identical bytes through links, wrong modes or a replaced target do not count as publication", linux, t => {
     const f = fixture(t, false);
     f.fixtureCut();
