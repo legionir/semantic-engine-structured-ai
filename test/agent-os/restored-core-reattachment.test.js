@@ -7,11 +7,12 @@ const net = require("node:net");
 const { randomBytes, createHash } = require("node:crypto");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { spawn, execFileSync } = require("node:child_process");
+const { spawn, execFileSync, spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
 const { waitFor } = require("../helpers/wait-for");
 const repo = process.argv[2] || path.resolve(__dirname, "../..");
+const nativePublication = process.argv[3] === "--native-publish";
 const { projectCapturedInstallation } = require(path.join(repo, "agent/os/InstallationBackupProjection"));
 const { beginInstallationImage } = require(path.join(repo, "agent/os/InstallationRestoreImage"));
 const { reconcileInstallationPublication } = require(path.join(repo, "agent/os/InstallationPublicationReview"));
@@ -75,7 +76,7 @@ async function core(port, fixture, stop, operation) {
 function fixture(t) {
     const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "restored-core-proof-")));
     t.after(() => fs.rmSync(top, { recursive: true, force: true, maxRetries: 2 }));
-    const target = mkdir(path.join(top, "fresh")), stage = mkdir(path.join(top, "stage")), workspaces = mkdir(path.join(target, "workspaces"));
+    const target = mkdir(path.join(top, "fresh")), stage = mkdir(path.join(top, ".agent-os-installation-staged")), workspaces = mkdir(path.join(target, "workspaces"));
     const targets = ["alpha", "bravo"].map((folder, index) => {
         const root = mkdir(path.join(workspaces, folder));
         const settings = { MAX_ITERATIONS: 30 + index, AGENT_VERBOSE: index === 0 };
@@ -102,12 +103,51 @@ function fixture(t) {
         home: mkdir(path.join(top, "home")), defaultWorkspace: mkdir(path.join(top, "default")), token: randomBytes(32).toString("hex") };
 }
 
+function standbyPublication(f) {
+    assert.deepEqual(reconcileInstallationPublication(f.target, f.review), { outcome: "not-present" });
+    if (!nativePublication) {
+        // Fixture-only analog used by the ordinary local source/extracted test.
+        fs.renameSync(f.stage, f.installation);
+        return;
+    }
+    // The operator runner is the separate guest gate. This changes only the
+    // synthetic publication boundary in the fixture, never product state.
+    const dirFlags = fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW;
+    const helper = path.join(f.top, "fixture-publish");
+    execFileSync("/usr/bin/cc", ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", path.join(repo, "agent/os/native/publish-installation-directory.c"),
+        "-o", helper], { cwd: f.top, env: { PATH: "/usr/bin:/bin" }, timeout: checkTimeout });
+    const directories = new Set([f.stage]);
+    for (const { name } of f.files) {
+        const file = path.join(f.stage, name);
+        const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+        try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+        for (let dir = path.dirname(file); dir !== f.stage; dir = path.dirname(dir)) directories.add(dir);
+    }
+    for (const dir of [...directories].sort((a, b) => b.length - a.length)) {
+        const fd = fs.openSync(dir, dirFlags);
+        try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    }
+    const handles = [];
+    try {
+        for (const dir of [f.top, f.target, f.stage]) handles.push(fs.openSync(dir, dirFlags));
+        const step = (cut, status) => {
+            const child = spawnSync(process.execPath, [path.join(__dirname, "fixtures", "restore-publication-cut.js"), helper, cut],
+                { cwd: f.top, env: {}, stdio: ["ignore", "pipe", "pipe", ...handles], timeout: checkTimeout + 4000 });
+            assert.ifError(child.error);
+            assert.equal(child.signal, null);
+            assert.equal(child.status, status);
+            assert.equal(child.stdout.length + child.stderr.length, 0);
+        };
+        step("before", 31);
+        assert.deepEqual(reconcileInstallationPublication(f.target, f.review), { outcome: "not-present" });
+        step("after", 32);
+        assert.equal(fs.existsSync(f.stage), false);
+    } finally { for (const fd of handles) fs.closeSync(fd); }
+}
+
 test("the reviewed standalone layout reattaches to existing Core and survives an owned process cut", { skip: process.platform !== "linux", timeout: 40_000 }, async t => {
     const f = fixture(t);
-    assert.deepEqual(reconcileInstallationPublication(f.target, f.review), { outcome: "not-present" });
-    // Fixture-only publication analog. This is not evidence of native
-    // no-replace, source custody or filesystem durability in a target guest.
-    fs.renameSync(f.stage, f.installation);
+    standbyPublication(f);
     assert.equal(reconcileInstallationPublication(f.target, f.review).outcome, "verified-present");
     const snapshot = async call => {
         const published = await call("/api/agent-os/v1/system");
