@@ -11,6 +11,7 @@ module.exports = [
     "test/agent-os/installation-restore-plan.test.js",
     "test/agent-os/installation-source-cut.test.js",
     "test/agent-os/installation-managed-layout.test.js",
+    "test/agent-os/installation-managed-generation.test.js",
     "test/agent-os/installation-publication-review.test.js",
     "test/agent-os/restored-core-reattachment.test.js",
     "test/agent-os/store-migration.test.js",
