@@ -25,6 +25,8 @@ const GROUPS = [
             "test/agent-os/catalog.test.js",
             "test/agent-os/guarded-catalog-update.test.js",
             "test/agent-os/domain-contracts.test.js",
+            "test/agent-os/app-owned-read-policy.test.js",
+            "test/agent-os/installation-restore-plan.test.js",
             "test/agent-os/store-migration.test.js",
             "test/agent-os/task-store.test.js",
             "test/agent-os/task-report.test.js",
@@ -464,9 +466,7 @@ const GROUPS = [
 
 
 function byName(name) {
-
     const group = GROUPS.find(entry => entry.name === name);
-
     if (!group) {
         throw new Error(`unknown test group "${name}"; known: ${GROUPS.map(entry => entry.name).join(", ")}`);
     }
