@@ -32,6 +32,7 @@ module.exports = [
     "test/agent-os/creator-installed-backup.test.js",
     "test/agent-os/global-prefix-lock.test.js",
     "test/agent-os/windows-prefix-contract.test.js",
+    "test/agent-os/windows-terminal-contract.test.js",
     "test/agent-os/foreground-cli-contract.test.js",
     "test/agent-os/systemd-worker-evidence.test.js",
     "test/agent-os/project-settings-backup.test.js",

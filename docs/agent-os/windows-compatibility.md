@@ -9,7 +9,7 @@ This matrix is for the **private preview**, not a Windows support announcement. 
 | Trusted manifest Worker start/stop/restart, crash recovery, and Unicode paths | Limited | Not yet measured on Windows. The fixture checks real subprocesses and durable queue state under paths with spaces, accented and non-Latin characters. It uses a fixture clock to make the two crash boundaries and lease/backoff deterministic. |
 | Windows interactive shutdown / service manager / unattended restart after reboot | Unsupported | No shipped or verified Windows service integration. The fixture only verifies forced termination of owned Windows processes; Node's programmatic stop is not a Windows console Ctrl+C or a service-control test. |
 | Executable app sandbox / hard host resource quotas | Unsupported | No executable app runtime or verified Windows isolation. The manifest validator uses one fixed trusted child and validates data only. IPC, reduced environment and V8 limits do not make it a sandbox. |
-| Optional native terminal and global package installation | Limited | Unverified by the selected run and excluded from the process fixture. Do not use the result to advertise terminal or global install support. |
+| Optional native terminal and global package installation | Limited | Unverified by the selected run and excluded from the process fixture. A separate [native ConPTY guest fixture](terminal-runtime.md#native-windows-11-conpty-fixture-pending-guest-run) is written but has not been run. Do not use the selected run to advertise terminal or global install support. |
 
 ## Fixed verification on a disposable Windows VM
 

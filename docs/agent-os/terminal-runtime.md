@@ -40,3 +40,22 @@ bash ci/test-network.sh node ci/agent-os-terminal-smoke.js "$sha" pty
 The first command needs a populated package cache. On the measured runner the pinned addon was built with the npm-bundled `node-gyp` pointed at the preinstalled local Node headers, in the same loopback-only namespace. Use the installed `node-gyp` and local headers appropriate to your runner, not an unreviewed package or downloaded alternate binary. Retain the two JSON reports separately; no report is printed when a check fails.
 
 The audited private extraction and offline global-prefix checks also run the real `script` mode when the test runtime is Node 22. They pass the audited runtime tree explicitly, and the fixture loads the Core and server from that tree with no checkout fallback. Those checks require the host's existing util-linux `script` and run in the loopback-only namespace with disposable projects. They do not test a packaged `node-pty` binary, which still needs its separately verified native build, nor a Windows terminal, service installation or App sandbox. Other Node versions can complete the package gate without claiming this Node 22 terminal result.
+
+## Native Windows 11 ConPTY fixture, pending guest run
+
+This is separate from the Linux runs, fake-PTY Chrome run, Windows portable process fixture, and native SCM Worker rehearsal. It uses the existing admin Terminal server routes in a scratch local NTFS workspace, real Windows ConPTY and the locked `node-pty` 1.1.0 native prebuild. The fixture pins and reports both x64 ConPTY binary digests from that lockfile artifact. It refuses fallback binaries, WinPTY, pipes, WSL, Windows Server, another architecture or a different SHA. A fixture wrapper supplies the fixed Windows PowerShell path and disables profiles; this does not change or validate the normal production shell selection. It does not set up a service or modify host security.
+
+Run together on the approved disposable **Windows 11 x64 client** guest as its dedicated unprivileged test user. Use the clean reviewed source, local NTFS, exact Node 22 and npm from its reviewed install. Do not use a production Console, shell profile, real credentials, mapped/shared folder, or user workspace. Keep egress to the public registry only during the locked dependency install. Include native optional dependencies this time, with scripts disabled; no rebuild or downloaded substitute is allowed in this run. Disconnect external networking on the guest afterward, keeping localhost. Then pass the explicit attestation flag; it is not a firewall test.
+
+```powershell
+$expected = '<full candidate SHA>'
+if ((git rev-parse HEAD).Trim() -cne $expected) { throw 'Wrong checkout' }
+npm.cmd ci --registry=https://registry.npmjs.org/ --omit=dev --ignore-scripts --no-audit --no-fund
+if ($LASTEXITCODE) { throw 'Locked install failed' }
+# After disconnecting external networking for this disposable guest only:
+$report = Join-Path $env:TEMP 'agent-os-windows-conpty.json'
+node ci/agent-os-windows-terminal-smoke.js $expected --guest-egress-disconnected | Tee-Object -FilePath $report
+if ($LASTEXITCODE) { throw 'Native ConPTY fixture did not pass' }
+```
+
+The test sends only fixed harmless input to its own shells. It checks two concurrent Unicode project directories from inside the actual consoles, initial and resized console dimensions, omitted synthetic credential, exact scoped listing and capacity, SSE attach/detach/replay, ordinary exit code, explicit Stop and Core close. It retains a redacted report without command, output, path, or credential values. A local Linux test checks the argument and proof parser only, not ConPTY behavior. A missing addon, target failure or absent report leaves this row pending. Keep this result separate from the portable Worker, clean prefix, service-manager, application isolation and release checks. The tested operator Terminal is not a sandbox or an installable package.
