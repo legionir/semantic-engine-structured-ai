@@ -3,13 +3,10 @@
 // Unmounted, single private directory and one exact App installation revision.
 // This records intent and observations. It never starts, signals or adopts a
 // process, issues credentials, changes the catalog, or modifies App data.
-const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
-const AtomicFile = require("../persistence/AtomicFile");
-const RunLock = require("../persistence/RunLock");
 const { ContractError } = require("./Contracts");
-const { requireReady } = require("./StoreGuard");
+const { withPrivateSnapshot } = require("./PrivateJournalSnapshot");
 
 const FILE = "app-lifecycle.v1.json";
 const LIMIT = 4096;
@@ -60,64 +57,19 @@ function validEvidence(value) {
         (value.observed === "running" && transitions[value.action][1] === "running"));
 }
 
-function directoryId(root) {
-    const stat = fs.lstatSync(root, { bigint: true });
-    if (!stat.isDirectory() || fs.realpathSync(root) !== root || !stat.ino ||
-        (typeof process.getuid === "function" && (stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o077n)))) throw bad();
-    requireReady(root);
-    return `${stat.dev}:${stat.ino}`;
-}
-
-function regular(stat) {
-    return stat.isFile() && stat.nlink === 1n && stat.size > 0n && stat.size <= BigInt(LIMIT) &&
-        (typeof process.getuid !== "function" || (stat.uid === BigInt(process.getuid()) && (stat.mode & 0o077n) === 0n));
-}
-
-function readState(root, id) {
-    const file = path.join(root, FILE);
-    let first;
-    try { first = fs.lstatSync(file, { bigint: true }); }
-    catch (error) { if (error.code === "ENOENT") return null; throw error; }
-    if (!regular(first)) throw bad();
-    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
-    try {
-        const opened = fs.fstatSync(fd, { bigint: true });
-        const keys = ["dev", "ino", "size", "mtimeNs", "ctimeNs"];
-        if (!regular(opened) || !equal(first, opened, keys)) throw bad();
-        const buffer = Buffer.alloc(Number(opened.size) + 1);
-        let length = 0;
-        while (length < buffer.length) {
-            const n = fs.readSync(fd, buffer, length, buffer.length - length, length);
-            if (!n) break;
-            length += n;
-        }
-        if (BigInt(length) !== opened.size || !equal(opened, fs.fstatSync(fd, { bigint: true }), keys)) throw bad();
-        try { return check(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, length))), id); }
-        catch { throw bad(); }
-    } finally { fs.closeSync(fd); }
-}
-
 function view(state) {
     const { timelineId, revision, mode, launchId, pending, last } = state;
     return { timelineId, revision, mode, launchId, pending: pending && { ...pending }, last: last && { ...last } };
 }
 
+const format = Object.freeze({ filename: FILE, limit: LIMIT, check, bad, owner: "agent-os-private-lifecycle" });
+
 function withJournal(root, binding, change) {
     if (typeof root !== "string" || !path.isAbsolute(root) || !bound(binding)) throw fail();
-    const id = directoryId(root);
-    const unlock = RunLock.acquire(root, { owner: "agent-os-private-lifecycle" });
-    try {
-        if (id !== directoryId(root)) throw bad();
-        const old = readState(root, id);
+    return view(withPrivateSnapshot(root, format, (old, id) => {
         if (old && !equal(old.binding, binding, bindingKeys)) throw fail();
-        const next = change(old, id);
-        if (next !== old) {
-            const bytes = Buffer.from(`${JSON.stringify(check(next, id))}\n`);
-            if (bytes.length > LIMIT || id !== directoryId(root)) throw bad();
-            AtomicFile.writeFile(path.join(root, FILE), bytes, { mode: 0o600, fsync: true, syncDir: true });
-        }
-        return view(next);
-    } finally { unlock(); }
+        return change(old, id);
+    }));
 }
 
 function initialize(root, binding) {

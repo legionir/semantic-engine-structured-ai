@@ -49,6 +49,7 @@ module.exports = [
     "test/agent-os/admission-observation.test.js",
     "test/agent-os/isolated-dispatch.test.js",
     "test/agent-os/project-validation-admission.test.js",
+    "test/agent-os/validation-delivery-journal.test.js",
     "test/agent-os/documentation.test.js",
     "test/agent-os/http-contract.test.js",
     "test/agent-os/project-mirror-drain.test.js",
