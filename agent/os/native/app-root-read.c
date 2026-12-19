@@ -18,6 +18,22 @@
 #include <sys/vfs.h>
 #include <unistd.h>
 
+#ifdef AGENT_OS_BWRAP_ENTRY
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <stddef.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <sys/statvfs.h>
+#ifdef AGENT_OS_BWRAP_FIXTURE
+#include <sys/socket.h>
+#ifndef AGENT_OS_OUTSIDE_TEST
+#error The acceptance build must name its synthetic outside canary
+#endif
+#endif
+#endif
+
 #ifndef SYS_openat2
 #error Linux openat2 headers are required to build this boundary
 #endif
@@ -70,6 +86,66 @@ static int reopen_regular(int descriptor) {
     return file;
 }
 
+#ifdef AGENT_OS_BWRAP_ENTRY
+#if !defined(__x86_64__) || defined(__ILP32__)
+#error The sandbox profile is restricted to Linux x86-64
+#endif
+
+#define ALLOW(sys) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_##sys, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+static int syscalls(void) {
+    /* After the trusted entry loads, the reader needs no process creation,
+     * networking, exec, writes to the filesystem, or namespace changes.
+     * open/openat are also guarded by the read-only isolated mount below.
+     */
+    const struct sock_filter code[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_openat, 0, 4),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[2])),
+        BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, O_CREAT | O_TRUNC | O_APPEND | O_ACCMODE | (O_TMPFILE & ~O_DIRECTORY), 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        ALLOW(openat2), ALLOW(fstat), ALLOW(newfstatat), ALLOW(fstatfs),
+        ALLOW(read), ALLOW(write), ALLOW(close), ALLOW(exit), ALLOW(exit_group), ALLOW(rt_sigreturn),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)
+    };
+    struct sock_fprog program = { .len = (unsigned short)(sizeof(code) / sizeof(code[0])), .filter = (struct sock_filter *)code };
+    return prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program);
+}
+
+static int ceiling(int limit, rlim_t bound) {
+    const struct rlimit value = { bound, bound };
+    return setrlimit(limit, &value);
+}
+
+static int enter_bwrap(void) {
+    const int own = open("/owned", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (own < 0) return -1;
+    if (own != APP_ROOT_FD) {
+        int mapped = dup3(own, APP_ROOT_FD, O_CLOEXEC);
+        close(own);
+        if (mapped != APP_ROOT_FD) return -1;
+    }
+    struct statfs mounted;
+    if (fstatfs(APP_ROOT_FD, &mounted) || !(mounted.f_flags & ST_RDONLY)) return -1;
+    if (ceiling(RLIMIT_CPU, 1) || ceiling(RLIMIT_AS, 64U * 1024U * 1024U) || ceiling(RLIMIT_CORE, 0) ||
+        ceiling(RLIMIT_FSIZE, 0) || ceiling(RLIMIT_NOFILE, 24)) return -1;
+    alarm(2);
+    if (syscalls()) return -1;
+#ifdef AGENT_OS_BWRAP_FIXTURE
+    /* Acceptance build only. A refused socket is never used or connected. */
+    char *const no_args[] = { NULL };
+    if (open(AGENT_OS_OUTSIDE_TEST, O_RDONLY) != -1 || errno != ENOENT ||
+        open("/owned/should-not-exist", O_CREAT | O_WRONLY, 0600) != -1 || errno != EPERM ||
+        socket(AF_INET, SOCK_STREAM, 0) != -1 || errno != EPERM ||
+        syscall(SYS_execve, "/no-fixture-program", no_args, no_args) != -1 || errno != EPERM) return -1;
+#endif
+    return 0;
+}
+#endif
+
 static int write_reply(const unsigned char *bytes, size_t length) {
     size_t offset = 0;
     while (offset < length) {
@@ -83,10 +159,20 @@ static int write_reply(const unsigned char *bytes, size_t length) {
 
 int main(int argc, char **argv) {
     struct stat root, selected, opened, after;
-    if (argc != 2 || !logical_label(argv[1]) || fstat(APP_ROOT_FD, &root) || !S_ISDIR(root.st_mode) || (root.st_mode & 0077)) return WITHHELD;
+    if (argc != 2 || !logical_label(argv[1])) return WITHHELD;
+#ifdef AGENT_OS_BWRAP_ENTRY
+    if (enter_bwrap()) return UNSUPPORTED;
+#endif
+    if (fstat(APP_ROOT_FD, &root) || !S_ISDIR(root.st_mode) || (root.st_mode & 0077)) return WITHHELD;
     int chosen = open_checked(argv[1]);
     if (chosen < 0) {
-        if (errno == ENOENT) return ABSENT;
+        if (errno == ENOENT) {
+#ifdef AGENT_OS_BWRAP_ENTRY
+            const unsigned char tag = 'M';
+            if (write_reply(&tag, 1) != DONE) return WITHHELD;
+#endif
+            return ABSENT;
+        }
         if (errno == ENOSYS || errno == EINVAL) return UNSUPPORTED;
         return WITHHELD;
     }
@@ -108,6 +194,10 @@ int main(int argc, char **argv) {
         length += (size_t)n;
     }
     if (length != (size_t)opened.st_size || fstat(file, &after) || !same_file(&opened, &after)) goto finish;
+#ifdef AGENT_OS_BWRAP_ENTRY
+    const unsigned char tag = 'R';
+    if (write_reply(&tag, 1) != DONE) goto finish;
+#endif
     result = write_reply(bytes, length);
 finish:
     if (file >= 0) close(file);

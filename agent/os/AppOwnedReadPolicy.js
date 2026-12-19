@@ -44,4 +44,4 @@ function decideAppOwnedRead(request, facts) {
     return result("allow", "exact-read-only-match");
 }
 
-module.exports = { APP_OWNED_READ, decideAppOwnedRead };
+module.exports = { APP_OWNED_READ, decideAppOwnedRead, isAppOwnedReadLabel: item };

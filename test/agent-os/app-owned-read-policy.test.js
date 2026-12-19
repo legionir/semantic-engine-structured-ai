@@ -158,3 +158,23 @@ test("revocation during an in-flight read or root replacement during final audit
     assert.deepEqual(await stale, { outcome: "denied" });
     assert.deepEqual(rotating.events.map(row => row.outcome), ["allow", "read", "withheld"]);
 });
+
+const { launchArguments, readInLinuxSandbox } = require(path.join(repo, "agent/os/AppReadSandbox"));
+
+test("Linux reader launch has only the two read-only descriptor mounts and the fixed capability", async () => {
+    const args = launchArguments(request.item);
+    assert.deepEqual(args.slice(-3), ["--", "/reader", request.item]);
+    assert.deepEqual(args.flatMap((value, index) => value === "--ro-bind-fd" ? [args.slice(index + 1, index + 3)] : []),
+        [["3", "/owned"], ["4", "/reader"]]);
+    for (const required of ["--unshare-user", "--disable-userns", "--unshare-pid", "--unshare-net", "--cap-drop", "--die-with-parent", "--clearenv"]) {
+        assert.ok(args.includes(required));
+    }
+    for (const refused of ["--bind", "--share-net", "/usr", "/home", "/project", "/bin/sh"]) assert.ok(!args.includes(refused));
+    for (const label of ["--ro-bind", "/absolute.txt", "subdir/file.txt", "../file.txt", request.item + "\n"]) {
+        assert.throws(() => launchArguments(label));
+    }
+    const gone = new AbortController();
+    gone.abort();
+    assert.deepEqual(await readInLinuxSandbox(3, 4, request.item, gone.signal), { outcome: "denied" });
+    assert.deepEqual(await readInLinuxSandbox(-1, -1, request.item, new AbortController().signal), { outcome: "denied" });
+});
