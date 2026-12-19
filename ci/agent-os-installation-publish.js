@@ -41,6 +41,9 @@ function run(expectedSha) {
         const wire = Buffer.from(JSON.stringify({ sha256: sha256(JSON.stringify(payload)), payload }) + "\n");
         image = beginInstallationImage(wire, sha256(wire), target, []);
         const stagedFiles = image.files();
+        const record = image.reconciliationReview();
+        const readback = () => JSON.parse(execFileSync(process.execPath, [path.join(repo, "test/agent-os/fixtures/installation-publication-readback.js"),
+            target, JSON.stringify(record)], { cwd: top, env: {}, timeout: budget, encoding: "utf8" }));
         function fillStage() {
             fs.mkdirSync(pending, { mode: 0o700 });
             for (const { name, bytes } of stagedFiles) {
@@ -51,6 +54,7 @@ function run(expectedSha) {
         fillStage();
         image.recheck();
         assert.ok(!fs.existsSync(finished), "A staged image is not a published installation.");
+        assert.deepEqual(readback(), { outcome: "not-present" });
         const helper = path.join(top, "fixed-publish");
         execFileSync("/usr/bin/cc", ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", path.join(repo, "agent/os/native/publish-installation-directory.c"),
             "-o", helper], { cwd: top, timeout: budget, env: { PATH: "/usr/bin:/bin" } });
@@ -70,6 +74,9 @@ function run(expectedSha) {
         fs.rmSync(pending, { recursive: true });
         fs.renameSync(path.join(top, "old-stage"), pending);
         publish(pinned, 0);
+        image.close();
+        assert.deepEqual(readback(), { outcome: "verified-present", archiveSha256: record.archiveSha256,
+            targetDigest: record.targetDigest, receiptSha256: record.receiptSha256, files: stagedFiles.length });
         assert.ok(!fs.existsSync(pending));
         for (const { name, bytes } of stagedFiles) assert.deepEqual(fs.readFileSync(path.join(finished, name)), bytes);
         fillStage();
@@ -80,7 +87,7 @@ function run(expectedSha) {
         assert.ok(fs.existsSync(pending), "A refused collision never consumes the staged image.");
         checkout(expectedSha);
         return { schemaVersion: 1, testedSha: expectedSha, platform: process.platform, kernelRelease: os.release(),
-            passed: ["stage-not-active", "stale-stage-refusal", "kernel-no-replace-publication", "published-bytes-match-review", "second-publication-refused"],
+            passed: ["stage-not-active", "stale-stage-refusal", "kernel-no-replace-publication", "published-bytes-match-review", "independent-exact-publication-readback", "second-publication-refused"],
             notExercised: ["cross-writer-quiescence", "interruption-and-power-loss-recovery", "restored-core-restart", "windows", "live-restore"] };
     } finally {
         image?.close();
