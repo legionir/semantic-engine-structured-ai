@@ -10,6 +10,7 @@ module.exports = [
     "test/agent-os/app-data-compatibility.test.js",
     "test/agent-os/installation-restore-plan.test.js",
     "test/agent-os/installation-publication-review.test.js",
+    "test/agent-os/restored-core-reattachment.test.js",
     "test/agent-os/store-migration.test.js",
     "test/agent-os/task-store.test.js",
     "test/agent-os/task-report.test.js",

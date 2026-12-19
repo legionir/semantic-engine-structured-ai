@@ -5,6 +5,7 @@
 const { createHash } = require("node:crypto");
 const { beginFreshRestoreArchiveReview } = require("./InstallationRestorePlan");
 const { RECEIPT, publicationRecord } = require("./InstallationPublicationReview");
+const { standaloneActivation } = require("./InstallationStandaloneLayout");
 
 const asBytes = data => Buffer.from(JSON.stringify(data) + "\n", "utf8");
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -30,6 +31,9 @@ function beginInstallationImage(bytes, expectedFileSha256, targetRoot, mapping) 
             },
             reconciliationReview() {
                 return publicationRecord(reviewed.recheck(), receiptBytes, reviewed.fileSha256);
+            },
+            standaloneActivationReview(managedProjectsRoot) {
+                return standaloneActivation(reviewed.recheck(), managedProjectsRoot);
             }, recheck: reviewed.recheck, close: reviewed.close };
     } catch (error) {
         reviewed.close();
