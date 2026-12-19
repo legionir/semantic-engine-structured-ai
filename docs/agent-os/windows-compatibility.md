@@ -35,3 +35,19 @@ The standalone fixture starts the shipped Core against loopback only. While it s
 For a separate Linux measurement using the repository's loopback-only namespace, install the same locked dependencies with scripts and native optional dependencies omitted. Then run `bash ci/test-network.sh node ci/agent-os-platform-smoke.js FULL_EXPECTED_SHA` from the clean private checkout. Keep the Linux report separate. Linux uses graceful SIGTERM for idle Worker/Core shutdown and a forced process stop at the two explicit crash boundaries; it cannot prove either Windows console or service controls.
 
 To re-evaluate deployment support, first review the private candidate in the disposable Windows VM. Then verify a proposed service-manager configuration, service identity and data ACLs, explicit start/stop and reboot restart on the intended Windows release. Treat failure or skipped evidence as incomplete, and publish Supported only for the exact capabilities and platform that pass. No production setup or wider CI run is part of these commands.
+
+## Manual private global-prefix check (OPS-703, pending Windows execution)
+
+This checks the current private `structured-ai` tarball and installed legacy `agent.cmd`, not a rename, clean native dependency setup, or package publication. Prepare the exact candidate on Linux first. Use a new owner-only directory outside the checkout, then run:
+
+```sh
+bash ci/agent-os-reviewed-package.sh FULL_SOURCE_SHA PRIVATE_OUTPUT_DIRECTORY
+```
+
+The preparation keeps the actual tarball and its source-bound `archive-audit.json`. Verify the report's `testedSha`, `archiveSha256` and `exactPayloadPass` and transfer the reviewed archive to the disposable guest. Do not download or unpack a different archive. Use a separate branch checkout at the same SHA. In a Windows 11 guest that meets the earlier fixture prerequisites, with the reviewed Node 22 installer and bundled npm, run this from an interactive PowerShell terminal:
+
+```powershell
+node ci/agent-os-windows-prefix.js C:\path\to\reviewed.tgz FULL_SOURCE_SHA ARCHIVE_SHA256
+```
+
+The check insists on the paired source SHA and exact archive bytes before installing. It uses empty npm configs and a fresh cache/prefix in that guest, disables npm scripts/audit/funding, and reads only public dependency packages. Allow public registry access only for this phase. When the fixture asks, disconnect external networking for **the guest only** and confirm in the terminal. It then exercises the installed npm-generated `agent.cmd` for the version and uses the installed entry point for the two loopback Core boots. Restoring host networking, guest provisioning, native dependency setup, service registration and publication are not part of the check. A valid result reports the exact source/archive SHA, versions, sanitized dependency tree, passed checks and exclusions. The network switch is operator-attested, not a tested firewall. Missing evidence or an interrupted run is pending, not success. Keep this result separate from the Windows Worker process check and any later native service test.

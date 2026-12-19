@@ -48,6 +48,7 @@ const GROUPS = [
             "test/agent-os/creator-portability.test.js",
             "test/agent-os/creator-installed-backup.test.js",
             "test/agent-os/global-prefix-lock.test.js",
+            "test/agent-os/windows-prefix-contract.test.js",
             "test/agent-os/project-settings-backup.test.js",
             "test/agent-os/owner-state-backup.test.js",
             "test/agent-os/recorded-git-changes.test.js",
@@ -473,7 +474,6 @@ function byName(name) {
 
     return group;
 }
-
 
 /* [{ file, args }] for one group, or for every non-integration group */
 function entries(name = null) {
