@@ -19,6 +19,7 @@ function resultList(container, symbols) {
 export function projectSymbols(parent, projectId) {
     return projectFilePanel(parent, projectId, {
         paths, className: "os-project-symbols", title: "Code index", noun: "The code index", limitKiB: 256,
+        terminalWorkflow: "code-index",
         instructions: "Read a saved Universal Ctags JSON Lines index. This does not scan source files or follow paths from the report.",
         label: "Index file", button: "Show symbols", empty: "No code index opened.", invalid: { CTAGS_INVALID: "is not a supported, bounded Ctags JSON Lines index." },
         render(content, selected, bytes) {

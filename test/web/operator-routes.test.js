@@ -438,10 +438,21 @@ async function main() {
             assert.equal(opened.status, 201, JSON.stringify(opened.body));
             assert.equal(opened.body.session.cwd, folder);
             assert.equal(pty.spawned.at(-1).options.cwd, folder);
-            assert.equal((await call("DELETE", `/api/terminal/${opened.body.session.id}`)).status, 200);
 
             const plain = await call("POST", "/api/terminal", { cols: 80, rows: 24 });
             assert.equal(plain.body.session.cwd, WORKSPACE, "without a project the shell opens in the default folder");
+            const endpoint = `/api/terminal?projectId=${encodeURIComponent(record.id)}`;
+            const scoped = await call("GET", endpoint);
+            assert.equal(scoped.headers.get("cache-control"), "no-store");
+            assert.equal(scoped.body.project_id, record.id);
+            assert.equal(typeof scoped.body.capacityReached, "boolean");
+            assert.deepEqual(scoped.body.sessions.map(session => session.id), [opened.body.session.id]);
+            assert.ok(!JSON.stringify(scoped.body).includes(folder));
+            assert.equal((await call("GET", endpoint, null, SCOPED)).status, 403);
+            assert.equal((await call("GET", `${endpoint}&projectId=${encodeURIComponent(record.id)}`)).status, 400);
+            assert.equal((await call("GET", "/api/terminal?projectId=")).status, 400);
+            assert.equal((await call("GET", "/api/terminal?projectId=prj-does-not-exist")).status, 404);
+            assert.equal((await call("DELETE", `/api/terminal/${opened.body.session.id}`)).status, 200);
             assert.equal((await call("DELETE", `/api/terminal/${plain.body.session.id}`)).status, 200);
 
             assert.equal((await call("POST", "/api/terminal", { projectId: "prj-does-not-exist" })).status, 404);

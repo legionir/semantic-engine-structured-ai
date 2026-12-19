@@ -12,6 +12,7 @@
 |   /console?open=project-text  a small text file in a named project
 |   /console?open=project-folder a verified folder in a named project
 |   /console?open=project-changes a read-only snapshot view of a named project
+|   /console?open=project-terminal an exact project Terminal without starting one
 |   /console?open=llm-settings  the LLM settings (Home's "Connect a model")
 |
 | Each does what the console's own button does. The parameter is removed
@@ -77,6 +78,15 @@ async function openLinkedChanges(params) {
     notify("Couldn’t open task changes without one valid project.");
 }
 
+async function openLinkedTerminal(params) {
+    try {
+        const { openProjectTerminalHandoff } = await import("./project-terminal-handoff.js");
+        if (openProjectTerminalHandoff(params)) return;
+    } catch { /* invalid handoffs must not open the ordinary Console terminal */ }
+    const { notify } = await import("../ui/notify.js");
+    notify("Couldn’t open Terminal without one valid project and workflow.");
+}
+
 export const DEEP_LINKS = Object.freeze({
     "new-task": () => el("task")?.focus(),
     "new-project": () => el("newProjectButton")?.click(),
@@ -85,6 +95,7 @@ export const DEEP_LINKS = Object.freeze({
     "project-text": params => { void openLinkedText(params); },
     "project-folder": params => { void openLinkedFolder(params); },
     "project-changes": params => { void openLinkedChanges(params); },
+    "project-terminal": params => { void openLinkedTerminal(params); },
     "llm-settings": () => el("llmSettingsButton")?.click()
 });
 
@@ -109,6 +120,7 @@ export function applyDeepLink(location = globalThis.location, history = globalTh
     params.delete("open");
     if (name === "project-text") params.delete("file");
     if (name === "project-folder") params.delete("folder");
+    if (name === "project-terminal") params.delete("workflow");
     const rest = params.toString();
 
     try {

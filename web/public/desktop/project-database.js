@@ -22,6 +22,7 @@ function listColumns(target, info) {
 export function projectDatabase(parent, projectId) {
     return projectFilePanel(parent, projectId, {
         paths, className: "os-project-database", title: "Database tables", noun: "The database report", limitKiB: 128,
+        terminalWorkflow: "database",
         instructions: "Read a saved SQLite table inventory. This is not a database connection and does not run SQL or show table data.",
         label: "Inventory file", button: "Show tables", empty: "No database inventory opened.",
         invalid: { SQLITE_TABLES_INVALID: "is not a supported, bounded SQLite table inventory." },

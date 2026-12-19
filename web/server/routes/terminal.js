@@ -6,6 +6,7 @@
 |--------------------------------------------------------------------------
 |
 |   GET    /api/terminal               the open terminals and the PTY mode
+|   GET    /api/terminal?projectId=…   only that project and the global capacity flag
 |   POST   /api/terminal               open one {cols, rows, projectId} in that project's files
 |   GET    /api/terminal/:id/stream    SSE: scrollback snapshot, output, exit
 |   POST   /api/terminal/:id/input     {data} keystrokes / paste
@@ -47,7 +48,7 @@ function auditLifecycle(shared, request, tool, projectId, outcome) {
 
 module.exports = async function TerminalRoutes(shared, request) {
 
-    const { pathname, req, res } = request;
+    const { pathname, req, res, url } = request;
 
     if (pathname !== "/api/terminal" && !pathname.startsWith("/api/terminal/")) {
         return false;
@@ -67,6 +68,22 @@ module.exports = async function TerminalRoutes(shared, request) {
         if (pathname === "/api/terminal") {
 
             if (req.method === "GET") {
+                if (url.searchParams.has("projectId")) {
+                    const projectIds = url.searchParams.getAll("projectId");
+                    const projectId = projectIds[0];
+                    if (projectIds.length !== 1 || !/^[a-z0-9][a-z0-9._-]{0,127}(?![\s\S])/i.test(projectId)) {
+                        sendJson(res, 400, { error: "Select one exact project for Terminal." });
+                        return true;
+                    }
+                    shared.projectRoot(projectId); // A missing project must not use the workspace default.
+                    const sessions = terminals.list();
+                    const maximum = terminals.maxSessions();
+                    res.setHeader("Cache-Control", "no-store");
+                    sendJson(res, 200, { mode: terminals.mode(), project_id: projectId, max_sessions: maximum,
+                        capacityReached: sessions.filter(session => !session.exited).length >= maximum,
+                        sessions: sessions.filter(session => session.project_id === projectId).map(({ cwd, ...session }) => session) });
+                    return true;
+                }
                 sendJson(res, 200, {
                     mode: terminals.mode(),
                     shell: terminals.shell,

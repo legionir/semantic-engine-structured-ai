@@ -67,6 +67,7 @@ With Chrome and the optional `puppeteer-core` peer available to Node, run the fi
 AGENT_ENV_FILE=none bash ci/test-network.sh node ci/visual/agent-os-spot.js EXISTING_SCREENSHOT_DIR
 AGENT_ENV_FILE=none bash ci/test-network.sh node ci/visual/agent-os-file-manager.js
 AGENT_ENV_FILE=none bash ci/test-network.sh node ci/visual/agent-os-package-files.js
+AGENT_ENV_FILE=none bash ci/test-network.sh node ci/visual/agent-os-developer-terminal.js EXISTING_SCREENSHOT_DIR
 ```
 
 The broad fixture expects File Manager and Package Files in the scoped launcher, but their presence does not grant project storage or package install access. It opens built-ins by stable identity. An unsupported card renderer makes the SDK reject the response; the gate checks that no card or window opens and that Retry can recover. The download check verifies the proposed Unicode filename in the UI and exactly one completed local file with the original bytes. Chrome can save a blob under its generic `download` filename even when the proposed name is correct. The gate accepts that exact browser fallback, not arbitrary filenames. These tests do not publish packages or test a production browser host.

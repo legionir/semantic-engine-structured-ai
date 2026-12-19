@@ -22,6 +22,7 @@ function showSuites(content, suites) {
 export function projectTests(parent, projectId) {
     return projectFilePanel(parent, projectId, {
         paths, className: "os-project-tests", title: "Test results", noun: "The test report", limitKiB: 256,
+        terminalWorkflow: "tests",
         instructions: "Read a saved JUnit report from this project. This does not run tests or check the current CI state.",
         label: "Report", button: "Show results", empty: "No report opened.", invalid: { JUNIT_INVALID: "is not a supported, consistent JUnit report." },
         render(content, selected, bytes) {

@@ -1,4 +1,5 @@
 import { OS } from "./sdk.js";
+import { projectTerminalUrl } from "../app/project-terminal-intents.js";
 
 export function element(parent, tag, text) {
     const node = document.createElement(tag);
@@ -23,6 +24,15 @@ export function projectFilePanel(parent, projectId, spec) {
     details.className = `os-project-directory ${spec.className}`;
     element(details, "summary", spec.title);
     element(details, "p", spec.instructions);
+    if (spec.terminalWorkflow) {
+        const href = projectTerminalUrl(projectId, spec.terminalWorkflow);
+        if (href) {
+            const link = element(element(details, "p", ""), "a", "Open project Terminal in Console");
+            link.href = href;
+            link.target = "_blank";
+            link.rel = "noopener";
+        }
+    }
     const controls = element(details, "div");
     controls.className = "os-project-file-controls";
     const label = element(controls, "label", spec.label);

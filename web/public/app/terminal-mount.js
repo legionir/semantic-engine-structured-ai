@@ -12,7 +12,7 @@ import { TerminalStylePanel, TerminalTools } from "./terminal-style-view.js";
 import { loadTerminal } from "./terminal-loader.js";
 
 export function mountTerminal(container, {
-    target = createTerminalState(), projectId = () => null, projectOnly = false, modal = null,
+    target = createTerminalState(), projectId = () => null, projectOnly = false, exactProjectListing = false, modal = null,
     statusHost, toolsHost, onChange, inputFlushMs = 8, resizeDebounceMs = 120
 } = {}) {
     let screen = null;
@@ -36,6 +36,7 @@ export function mountTerminal(container, {
     function changed() {
         if (disposed) return;
         if (projectOnly) host.hidden = target.activeId === null;
+        if (exactProjectListing) keys.hidden = target.activeId === null;
         render(h(TerminalToolbar, { terminal: target, actions, projectOnly }), toolbar);
         render(h(TerminalKeys, { terminal: target, actions }), keys);
         if (statusHost) render(h(TerminalStatus, { terminal: target, projectOnly }), statusHost);
@@ -48,7 +49,7 @@ export function mountTerminal(container, {
         const project = projectId();
         target.canStart = !projectOnly || Boolean(project);
         target.sessions = projectOnly ? sessions.filter(session => project && session.project_id === project) : sessions;
-        target.atLimit = !!target.info && sessions.filter(session => !session.exited).length >= target.info.max_sessions;
+        target.atLimit = !!target.info && (target.info.capacityReached === true || sessions.filter(session => !session.exited).length >= target.info.max_sessions);
         if (target.activeId !== null && !target.sessions.some(session => session.id === target.activeId)) {
             detach();
             target.activeId = null;
@@ -58,21 +59,26 @@ export function mountTerminal(container, {
 
     async function refreshSessions({ keepError = false } = {}) {
         if (!visible || target.busy) return false;
+        const project = projectId();
+        if (exactProjectListing && !project) return false;
         loading?.abort();
         const request = new AbortController();
         loading = request;
         target.loading = true;
         changed();
-        const result = await apiRequest("/api/terminal", {
+        const endpoint = exactProjectListing ? `/api/terminal?${new URLSearchParams({ projectId: project })}` : "/api/terminal";
+        const result = await apiRequest(endpoint, {
             cache: "no-store", signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)])
         });
         if (loading !== request) return false;
         loading = null;
         target.loading = false;
-        if (!result.ok) {
+        const exact = !exactProjectListing || (result.payload?.project_id === project && Array.isArray(result.payload.sessions) &&
+            result.payload.sessions.every(item => item?.project_id === project));
+        if (!result.ok || !exact) {
             sessions = [];
             target.info = null;
-            target.error = result.error;
+            target.error = result.error || "Terminal is unavailable for this project.";
         } else {
             const { sessions: listed, ...info } = result.payload;
             target.info = info;
@@ -80,7 +86,7 @@ export function mountTerminal(container, {
             if (!keepError) target.error = null;
         }
         publishSessions();
-        return result.ok;
+        return result.ok && exact;
     }
 
     function detach() {
@@ -377,6 +383,7 @@ export function mountTerminal(container, {
                     const next = target.sessions.find(item => !item.exited) || target.sessions[0];
                     if (next) await actions.activate(next.id);
                 }
+                if (exactProjectListing && visible) void refreshSessions();
             }
         };
     }
