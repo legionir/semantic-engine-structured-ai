@@ -60,6 +60,14 @@ The current image writes the project's tuning overlay at `<dataHome>/projects/<r
 
 This proves the existing standalone path and settings visibility in a disposable fixture. It does not prove native exclusive publication, power-loss durability, active work recovery, a production registration command, managed Console reattachment, the cold source cut, or a target guest install. The approved full guest checks are separate.
 
+### Managed Console placement rehearsal
+
+`bash ci/test-network.sh node ci/run-tests.js --only agent-os/installation-managed-layout` checks one possible layout with the existing Console project route. A disposable generation is assembled directly at its final fixture path. Its Core data home and managed project root are disjoint siblings. The Core owns only its data home, and each project points to its own `files/` directory, not the generation parent or its sibling `agent/` directory. The regular overlap check rejects the generation parent as a workspace. No approval override or registry replacement is needed.
+
+The fixture starts with an empty registry. The current Console admin flow explicitly registers two folders without creating missing ones, with no automatic start and with all project permissions off. New project IDs are derived from the final `files/` roots, not from source IDs or the path of a staging directory. The configuration API shows the saved Global value and the exact managed overlays. Different values deliberately placed at the standalone central paths are not read as managed overlays. The fixture is only a path and readback check; it never imports an archive or runs a writer, moves an active generation, switches real configuration, or verifies durability.
+
+Before any managed writer can be wired, the destination review and independent readback need to bind the final Core path and managed root together, plus each exact empty `files/` directory and bounded `agent/project.json`. A candidate with both trees under one fresh directory could make them visible at the same directory publication cut; that still requires custody of both trees and an explicitly reviewed future configuration. If the operator needs two pre-existing roots on different storage, this layout does not apply and two independent renames do not provide one atomic generation. The existing standalone review, image and native rehearsal remain standalone only.
+
 ### Native publication plus standalone Core rehearsal, pending target run
 
 Use the separately approved full disposable Linux guest, exact clean private SHA, reviewed compiler, local filesystem and locked Node dependencies. Use no real config or stores. Run the ordinary publication primitive above separately. This rehearsal has a different goal: verify the standalone fixture's exact image after the supervisor's acknowledgement is lost, then validate an explicit standalone reattachment and idle Core restart.
