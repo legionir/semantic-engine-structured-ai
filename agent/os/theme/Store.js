@@ -9,18 +9,16 @@ const RunLock = require("../../persistence/RunLock");
 const { readFile, json, loadPackage } = require("./Package");
 const { writeTree } = require("./Maker");
 const { verifyCompiled } = require("./Compiler");
-const { digestPattern, checkOverrides, invalid } = require("./Schema");
+const { checkOverrides, invalid } = require("./Schema");
+const { reviewedFile, validReviewId, hex } = require("./ImportReview");
 
-const digest = new RegExp(digestPattern);
 const projectId = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const reviewId = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const rowLimit = 64;
 const blank = () => ({ schemaVersion: 1, revision: 0, catalog: [], selections: [], audit: [] });
 const localRoot = () => path.join(fs.realpathSync(resolveDataHome()), "agent-os-appearance");
 const error = (code, message) => Object.assign(new Error(message), { code });
 const unavailable = () => error("OS_THEME_UNAVAILABLE", "The appearance or its private store is unavailable.");
 const conflict = () => error("OS_THEME_CONFLICT", "Appearance changed. Reload and preview your choice again.");
-const hex = value => typeof value === "string" && digest.test(value);
 const isProject = value => typeof value === "string" && projectId.test(value);
 
 function directory(root, create = false) {
@@ -42,9 +40,18 @@ function read(root = localRoot()) {
     } catch (err) { if (err.code === "ENOENT") return blank(); throw err; }
     if (state?.schemaVersion !== 1 || !Number.isSafeInteger(state.revision) || state.revision < 0 ||
         ![state.catalog, state.selections, state.audit].every(rows => Array.isArray(rows) && rows.length <= rowLimit)) throw unavailable();
-    for (const entry of state.catalog) if (!hex(entry?.digest) || !["eligible", "delisted", "withdrawn"].includes(entry.status) ||
-        typeof entry.reviewId !== "string" || !reviewId.test(entry.reviewId) || typeof entry.id !== "string" ||
-        typeof entry.version !== "string" || typeof entry.name !== "string" || entry.themeContract !== 1) throw unavailable();
+    for (const entry of state.catalog) {
+        if (!hex(entry?.digest) || !["eligible", "delisted", "withdrawn"].includes(entry.status) ||
+            !validReviewId(entry.reviewId) || typeof entry.id !== "string" || typeof entry.version !== "string" ||
+            typeof entry.name !== "string" || entry.themeContract !== 1) throw unavailable();
+        if (Object.hasOwn(entry, "importReview")) {
+            const review = entry.importReview;
+            if (review?.kind !== "desktop-theme-import-review" || review.schemaVersion !== 1 || !hex(review.fileDigest) ||
+                review.bundleDigest !== entry.digest || review.reviewId !== entry.reviewId || review.themeId !== entry.id ||
+                review.themeVersion !== entry.version || review.name !== entry.name || review.themeContract !== entry.themeContract ||
+                review.compilerVersion !== 1 || typeof review.author !== "string" || typeof review.license !== "string") throw unavailable();
+        }
+    }
     for (const row of state.selections) {
         if (row?.project !== null && !isProject(row?.project)) throw unavailable();
         for (const item of [row.current, row.previous]) if (item !== null && item !== "builtin" && item !== "inherit") {
@@ -85,13 +92,23 @@ function readRevision(root, state, bundle, selectable = false) {
 }
 
 function admit(source, expected, review, root = localRoot()) {
-    if (!hex(expected) || typeof review !== "string" || !reviewId.test(review)) throw invalid("Supply the exact reviewed bundle digest and a local review ID.");
+    if (!hex(expected) || !validReviewId(review)) throw invalid("Supply the exact reviewed bundle digest and a local review ID.");
     const theme = loadPackage(source);
     if (verifyCompiled(theme).digest !== expected) throw invalid("The package differs from the reviewed bundle digest.");
+    return publish(theme, expected, review, root);
+}
+
+function admitFile(file, expectedFile, receipt, root) {
+    const { theme, artifact, review } = reviewedFile(file, expectedFile, receipt);
+    return publish(theme, artifact.digest, review.reviewId, root ?? localRoot(), review);
+}
+
+function publish(theme, expected, review, root, importReview) {
     const { id, version, name } = theme.manifest;
     let published;
     transaction(root, state => {
         if (state.catalog.some(row => row.digest === expected)) throw conflict();
+        if (state.catalog.length >= rowLimit || state.revision >= Number.MAX_SAFE_INTEGER - 1) throw unavailable();
         const parent = path.join(root, "revisions");
         directory(parent, true);
         const final = path.join(parent, expected);
@@ -108,8 +125,9 @@ function admit(source, expected, review, root = localRoot()) {
             } finally { fs.rmSync(stage, { recursive: true, force: true }); }
         }
         published = { id, version, name, digest: expected, reviewId: review, themeContract: 1, status: "eligible" };
+        if (importReview) published.importReview = importReview;
         state.catalog.push(published);
-        return { action: "admit", bundle: expected, reviewId: review };
+        return { action: "admit", bundle: expected, reviewId: review, ...(importReview ? { fileDigest: importReview.fileDigest } : {}) };
     });
     return published;
 }
@@ -152,4 +170,4 @@ function save(root, project, expected, resolve) {
     });
 }
 
-module.exports = { localRoot, read, readRevision, admit, disposition, preference, save, hex, isProject, unavailable, conflict };
+module.exports = { localRoot, read, readRevision, admit, admitFile, disposition, preference, save, hex, isProject, unavailable, conflict };

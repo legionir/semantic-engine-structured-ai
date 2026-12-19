@@ -70,13 +70,19 @@ function inspected(directory) {
 }
 
 function check(directory) {
-    const { theme, artifact } = inspected(directory);
+    return describe(inspected(directory));
+}
+
+function describe({ theme, artifact }) {
     const { id, name, version, author, license } = theme.manifest;
     return { id, name, version, author, license, bundleDigest: artifact.digest, effectiveDigest: artifact.id, assets: theme.manifest.assets };
 }
 
 function previewFiles(directory) {
-    const { artifact } = inspected(directory);
+    return renderPreviewFiles(inspected(directory).artifact);
+}
+
+function renderPreviewFiles(artifact) {
     const files = new Map();
     for (const mode of ["light", "dark"]) files.set(`${mode}.html`, Buffer.from(render(artifact, mode)));
     for (const file of standard) files.set(file, fs.readFileSync(path.join(publicDir, file)));
@@ -108,7 +114,10 @@ function writeTree(output, files, { durable = false } = {}) {
 }
 
 function servePreview(directory) {
-    const files = previewFiles(directory);
+    return servePreviewFiles(previewFiles(directory));
+}
+
+function servePreviewFiles(files) {
     const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".woff2": "font/woff2" };
     const server = http.createServer((req, res) => {
         const file = req.url === "/" ? "dark.html" : req.url.slice(1);
@@ -121,4 +130,4 @@ function servePreview(directory) {
     return server.listen(0, "127.0.0.1");
 }
 
-module.exports = { build, check, inspected, previewFiles, writeTree, servePreview };
+module.exports = { build, check, inspected, describe, previewFiles, renderPreviewFiles, writeTree, servePreview, servePreviewFiles };

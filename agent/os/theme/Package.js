@@ -6,7 +6,11 @@ const { checkAsset, sha256 } = require("./Assets");
 const { modes, checkManifest, checkTokens, invalid } = require("./Schema");
 
 const limits = Object.freeze({ files: 64, bundle: 16 * 1024 * 1024, manifest: 16 * 1024, tokens: 16 * 1024, css: 128 * 1024, notice: 64 * 1024 });
-const fileName = /^(?:manifest\.json|tokens\.json|compiled\/theme\.css|assets\/[a-z][a-z0-9-]{0,63}\.(?:png|woff2)|LICENSES\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.txt)$/;
+const fileName = /^(?:manifest\.json|tokens\.json|compiled\/theme\.css|assets\/[a-z][a-z0-9-]{0,63}\.(?:png|woff2)|LICENSES\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.txt)$(?![\s\S])/;
+const deviceName = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\./i;
+const allowedFile = name => fileName.test(name) && !deviceName.test(name.slice(name.lastIndexOf("/") + 1));
+const limitFor = name => name === "manifest.json" ? limits.manifest : name === "tokens.json" ? limits.tokens :
+    name.startsWith("LICENSES/") ? limits.notice : name === "compiled/theme.css" ? limits.css : 4 * 1024 * 1024;
 const dirs = new Set(["LICENSES", "assets", "compiled"]);
 
 function readFile(file, maximum) {
@@ -44,10 +48,8 @@ function scan(root) {
                 if (folded.has(fold) || folded.size >= limits.files + dirs.size) throw invalid("Too many entries or case-insensitive path collision.");
                 folded.add(fold);
                 if (entry.isDirectory() && !relative && dirs.has(name)) { visit(name); continue; }
-                if (!entry.isFile() || !fileName.test(name) || listing.size === limits.files) throw invalid("Unsupported package file or directory.");
-                const max = name === "manifest.json" ? limits.manifest : name === "tokens.json" ? limits.tokens :
-                    name.startsWith("LICENSES/") ? limits.notice : name === "compiled/theme.css" ? limits.css : 4 * 1024 * 1024;
-                const bytes = readFile(path.join(root, name), Math.min(max, limits.bundle - total));
+                if (!entry.isFile() || !allowedFile(name) || listing.size === limits.files) throw invalid("Unsupported package file or directory.");
+                const bytes = readFile(path.join(root, name), Math.min(limitFor(name), limits.bundle - total));
                 total += bytes.length;
                 listing.set(name, bytes);
             }
@@ -95,7 +97,10 @@ function bindAssets(tokens, assets) {
 }
 
 function loadPackage(directory, { sanitizeFonts = true } = {}) {
-    const files = scan(path.resolve(directory));
+    return validateFiles(scan(path.resolve(directory)), { sanitizeFonts });
+}
+
+function validateFiles(files, { sanitizeFonts = true } = {}) {
     const manifest = checkManifest(json(files.get("manifest.json"), "manifest.json"));
     const tokens = checkTokens(json(files.get("tokens.json"), "tokens.json"));
     const assets = new Map();
@@ -103,7 +108,10 @@ function loadPackage(directory, { sanitizeFonts = true } = {}) {
     const notices = [...files].filter(([name]) => name.startsWith("LICENSES/"));
     if (manifest.assets.length && !notices.length) throw invalid("Packages with assets require at least one LICENSES/*.txt notice.");
     for (const [name, bytes] of notices) {
-        try { if (!utf8(bytes).trim() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(utf8(bytes))) throw invalid("Not plain text."); }
+        try {
+            const notice = utf8(bytes);
+            if (!notice.trim() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(notice)) throw invalid("Not plain text.");
+        }
         catch { throw invalid(`Invalid license notice: ${name}`); }
     }
     for (const entry of manifest.assets) {
@@ -122,4 +130,4 @@ function fileDigest(files, omitCss = false) {
         .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, bytes]) => [name, bytes.length, sha256(bytes)])));
 }
 
-module.exports = { loadPackage, bindAssets, fileDigest, readFile, json, limits };
+module.exports = { loadPackage, validateFiles, allowedFile, limitFor, bindAssets, fileDigest, readFile, json, limits };

@@ -25,6 +25,7 @@ module.exports = [
     "test/agent-os/cards-api.test.js",
     "test/agent-os/desktop-sdk.test.js",
     "test/agent-os/desktop-themes.test.js",
+    "test/agent-os/desktop-theme-import.test.js",
     "test/agent-os/junit-summary.test.js",
     "test/agent-os/openapi-summary.test.js",
     "test/agent-os/ctags-summary.test.js",

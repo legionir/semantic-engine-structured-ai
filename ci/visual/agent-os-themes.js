@@ -6,10 +6,11 @@ const os = require("node:os");
 const path = require("node:path");
 const harness = require("./harness");
 const { scaleText, layoutFindings } = require("./zoom-check");
-const { check, servePreview } = require("../../agent/os/theme/Maker");
+const { packFile, previewFile } = require("../../agent/os/theme/Archive");
+const { reviewFile } = require("../../agent/os/theme/ImportReview");
 const catalog = require("../../agent/os/Catalog");
 const example = require("../../docs/agent-os/example-card.json");
-const { admit, disposition } = require("../../agent/os/theme/Store");
+const { admitFile, disposition } = require("../../agent/os/theme/Store");
 const { glass, neutral, fixture } = require("../../test/agent-os/fixtures/theme");
 const token = "agent-os-theme-browser-fixture";
 const password = "agent-os-theme-browser-password-fixture";
@@ -34,8 +35,9 @@ async function ready(page) {
     await page.evaluate(() => document.fonts.ready);
 }
 
-async function makerPreview(browser, reports) {
-    const server = servePreview(glass);
+async function makerPreview(browser, reports, file, expected) {
+    const { server, details } = previewFile(file);
+    assert.equal(details.fileDigest, expected);
     await new Promise(resolve => server.once("listening", resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
     const context = await browser.createBrowserContext();
@@ -172,6 +174,10 @@ async function actualDesktop(browser, base, glassDigest, orchard, reports) {
         assert.equal((await request(target, { bearer: token })).status, 403);
         assert.equal((await fetch(`${base}${target}`)).status, 401);
         assert.equal((await request(`${api}/project/does-not-exist`)).status, 404);
+        const stateBeforeActivation = await (await request(target)).json();
+        assert.equal(stateBeforeActivation.current, null);
+        assert.ok(stateBeforeActivation.catalog.some(row => row.digest === orchard.digest));
+        assert.ok(stateBeforeActivation.catalog.every(row => !Object.hasOwn(row, "importReview")));
         assert.equal((await request(`${target}/preview`, { method: "POST", origin: "https://unrelated.invalid", data: {} })).status, 403);
         failAssets = true;
         await choose(page, "#os-appearance-open", glassDigest, { fail: true });
@@ -268,7 +274,16 @@ async function main() {
     assert.ok(puppeteer && chrome);
     const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-theme-browser-")));
     const orchard = fixture(path.join(temp, "orchard"));
-    const glassDigest = check(glass).bundleDigest;
+    const imports = [glass, path.join(temp, "orchard")].map((source, i) => {
+        const file = path.join(temp, `theme-${i}.aostheme`);
+        const receipt = path.join(temp, `review-${i}.json`);
+        const details = packFile(source, file);
+        reviewFile(file, details.fileDigest, `fixture-review-${i}`, receipt);
+        return { ...details, file, receipt };
+    });
+    const [reference, candidate] = imports;
+    const glassDigest = reference.bundleDigest;
+    assert.equal(candidate.bundleDigest, orchard.digest);
     if (out) fs.mkdirSync(out, { recursive: true });
     const notesCatalog = path.join(temp, "notes-catalog");
     catalog.register(notesCatalog, example, { actor: "fixture", correlationId: "desktop-themes" });
@@ -279,8 +294,7 @@ async function main() {
         app = await harness.bootApp(token, { seedDataHome(home) {
             process.env.PROJECTS_ROOT = path.join(home, "fixture-projects");
             root = path.join(home, "agent-os-appearance");
-            admit(glass, glassDigest, "reference-review", root);
-            admit(path.join(temp, "orchard"), orchard.digest, "fixture-review", root);
+            for (const imported of imports) admitFile(imported.file, imported.fileDigest, imported.receipt, root);
         } });
         const base = app.base + prefix;
         for (const [id, name] of [["theme-aurora", "Project Aurora"], ["theme-meridian", "Project Meridian"]]) {
@@ -289,7 +303,7 @@ async function main() {
             assert.equal(response.status, 201, await response.text());
         }
         browser = await harness.launch(puppeteer, chrome);
-        await makerPreview(browser, reports);
+        await makerPreview(browser, reports, reference.file, reference.fileDigest);
         await actualDesktop(browser, base, glassDigest, orchard, reports);
         await mobile(browser, base, glassDigest, reports);
         disposition(glassDigest, "delisted", root);

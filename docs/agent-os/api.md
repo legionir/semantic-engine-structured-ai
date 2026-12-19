@@ -51,7 +51,7 @@ These v1 routes require `AGENT_OS_ENABLE_DESKTOP_THEMES=1` and a live Console pa
 | `GET appearance/desktop/files/:bundle/:effective/:file` | Exact verified CSS or a declared PNG/WOFF2 used by the current selection or a live preview in the requesting session. |
 | `GET appearance/project/:projectId/files/:bundle/:effective/:file` | Same resource types, gated by the exact project and its current selection or preview. |
 
-All JSON successes are tagged `schemaVersion: 1`. File responses are `private, no-store` and `nosniff`, with an exact media type and same-origin resource policy. Unknown scopes and unselected resources are refused. The server rechecks the reviewed bytes, effective digest, owner session and project scope at commit. A changed revision or expired preview gets 409, requiring another preview. Web endpoints do not accept bundle uploads, local paths, or query arguments.
+All JSON successes are tagged `schemaVersion: 1`. File responses are `private, no-store` and `nosniff`, with an exact media type and same-origin resource policy. Unknown scopes and unselected resources are refused. The server rechecks the reviewed bytes, effective digest, owner session and project scope at commit. A changed revision or expired preview gets 409, requiring another preview. Web endpoints do not accept bundle uploads, local paths, or query arguments. A `.aostheme` file and its review enter the private catalog only through the local owner/operator CLI; its import review record is not included in these responses.
 
 ## Exact-project views
 

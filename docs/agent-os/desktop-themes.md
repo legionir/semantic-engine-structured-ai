@@ -2,28 +2,62 @@
 
 The Desktop ships with its built-in look. `themes/agent-os-glass/` is the first optional package. Its palette, soft elevation, rounded surfaces, atmospheric portal and crystal are based on the supplied design system and concept image. The image in the concept ZIP had interface controls baked in, so the wallpaper and crystal were drawn separately. Panel text is rendered on opaque, contrast-bounded backplates. The spatial dock, navigation and other layout changes are not part of the theme.
 
-## Make, preview and admit a theme
+## Make a theme
 
-Use `node bin/agent-os-theme.js` from this checkout, with Node 20 or newer and the repository dependencies installed:
+Use `node bin/agent-os-theme.js` from this checkout or a local Agent OS installation, with Node 20 or newer and the repository dependencies installed. Fork `themes/agent-os-glass/` under a new directory and a namespaced ID you control. Change the `name`, `version`, `author` and `license` in `manifest.json`. Keep both `light` and `dark` objects in `tokens.json`; use `{}` for either mode to inherit all its defaults. If you remove an asset, remove its manifest entry and every token that refers to its ID. If you replace one, update its byte count and SHA-256 and document its source and rights in `LICENSES/`.
 
 ```sh
-node bin/agent-os-theme.js build themes/agent-os-glass
-node bin/agent-os-theme.js check themes/agent-os-glass
-node bin/agent-os-theme.js preview themes/agent-os-glass
-node bin/agent-os-theme.js pack themes/agent-os-glass ./glass-review
+node bin/agent-os-theme.js build ./my-theme
+node bin/agent-os-theme.js check ./my-theme
+node bin/agent-os-theme.js preview ./my-theme
+node bin/agent-os-theme.js pack-file ./my-theme ./my-theme.aostheme
 ```
 
-Fork the example under your own namespaced ID. Make changes in `manifest.json`, `tokens.json`, and local assets. `build` replaces the generated CSS. `check` is read-only and compares the supplied stylesheet byte for byte with a fresh compile. It prints the digest of the exact bundle, including the license notices and generated CSS. `preview` runs on an ephemeral loopback port with no app APIs or remote sources, synthetic data, and light/dark comparisons. Use the browser viewport, zoom, keyboard and accessibility settings to check phone, 200% zoom, focus, forced colors and reduced motion. Close the preview process when done. `pack` copies the exact bytes into a new review folder. Portability is a folder of local files; no archive upload, remote publishing or package execution is supported.
+`build` replaces generated CSS; don't hand edit it. `check` recompiles and compares the result byte for byte. `preview` serves a synthetic comparison on a loopback port and does not sign in, activate anything or load outside resources. Check both modes, keyboard focus, 200% zoom at phone width, forced colors and reduced motion. Stop the process when done. `pack-file` only creates a new file and never replaces an existing one. Repacking unchanged source bytes produces the same file. Give the recipient that one file; there are no dependencies to fetch or installer to run. The older `pack SOURCE NEW_DIRECTORY` still makes a review folder.
 
-Review the staged files, the source and rights for each asset, and the preview. On the **same installation data home used by the server**, admit the exact reviewed digest and record a local review identifier:
+## Review and admit a third-party theme file
+
+Run these commands yourself as the installation owner/operator, using a trusted Agent OS copy. Keep the downloaded file separate from the private Agent OS data home. The file contains no review authority. The author and license fields are maker claims, not verified identity or rights.
 
 ```sh
-node bin/agent-os-theme.js admit ./glass-review REVIEWED_BUNDLE_DIGEST LOCAL_REVIEW_ID
+node bin/agent-os-theme.js inspect-file ./my-theme.aostheme --notices
+node bin/agent-os-theme.js preview-file ./my-theme.aostheme
+```
+
+Both commands validate the entire file before showing results. Inspect prints the manifest attribution, assets, license notices and two different digests:
+
+- **`fileDigest`** is the SHA-256 of the actual `.aostheme` file. Preview prints the digest of the bytes it loaded. Use this value to record review and admit the file.
+- **`bundleDigest`** identifies the checked package contents. The private catalog and the existing activation, delist, withdrawal and rollback controls use this value, not `fileDigest`.
+
+Read the notices, check the origin and rights of the artwork and fonts, and look at both modes in the preview. If the file does not pass inspection, or if the preview showed a different digest, stop and get a corrected file. Do not rebuild a file someone sent you to make it pass: that would be a different file. WOFF2 files fail validation if the host lacks OpenType Sanitizer (`ots-sanitize`).
+
+After you have reviewed the exact file, record a new review JSON in a directory only the operator controls. Replace `REVIEWED_FILE_DIGEST` with the digest copied from the preview you actually reviewed. Choose a short local ID such as `my-theme-1-review`:
+
+```sh
+node bin/agent-os-theme.js review-file ./my-theme.aostheme REVIEWED_FILE_DIGEST my-theme-1-review ./my-theme-review.json
+```
+
+This only records your review; it does not update the catalog. Do not accept a review record from the maker. It is a local record, not a signed approval or a substitute for your review. If you choose to admit the theme, run the next command with the **same data home as the server** and the expected digest from your trusted review:
+
+```sh
+node bin/agent-os-theme.js admit-file ./my-theme.aostheme REVIEWED_FILE_DIGEST ./my-theme-review.json
+```
+
+Admission repeats validation, requires the package and local record to agree, and saves the review next to the exact eligible revision in the private catalog. The raw container is not installed as web content. Admission never activates it. Open **Appearance** or **Project appearance** in a password-owner session to preview and opt in. Admission operates under the local installation's filesystem permissions; there is no HTTP upload, remote creator account or publishing service. On a duplicate digest, the existing entry and review are left as they were.
+
+For a trusted tree already reviewed as local source, the previous folder admission command still works, keyed by `bundleDigest`. These catalog commands affect the exact revision, not every version of a theme:
+
+```sh
+node bin/agent-os-theme.js admit ./my-theme-folder REVIEWED_BUNDLE_DIGEST LOCAL_REVIEW_ID
 node bin/agent-os-theme.js delist REVIEWED_BUNDLE_DIGEST
 node bin/agent-os-theme.js withdraw REVIEWED_BUNDLE_DIGEST
 ```
 
-These are distinct operations, not a sequence required to activate. Delisting hides a revision from new selections while preserving existing selections and eligible rollbacks. Withdrawal blocks serving or rolling back to that exact revision. Re-run the review for new versions. Admission does not select anything and there is no automatic migration of selections or overrides.
+Delisting hides a revision from new selections while preserving existing selections and eligible rollbacks. Withdrawal also blocks serving or rolling back to that exact revision. New versions require a new review and opt-in; old selections and overrides do not migrate automatically.
+
+### Local file format, revision 1
+
+Use `pack-file` rather than making a container by hand. For compatibility, the byte format is the ASCII header `AOSTHEME1` followed by LF, a two-byte file count, then each entry in ascending ASCII path order. Each entry is a two-byte path length, a four-byte content length, the ASCII path, and its exact bytes. Integers are unsigned and big-endian. The path limit is 80 bytes, the entry limit is 64, and the total content limit is 16 MiB. Only the documented theme paths are accepted. No compression, symlink or permission metadata, duplicate paths (even differing only by case), extra bytes, or extraction step. This is packaging only: the normal manifest, tokens, license, asset and canonical CSS checks still apply.
 
 ## Use on an installation
 

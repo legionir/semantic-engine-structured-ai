@@ -39,8 +39,10 @@ function snapshot(root, project) {
     const state = Store.read(root);
     const row = Store.preference(state, project);
     const current = availableOptions(root, state, project, row.current)?.view || null;
+    const catalog = state.catalog.filter(entry => entry.status === "eligible")
+        .map(({ id, version, name, digest, reviewId, themeContract, status }) => ({ id, version, name, digest, reviewId, themeContract, status }));
     return {
-        schemaVersion: 1, revision: state.revision, catalog: state.catalog.filter(entry => entry.status === "eligible"),
+        schemaVersion: 1, revision: state.revision, catalog,
         current,
         builtIn: row.current === "builtin" || project === null,
         reason: row.current && row.current !== "builtin" && !current
