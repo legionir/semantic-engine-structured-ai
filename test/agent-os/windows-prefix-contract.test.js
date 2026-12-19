@@ -61,3 +61,16 @@ test("platform reports must be distinct Linux and native Windows, complete, and 
     assert.throws(() => comparePortableReports(sha, linux, { ...windows, passed: windows.passed.slice(1) }));
     assert.throws(() => comparePortableReports(sha, linux, { ...windows, notExercised: [] }));
 });
+
+const { identify } = require("../../ci/agent-os-windows-service-evidence");
+test("native SCM evidence refuses another identity, executable, startup arguments or nonmatching state", () => {
+    const path = "C:\\Isolated fixture\\agent-os-fixture-worker.exe";
+    const record = { Name: "AgentOsFixtureWorker", PathName: `"${path}"`, StartName: "TESTPC\\fixtureworker", State: "Running",
+        ProcessId: 412, CreationDate: "synthetic fixture start" };
+    assert.deepEqual(identify(record, path, "testpc\\FIXTUREWORKER", "Running"), { pid: 412, creationDate: record.CreationDate });
+    assert.equal(identify({ ...record, State: "Stopped", ProcessId: 0 }, path, record.StartName, "Stopped"), null);
+    for (const different of [{ ...record, PathName: `"${path}" extra` }, { ...record, Name: "ExistingService" },
+        { ...record, StartName: "LocalSystem" }, { ...record, ProcessId: 0 }, { ...record, CreationDate: null }]) {
+        assert.throws(() => identify(different, path, record.StartName, "Running"));
+    }
+});
