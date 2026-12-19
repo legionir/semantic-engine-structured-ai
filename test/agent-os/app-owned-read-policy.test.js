@@ -220,3 +220,16 @@ test("the private SDK refuses unsupported declarations and malformed adapter rep
     source[0] = 9;
     assert.deepEqual(read, { outcome: "read", bytes: Buffer.from([42]) });
 });
+
+const { openReviewedAppReader, usableImage } = require(path.join(repo, "agent/os/ReviewedAppReadImage"));
+test("installed reader preparation requires immutable root-owned single-link executable metadata and a reviewed SHA", () => {
+    const example = { isFile: () => true, uid: 0n, nlink: 1n, mode: 0o555n, size: 651_212n };
+    assert.equal(usableImage(example), true);
+    for (const invalid of [{ ...example, uid: 1000n }, { ...example, nlink: 2n }, { ...example, mode: 0o755n },
+        { ...example, mode: 0o4555n }, { ...example, mode: 0o444n }, { ...example, size: 0n }, { ...example, isFile: () => false }]) {
+        assert.equal(usableImage(invalid), false);
+    }
+    for (const noReview of [undefined, "unreviewed-image", "a".repeat(64) + "\n"]) {
+        assert.throws(() => openReviewedAppReader(noReview), { message: "The fixed reviewed App reader image was not available. Nothing was launched." });
+    }
+});
