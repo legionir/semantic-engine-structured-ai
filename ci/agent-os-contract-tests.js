@@ -7,6 +7,7 @@ module.exports = [
     "test/agent-os/domain-contracts.test.js",
     "test/agent-os/app-owned-read-policy.test.js",
     "test/agent-os/app-lifecycle-journal.test.js",
+    "test/agent-os/app-data-compatibility.test.js",
     "test/agent-os/installation-restore-plan.test.js",
     "test/agent-os/installation-publication-review.test.js",
     "test/agent-os/store-migration.test.js",
