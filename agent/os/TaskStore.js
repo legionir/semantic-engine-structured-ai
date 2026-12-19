@@ -7,6 +7,7 @@ const { ContractError, validate } = require("./Contracts");
 const AtomicFile = require("../persistence/AtomicFile");
 const RunLock = require("../persistence/RunLock");
 const history = require("./TaskHistory");
+const { recordAssignment, validAssignments } = require("./TaskAssignments");
 const { recordControl, validControlAudit } = require("./TaskControlAudit");
 const { updateEvents, validEvents } = require("./ValidationEvents");
 const wakes = require("./QueueWake");
@@ -81,7 +82,7 @@ function verify(state) {
             if (!row.lease || row.attempt < 1 || !/^[a-f0-9-]{36}$/.test(row.lease.token) || !validTime(row.lease.until) || typeof row.lease.worker !== "string" || !safeId.test(row.lease.worker)) throw corrupt();
         } else if (row.lease !== null) throw corrupt();
         if (row.status === "completed" && row.result !== "manifest-valid") throw corrupt();
-        if (!validRunBinding(row) || !history.validHistory(row) || !validControlAudit(row) || !validEvents(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
+        if (!validRunBinding(row) || !history.validHistory(row) || !validAssignments(row) || !validControlAudit(row) || !validEvents(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
         if (row.requestId) requestIds.add(row.requestId);
     }
     return state;
@@ -223,7 +224,7 @@ function claim(root, { at: requestedAt, leaseMs = MAX_PREVIEW_LEASE_MS, worker }
             .sort((a, b) => a.priority - b.priority || a.readyAt - b.readyAt || a.createdAt - b.createdAt)[0];
         if (!row) return null;
         row.status = "running";
-        history.createAttempt(row, worker, at);
+        recordAssignment(row, history.createAttempt(row, worker, at));
         row.updatedAt = at;
         row.lease = { token: randomUUID(), until: at + leaseMs, worker };
         return row;
@@ -345,7 +346,7 @@ function nextWake(root) { return wakes.nextWake(read(root).tasks); }
 function nextCheck(root) { return nextWake(root).at; }
 
 function list(root) {
-    return read(root).tasks.map(({ manifest, lease, controlAudit, validationEvents, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
+    return read(root).tasks.map(({ manifest, lease, controlAudit, validationEvents, assignmentHistory, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
 module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, empty, enqueue, finish, heartbeat, list, nextWake, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };

@@ -11,6 +11,7 @@ const { bootApp } = require("../../ci/visual/harness");
 const { waitFor } = require("../helpers/wait-for");
 const queue = require("../../agent/os/TaskStore");
 const { workOnce } = require("../../agent/os/TaskRunner");
+const RunLock = require("../../agent/persistence/RunLock");
 const manifest = require("../../docs/agent-os/example-card.json");
 const cli = path.resolve(__dirname, "../../bin/agent-os-catalog.js");
 const childFixture = path.join(__dirname, "fixtures", "worker-transport.js");
@@ -173,6 +174,38 @@ test("a scheduled validation survives Worker restart without a file watcher", ()
     }, withoutWatcher);
     assert.equal(find().attempt, 1);
     assert.ok(find().attempts[0].startedAt >= find().requestedReadyAt);
+}));
+
+test("a due wake is not consumed while another writer holds the queue lock", () => scratch(async root => {
+    const clock = path.join(root, "test-clock");
+    const snapshot = path.join(root, "tasks.json");
+    const observation = path.join(root, "worker-observation.json");
+    const id = queue.enqueue(root, manifest, { at: 100, readyAt: 1000 });
+    const original = fs.readFileSync(snapshot);
+    fs.writeFileSync(clock, "1000");
+    let release = RunLock.acquire(root, { owner: "fixture-held-queue-writer" });
+    try {
+        await withDaemon(root, async () => {
+            await waitFor(() => fs.existsSync(observation), { label: "daemon evaluated the due queue while locked" });
+            assert.deepEqual(fs.readFileSync(snapshot), original);
+            assert.equal(queue.nextWake(root).taskId, id);
+            assert.equal(queue.nextWake(root).at, 1000);
+            release();
+            release = null;
+            const started = performance.now();
+            const timer = setInterval(() => {
+                const nextClock = `${clock}.next`;
+                fs.writeFileSync(nextClock, String(1500 + Math.floor(performance.now() - started)));
+                fs.renameSync(nextClock, clock);
+            }, 25);
+            try {
+                await waitFor(() => queue.list(root)[0].status === "completed", { label: "same wake after lock release" });
+            } finally { clearInterval(timer); }
+        }, withoutWatcher);
+        assert.equal(queue.list(root)[0].id, id);
+        assert.equal(queue.list(root)[0].attempts.length, 1);
+        assert.equal(queue.nextWake(root).at, null);
+    } finally { release?.(); }
 }));
 
 for (const [phase, maxAttempts] of [["after-claim", 2], ["after-checkpoint", 1], ["after-claim", 1]]) {

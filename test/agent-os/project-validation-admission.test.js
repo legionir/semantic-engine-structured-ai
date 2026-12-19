@@ -242,6 +242,13 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
             assert.equal(diagnostic.status, "completed");
             assert.equal(diagnostic.attempts.length, 1);
             assert.equal(diagnostic.attempts[0].checkpointRecorded, true);
+            const [assignment] = diagnostic.assignmentHistory.entries;
+            assert.equal(diagnostic.assignmentHistory.schemaVersion, 1);
+            assert.equal(diagnostic.assignmentHistory.priorAttemptCount, 0);
+            assert.match(assignment.id, /^assignment-/);
+            assert.equal(assignment.attemptId, diagnostic.attempts[0].attemptId);
+            assert.equal(assignment.worker, diagnostic.attempts[0].worker);
+            assert.equal(assignment.assignedAt, diagnostic.attempts[0].startedAt);
             assert.doesNotMatch(JSON.stringify(diagnostic), /synthetic-request-key01|fixture private Run input|lease|digest/i);
             const completed = local("report", receipt.task_id);
             assert.equal(completed.schemaVersion, 1);
@@ -283,6 +290,7 @@ test("trusted Core links an existing exact Run to the pure Worker and cold local
         original.tasks.find(row => row.id === first.task_id).validationEvents[0].projectId = b;
         assert.throws(() => queue.verify(original), { code: "OS_TASK_STORE_INVALID" });
         const [recovered] = trace(first.task_id).attempts;
+        assert.notEqual(trace(first.task_id).assignmentHistory.entries[0].id, trace(second.task_id).assignmentHistory.entries[0].id);
         assert.equal(recovered.attemptId, firstAttempt);
         assert.equal(recovered.outcome, "recovered");
         assert.equal(trace(existing).runId, undefined);
@@ -380,4 +388,56 @@ test("a linked validation retains its due time through scheduler stop and accept
         try { if (daemon) { daemon.stop(); await daemon.stopped; } }
         finally { fs.rmSync(root, { recursive: true, force: true }); }
     }
+});
+
+test("linked assignment history survives a prior snapshot and is distinct from retry authority", async () => {
+    const { runManager } = require(path.join(distribution, "agent/runtime/RunManager"));
+    const { restrict } = require(path.join(distribution, "agent/runtime/RunProjectAccess"));
+    const { createProjectContext } = require(path.join(distribution, "agent/projects/ProjectContext"));
+    const { admitFromCurrentRun } = require(path.join(distribution, "agent/os/ProjectValidationAdmission"));
+    const { trace } = require(path.join(distribution, "agent/os/TaskReport"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-assignment-history-"));
+    try {
+        const store = path.join(root, "preview");
+        assert.deepEqual(queue.read(store).tasks, []);
+        const context = runManager.createRun({ project: createProjectContext({ id: a, rootPath: root, dataRoot: root }), projectAccess: restrict(a) });
+        const { task_id: id } = await runManager.execute(context, () => admitFromCurrentRun(store, a, submitBody(a)));
+        const read = () => queue.read(store).tasks[0];
+        const created = read().createdAt;
+        const first = queue.claim(store, { at: created, leaseMs: 10, worker: "old-worker" });
+        assert.equal(first.id, id);
+        const file = path.join(store, "tasks.json");
+        const previous = JSON.parse(fs.readFileSync(file));
+        delete previous.tasks[0].assignmentHistory;
+        const oldBytes = JSON.stringify(previous);
+        fs.writeFileSync(file, oldBytes);
+        assert.equal(trace(store, id).assignmentHistory, undefined);
+        assert.equal(fs.readFileSync(file, "utf8"), oldBytes);
+
+        assert.equal(queue.claim(store, { at: created + 9, worker: "contender" }), null);
+        assert.equal(queue.claim(store, { at: created + 10, worker: "replacement" }), null);
+        assert.equal(queue.heartbeat(store, id, first.lease.token, created + 10), false);
+        assert.equal(queue.nextWake(store).at, created + 510);
+        assert.equal(queue.requestWake(store, id, "too-early", created + 11), false);
+        assert.equal(queue.claim(store, { at: created + 509, worker: "replacement" }), null);
+        const attempt = queue.claim(store, { at: created + 510, leaseMs: 10, worker: "replacement" });
+        const [assignment] = trace(store, id).assignmentHistory.entries;
+        assert.deepEqual(trace(store, id).assignmentHistory, { schemaVersion: 1, priorAttemptCount: 1, entries: [assignment] });
+        assert.equal(assignment.attemptId, activeAttempt(attempt).id);
+        assert.equal(queue.heartbeat(store, id, assignment.id, created + 511), false, "Assignment ID is not the lease");
+        assert.equal(queue.finish(store, id, first.lease.token, false, created + 511), false);
+        assert.equal(queue.checkpoint(store, id, attempt.lease.token, { attemptId: assignment.attemptId, digest: digestManifest(attempt.manifest) }, created + 511), true);
+        assert.equal(queue.finish(store, id, attempt.lease.token, true, created + 512), true);
+        const cold = trace(store, id);
+        assert.equal(cold.runId, context.runId);
+        assert.deepEqual(cold.attempts.map(row => row.outcome), ["interrupted", "completed"]);
+        assert.deepEqual(cold.assignmentHistory.entries, [assignment]);
+        assert.deepEqual(queue.list(store).map(row => row.assignmentHistory), [undefined]);
+
+        const committed = fs.readFileSync(file);
+        const invalid = JSON.parse(committed);
+        invalid.tasks[0].assignmentHistory.entries[0].attemptId = activeAttempt(first).id;
+        assert.throws(() => queue.verify(invalid), { code: "OS_TASK_STORE_INVALID" });
+        assert.deepEqual(fs.readFileSync(file), committed);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
