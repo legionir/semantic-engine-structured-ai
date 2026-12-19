@@ -86,6 +86,15 @@ function admitFromCurrentSession(root, projectId, body, sessionId, schedule) {
     return admitted(root, projectId, body, run.runId, due, ref);
 }
 
+// Unmounted local-operator review candidate. No existing route, ordinary
+// linked admission or ApprovalManager mode opts into a held request.
+function admitHeldFromCurrentSession(root, projectId, body, sessionId, schedule) {
+    const run = activeExactRun(projectId);
+    const due = checkedSchedule(schedule);
+    const ref = currentSessionRef(run, sessionId);
+    return admitted(root, projectId, body, run.runId, { ...due, holdForReview: true }, ref);
+}
+
 async function status(root, projectId, taskId) {
     if (typeof taskId !== "string" || !taskPattern.test(taskId)) return null;
     const { tasks } = await readForDisplay(root);
@@ -97,4 +106,4 @@ async function status(root, projectId, taskId) {
         status: row.status, last_attempt_id: attempt?.id ?? null, checkpoint_recorded: Boolean(attempt?.checkpoint) };
 }
 
-module.exports = { admit, admitFromCurrentRun, admitFromCurrentSession, status };
+module.exports = { admit, admitFromCurrentRun, admitFromCurrentSession, admitHeldFromCurrentSession, status };

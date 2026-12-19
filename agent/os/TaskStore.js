@@ -12,6 +12,7 @@ const { validSessionRef } = require("./TaskSessionRef");
 const { recordControl, validControlAudit } = require("./TaskControlAudit");
 const { updateEvents, validEvents } = require("./ValidationEvents");
 const { exactValidationView, validValidationView } = require("./ValidationCompletionView");
+const scopedReview = require("./ScopedValidationReview");
 const wakes = require("./QueueWake");
 const { requireReady, requireReadyAsync } = require("./StoreGuard");
 
@@ -321,17 +322,43 @@ function setReviewDecision(row, decision, at) {
     row.review.decidedBy = "local-operator";
 }
 
+function commitReview(row, approved, at) {
+    setReviewDecision(row, approved ? "approved" : "refused", at);
+    row.status = approved ? "queued" : "cancelled";
+    if (approved) row.readyAt = Math.max(row.readyAt, at);
+    row.updatedAt = at;
+    return true;
+}
+
 function reviewTask(root, id, approved, at = Date.now()) {
     now(at);
     if (typeof approved !== "boolean") throw error("OS_TASK_INPUT", "An explicit review decision is required.");
     return modify(root, tasks => {
         const row = tasks.find(item => item.id === id);
-        if (row?.status !== "blocked" || row.review?.decision !== "pending") return false;
-        setReviewDecision(row, approved ? "approved" : "refused", at);
-        row.status = approved ? "queued" : "cancelled";
-        if (approved) row.readyAt = Math.max(row.readyAt, at);
-        row.updatedAt = at;
-        return true;
+        if (row?.status !== "blocked" || row.review?.decision !== "pending" || scopedReview.needsExactReview(row)) return false;
+        return commitReview(row, approved, at);
+    });
+}
+
+// These unmounted methods do not authenticate a reviewer. ApprovalManager
+// modes, gateway cache answers and agent or project tokens are not authority.
+function prepareExactReview(root, target) {
+    if (!scopedReview.validTarget(target)) return null;
+    const rows = read(root).tasks;
+    const row = rows.find(item => item.id === target.taskId);
+    return row ? scopedReview.pendingReview(row, target, scopedReview.directoryStamp(root)) : null;
+}
+
+function decideExactReview(root, input, at = Date.now()) {
+    if (!scopedReview.validDecision(input)) return false;
+    now(at);
+    const { target, fingerprint, decision } = input;
+    if (prepareExactReview(root, target)?.fingerprint !== fingerprint) return false;
+    return modify(root, tasks => {
+        const row = tasks.find(item => item.id === target.taskId);
+        const current = scopedReview.pendingReview(row, target, scopedReview.directoryStamp(root));
+        if (current?.fingerprint !== fingerprint || at < current.requestedAt || at < row.updatedAt) return false;
+        return commitReview(row, decision === "approve", at);
     });
 }
 
@@ -372,4 +399,4 @@ function list(root) {
     return read(root).tasks.map(({ manifest, lease, controlAudit, validationEvents, validationView, assignmentHistory, sessionRef, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
-module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, empty, enqueue, finish, heartbeat, list, nextWake, nextCheck, read, readForDisplay, recordValidationView, requestWake, reviewTask, verify };
+module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, decideExactReview, empty, enqueue, finish, heartbeat, list, nextWake, nextCheck, prepareExactReview, read, readForDisplay, recordValidationView, requestWake, reviewTask, verify };
