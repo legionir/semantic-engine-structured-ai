@@ -18,21 +18,25 @@
 </head>
 <body class="os-desktop">
 <header class="os-top">
-  <a href="/" aria-label="Agent OS: back to Home"><img src="/assets/brand/dark-logo.webp" alt="" width="34" height="34"><span>Agent OS</span></a>
-  <span class="os-preview">Desktop preview</span>
-  <button id="os-theme" type="button" title="Change the browser theme">Theme</button>
-  <div id="os-appearance-toolbar">
-    <button id="os-appearance-open" type="button" hidden>Appearance</button>
-    <button id="os-appearance-reset" type="button" hidden>Use built-in appearance</button>
+  <a class="os-brand" href="/" aria-label="Agent OS: back to Home"><img src="/assets/brand/dark-logo.webp" alt="" width="34" height="34"><span>Agent OS</span></a>
+  <div class="os-header-search">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+    <input id="os-search" type="search" aria-label="Find an app or project" maxlength="100" autocomplete="off" placeholder="Search launcher">
   </div>
-  <a class="os-console-link" href="/console">Open console</a>
+  <div class="os-header-actions">
+    <span class="os-preview">Desktop preview</span>
+    <button class="os-chrome-action" id="os-theme" type="button" title="Change the browser theme"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path fill="currentColor" d="M12 4a8 8 0 0 1 0 16Z"/></svg><span class="os-chrome-label">Theme</span></button>
+    <div id="os-appearance-toolbar">
+      <button class="os-chrome-action" id="os-appearance-open" type="button" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/></svg><span>Appearance</span></button>
+      <button class="os-chrome-action" id="os-appearance-reset" type="button" hidden>Use built-in appearance</button>
+    </div>
+    <a class="os-chrome-action os-console-link" href="/console" title="Open console"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><span class="os-chrome-label">Open console</span></a>
+  </div>
 </header>
 <p id="os-appearance-notice" role="status"></p>
 <main id="homeMain" class="os-main">
   <aside class="os-launcher" aria-labelledby="os-launcher-title">
     <h1 id="os-launcher-title">Launcher</h1>
-    <label for="os-search">Find an app or project</label>
-    <input id="os-search" type="search" maxlength="100" autocomplete="off" placeholder="Search launcher">
     <div id="os-apps" class="os-apps" role="group" aria-label="Built-in apps"></div>
     <div id="os-catalog" hidden>
       <h2>Installed cards and widgets</h2>

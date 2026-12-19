@@ -1,7 +1,8 @@
 import { apiFetch } from "../app/auth-transport.js";
-import { openWindow, restoreWindows, ownerSnapshot, applyOwnerSnapshot, addShortcut } from "./windows.js";
+import { openWindow, restoreWindows, ownerSnapshot, applyOwnerSnapshot, addShortcut, reflectLauncherSelection } from "./windows.js";
 import { installAppearance } from "./appearance.js";
 import { installOwnerDesktop } from "./owner-desktop.js";
+import { launcherIcon } from "./launcher-icon.js";
 import { OS } from "./sdk.js";
 import { projectPane, projectActivityPane } from "./project.js";
 import { notesPane } from "./notes.js";
@@ -241,7 +242,9 @@ function render() {
         const buttons = apps.filter(app => target === byId("os-cards") || matchesLauncher(app, filter)).map(app => {
             const entry = document.createElement("button");
             entry.type = "button";
-            entry.textContent = app.reason ? `${app.title} (${app.reason})` : app.title;
+            entry.className = "os-launch-entry";
+            entry.dataset.launchId = app.id;
+            entry.append(launcherIcon(app), app.reason ? `${app.title} (${app.reason})` : app.title);
             entry.disabled = app.disabled === true;
             if (target === byId("os-apps")) entry.dataset.builtIn = app.id;
             if (target === byId("os-cards")) {
@@ -253,6 +256,7 @@ function render() {
         });
         target.replaceChildren(...buttons);
     }
+    reflectLauncherSelection();
 }
 
 async function loadCards() {

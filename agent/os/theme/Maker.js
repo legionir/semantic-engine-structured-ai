@@ -19,7 +19,8 @@ body { padding: 16px; }
 .theme-sample .os-main { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 8px; }
 .theme-sample .os-blank { margin: 20px; }
 .theme-sample .os-windows { min-height: 240px; }
-.theme-sample .os-top button { margin-inline-start: 0; }
+.theme-sample .os-top { grid-template-columns: auto minmax(0, 1fr); padding-inline: 12px; }
+.theme-sample .os-header-actions { grid-column: 1 / -1; }
 .theme-sample .os-apps { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
 .theme-sample label { margin-block-start: 12px; }
 .theme-sample [role=status] { color: var(--s-text-muted); }
@@ -29,12 +30,14 @@ function gallery(label, id, prefix) {
     // Labels are fixed shell copy, not supplied by the package.
     return `<section class="theme-sample"${id ? ` data-os-look="${id}"` : ""} aria-labelledby="${prefix}-heading">
   <h2 id="${prefix}-heading">${label}</h2>
-  <header class="os-top"><strong>Agent OS</strong><button type="button">Theme</button></header>
+  <header class="os-top"><strong>Agent OS</strong>
+    <div class="os-header-search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+      <input aria-label="${label} sample search" placeholder="Search launcher" type="search"></div>
+    <div class="os-header-actions"><span class="os-preview">Offline preview</span><button class="os-chrome-action" type="button">Theme</button></div></header>
   <div class="os-main">
     <section class="os-launcher" aria-label="${label} sample launcher">
       <h3>Launcher</h3><div class="os-apps" role="group" aria-label="Apps">
-        <button type="button">Open project</button><button disabled>Install update</button></div>
-      <label for="${prefix}-search">Find a sample project</label><input id="${prefix}-search" placeholder="Search launcher" type="search">
+        <button class="os-launch-entry" type="button" aria-current="true"><svg class="os-launch-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Open project</button><button disabled>Install update</button></div>
       <p role="status">Loading recent activity…</p><p class="sample-error">Could not load the sample report.</p>
     </section>
     <section class="os-workspace" aria-label="${label} sample workspace"><div class="os-windows">

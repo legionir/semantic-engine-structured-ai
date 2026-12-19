@@ -1,8 +1,8 @@
 /* Agent OS Desktop theme compiler v1. */
 @media (forced-colors: none) {
-  :root[data-theme="light"] [data-os-look="836d8e894ac33bf3a62bcfebecccd6ae248095415fcf83acc7b62b8c2257c8b7"] {
-    --os-theme-panel: #f4f4ff;
-    --os-theme-canvas: #f3f3ff;
+  :root[data-theme="light"] [data-os-look="23ddaeaed58a64264ba332d415beb7f9ef9ed76f7eb3e0c548679f655c5c56de"] {
+    --os-theme-panel: #fbf8ff;
+    --os-theme-canvas: #fbf8ff;
     --os-theme-accent: #6579ff;
     --os-theme-heading-font: initial;
     --os-theme-heading-size: 34px;
@@ -16,7 +16,7 @@
   }
 }
 @media (forced-colors: none) {
-  :root:not([data-theme="light"]) [data-os-look="836d8e894ac33bf3a62bcfebecccd6ae248095415fcf83acc7b62b8c2257c8b7"] {
+  :root:not([data-theme="light"]) [data-os-look="23ddaeaed58a64264ba332d415beb7f9ef9ed76f7eb3e0c548679f655c5c56de"] {
     --os-theme-panel: #101422;
     --os-theme-canvas: #071322;
     --os-theme-accent: #6579ff;

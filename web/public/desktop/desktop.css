@@ -1,11 +1,28 @@
 .os-desktop { margin: 0; height: auto; min-height: 100dvh; overflow: auto; color: var(--s-text); background: var(--s-bg); font-family: var(--sans); }
 .os-desktop a { color: var(--s-accent-text); }
 .os-desktop :focus-visible { outline: 2px solid var(--s-accent-text); outline-offset: 2px; }
-.os-top { min-height: 62px; padding: 8px var(--sp-6); background: var(--s-surface); border-bottom: 1px solid var(--s-line); display: flex; align-items: center; gap: var(--sp-4); }
-.os-top a:first-child { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--s-text); text-decoration: none; }
-.os-preview { color: var(--s-text-muted); font-size: var(--fs-xs); }
-.os-top button { min-height: 44px; margin-inline-start: auto; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-sm); cursor: pointer; }
-.os-console-link { display: inline-flex; align-items: center; min-height: 44px; }
+/* The first-party header owns placement; theme packages cannot move controls. */
+.os-top { min-height: 62px; padding: 8px var(--sp-6); background: var(--s-surface); border-bottom: 1px solid var(--s-line); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(27vw, 420px, calc(100vw - 1080px))) minmax(0, 1fr); align-items: center; gap: var(--sp-3); }
+.os-top .os-brand { display: inline-flex; align-items: center; justify-self: start; min-width: 0; min-height: 44px; gap: var(--sp-2); font-weight: 700; color: var(--s-text); text-decoration: none; }
+.os-brand img { flex: none; }
+.os-header-search { min-width: 0; position: relative; }
+.os-header-search svg { position: absolute; inset-inline-start: 13px; inset-block-start: 50%; transform: translateY(-50%); color: var(--s-text-muted); pointer-events: none; }
+.os-header-search input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; font: inherit; padding-inline: 36px 12px; color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-line-strong); border-radius: var(--r-pill); }
+.os-header-search input::placeholder { color: var(--s-text-muted); opacity: 1; }
+.os-header-actions { display: flex; justify-content: end; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; }
+#os-appearance-toolbar { display: contents; }
+.os-preview { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 4px 8px; border: 1px solid var(--s-line); border-radius: var(--r-pill); color: var(--s-text-muted); font-size: var(--fs-xs); }
+.os-top .os-chrome-action:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-width: 44px; min-height: 44px; padding: 4px 8px; color: var(--s-text); background: var(--s-surface-2); border: 1px solid var(--s-line-strong); border-radius: var(--r-pill); font-family: inherit; font-size: var(--fs-xs); line-height: inherit; text-decoration: none; }
+.os-top .os-chrome-action:not([hidden]):hover { background: var(--s-surface-3); }
+button.os-chrome-action { cursor: pointer; }
+.os-chrome-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.os-top .os-chrome-action svg, .os-header-search svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.os-launch-icon { display: none; }
+/* On narrower screens keep the visual sequence the same as the tab sequence. */
+@media (max-width: 1279px) {
+  .os-top { grid-template-columns: auto minmax(0, 440px); }
+  .os-header-actions { grid-column: 1 / -1; }
+}
 .os-main { display: grid; grid-template-columns: minmax(205px, 264px) minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-4); min-height: calc(100dvh - 62px); }
 .os-launcher { padding: var(--sp-4); max-height: calc(100dvh - 98px); overflow: auto; background: var(--s-surface); border: 1px solid var(--s-line); border-radius: var(--r-lg); }
 .os-launcher h1 { margin: 0 0 var(--sp-4); font-size: var(--fs-xl); }
@@ -172,7 +189,9 @@
 .os-taskbar p { margin: 0 var(--sp-2); color: var(--s-text-muted); }
 @media (max-width: 700px) {
   .os-top { gap: var(--sp-2); padding: 6px var(--sp-3); }
-  .os-preview { display: none; }
+  .os-header-actions { justify-content: start; }
+  .os-top .os-brand { overflow-wrap: anywhere; }
+  .os-console-link .os-chrome-label { position: static; width: auto; height: auto; clip-path: none; }
   .os-main { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .os-launcher { max-height: none; }
   .os-workspace { grid-template-rows: auto auto; }

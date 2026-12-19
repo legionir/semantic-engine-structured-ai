@@ -243,6 +243,75 @@ async function actualDesktop(browser, base, glassDigest, orchard, reports) {
     } finally { await context.close(); }
 }
 
+async function projectChrome(browser, base, bundle, reports) {
+    const context = await browser.createBrowserContext();
+    try {
+        const page = await context.newPage();
+        await login(page, base, "dark");
+        await choose(page, "#os-appearance-open", bundle);
+        for (const [width, height] of [[1420, 900], [360, 820]]) for (const mode of ["dark", "light"]) {
+            const size = { width, height, deviceScaleFactor: 1, isMobile: width === 360, hasTouch: width === 360 };
+            await page.setViewport(size);
+            await page.evaluate(mode => globalThis.StructuredAiTheme.set(mode), mode);
+            await page.waitForFunction(mode => document.documentElement.dataset.theme === mode, {}, mode);
+            await page.waitForSelector("body[data-os-look]");
+            await page.waitForSelector("#os-projects .os-project-open");
+            const head = await page.$eval(".os-top", node => {
+                const search = node.querySelector("#os-search").getBoundingClientRect();
+                const header = node.getBoundingClientRect();
+                const actions = [...node.querySelectorAll('.os-header-actions :is(button:not([hidden]),a)')];
+                const centers = actions.map(el => { const box = el.getBoundingClientRect(); return (box.top + box.bottom) / 2; });
+                return { oneRow: Math.max(...centers) - Math.min(...centers) <= 1, offset: Math.abs((search.left + search.right - header.left - header.right) / 2),
+                    console: new URL(node.querySelector(".os-console-link").href).pathname,
+                    hits: [...node.querySelectorAll('a,button:not([hidden]),input')].map(el => el.getBoundingClientRect().height) };
+            });
+            if (width === 1420) assert.ok(head.offset <= 1 && head.oneRow, JSON.stringify(head));
+            assert.equal(head.console, `${prefix}/console`);
+            assert.ok(head.hits.every(height => height >= 44), JSON.stringify(head));
+            await page.focus(".os-brand");
+            for (const selector of ["#os-search", "#os-theme", "#os-appearance-open", "#os-appearance-reset", ".os-console-link"]) {
+                await page.keyboard.press("Tab");
+                assert.equal(await page.evaluate(selector => document.activeElement.matches(selector), selector), true, selector);
+            }
+            await page.type("#os-search", "Aurora");
+            await page.waitForFunction(() => document.querySelectorAll("#os-projects .os-project-open").length === 1 && !document.querySelector("#os-apps button"));
+            const project = '#os-projects .os-project-open';
+            await page.click(project);
+            await page.waitForSelector(`${project}[aria-current="true"]`);
+            await page.waitForSelector('.os-window.is-active .os-project-workspace');
+            await page.$eval("#os-search", node => { node.value = ""; node.dispatchEvent(new Event("input", { bubbles: true })); });
+            await page.waitForSelector('#os-apps [data-built-in="built-in:welcome"]');
+            await page.waitForSelector(`${project}[aria-current="true"]`);
+            await page.waitForSelector("#os-cards button");
+            await ready(page);
+            const treatment = await page.$eval(".os-launcher", node => {
+                const css = getComputedStyle(node);
+                return { filter: css.backdropFilter, radius: css.borderRadius, translucent: /\/ 0\.48/.test(css.backgroundColor) };
+            });
+            assert.deepEqual(treatment, { filter: "blur(24px) saturate(1.45)", radius: "22px", translucent: true });
+            const label = `glass-project-${width}-${mode}`;
+            reports.push(await axe(page, label));
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, label);
+            await page.evaluate(() => { window.scrollTo(0, 0); document.querySelector(".os-launcher").scrollTop = 0; });
+            await page.mouse.move(width - 1, 0);
+            if (out) {
+                if (width === 360) {
+                    // Paint the complete narrow page in one viewport, avoiding tiled backdrop artifacts.
+                    const fullHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+                    await page.setViewport({ ...size, height: fullHeight });
+                    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+                }
+                await page.screenshot({ path: path.join(out, `${label}.png`), captureBeyondViewport: false });
+                await page.setViewport(size);
+            }
+            await page.click('[aria-label="Close Project Aurora"]');
+            await page.waitForFunction(() => !document.querySelector(".os-launcher [aria-current=true]"));
+            await page.click("#os-theme");
+            assert.notEqual(await page.evaluate(() => globalThis.StructuredAiTheme.get()), mode);
+        }
+    } finally { await context.close(); }
+}
+
 async function mobile(browser, base, bundle, reports) {
     const context = await browser.createBrowserContext();
     try {
@@ -305,6 +374,7 @@ async function main() {
         browser = await harness.launch(puppeteer, chrome);
         await makerPreview(browser, reports, reference.file, reference.fileDigest);
         await actualDesktop(browser, base, glassDigest, orchard, reports);
+        await projectChrome(browser, base, glassDigest, reports);
         await mobile(browser, base, glassDigest, reports);
         disposition(glassDigest, "delisted", root);
         if (out) fs.writeFileSync(path.join(out, "agent-os-themes-a11y.json"), JSON.stringify(reports, null, 2));

@@ -86,6 +86,13 @@ function refreshSpaces() {
     blank.querySelector(".os-kicker").textContent = `DESKTOP ${selected.slice(6).padStart(2, "0")}`;
 }
 
+export function reflectLauncherSelection() {
+    for (const button of document.querySelectorAll(".os-launcher [data-launch-id]")) {
+        if (button.dataset.launchId === active?.id) button.setAttribute("aria-current", "true");
+        else button.removeAttribute("aria-current");
+    }
+}
+
 function refresh() {
     const visible = [];
     for (const row of rows.values()) {
@@ -117,6 +124,7 @@ function refresh() {
         row.pin.setAttribute("aria-pressed", String(pins.has(row.id)));
         row.pin.textContent = pins.has(row.id) ? "Unpin from taskbar" : "Pin to taskbar";
     }
+    reflectLauncherSelection();
     refreshSpaces();
     pinsBar.hidden = pins.size === 0;
     pinManager.hidden = pins.size === 0;
