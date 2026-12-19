@@ -7,9 +7,11 @@ const os = require("node:os");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const repo = process.argv[2] ? fs.realpathSync(process.argv[2]) : path.resolve(__dirname, "../..");
-const { KIND, planFreshRestore, beginFreshRestoreReview } = require(path.join(repo, "agent/os/InstallationRestorePlan"));
+const { KIND, planFreshRestore, beginFreshRestoreReview, beginFreshRestoreArchiveReview } = require(path.join(repo, "agent/os/InstallationRestorePlan"));
 const { projectRootHash } = require(path.join(repo, "agent/projects/ProjectRegistry"));
 const hash = data => createHash("sha256").update(JSON.stringify(data)).digest("hex");
+const hashBytes = bytes => createHash("sha256").update(bytes).digest("hex");
+const wire = payload => Buffer.from(`${JSON.stringify({ sha256: hash(payload), payload })}\n`);
 const member = (kind, data) => ({ version: 1, kind, data, sha256: hash(data) });
 const project = (sourceProjectId, iterations) => member("project-tunings", {
     sourceProjectId, profileVersion: "1", settings: { MAX_ITERATIONS: iterations, AGENT_VERBOSE: false }
@@ -98,4 +100,35 @@ test("absent, duplicated, stale or occupied reattachments cannot target a live w
     fs.rmdirSync(path.join(workspaceRoot, "alpha"));
     fs.symlinkSync(path.join(workspaceRoot, "beta"), path.join(workspaceRoot, "alpha"));
     assert.throws(() => plan(), { code: "OS_INSTALL_RESTORE_TARGET" });
+});
+
+test("archive review binds the fixed wire bytes to the same held destination plan", { skip: process.platform !== "linux" }, t => {
+    const { root, workspaceRoot, map, payload, plan } = fresh(t);
+    const bytes = wire(payload);
+    const reviewed = hashBytes(bytes);
+    const check = (candidate, digest = hashBytes(candidate)) => beginFreshRestoreArchiveReview(candidate, digest, root, map);
+    const review = check(bytes, reviewed);
+    t.after(review.close);
+    assert.equal(review.fileSha256, reviewed);
+    assert.deepEqual(review.plan, plan());
+    bytes.fill(0);
+    assert.deepEqual(review.recheck(), review.plan, "later caller buffer changes cannot change reviewed data");
+
+    const foreign = structuredClone(payload);
+    foreign.components[0] = member("core-tunings", { MAX_RUN_MS: 6500 });
+    assert.throws(() => check(wire(foreign), reviewed), { code: "OS_INSTALL_RESTORE_ARCHIVE_REVIEW" });
+    assert.throws(() => check(wire(payload), hash(payload)), { code: "OS_INSTALL_RESTORE_ARCHIVE_REVIEW" });
+    const rendered = wire(payload).toString("utf8");
+    for (const different of [Buffer.from(" " + rendered), Buffer.from(rendered.replace('"version":1', '"version":1,"version":1')),
+        Buffer.from("\ufeff" + rendered), Buffer.from(rendered.trimEnd()), Buffer.from([0xff]), Buffer.alloc(33 * 1024)]) {
+        assert.throws(() => check(different), { code: "OS_INSTALL_RESTORE_ARCHIVE" });
+    }
+    const forbidden = structuredClone(payload);
+    forbidden.components[0] = member("core-tunings", { EXTRA: true });
+    assert.throws(() => check(wire(forbidden)), { code: "OS_INSTALL_RESTORE_MANIFEST" });
+    assert.deepEqual(fs.readdirSync(root), ["workspaces"]);
+    assert.deepEqual(fs.readdirSync(path.join(workspaceRoot, "alpha")), []);
+    fs.rmdirSync(path.join(workspaceRoot, "beta"));
+    fs.mkdirSync(path.join(workspaceRoot, "beta"), {mode: 0o700});
+    assert.throws(review.recheck, { code: "OS_INSTALL_RESTORE_TARGET_CHANGED" });
 });

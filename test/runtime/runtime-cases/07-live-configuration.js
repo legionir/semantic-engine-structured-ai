@@ -144,7 +144,9 @@ module.exports = async function liveConfigurationCases(ctx) {
             ["agent/os/ProjectValidationAdmission.js", ["MAX_LINKED_DELAY_MS"]],
             // Fixed format/read envelopes, not project runtime tuning.
             // Finite input envelopes for unmounted review/reference paths, not deployment tunings.
-            ["agent/os/InstallationRestorePlan.js", ["MAX_PROJECTS"]],
+            ["agent/os/InstallationRestorePlan.js", ["MAX_PROJECTS", "MAX_ARCHIVE_BYTES"]],
+            // Existing legacy mirror coalescing window, not a tunable or a maintenance deadline.
+            ["agent/projects/WorkspaceProfileMirror.js", ["MIRROR_DELAY_MS"]],
             ["agent/os/TaskSessionRef.js", ["MAX_SESSION_BYTES"]],
             ["agent/os/ProjectSettingsBackup.js", ["MAX_PROFILE", "MAX_PAYLOAD"]],
             ["agent/os/WidgetMigrationPlan.js", ["MAX_ENTRIES", "WIDGET_LIMIT"]],

@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { ContractError } = require("./Contracts");
+const { parseEnvelope } = require("./BackupFiles");
 const { BY_KEY, coerce } = require("../config/SettingsSchema");
 const { diagnosticKeys, parse } = require("../config/ScopedSettings");
 const { projectRootHash } = require("../projects/ProjectRegistry");
@@ -15,6 +16,9 @@ const GLOBAL = Object.freeze(["MAX_ITERATIONS", "MAX_RUN_MS", "RUN_HISTORY_LIMIT
 const PROJECT = /^prj-[a-z0-9][a-z0-9-]{0,23}-[a-f0-9]{8}(?![\s\S])/;
 const FOLDER = /^[a-z][a-z0-9-]{0,31}(?![\s\S])/;
 const MAX_PROJECTS = 32;
+// Fixed wire limit, not a runtime tuning. Even 32 maximal typed members
+// fit with room for version metadata; no unbounded decode is needed.
+const MAX_ARCHIVE_BYTES = 32 * 1024;
 const hash = data => createHash("sha256").update(JSON.stringify(data)).digest("hex");
 const isMap = value => value && Object.getPrototypeOf(value) === Object.prototype;
 const exactKeys = (value, keys) => isMap(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
@@ -146,4 +150,24 @@ function beginFreshRestoreReview(payload, reviewedDigest, targetRoot, mapping) {
     }
 }
 
-module.exports = { KIND, planFreshRestore, beginFreshRestoreReview };
+// Unmounted byte boundary for a later transport. No file path is accepted:
+// the byte image is copied once, hashed and parsed. Only its decoded data
+// and verified digest are retained in this read-only review.
+function beginFreshRestoreArchiveReview(bytes, expectedFileSha256, targetRoot, mapping) {
+    if (!Buffer.isBuffer(bytes) || bytes.length < 1 || bytes.length > MAX_ARCHIVE_BYTES) throw problem("ARCHIVE");
+    const archive = Buffer.from(bytes);
+    const fileSha256 = createHash("sha256").update(archive).digest("hex");
+    if (fileSha256 !== expectedFileSha256) throw problem("ARCHIVE_REVIEW");
+    let record;
+    try { record = parseEnvelope(archive, MAX_ARCHIVE_BYTES); }
+    catch { throw problem("ARCHIVE"); }
+    const { payload, checksum } = record;
+    const wire = Buffer.from(`{"sha256":"${checksum}","payload":${JSON.stringify(payload)}}\n`);
+    // Reject duplicate keys, alternate encodings and extra bytes rather than
+    // relying on which interpretation a parser or review UI would present.
+    if (!wire.equals(archive)) throw problem("ARCHIVE");
+    const review = beginFreshRestoreReview(payload, checksum, targetRoot, mapping);
+    return { fileSha256, plan: review.plan, recheck: review.recheck, close: review.close };
+}
+
+module.exports = { KIND, planFreshRestore, beginFreshRestoreReview, beginFreshRestoreArchiveReview };
