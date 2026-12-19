@@ -70,3 +70,13 @@ AGENT_ENV_FILE=none bash ci/test-network.sh node ci/visual/agent-os-core-resourc
 ### Historical slot sample in System
 
 The admin-only **Local validation Worker records** panel can include the latest successful queue check from one standalone manifest validator daemon. The record gives its configured slots (1 to 4), claimed slots still in use at that check, and highest in-flight count observed by that daemon since it started. The record is rate-limited and persisted privately. Restart does not merge peaks; stopping preserves the historical sample. Older time-only records remain readable. The panel does not poll, identify which daemon reported, infer liveness, aggregate multiple daemons, or expose any host-wide resource quota. One-shot validation does not write a daemon record. The Linux fixture verifies real idle and saturated two-slot samples, restart and stop, and the existing admin gate.
+
+## Exact reference-guest budget report (pending approved target)
+
+On the separately agreed Linux reference guest, select **fixture-only** finite CPU quota, memory maximum and task count based on that guest's size. No production thresholds are supplied by this code. Put the unprivileged fixture terminal in a dedicated cgroup v2 scope with those limits (for example, an operator-created systemd user scope with `CPUQuota`, `MemoryMax` and `TasksMax`), and keep unrelated services and jobs out of that scope. Disconnect external guest networking. From the exact clean checkout run:
+
+```sh
+node ci/agent-os-resource-evidence.js FULL_SOURCE_SHA AGREED_RUNNER_LABEL
+```
+
+The runner label is a private short slug, not a hardware attestation. The script reads the visible cgroup controls and requires finite CPU, memory and task bounds. It runs the same fixed four-leg corpus inside the repository's loopback-only fixture, checks that the configured limits and exact source did not change, and records CPU throttling, memory events and task-limit event deltas alongside the existing queue and Core health evidence. Missing counters are `null`, not zero; the limits shown are the tightest visible ancestor settings, not a promise that no outside ancestor or other tenant can constrain the process. The reference hardware/VM sizing still needs to be agreed and recorded by the operator. The runner does not configure cgroups, stress the host, send traffic, or impose service defaults. Disk quotas, forced memory pressure, executable App runtime and Windows telemetry remain separate acceptance work.
