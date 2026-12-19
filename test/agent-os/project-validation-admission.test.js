@@ -522,3 +522,50 @@ test("unmounted admission binds only the exact existing Session, source Run and 
         fs.rmSync(root, { recursive: true, force: true });
     }
 });
+
+test("explicit completion view is bound to one committed validation, durable and replay-safe without waking work", { timeout: 10_000 }, async t => {
+    const { execFileSync } = require("node:child_process");
+    const { RunManager, runManager } = require(path.join(distribution, "agent/runtime/RunManager"));
+    const { restrict } = require(path.join(distribution, "agent/runtime/RunProjectAccess"));
+    const { createProjectContext } = require(path.join(distribution, "agent/projects/ProjectContext"));
+    const { admitFromCurrentRun } = require(path.join(distribution, "agent/os/ProjectValidationAdmission"));
+    const { trace } = require(path.join(distribution, "agent/os/TaskReport"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-validation-view-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const store = path.join(root, "private-queue");
+    const workspace = path.join(root, "project");
+    fs.mkdirSync(workspace);
+    const project = createProjectContext({ id: a, name: "fixture project", rootPath: workspace });
+    const run = runManager.createRun({ project, projectAccess: restrict(a), task: "synthetic validation view" });
+    assert.ok(runManager instanceof RunManager);
+    let admitted;
+    await runManager.execute(run, () => { admitted = admitFromCurrentRun(store, a, submitBody(a)); });
+    const chosen = { taskId: admitted.task_id, projectId: a, runId: admitted.run_id };
+    const [admission] = trace(store, chosen.taskId).validationEvents;
+    assert.equal(queue.recordValidationView(store, { ...chosen, eventId: admission.id }), null);
+    assert.deepEqual(await workOnce(store), { taskId: chosen.taskId, accepted: true });
+    const finished = trace(store, chosen.taskId), completion = finished.validationEvents.at(-1);
+    assert.equal(finished.status, "completed");
+    const exact = { ...chosen, eventId: completion.id };
+    const before = fs.readFileSync(path.join(store, "tasks.json"));
+    for (const invalid of [{ ...exact, projectId: b }, { ...exact, eventId: admission.id }, { ...exact, taskId: "bad" }, { ...exact, arbitrary: true }]) {
+        assert.equal(queue.recordValidationView(store, invalid), null);
+    }
+    assert.equal(queue.recordValidationView(store, exact, completion.at - 1), null);
+    assert.deepEqual(fs.readFileSync(path.join(store, "tasks.json")), before);
+    const recorded = queue.recordValidationView(store, exact, completion.at + 1);
+    assert.match(recorded.id, /^valview1\.[0-9a-f]{64}$/);
+    assert.equal(recorded.eventId, completion.id);
+    const after = fs.readFileSync(path.join(store, "tasks.json"));
+    assert.deepEqual(queue.recordValidationView(store, exact, completion.at + 5), recorded);
+    assert.deepEqual(fs.readFileSync(path.join(store, "tasks.json")), after);
+    assert.equal(queue.list(store)[0].validationView, undefined, "existing task listing keeps its shape");
+    const cold = JSON.parse(execFileSync(process.execPath, [path.join(distribution, "bin/agent-os-catalog.js"), store, "trace", chosen.taskId], { encoding: "utf8" }));
+    assert.deepEqual(cold.validationView, recorded);
+    assert.deepEqual(cold.attempts, finished.attempts);
+    assert.deepEqual(cold.validationEvents, finished.validationEvents);
+    assert.equal(await workOnce(store), null, "receipt does not rearm or dispatch anything");
+    const invalid = JSON.parse(after);
+    invalid.tasks[0].validationView.eventId = admission.id;
+    assert.throws(() => queue.verify(invalid), { code: "OS_TASK_STORE_INVALID" });
+});

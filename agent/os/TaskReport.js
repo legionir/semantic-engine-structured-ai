@@ -55,6 +55,7 @@ function trace(root, id) {
         ...(row.sessionRef ? { sessionRef: row.sessionRef } : {}),
         ...(row.controlAudit ? { controlAudit: row.controlAudit } : {}),
         ...(row.validationEvents ? { validationEvents: row.validationEvents } : {}),
+        ...(row.validationView ? { validationView: { ...row.validationView } } : {}),
         attempts: row.attempts.map(attempt => ({
             attemptId: attempt.id, number: attempt.number, worker: attempt.worker,
             startedAt: attempt.startedAt, endedAt: attempt.endedAt, outcome: attempt.outcome,

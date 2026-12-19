@@ -11,6 +11,7 @@ const { recordAssignment, validAssignments } = require("./TaskAssignments");
 const { validSessionRef } = require("./TaskSessionRef");
 const { recordControl, validControlAudit } = require("./TaskControlAudit");
 const { updateEvents, validEvents } = require("./ValidationEvents");
+const { exactValidationView, validValidationView } = require("./ValidationCompletionView");
 const wakes = require("./QueueWake");
 const { requireReady, requireReadyAsync } = require("./StoreGuard");
 
@@ -84,7 +85,8 @@ function verify(state) {
             if (!row.lease || row.attempt < 1 || !/^[a-f0-9-]{36}$/.test(row.lease.token) || !validTime(row.lease.until) || typeof row.lease.worker !== "string" || !safeId.test(row.lease.worker)) throw corrupt();
         } else if (row.lease !== null) throw corrupt();
         if (row.status === "completed" && row.result !== "manifest-valid") throw corrupt();
-        if (!validRunBinding(row) || !history.validHistory(row) || !validAssignments(row) || !validControlAudit(row) || !validEvents(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
+        if (!validRunBinding(row) || !history.validHistory(row) || !validAssignments(row) || !validControlAudit(row) || !validEvents(row) ||
+            !validValidationView(row) || (row.requestId && requestIds.has(row.requestId))) throw corrupt();
         if (row.requestId) requestIds.add(row.requestId);
     }
     return state;
@@ -347,11 +349,27 @@ function requestWake(root, id, eventId, at = Date.now()) {
     });
 }
 
+// Explicit unmounted observer only. No callback, nudge, wake or external
+// delivery happens here. Revalidate the exact committed event under lock.
+function recordValidationView(root, target, at = Date.now()) {
+    if (!target || Object.getPrototypeOf(target) !== Object.prototype || Object.keys(target).length !== 4 ||
+        !["taskId", "projectId", "runId", "eventId"].every(key => Object.hasOwn(target, key) && typeof target[key] === "string") ||
+        !/^[a-f0-9-]{36}(?![\s\S])/.test(target.taskId) || !runtimeRunId.test(target.runId) || !/^valevt1\.[a-f0-9]{64}(?![\s\S])/.test(target.eventId)) return null;
+    now(at);
+    const find = rows => rows.find(row => row.id === target.taskId && row.status === "completed" && row.runId === target.runId &&
+        row.manifest.scope.id === target.projectId && row.validationEvents?.at(-1)?.id === target.eventId);
+    if (!find(read(root).tasks)) return null;
+    return modify(root, rows => {
+        const item = find(rows);
+        return item ? exactValidationView(item, target, at) : null;
+    });
+}
+
 function nextWake(root) { return wakes.nextWake(read(root).tasks); }
 function nextCheck(root) { return nextWake(root).at; }
 
 function list(root) {
-    return read(root).tasks.map(({ manifest, lease, controlAudit, validationEvents, assignmentHistory, sessionRef, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
+    return read(root).tasks.map(({ manifest, lease, controlAudit, validationEvents, validationView, assignmentHistory, sessionRef, ...status }) => ({ ...status, packageId: manifest.id, scope: manifest.scope, leaseUntil: lease?.until ?? null, worker: lease?.worker ?? null }));
 }
 
-module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, empty, enqueue, finish, heartbeat, list, nextWake, nextCheck, read, readForDisplay, requestWake, reviewTask, verify };
+module.exports = { MAX_BYTES, SCHEMA_VERSION, checkpoint, claim, control, empty, enqueue, finish, heartbeat, list, nextWake, nextCheck, read, readForDisplay, recordValidationView, requestWake, reviewTask, verify };
