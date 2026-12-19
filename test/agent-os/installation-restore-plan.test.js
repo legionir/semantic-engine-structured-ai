@@ -132,3 +132,28 @@ test("archive review binds the fixed wire bytes to the same held destination pla
     fs.mkdirSync(path.join(workspaceRoot, "beta"), {mode: 0o700});
     assert.throws(review.recheck, { code: "OS_INSTALL_RESTORE_TARGET_CHANGED" });
 });
+
+const { beginInstallationImage, RECEIPT } = require(path.join(repo, "agent/os/InstallationRestoreImage"));
+
+test("installation image contains deterministic allowlisted settings and a redacted receipt, but writes nothing", { skip: process.platform !== "linux" }, t => {
+    const { root, workspaceRoot, map, payload } = fresh(t);
+    const bytes = wire(payload);
+    const image = beginInstallationImage(bytes, hashBytes(bytes), root, [...map].reverse());
+    t.after(image.close);
+    const [global, alpha, beta, receipt] = image.files();
+    assert.deepEqual([global.name, alpha.name, beta.name, receipt.name], ["settings-overrides.json",
+        `projects/${map[0].destinationProjectId}/project.json`, `projects/${map[1].destinationProjectId}/project.json`, RECEIPT]);
+    assert.deepEqual(JSON.parse(global.bytes), { MAX_RUN_MS: 4500, MAX_ITERATIONS: 21 });
+    assert.deepEqual(JSON.parse(alpha.bytes), { version: "1", settings: { MAX_ITERATIONS: 11, AGENT_VERBOSE: false } });
+    const recorded = JSON.parse(receipt.bytes);
+    assert.equal(recorded.archiveSha256, hashBytes(bytes));
+    assert.equal(recorded.targetDigest, image.targetDigest);
+    assert.deepEqual(recorded.plannedFiles, [global, alpha, beta].map(({ name, bytes: memberBytes }) => ({ name, sha256: hashBytes(memberBytes) })));
+    assert.doesNotMatch(Buffer.concat([global.bytes, alpha.bytes, beta.bytes, receipt.bytes]).toString("utf8"), /prj-old|permissions|grants|registry\.json|restore-planning-/);
+    global.bytes.fill(0);
+    assert.deepEqual(JSON.parse(image.files()[0].bytes), { MAX_RUN_MS: 4500, MAX_ITERATIONS: 21 });
+    assert.deepEqual(fs.readdirSync(root), ["workspaces"]);
+    assert.deepEqual(fs.readdirSync(path.join(workspaceRoot, "alpha")), []);
+    fs.mkdirSync(path.join(workspaceRoot, "beta", "occupied"));
+    assert.throws(image.files, { code: "OS_INSTALL_RESTORE_TARGET_CHANGED" });
+});
