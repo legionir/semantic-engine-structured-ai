@@ -157,3 +157,34 @@ test("installation image contains deterministic allowlisted settings and a redac
     fs.mkdirSync(path.join(workspaceRoot, "beta", "occupied"));
     assert.throws(image.files, { code: "OS_INSTALL_RESTORE_TARGET_CHANGED" });
 });
+
+const { projectCapturedInstallation } = require(path.join(repo, "agent/os/InstallationBackupProjection"));
+const saved = input => Buffer.from(JSON.stringify(input));
+
+test("cold-source projection emits only typed overlays and restores those exact bytes into a read-only image", { skip: process.platform !== "linux" }, t => {
+    const { root, map } = fresh(t);
+    const settings = saved({ MAX_ITERATIONS: 22, MAX_RUN_MS: 5100, AGENT_API_KEY: "fixture-excluded-global-value" });
+    const first = { sourceProjectId: oldA,
+        workspaceProfile: saved({ version: "1", hooks: { after: "fixture-excluded-hook" }, settings: { MAX_ITERATIONS: "7", AGENT_VERBOSE: "0" } }),
+        centralProfile: saved({ version: "1", settings: { MAX_ITERATIONS: 18, CONSOLE_PASSWORD: "fixture-excluded-cap" } }) };
+    const second = { sourceProjectId: oldB, workspaceProfile: null, centralProfile: saved({ settings: { KEEP_RECENT_EXCHANGES: 4 } }) };
+    const bytes = projectCapturedInstallation(settings, [second, first]);
+    assert.deepEqual(projectCapturedInstallation(settings, [first, second]), bytes);
+    assert.doesNotMatch(bytes.toString(), /fixture-excluded|AGENT_API_KEY|CONSOLE_PASSWORD|hooks|permissions|restore-planning-/);
+    const review = beginFreshRestoreArchiveReview(bytes, hashBytes(bytes), root, map);
+    t.after(review.close);
+    assert.deepEqual(review.plan.core, { MAX_ITERATIONS: 22, MAX_RUN_MS: 5100 });
+    assert.deepEqual(review.plan.workspaces.map(row => row.settings), [{ AGENT_VERBOSE: false, MAX_ITERATIONS: 18 }, { KEEP_RECENT_EXCHANGES: 4 }]);
+    assert.deepEqual(fs.readdirSync(root), ["workspaces"]);
+});
+
+test("cold-source projection refuses ambiguous or unsupported selected tuning data without echoing bytes", () => {
+    const item = { sourceProjectId: oldA, workspaceProfile: saved({ settings: { MAX_ITERATIONS: 7 } }), centralProfile: null };
+    for (const [global, rows] of [[saved({ MAX_RUN_MS: "not-a-number" }), [item]], [Buffer.from([0xff]), [item]],
+        [null, [item, item]], [null, [{ ...item, sourceProjectId: "unbound" }]], [null, [{ ...item, sourcePath: "/irrelevant" }]],
+        [null, [{ ...item, centralProfile: saved({ version: "2", settings: {} }) }]],
+        [null, [{ ...item, centralProfile: saved({ settings: { MAX_ITERATIONS: "fixture-invalid-effective-value" } }) }]]]) {
+        assert.throws(() => projectCapturedInstallation(global, rows), { code: "OS_INSTALL_BACKUP_SOURCE_INVALID",
+            message: "The reviewed installation settings source could not be projected. No archive was written." });
+    }
+});

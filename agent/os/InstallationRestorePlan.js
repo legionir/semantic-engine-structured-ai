@@ -20,6 +20,7 @@ const MAX_PROJECTS = 32;
 // fit with room for version metadata; no unbounded decode is needed.
 const MAX_ARCHIVE_BYTES = 32 * 1024;
 const hash = data => createHash("sha256").update(JSON.stringify(data)).digest("hex");
+const archiveWire = (payload, checksum = hash(payload)) => Buffer.from(`{"sha256":"${checksum}","payload":${JSON.stringify(payload)}}\n`);
 const isMap = value => value && Object.getPrototypeOf(value) === Object.prototype;
 const exactKeys = (value, keys) => isMap(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 const problem = code => new ContractError(`OS_INSTALL_RESTORE_${code}`, "The non-secret restore plan could not be verified. Nothing was changed.");
@@ -40,6 +41,8 @@ function projectedSettings(input, allowed, rules) {
     return Object.fromEntries(picked);
 }
 
+const coreValues = data => projectedSettings(data, GLOBAL, (key, value) => Number.isSafeInteger(value) ? coerce(BY_KEY.get(key), value) : undefined);
+
 function approvedManifest(payload, reviewedDigest) {
     if (!exactKeys(payload, ["version", "kind", "components"]) || payload.version !== 1 || payload.kind !== KIND ||
         !Array.isArray(payload.components) || payload.components.length < 1 || payload.components.length > MAX_PROJECTS + 1) throw problem("MANIFEST");
@@ -49,7 +52,7 @@ function approvedManifest(payload, reviewedDigest) {
     for (const [index, row] of payload.components.entries()) {
         if (!exactKeys(row, ["kind", "version", "data", "sha256"]) || row.version !== 1) throw problem("MANIFEST");
         if (index === 0 && row.kind === "core-tunings") {
-            core = projectedSettings(row.data, GLOBAL, (key, value) => Number.isSafeInteger(value) ? coerce(BY_KEY.get(key), value) : undefined);
+            core = coreValues(row.data);
         } else if (index > 0 && row.kind === "project-tunings" && exactKeys(row.data, ["sourceProjectId", "profileVersion", "settings"]) &&
             row.data.profileVersion === "1" && anId(row.data.sourceProjectId) && !seen.has(row.data.sourceProjectId)) {
             seen.add(row.data.sourceProjectId);
@@ -162,7 +165,7 @@ function beginFreshRestoreArchiveReview(bytes, expectedFileSha256, targetRoot, m
     try { record = parseEnvelope(archive, MAX_ARCHIVE_BYTES); }
     catch { throw problem("ARCHIVE"); }
     const { payload, checksum } = record;
-    const wire = Buffer.from(`{"sha256":"${checksum}","payload":${JSON.stringify(payload)}}\n`);
+    const wire = archiveWire(payload, checksum);
     // Reject duplicate keys, alternate encodings and extra bytes rather than
     // relying on which interpretation a parser or review UI would present.
     if (!wire.equals(archive)) throw problem("ARCHIVE");
@@ -170,4 +173,22 @@ function beginFreshRestoreArchiveReview(bytes, expectedFileSha256, targetRoot, m
     return { fileSha256, plan: review.plan, recheck: review.recheck, close: review.close };
 }
 
-module.exports = { KIND, planFreshRestore, beginFreshRestoreReview, beginFreshRestoreArchiveReview };
+// Unmounted encoder for already-projected typed data. It reads and publishes
+// nothing, and does not take or release any source-writer fence.
+function encodeInstallationTunings(core, projects) {
+    if (!Array.isArray(projects) || projects.length > MAX_PROJECTS) throw problem("MANIFEST");
+    const member = (kind, data) => ({ kind, version: 1, data, sha256: hash(data) });
+    const components = [member("core-tunings", coreValues(core))];
+    const seen = new Set();
+    for (const input of projects) {
+        if (!exactKeys(input, ["sourceProjectId", "settings"]) || !anId(input.sourceProjectId) || seen.has(input.sourceProjectId)) throw problem("MANIFEST");
+        seen.add(input.sourceProjectId);
+        components.push(member("project-tunings", { sourceProjectId: input.sourceProjectId, profileVersion: "1",
+            settings: projectedSettings(input.settings, diagnosticKeys, parse) }));
+    }
+    const bytes = archiveWire({ version: 1, kind: KIND, components });
+    if (bytes.length > MAX_ARCHIVE_BYTES) throw problem("ARCHIVE");
+    return bytes;
+}
+
+module.exports = { KIND, CORE_TUNING_KEYS: GLOBAL, MAX_PROJECTS, planFreshRestore, beginFreshRestoreReview, beginFreshRestoreArchiveReview, encodeInstallationTunings };
