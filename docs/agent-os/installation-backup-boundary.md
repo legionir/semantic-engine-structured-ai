@@ -44,13 +44,25 @@ The check uses known synthetic bytes and tests staged invisibility, stale-stage 
 
 The unmounted `InstallationBackupProjection` accepts in-memory bytes supplied by a future trusted cold-source reader. It projects only stated, typed saved Core overrides and the existing allowlisted project tunings, with central values taking precedence over workspace values. It does not look at the process's environment or session values, auto-discover project paths, retain raw source files, echo excluded fields, or treat a corrupt selected profile as an empty successful backup. The result uses the same byte format as the exact restore review. It has no filesystem reader or writer and makes no statement about whether its input files came from a consistent cold cut; that proof and the operator-owned entry point remain separate.
 
+## Failure inside the native publisher, pending target run
+
+In the same approved disposable Linux guest, run the separate fixture-only fault check:
+
+```sh
+bash ci/test-network.sh node ci/agent-os-installation-publish-faults.js FULL_SOURCE_SHA
+```
+
+This builds four temporary variants of the unchanged native publisher linked with a test-only `fsync` wrapper. Each case starts from its own fresh target and writes the exact reviewed Global and one project overlay to private staging. Pre-rename target sync failure must leave staging present and the destination absent. The other cases kill the publisher process at the first post-rename sync or fail one of the two post-rename syncs. A live, separate readback process must see the exact pre-reviewed generation, with no resubmission or repair. The sync error cases must return the explicit reconcile status; a child killed by a signal does not return any success or reconcile status. Fixture artifacts are removed at the end of the run. Do not package the wrapper or use it outside this fixture.
+
+This covers process interruption inside the publisher after a real no-replace rename and injected sync errors before and after it. It does not prove a crash inside the rename syscall, actual disk errors, power-loss durability, durable independent review custody, source writer custody, or managed restore. Do not infer retry or activation permission from any outcome.
+
 ## Read-only reconciliation after a publication attempt
 
 While the verified image review is still held, `image.reconciliationReview()` creates a private comparison record from the reviewed receipt, archive, destination root and exact empty workspace identities. It does not contain source paths, raw member data, grants or credentials. An eventual exclusive operator runner must keep this record independently of the candidate publication and verify its provenance. Do not reconstruct it from the installed receipt, which cannot vouch for itself, or choose the target from that receipt.
 
 `reconcileInstallationPublication` is an unmounted Linux read-only check. It opens the exact target and its child directories by descriptor, checks that selected workspaces are still the same empty directories, and compares the installed receipt and bounded files with the independent prepublication record. An exact result is `verified-present`; a still-empty target is `not-present`. An unexpected, changed, linked or independently occupied tree refuses instead. None of these outcomes grants retry, delete, overwrite, writer custody or permission to attach or boot Core. A present result proves the expected bytes were observed in scope at readback, not provenance of the rename, no other writer, directory durability, or a power-loss outcome. The caller must use a private trusted parent and maintain custody through any later activation.
 
-`node ci/run-tests.js --only agent-os/installation-publication-review` checks exact readback from a new fixture process with the earlier image closed, including both sides of a simulated publish, mismatch cases, and refusal of another internally complete generation for the same destination when the original review is supplied. The named guest [native publisher check](#staged-image-and-linux-publication-primitive-pending-target-proof) now runs that same independent readback before/after the real native no-replace call. Neither substitutes for the cold source cut, the durable operator review record, interruption during real publication, or an approved empty restored Core boot and reattachment.
+`node ci/run-tests.js --only agent-os/installation-publication-review` checks exact readback from a new fixture process with the earlier image closed, including both sides of a simulated publish, mismatch cases, and refusal of another internally complete generation for the same destination when the original review is supplied. The named guest [native publisher check](#staged-image-and-linux-publication-primitive-pending-target-proof) now runs that same independent readback before/after the real native no-replace call. Neither substitutes for the cold source cut, the durable operator review record, the separate native fault check, or an approved empty restored Core boot and reattachment.
 
 ## Standalone restored Core fixture
 
