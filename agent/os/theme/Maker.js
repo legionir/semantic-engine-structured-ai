@@ -15,7 +15,7 @@ const sampleCss = `
 body { padding: 16px; }
 .theme-nav { display: flex; gap: 16px; flex-wrap: wrap; margin-block: 12px; }
 .theme-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 16px; }
-.theme-sample { min-width: 0; }
+.theme-sample { min-width: 0; position: relative; }
 .theme-sample .os-main { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 8px; }
 .theme-sample .os-blank { margin: 20px; }
 .theme-sample .os-windows { min-height: 240px; }
@@ -29,7 +29,8 @@ body { padding: 16px; }
 function gallery(label, id, prefix) {
     // Labels are fixed shell copy, not supplied by the package.
     return `<section class="theme-sample"${id ? ` data-os-look="${id}"` : ""} aria-labelledby="${prefix}-heading">
-  <h2 id="${prefix}-heading">${label}</h2>
+  <div class="os-wallpaper" aria-hidden="true"></div>
+  <h2 id="${prefix}-heading" class="theme-sample-heading">${label}</h2>
   <header class="os-top"><strong>Agent OS</strong>
     <div class="os-header-search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
       <input aria-label="${label} sample search" placeholder="Search launcher" type="search"></div>

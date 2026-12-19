@@ -7,61 +7,28 @@
     background-image: linear-gradient(155deg, color-mix(in srgb, var(--os-glass-neutral) var(--os-theme-glass, 0%), transparent), transparent 75%);
     box-shadow: var(--os-theme-elevation, none);
   }
-  /* Controlled backing behind the translucent launcher, rather than arbitrary wallpaper pixels. */
   :is(body, .theme-sample)[data-os-look] {
-    --os-chrome-ground: #07133f;
-    --os-chrome-midnight: #101f63;
-    --os-chrome-tint: rgb(17 35 91 / .48);
-    --os-chrome-edge: rgb(190 210 255 / .17);
+    container-name: os-appearance;
+    isolation: isolate;
+    --os-float-ground: #07133f;
+    --os-float-tint: #0c1843;
+    --os-float-text: #dde1ff;
+    --os-float-muted: #c5c5d7;
+    --os-float-edge: #97a8d9;
+    --os-float-focus: #50dfff;
+    --os-float-close: #581a3c;
+    --os-float-sheen: rgb(190 210 255 / .13);
   }
   :root[data-theme="light"] :is(body, .theme-sample)[data-os-look] {
-    --os-chrome-ground: #ececff;
-    --os-chrome-midnight: #dde1ff;
-    --os-chrome-tint: rgb(251 248 255 / .48);
-    --os-chrome-edge: rgb(37 51 105 / .20);
+    --os-float-ground: #ececff;
+    --os-float-tint: #fbf8ff;
+    --os-float-text: #0c1843;
+    --os-float-muted: #454654;
+    --os-float-edge: #535f84;
+    --os-float-focus: #374cd2;
+    --os-float-close: #ffdad6;
+    --os-float-sheen: rgb(255 255 255 / .5);
   }
-  :is(body, .theme-sample)[data-os-look] .os-main {
-    background-image: radial-gradient(ellipse at 9% 0%, color-mix(in srgb, var(--os-chrome-midnight) calc(var(--os-theme-glass, 0%) * 4), transparent), transparent 55%),
-      linear-gradient(color-mix(in srgb, var(--os-chrome-ground) calc(var(--os-theme-glass, 0%) * 7.1429), transparent), transparent);
-  }
-  :is(body, .theme-sample)[data-os-look] .os-top { background-color: var(--os-theme-panel, var(--s-surface)); }
-  :is(body, .theme-sample)[data-os-look] .os-launcher {
-    background-color: var(--os-theme-panel, var(--s-surface));
-    border-color: var(--os-chrome-edge);
-    box-shadow: inset 0 1px rgb(255 255 255 / .10), var(--os-theme-elevation, 0 0 transparent);
-  }
-  @supports (backdrop-filter: blur(1px)) {
-    :is(body, .theme-sample)[data-os-look] .os-launcher {
-      background-color: color-mix(in srgb, var(--os-chrome-tint) calc(var(--os-theme-glass, 0%) * 7.1429), var(--os-theme-panel, var(--s-surface)));
-      backdrop-filter: blur(24px) saturate(145%);
-    }
-  }
-  :is(body, .theme-sample)[data-os-look] .os-brand img { border-radius: 50%; box-shadow: 0 0 0 1px var(--os-chrome-edge); }
-  :is(body, .theme-sample)[data-os-look] :is(.os-header-search input, .os-preview, .os-top .os-chrome-action:not(#os-appearance-reset):not(:hover)) {
-    background-color: color-mix(in srgb, var(--os-chrome-midnight) 28%, var(--s-surface-2));
-  }
-  :is(body, .theme-sample)[data-os-look] :is(.os-header-search input, .os-preview, .os-chrome-action:not(#os-appearance-reset), .os-apps .os-launch-entry) {
-    font-family: Inter, var(--sans);
-  }
-  :is(body, .theme-sample)[data-os-look] .os-preview::before {
-    content: "";
-    inline-size: 6px;
-    block-size: 6px;
-    border-radius: 50%;
-    background: var(--s-accent-text);
-  }
-  :is(body, .theme-sample)[data-os-look] .os-apps .os-launch-entry {
-    border-radius: 14px;
-    background-color: color-mix(in srgb, var(--s-surface-2) 65%, transparent);
-  }
-  :is(body, .theme-sample)[data-os-look] .os-apps .os-launch-entry:hover { background-color: var(--s-surface-3); }
-  :is(body, .theme-sample)[data-os-look] .os-launch-icon { display: inline-block; width: 16px; height: 16px; margin-inline-end: 8px; vertical-align: -.2em; fill: currentColor; }
-  :is(body, .theme-sample)[data-os-look] .os-apps .os-launch-entry[aria-current="true"] {
-    border-radius: 9999px;
-    background-color: color-mix(in srgb, var(--os-theme-accent, var(--s-accent)) 22%, var(--s-surface-2));
-    box-shadow: inset 0 0 0 1px var(--s-accent-text);
-  }
-  :is(body, .theme-sample)[data-os-look] .os-launch-entry[aria-current="true"] .os-launch-icon { color: var(--s-accent-text); }
   [data-os-look] :is(.os-launcher, .os-workspace, .os-window):not(#os-appearance-dialog *), #os-appearance-candidate[data-os-look] { border-radius: var(--os-theme-radius, var(--r-lg)); }
   [data-os-look] .os-windows:not(#os-appearance-dialog *), #os-appearance-candidate[data-os-look] .os-windows, .os-pane[data-os-look] {
     background-image: radial-gradient(ellipse at 80% 20%, color-mix(in srgb, var(--os-theme-accent, var(--s-accent)) 20%, transparent), transparent 65%), var(--os-theme-wallpaper, none);
@@ -93,6 +60,108 @@
   }
   [data-os-look] .os-blank:not(#os-appearance-dialog *):hover .os-kicker::before, #os-appearance-candidate[data-os-look] .os-blank:hover .os-kicker::before { transform: scale(1.12); }
   [data-os-look] .os-blank:not(#os-appearance-dialog *) h2, #os-appearance-candidate[data-os-look] .os-blank h2 { font-family: var(--os-theme-heading-font, var(--sans)); font-size: var(--os-theme-heading-size, clamp(22px, 3vw, 38px)); }
+  /* The compiled v1 glass treatment switches only shell-owned paint. No digest
+     special cases, package CSS, geometry changes or new layout permissions. */
+  @container os-appearance style(--os-theme-glass: 14%) {
+    .os-wallpaper {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: var(--os-theme-wallpaper, none) 68% center / cover no-repeat;
+      background-color: var(--os-theme-canvas, var(--os-float-ground));
+    }
+    .theme-sample .os-wallpaper { position: absolute; }
+    :is(.os-top, .os-launcher, .os-workspace, .os-workspace > .os-windows, .os-dock, .os-pins, .os-taskbar):not(#os-appearance-dialog *) {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    /* Only controls and text get backing. 84% tint preserves the text floor even
+       when the blurred source is solid white or black. Unsupported blur gets a
+       solid version of that same color. */
+    :is(.os-top .os-brand, .os-header-search input, .os-preview, .os-top .os-chrome-action:not([hidden]),
+        .os-launcher button, .os-launcher select, .os-pins button, .os-taskbar button, .os-title button, .os-window .os-resize) {
+      color: var(--os-float-text);
+      background-color: var(--os-float-tint);
+      background-image: radial-gradient(ellipse at 30% 0%, var(--os-float-sheen), transparent 88%);
+      border: 1px solid var(--os-float-edge);
+      border-radius: var(--os-float-radius, var(--r-pill));
+      box-shadow: inset 0 1px var(--os-float-sheen), 0 3px 10px rgb(2 8 35 / .20);
+      font-family: Inter, var(--sans);
+    }
+    @supports (backdrop-filter: blur(1px)) {
+      :is(.os-top .os-brand, .os-header-search input, .os-preview, .os-top .os-chrome-action:not([hidden]),
+          .os-launcher button, .os-launcher select, .os-pins button, .os-taskbar button, .os-title button, .os-window .os-resize) {
+        /* Keep sheen at the edge so it cannot dilute the ink backing. */
+        background-color: color-mix(in srgb, var(--os-float-tint) 84%, transparent);
+        background-image: none;
+        backdrop-filter: blur(24px) saturate(145%);
+      }
+    }
+    :is(.os-top .os-brand, .os-launcher h1, .os-launcher h2, .os-launcher h3, .os-title h2) { font-family: var(--sans); }
+    .os-top .os-brand { padding-inline: 4px 12px; }
+    .os-top .os-brand img {
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px var(--os-float-edge), 0 0 14px color-mix(in srgb, var(--os-theme-accent, var(--os-float-focus)) 65%, transparent);
+    }
+    .os-header-search svg { z-index: 1; }
+    .os-header-search svg, .os-header-search input::placeholder, .os-preview, .os-task-state { color: var(--os-float-muted); }
+    .os-preview::before { content: ""; inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--os-float-focus); }
+    .os-launcher :is(button, select) { --os-float-radius: 14px; }
+    .os-launch-icon { display: inline-block; width: 16px; height: 16px; margin-inline-end: 8px; vertical-align: -.2em; fill: currentColor; }
+    :is(.os-top .os-chrome-action:not([hidden]), .os-launcher button, .os-pins button, .os-taskbar button, .os-title button, .os-window .os-resize):hover:not(:disabled) {
+      color: var(--os-float-text);
+      background-color: color-mix(in srgb, var(--os-float-tint) 90%, var(--os-float-focus));
+    }
+    .os-launcher :is(:disabled, [aria-disabled="true"]) { opacity: 1; color: var(--os-float-muted); }
+    :is(.os-launcher .os-launch-entry, .os-taskbar button)[aria-current="true"] {
+      --os-float-radius: var(--r-pill);
+      border-color: var(--os-float-edge);
+      background-color: color-mix(in srgb, var(--os-float-tint) 94%, var(--os-float-focus));
+      box-shadow: inset 0 0 0 1px var(--os-float-focus), 0 0 16px color-mix(in srgb, var(--os-theme-accent, var(--os-float-focus)) 45%, transparent);
+    }
+    .os-launch-entry[aria-current="true"] .os-launch-icon { color: var(--os-float-focus); }
+    /* Text without a control (labels, status, drag handle title) gets a small
+       opaque plate, never a tint that spills across the whole bar or rail. */
+    .os-pins::before, :is(.theme-sample-heading, .theme-sample .os-top > strong, .os-launcher :is(h1, h2, h3, [role="status"]):not(:empty),
+        .os-taskbar p, .os-shortcut-status:not(:empty), .os-title h2 > span) {
+      background: var(--os-float-tint);
+      border-radius: var(--r-pill);
+      padding-inline: var(--sp-2);
+      color: var(--os-float-text);
+    }
+    .os-launcher :is(h1, h2, h3, [role="status"]), .os-shortcut-status, .theme-sample-heading { width: fit-content; max-width: 100%; }
+    .os-launcher .os-spaces { background: var(--os-float-tint); border-color: var(--os-float-edge); border-radius: var(--os-theme-radius, var(--r-lg)); }
+    .os-launcher .os-spaces :is(summary, label, p) { color: var(--os-float-text); }
+    [data-os-look] .os-window:not(#os-appearance-dialog *) {
+      background: transparent;
+      border-color: var(--os-float-edge);
+    }
+    .os-window.is-active:not(#os-appearance-dialog *) {
+      border-color: var(--os-float-focus);
+      box-shadow: 0 0 0 1px var(--os-float-ground), 0 0 22px color-mix(in srgb, var(--os-theme-accent, var(--os-float-focus)) 42%, transparent), var(--os-theme-elevation, none);
+    }
+    .os-window .os-pane:not([data-os-look]) {
+      background-color: var(--os-theme-panel, var(--s-surface));
+      background-image: linear-gradient(155deg, color-mix(in srgb, var(--os-glass-neutral) 14%, transparent), transparent 75%);
+    }
+    .os-window .os-pane[data-os-built-in] { background: var(--s-surface); }
+    .os-title { border-color: transparent; }
+    .os-title button, .os-window .os-resize { --os-float-radius: 50%; }
+    .os-title .os-close:hover { background-color: var(--os-float-close); }
+    .os-title button .os-control-icon { display: block; }
+    .os-title button .os-control-glyph { display: none; }
+    .os-window.is-max .os-max .os-max-shape, .os-window:not(.is-max) .os-max .os-restore-shape { display: none; }
+    :is(.os-top :is(a,button,input), .os-launcher :is(button,select,summary,input), .os-dock button, .os-title, .os-title button, .os-window .os-resize):focus-visible {
+      outline-color: var(--os-float-focus);
+      outline-offset: -4px;
+    }
+    .os-title:focus-visible { box-shadow: inset 0 0 0 6px var(--os-float-ground); }
+    @media (max-width: 700px) {
+      .os-title h2 { white-space: normal; overflow-wrap: anywhere; }
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     [data-os-look] .os-blank:not(#os-appearance-dialog *) .os-kicker::before, #os-appearance-candidate[data-os-look] .os-kicker::before { transition: none; transform: none; }
   }

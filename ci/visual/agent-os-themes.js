@@ -223,6 +223,8 @@ async function actualDesktop(browser, base, glassDigest, orchard, reports) {
         const cdp = await page.createCDPSession();
         await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
         assert.equal(await page.$eval("body", node => getComputedStyle(node).getPropertyValue("--os-theme-wallpaper")), "");
+        assert.equal(await page.$eval(".os-wallpaper", node => getComputedStyle(node).backgroundImage), "none");
+        assert.equal(await page.$eval(".os-title .os-close .os-control-icon", node => getComputedStyle(node).display), "none");
         await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
         assert.equal(await page.$eval(".os-kicker", node => getComputedStyle(node, "::before").transitionDuration), "0s");
         const denied = await request("/api/projects/theme-meridian", { method: "DELETE", data: {} });
@@ -241,6 +243,52 @@ async function actualDesktop(browser, base, glassDigest, orchard, reports) {
         assert.equal(await page.$eval(draft, node => node.value), "Unsaved fixture note survives appearance reset");
         assert.deepEqual(errors, []);
     } finally { await context.close(); }
+}
+
+async function paintedChromeContrast(page, mode) {
+    // Black and white survive saturation unchanged and bound the RGB of what
+    // the blur can sample. Check actual Chrome pixels, not just computed styles.
+    const readings = [];
+    for (const tone of [0, 255]) {
+        await page.$eval(".os-wallpaper", async (node, tone) => {
+            node.style.background = `rgb(${tone}, ${tone}, ${tone})`;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }, tone);
+        const shot = await page.screenshot({ encoding: "base64" });
+        const pixels = await page.evaluate(async screenshot => {
+            const bytes = Uint8Array.from(atob(screenshot), c => c.charCodeAt(0));
+            const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            const pixel = (x, y) => {
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.drawImage(image, Math.round(x), Math.round(y), 1, 1, 0, 0, 1, 1);
+                return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+            };
+            const lum = color => color.map(x => x / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)
+                .reduce((sum, x, i) => sum + x * [.2126, .7152, .0722][i], 0);
+            const cases = [["#os-search", 9, "::placeholder"], [".os-launch-entry", 12],
+                [".os-title .os-close", 8], [".os-taskbar button", 6, ".os-task-state"]];
+            const controls = cases.map(([selector, inset, content]) => {
+                const node = document.querySelector(selector);
+                const rect = node.getBoundingClientRect();
+                const ink = content?.startsWith(".") ? getComputedStyle(node.querySelector(content)) : getComputedStyle(node, content);
+                const rgb = pixel(rect.right - inset, (rect.top + rect.bottom) / 2);
+                const pair = [lum(rgb), lum(ink.color.match(/\d+/g).slice(0, 3).map(Number))].sort((a, b) => b - a);
+                return { selector, rgb, ratio: (pair[0] + .05) / (pair[1] + .05) };
+            });
+            const perimeter = [pixel(1, 1), pixel(innerWidth - 2, innerHeight - 2)];
+            image.close();
+            return { controls, perimeter };
+        }, shot);
+        assert.deepEqual(pixels.perimeter, [[tone, tone, tone], [tone, tone, tone]], `${mode} perimeter`);
+        assert.ok(pixels.controls.every(({ ratio }) => ratio >= 4.5), JSON.stringify({ mode, tone, ...pixels }));
+        readings.push(pixels.controls);
+    }
+    assert.notDeepEqual(readings[0][0].rgb, readings[1][0].rgb, "search has to transmit the backdrop");
+    console.log(`${mode} floating-control min contrast: ${Math.min(...readings.flat().map(({ ratio }) => ratio)).toFixed(2)}:1`);
+    await page.$eval(".os-wallpaper", node => node.style.removeProperty("background"));
 }
 
 async function projectChrome(browser, base, bundle, reports) {
@@ -284,11 +332,28 @@ async function projectChrome(browser, base, bundle, reports) {
             await page.waitForSelector(`${project}[aria-current="true"]`);
             await page.waitForSelector("#os-cards button");
             await ready(page);
-            const treatment = await page.$eval(".os-launcher", node => {
-                const css = getComputedStyle(node);
-                return { filter: css.backdropFilter, radius: css.borderRadius, translucent: /\/ 0\.48/.test(css.backgroundColor) };
+            const treatment = await page.evaluate(() => {
+                const style = selector => getComputedStyle(document.querySelector(selector));
+                const wallpaper = document.querySelector('.os-wallpaper').getBoundingClientRect();
+                const chrome = [".os-top", ".os-launcher", ".os-workspace", ".os-windows", ".os-dock", ".os-taskbar"];
+                const controls = ["#os-search", ".os-top .os-brand", ".os-launch-entry", ".os-title .os-min", ".os-title .os-close", ".os-taskbar button"];
+                return {
+                    wallpaper: [wallpaper.x, wallpaper.y, wallpaper.width, wallpaper.height], source: style(".os-wallpaper").backgroundImage,
+                    cover: style(".os-wallpaper").backgroundSize, chrome: chrome.map(selector => [style(selector).backgroundColor, style(selector).backgroundImage]),
+                    controls: controls.map(selector => [style(selector).backdropFilter, style(selector).borderRadius]),
+                    size: controls.slice(-3).map(selector => document.querySelector(selector).getBoundingClientRect().height),
+                    icon: style(".os-title .os-close .os-control-icon").display
+                };
             });
-            assert.deepEqual(treatment, { filter: "blur(24px) saturate(1.45)", radius: "22px", translucent: true });
+            assert.deepEqual(treatment.wallpaper, [0, 0, width, height]);
+            assert.ok(treatment.source.includes(`/sky-${mode}.png`), treatment.source);
+            assert.equal(treatment.cover, "cover");
+            assert.deepEqual(treatment.chrome, Array(6).fill(["rgba(0, 0, 0, 0)", "none"]));
+            assert.ok(treatment.controls.every(([blur]) => blur === "blur(24px) saturate(1.45)"), JSON.stringify(treatment));
+            assert.deepEqual(treatment.controls.map(([, radius]) => radius), ["999px", "999px", "14px", "50%", "50%", "999px"]);
+            assert.ok(treatment.size.every(height => height >= 44));
+            assert.equal(treatment.icon, "block");
+            if (width === 1420) await paintedChromeContrast(page, mode);
             const label = `glass-project-${width}-${mode}`;
             reports.push(await axe(page, label));
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, label);
@@ -304,7 +369,24 @@ async function projectChrome(browser, base, bundle, reports) {
                 await page.screenshot({ path: path.join(out, `${label}.png`), captureBeyondViewport: false });
                 await page.setViewport(size);
             }
-            await page.click('[aria-label="Close Project Aurora"]');
+            const window = ".os-window:has(.os-close[aria-label=\"Close Project Aurora\"])";
+            const task = '.os-taskbar [data-window-title="Project Aurora"]';
+            if (width === 1420) {
+                await page.click(`${window} .os-max`);
+                await page.waitForSelector(`${window}.is-max [aria-label="Restore Project Aurora"]`);
+                assert.equal(await page.$eval(`${window} .os-restore-shape`, node => getComputedStyle(node).display), "inline");
+                await page.click(`${window} .os-max`);
+                await page.waitForSelector(`${window}:not(.is-max) [aria-label="Maximize Project Aurora"]`);
+            }
+            await page.click(`${window} .os-min`);
+            await page.waitForSelector(`${window}[hidden]`);
+            await page.click(task);
+            await page.waitForSelector(`${window}.is-active:not([hidden])`);
+            await page.click(task);
+            await page.waitForSelector(`${window}[hidden]`);
+            await page.click(task);
+            await page.waitForSelector(`${window}.is-active:not([hidden])`);
+            await page.click(`${window} .os-close`);
             await page.waitForFunction(() => !document.querySelector(".os-launcher [aria-current=true]"));
             await page.click("#os-theme");
             assert.notEqual(await page.evaluate(() => globalThis.StructuredAiTheme.get()), mode);
@@ -319,10 +401,16 @@ async function mobile(browser, base, bundle, reports) {
         await login(page, base, "light", { width: 360, height: 820, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
         await choose(page, "#os-appearance-open", bundle);
         reports.push(await axe(page, "mobile-light"));
+        await page.waitForSelector("#os-projects .os-project-open");
+        await page.click("#os-projects .os-project-open");
+        await page.waitForSelector(".os-window.is-active .os-project-workspace");
         await page.evaluate(scaleText, 2);
         const zoom = await page.evaluate(layoutFindings);
         assert.deepEqual(zoom, { ...zoom, hOverflow: false, offRight: [], clipped: [] });
+        await page.$eval(".os-title", node => node.scrollIntoView({ block: "start" }));
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
         await capture(page, "agent-os-glass-mobile-200pct");
+        await page.click(".os-title .os-close");
         await page.reload({ waitUntil: "load" });
         await page.waitForSelector("body[data-os-look]");
         await page.click("#os-appearance-open");

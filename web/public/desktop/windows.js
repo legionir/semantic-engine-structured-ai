@@ -344,6 +344,24 @@ function pointerAction(handle, row, resize) {
     });
 }
 
+// The original glyph remains the built-in/forced-color presentation. The
+// Glass treatment draws the same shell actions using local line icons.
+function titleControl(label, glyph, action, kind, shapes) {
+    const button = control(label, null, action, kind);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "os-control-icon");
+    svg.setAttribute("aria-hidden", "true");
+    for (const [name, d] of shapes) {
+        const path = document.createElementNS(svg.namespaceURI, "path");
+        path.setAttribute("class", name);
+        path.setAttribute("d", d);
+        svg.append(path);
+    }
+    button.append(element("span", "os-control-glyph", glyph), svg);
+    return button;
+}
+
 export function openWindow(app, trigger, restored) {
     if (rows.has(app.id)) {
         activate(rows.get(app.id), true);
@@ -351,7 +369,8 @@ export function openWindow(app, trigger, restored) {
     }
     const node = element("article", "os-window");
     const title = element("div", "os-title");
-    const heading = element("h2", "", app.title);
+    const heading = element("h2");
+    heading.append(element("span", "", app.title));
     heading.id = `os-window-${++serial}`;
     node.id = `${heading.id}-panel`;
     node.setAttribute("aria-labelledby", heading.id);
@@ -361,21 +380,22 @@ export function openWindow(app, trigger, restored) {
     const offset = 22 + (rows.size % 8) * 32;
     const row = { id: app.id, title: app.title, node, trigger, space: restored?.space || selected, minimized: restored?.minimized || false,
         bounds: restored?.bounds || { x: offset, y: offset, w: 470, h: app.preferredHeight ?? 260 }, task: null, pin: null };
-    const closeButton = control(`Close ${app.title}`, "×", () => close(row));
+    const closeButton = titleControl(`Close ${app.title}`, "×", () => close(row), "os-close", [["os-close-shape", "m7 7 10 10M17 7 7 17"]]);
     const changeMaxLabel = maximized => {
         maxButton.title = `${maximized ? "Restore" : "Maximize"} ${app.title}`;
         maxButton.setAttribute("aria-label", maxButton.title);
     };
-    const maxButton = control(`Maximize ${app.title}`, "□", () => {
+    const maxButton = titleControl(`Maximize ${app.title}`, "□", () => {
         const maximized = node.classList.toggle("is-max");
         changeMaxLabel(maximized);
         activate(row);
-    }, "os-max");
+    }, "os-max", [["os-max-shape", "M9 6h6a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Z"],
+        ["os-restore-shape", "M9 6a2 2 0 0 1 2-2h6a3 3 0 0 1 3 3v6a2 2 0 0 1-2 2M7 9h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Z"]]);
     if (restored?.maximized) {
         node.classList.add("is-max");
         changeMaxLabel(true);
     }
-    title.append(heading, control(`Minimize ${app.title}`, "−", () => minimize(row)), maxButton, closeButton);
+    title.append(heading, titleControl(`Minimize ${app.title}`, "−", () => minimize(row), "os-min", [["os-min-shape", "M6 12h12"]]), maxButton, closeButton);
     const pane = element("div", "os-pane");
     row.controller = app.render(pane);
     row.pin = element("button", "os-pin-control");

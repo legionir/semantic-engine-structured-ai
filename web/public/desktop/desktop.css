@@ -70,6 +70,8 @@ button.os-chrome-action { cursor: pointer; }
 .os-title { display: flex; align-items: center; gap: 4px; padding: 4px var(--sp-2); border-bottom: 1px solid var(--s-line); cursor: grab; touch-action: none; }
 .os-title h2 { font-size: var(--fs-md); flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .os-title button { min-width: 44px; font-size: 16px; }
+.os-title .os-control-icon { display: none; width: 18px; height: 18px; margin-inline: auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.os-title h2 > span { display: inline; box-decoration-break: clone; }
 .os-pane { overflow: auto; padding: var(--sp-4) var(--sp-5) var(--sp-6); }
 .os-pane p { max-width: 46ch; color: var(--s-text-muted); overflow-wrap: anywhere; white-space: pre-line; }
 .os-window .os-resize { position: absolute; bottom: 0; right: 0; min-width: 44px; cursor: nwse-resize; touch-action: none; }
