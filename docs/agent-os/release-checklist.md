@@ -39,3 +39,17 @@ Use only the separately approved disposable **full Linux VM**. These instruction
 4. Reboot the Linux guest only, using its normal operator controls. Do not reboot the Windows host. As the same fixture account after login, run the evidence command with `rebooted`. A pass requires a distinct guest boot, a new enabled service invocation, the second task completed exactly once, and the first attempt unchanged. Save the JSON apart from host logs. If a step fails, record the actual phase and failure and do not treat a restart or queued task as proof of reboot. At the end check the staged and installed unit copies match before disabling and removing the fixture unit in the guest. Do not change an unrelated unit or remove project data.
 
 This checks the actual systemd Worker unit and durable preview queue. It does not prove Core or database service health, forced crash/retry, executable App containment, Windows service management, production recovery or a supported release. The existing portable Worker process fixture and systemd syntax check do not substitute for this target run.
+
+## Explicit foreground CLI preview (OPS-703, target run pending)
+
+The private `bin/agent-os.js` candidate is not linked into npm's global bin map. The `agent` command and package metadata are unchanged. On an approved isolated development target use the exact reviewed source and call it explicitly through Node:
+
+```sh
+node bin/agent-os.js version
+node bin/agent-os.js doctor --config ABSOLUTE_PRIVATE_ENV_FILE --port 7777
+node bin/agent-os.js start --config ABSOLUTE_PRIVATE_ENV_FILE --port 7777
+```
+
+The configuration is local and explicitly selected from a trusted directory. The POSIX preflight checks regular-file ownership and private mode; the Windows check does not attest the ACL. The preview `doctor` reports only command/file preflight and the loopback bind, not provider, database or service health. `start` uses the existing foreground Core and explicit config, without importing ambient Agent service settings. No host bind option, daemonization, PID file, global shim, `stop`, or `status` is provided. A separate approved service-manager workflow is required for managed controls.
+
+On an approved Linux fixture host run `bash ci/test-network.sh node ci/agent-os-foreground-cli-smoke.js FULL_SOURCE_SHA`. On a native Windows guest, disconnect external networking first and then run `node ci/agent-os-foreground-cli-smoke.js FULL_SOURCE_SHA`. The test creates one private synthetic configuration, rejects an ambient token by exercising the configured auth, boots the foreground Core on loopback twice, and checks one saved Notes record. Windows forced fixture cleanup is not proof of Windows console shutdown or SCM behavior. Package naming/ownership, dependency setup, service control and registry publication are separate decisions.

@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const { allowed } = require("./agent-os-pack-candidate");
 
 const required = Object.freeze([
-    "package.json", "bin/agent.js", "bin/agent-os-catalog.js", "bin/agent-os-owner-backup.js", "bin/agent-os-project-backup.js", "agent/os/ManifestWorker.js",
+    "package.json", "bin/agent.js", "bin/agent-os.js", "bin/agent-os-catalog.js", "bin/agent-os-owner-backup.js", "bin/agent-os-project-backup.js", "agent/os/ManifestWorker.js",
     "web/public/desktop.html", "web/public/desktop/main.js", "docs/agent-os/example-card.json"
 ]);
 const development = Object.freeze(["test", "ci", ".github"]);
