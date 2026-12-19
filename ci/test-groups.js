@@ -49,6 +49,7 @@ const GROUPS = [
             "test/agent-os/creator-installed-backup.test.js",
             "test/agent-os/global-prefix-lock.test.js",
             "test/agent-os/windows-prefix-contract.test.js",
+            "test/agent-os/systemd-worker-evidence.test.js",
             "test/agent-os/project-settings-backup.test.js",
             "test/agent-os/owner-state-backup.test.js",
             "test/agent-os/recorded-git-changes.test.js",
@@ -482,7 +483,6 @@ function entries(name = null) {
 
     return groups.flatMap(group => group.files.map(file => ({ file, args: [], group: group.name })));
 }
-
 
 /* the package.json scripts these groups imply */
 function scripts() {
