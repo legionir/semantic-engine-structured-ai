@@ -77,3 +77,84 @@ test("caller fields cannot supply authority and the decision does not echo a req
     const inspected = JSON.stringify(decideAppOwnedRead(request, context));
     for (const value of [request.item, revision.projectId, revision.catalogId, rootBinding.rootId, "launch-alpha"]) assert.ok(!inspected.includes(value));
 });
+
+const { createAppReadBroker } = require(path.join(repo, "agent/os/AppReadBroker"));
+function deferred() {
+    let resolve;
+    const promise = new Promise(done => { resolve = done; });
+    return { promise, resolve };
+}
+
+function brokerFixture(onRead, onAudit) {
+    const launch = Symbol("test-only verified transport");
+    const controller = new AbortController();
+    const resolved = { facts: facts(), signal: controller.signal, reader: Symbol("test-only held root") };
+    const events = [];
+    let reads = 0;
+    const broker = createAppReadBroker({ current: context => context === launch ? resolved : undefined,
+        readOwn: (reader, item, signal) => {
+            reads++;
+            assert.equal(reader, resolved.reader);
+            assert.equal(item, request.item);
+            assert.equal(signal, controller.signal);
+            return onRead ? onRead() : { outcome: "read", bytes: Buffer.from("synthetic own data") };
+        }, audit: event => { events.push(event); return onAudit ? onAudit(event) : true; } });
+    return { read: (input = request, context = launch) => broker.read(input, context), resolved, controller, events, reads: () => reads };
+}
+
+test("broker reads only the issued context after an audit, distinguishes authorized absence and records a pending decision", async () => {
+    const fixture = brokerFixture();
+    assert.deepEqual(await fixture.read(request, { principal: facts().principal }), { outcome: "denied" });
+    assert.equal(fixture.reads(), 0);
+    fixture.resolved.facts.storedDecision.state = "pending";
+    assert.deepEqual(await fixture.read(), { outcome: "approval-required" });
+    assert.equal(fixture.reads(), 0);
+    fixture.resolved.facts.storedDecision.state = "allow";
+    assert.deepEqual(await fixture.read(), { outcome: "read", bytes: Buffer.from("synthetic own data") });
+    assert.equal(fixture.reads(), 1);
+    assert.deepEqual(fixture.events.map(row => [row.phase, row.outcome]), [["admission", "denied"], ["admission", "approval-required"],
+        ["admission", "allow"], ["release-check", "read"]]);
+    for (const value of [request.item, revision.projectId, revision.catalogId, "synthetic own data"]) assert.ok(!JSON.stringify(fixture.events).includes(value));
+    const missing = brokerFixture(() => ({ outcome: "missing" }));
+    assert.deepEqual(await missing.read(), { outcome: "missing" });
+    const oversized = brokerFixture(() => ({ outcome: "read", bytes: Buffer.alloc(64 * 1024 + 1) }));
+    assert.deepEqual(await oversized.read(), { outcome: "denied" });
+});
+
+test("broker withholds bytes or absence when either required audit write fails", async () => {
+    const noAdmission = brokerFixture(null, () => false);
+    assert.deepEqual(await noAdmission.read(), { outcome: "denied" });
+    assert.equal(noAdmission.reads(), 0);
+    const noRelease = brokerFixture(() => ({ outcome: "missing" }), event => event.phase === "admission");
+    assert.deepEqual(await noRelease.read(), { outcome: "denied" });
+    assert.equal(noRelease.reads(), 1);
+});
+
+test("revocation during an in-flight read or root replacement during final audit withholds prepared bytes", async () => {
+    const reading = deferred(), answer = deferred();
+    const fixture = brokerFixture(() => { reading.resolve(); return answer.promise; });
+    const inflight = fixture.read();
+    await reading.promise;
+    fixture.controller.abort();
+    answer.resolve({ outcome: "read", bytes: Buffer.from("must stay private") });
+    assert.deepEqual(await inflight, { outcome: "denied" });
+    assert.deepEqual(await fixture.read(), { outcome: "denied" });
+
+    const audited = deferred(), confirmed = deferred();
+    const rotating = brokerFixture(null, event => {
+        if (event.phase !== "release-check") return true;
+        audited.resolve();
+        return confirmed.promise;
+    });
+    const stale = rotating.read();
+    await audited.promise;
+    // In-place renewal by the trusted test adapter cannot mutate the
+    // old pending snapshot into a new launch or root handle.
+    rotating.resolved.reader = Symbol("different held root");
+    rotating.resolved.facts.principal.rootGeneration = "root-generation-2";
+    rotating.resolved.facts.root.rootGeneration = "root-generation-2";
+    rotating.resolved.facts.storedDecision.rootGeneration = "root-generation-2";
+    confirmed.resolve(true);
+    assert.deepEqual(await stale, { outcome: "denied" });
+    assert.deepEqual(rotating.events.map(row => row.outcome), ["allow", "read", "withheld"]);
+});

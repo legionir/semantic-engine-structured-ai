@@ -19,3 +19,9 @@ bash ci/test-network.sh node ci/agent-os-app-root-fence.js FULL_SOURCE_SHA
 ```
 
 The pass is limited to the reported kernel and architecture. The helper is not proof that the passed root belongs to an installed App, cannot stop a host writer, and cannot enforce revocation or protect Core from untrusted package code. Activation still requires least-privilege launch and mount custody, an authenticated launch issuer, read-result/revocation ordering, fail-closed audit and the separate process/resource containment suite. No equivalent Windows reader is implied.
+
+## Unmounted broker release fence
+
+`AppReadBroker` composes the policy with three trusted adapters: current transport context, read through an opaque reader handle, and durable audit. None is supplied by an App. An unrecognized context, invalid request, missing audit or pending approval does not start a read. The broker captures the exact launch/lifecycle/root facts, reader token and cancellation signal; it rechecks them after admission audit, after the bounded read and after release audit. Revocation or replacement during any wait withholds both bytes and any existence result. Denial and approval use fixed audit codes; audit does not copy credentials, path labels, content or private IDs. A `release-check` is preparation evidence, not proof the App received bytes.
+
+The synthetic tests hold the actual async points open to verify revocation, root rotation and unavailable audit. They do not create an issuer, choose an OS launcher, manage the launched child's deadline, write a durable audit store, or deliver a reply. The real issuer must invalidate the old signal and synchronize lifecycle, grant, descriptor and transport changes with **last-mile delivery**, not publish later from an unrelated promise or cached approval. Nothing calls this broker in the shipped application.
