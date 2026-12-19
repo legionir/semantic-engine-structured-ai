@@ -1,0 +1,7 @@
+Agent OS Glass reference assets
+
+The sky-dark, sky-light and crystal images are original raster illustrations
+created for this package, based on the color and visual direction of the
+supplied Agent OS concept. They contain no copied UI, typography or image
+pixels from the concept export. The illustrations are available under CC0 1.0
+Universal (SPDX: CC0-1.0). No external resources are needed at runtime.

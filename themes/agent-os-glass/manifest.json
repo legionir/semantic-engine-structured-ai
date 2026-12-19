@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "kind": "desktop-theme",
+  "id": "agent-os.glass",
+  "version": "1.0.0",
+  "name": "Agent OS Glass",
+  "author": "Agent OS",
+  "license": "MIT AND CC0-1.0",
+  "themeContract": {
+    "min": 1,
+    "max": 1
+  },
+  "modes": [
+    "light",
+    "dark"
+  ],
+  "assets": [
+    {
+      "id": "crystal",
+      "path": "assets/crystal.png",
+      "mediaType": "image/png",
+      "bytes": 3467,
+      "sha256": "19f8d57f6914d6fb1f0827a86edfb5c2abba9d19a792f8fad97544e38b3614e5"
+    },
+    {
+      "id": "sky-dark",
+      "path": "assets/sky-dark.png",
+      "mediaType": "image/png",
+      "bytes": 554159,
+      "sha256": "d7180a2929e6094db742b0a5c90691cd1ca087960e7992da19da778845b8b8cd"
+    },
+    {
+      "id": "sky-light",
+      "path": "assets/sky-light.png",
+      "mediaType": "image/png",
+      "bytes": 510958,
+      "sha256": "caf9abadb87286bf0213a66fb2af475871d11956ed3f74d530afdc93a20bdc27"
+    }
+  ]
+}
