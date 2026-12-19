@@ -24,6 +24,7 @@ const MODULES = {
     AgentOsCatalog: "./os/CatalogView",
     AgentOsCoreResources: "./os/CoreResources",
     AgentOsNotes: "./os/Notes",
+    AgentOsAppearance: "./os/theme/Appearance",
     AgentOsOwnerDesktop: "./os/OwnerDesktop",
     AgentOsValidation: "./os/ValidationView",
     AgentOsProjectValidation: "./os/ProjectValidationAdmission",

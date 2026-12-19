@@ -81,19 +81,26 @@ function previewFiles(directory) {
     for (const mode of ["light", "dark"]) files.set(`${mode}.html`, Buffer.from(render(artifact, mode)));
     for (const file of standard) files.set(file, fs.readFileSync(path.join(publicDir, file)));
     const fontCss = files.get("styles/fonts.css").toString();
-    for (const match of fontCss.matchAll(/url\(["']?\/([a-z0-9/_.-]+\.woff2)["']?\)/gi)) files.set(match[1], fs.readFileSync(path.join(publicDir, match[1])));
+    for (const match of fontCss.matchAll(/url\(["']?(?:\.\.\/|\/)([a-z0-9/_.-]+\.woff2)["']?\)/gi)) files.set(match[1], fs.readFileSync(path.join(publicDir, match[1])));
     files.set("sample.css", Buffer.from(sampleCss));
     files.set("theme/theme.css", artifact.css);
     for (const entry of artifact.assets) files.set(`theme/${entry.id}.${entry.mediaType === "image/png" ? "png" : "woff2"}`, entry.bytes);
     return files;
 }
 
-function writeTree(output, files) {
+function writeTree(output, files, { durable = false } = {}) {
     fs.mkdirSync(output, { mode: 0o700 });
+    const parents = new Set([output]);
     for (const [name, bytes] of files) {
         const file = path.join(output, name);
         fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-        fs.writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
+        parents.add(path.dirname(file));
+        if (durable) AtomicFile.writeFile(file, bytes, { mode: 0o600, syncDir: true });
+        else fs.writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
+    }
+    if (durable && process.platform !== "win32") for (const dir of parents) {
+        const fd = fs.openSync(dir, "r");
+        try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     }
 }
 

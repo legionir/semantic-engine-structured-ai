@@ -2,10 +2,13 @@
 "use strict";
 
 const { build, check, inspected, previewFiles, writeTree, servePreview } = require("../agent/os/theme/Maker");
-const usage = "Usage: node bin/agent-os-theme.js build|check|preview PACKAGE, or pack|render PACKAGE NEW_DIRECTORY";
+const { admit, disposition } = require("../agent/os/theme/Store");
+const usage = "Usage: node bin/agent-os-theme.js build|check|preview PACKAGE, pack|render PACKAGE NEW_DIRECTORY, admit PACKAGE REVIEWED_DIGEST REVIEW_ID, or delist|withdraw DIGEST";
 
 function main(args) {
-    const [command, directory, output] = args;
+    const [command, directory, output, review] = args;
+    if (command === "admit" && args.length === 4) return admit(directory, output, review);
+    if (["delist", "withdraw"].includes(command) && args.length === 2) return disposition(directory, command === "delist" ? "delisted" : "withdrawn");
     if (!directory || args.length !== (["pack", "render"].includes(command) ? 3 : 2)) throw new Error(usage);
     if (command === "build") { build(directory); return check(directory); }
     if (command === "check") return check(directory);

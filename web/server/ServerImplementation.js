@@ -476,6 +476,8 @@ function createServer(runtime, options = {}) {
                 authenticated,
                 claims,
                 passwordSessionAuthenticated,
+                sessionId,
+                passwordSessionIsCurrent: () => passwordSessionAuthenticated && browserSessions.get(sessionId)?.authority.password === true,
                 pathname,
                 refuse,
                 req,

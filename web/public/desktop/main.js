@@ -1,5 +1,6 @@
 import { apiFetch } from "../app/auth-transport.js";
 import { openWindow, restoreWindows, ownerSnapshot, applyOwnerSnapshot, addShortcut } from "./windows.js";
+import { installAppearance } from "./appearance.js";
 import { installOwnerDesktop } from "./owner-desktop.js";
 import { OS } from "./sdk.js";
 import { projectPane, projectActivityPane } from "./project.js";
@@ -12,6 +13,7 @@ import { fileManagerApp, fileManagerPane } from "./file-manager.js";
 import { packageFilesApp, packageFilesPane } from "./package-files.js";
 
 const byId = id => document.getElementById(id);
+const appearance = installAppearance();
 const status = byId("os-status");
 const shortcutStatus = byId("os-shortcut-status");
 const pendingProjectPins = new Set();
@@ -126,7 +128,11 @@ function contents(app, pane) {
     if (app.id === "built-in:widgets") return widgetsPane(pane);
     if (app.id === "built-in:notes") return notesPane(pane);
     if (app.activityProjectId) return projectActivityPane(pane, app.activityProjectId);
-    if (app.projectId) return projectPane(pane, app, button => pinActivity(app, button));
+    if (app.projectId) {
+        const controller = projectPane(pane, app, button => pinActivity(app, button));
+        appearance.project(pane, app);
+        return controller;
+    }
     const description = document.createElement("p");
     description.textContent = app.description;
     pane.append(description);

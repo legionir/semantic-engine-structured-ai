@@ -14,14 +14,20 @@
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/styles/terminal.css">
 <link rel="stylesheet" href="/desktop/desktop.css">
+<link rel="stylesheet" href="/desktop/appearance.css">
 </head>
 <body class="os-desktop">
 <header class="os-top">
   <a href="/" aria-label="Agent OS: back to Home"><img src="/assets/brand/dark-logo.webp" alt="" width="34" height="34"><span>Agent OS</span></a>
   <span class="os-preview">Desktop preview</span>
   <button id="os-theme" type="button" title="Change the browser theme">Theme</button>
+  <div id="os-appearance-toolbar">
+    <button id="os-appearance-open" type="button" hidden>Appearance</button>
+    <button id="os-appearance-reset" type="button" hidden>Use built-in appearance</button>
+  </div>
   <a class="os-console-link" href="/console">Open console</a>
 </header>
+<p id="os-appearance-notice" role="status"></p>
 <main id="homeMain" class="os-main">
   <aside class="os-launcher" aria-labelledby="os-launcher-title">
     <h1 id="os-launcher-title">Launcher</h1>
@@ -79,6 +85,37 @@
     </div>
   </section>
 </main>
+<dialog id="os-appearance-dialog" aria-labelledby="os-appearance-title">
+  <h2 id="os-appearance-title">Desktop appearance</h2>
+  <p>Only reviewed local themes can be used. New versions are never applied automatically.</p>
+  <label for="os-appearance-choices">Reviewed revision</label>
+  <select id="os-appearance-choices"></select>
+  <details>
+    <summary>Personalize this revision</summary>
+    <label for="os-appearance-override-mode">Edit mode</label>
+    <select id="os-appearance-override-mode"><option value="dark">Dark</option><option value="light">Light</option></select>
+    <label for="os-appearance-accent">Decorative accent (hex, e.g. #6579ff)</label><input id="os-appearance-accent" maxlength="7">
+    <label for="os-appearance-wallpaper">Wallpaper asset ID from this package</label><input id="os-appearance-wallpaper" maxlength="40">
+    <label for="os-appearance-density">Decorative spacing (0 to 6 px)</label><input id="os-appearance-density" type="number" min="0" max="6">
+  </details>
+  <div class="os-appearance-actions">
+    <button id="os-appearance-stage" type="button">Preview revision</button>
+    <button id="os-appearance-rollback" type="button">Preview previous revision</button>
+    <button id="os-appearance-inherit" type="button" hidden>Inherit Desktop appearance</button>
+    <button id="os-appearance-builtin" type="button">Use built-in in this scope</button>
+  </div>
+  <p id="os-appearance-status" role="status"></p>
+  <section id="os-appearance-preview" aria-labelledby="os-appearance-sample-title" hidden>
+    <h3 id="os-appearance-sample-title">Sample appearance</h3>
+    <div id="os-appearance-candidate" class="os-workspace">
+      <div class="os-windows"><div class="os-blank"><span class="os-kicker">SAMPLE</span><h2>Project Aurora</h2><p>Preview uses synthetic data.</p></div></div>
+    </div>
+  </section>
+  <div class="os-appearance-actions">
+    <button id="os-appearance-confirm" type="button" hidden>Use this theme</button>
+    <button id="os-appearance-close" type="button" data-os-appearance-close>Close</button>
+  </div>
+</dialog>
 <section id="consoleLogin" class="console-login" hidden>
   <form id="consoleLoginForm" class="console-login-card">
     <h1>Sign in to Agent OS</h1>

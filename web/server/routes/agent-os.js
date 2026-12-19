@@ -4,6 +4,7 @@ const path = require("path");
 const core = require("../../../agent");
 const { sendJson } = require("../Response");
 const { readBytes } = require("../RequestBody");
+const themeRoutes = require("./agent-os-appearance");
 const systemSettingKeys = ["MAX_ITERATIONS", "MAX_RUN_MS", "RUN_HISTORY_LIMIT"];
 const maxNotesRequest = 100 * 1024;
 
@@ -98,6 +99,7 @@ function systemSnapshot(settings) {
 }
 
 module.exports = async function agentOsRoutes(ctx, request) {
+    if (await themeRoutes(ctx, request)) return true;
     const { pathname, req, res, claims, url } = request;
     const isOwner = pathname === "/api/agent-os/v1/owner-desktop" && ["GET", "PUT"].includes(req.method);
     const isNotes = pathname === "/api/agent-os/v1/notes" && ["GET", "PUT"].includes(req.method);

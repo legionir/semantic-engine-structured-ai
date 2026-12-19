@@ -50,6 +50,6 @@ function assertRule(rule) {
 function invalid(message) { return Object.assign(new Error(message), { code: "OS_THEME_INVALID" }); }
 
 module.exports = {
-    modes, manifest, tokens, overrides, roles, personalRoles, digestPattern, invalid,
+    modes, manifest, tokens, overrides, roles, digestPattern, invalid,
     checkManifest: assertRule(manifest), checkTokens: assertRule(tokens), checkOverrides: assertRule(overrides)
 };

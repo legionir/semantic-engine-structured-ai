@@ -31,7 +31,7 @@ function normalized(overrides) {
         .map(key => [key, overrides[mode][key]?.startsWith?.("#") ? overrides[mode][key].toLowerCase() : overrides[mode][key]]))]));
 }
 
-function emit(theme, overrides = empty()) {
+function emit(theme, overrides = empty(), scope = null) {
     const personalized = normalized(overrides);
     const variants = Object.fromEntries(modes.map(mode => [mode, { ...theme.tokens[mode], ...personalized[mode] }]));
     bindAssets(variants, theme.assets);
@@ -44,6 +44,7 @@ function emit(theme, overrides = empty()) {
         }
     }
     const id = sha256(JSON.stringify([version, theme.sourceDigest, personalized]));
+    const mountId = scope === null ? id : sha256(JSON.stringify([id, scope]));
     const references = new Set();
     const lines = [`/* Agent OS Desktop theme compiler v${version}. */`];
     for (const mode of modes) {
@@ -51,22 +52,22 @@ function emit(theme, overrides = empty()) {
         if (font) references.add(font);
     }
     for (const font of [...references].sort()) {
-        lines.push(`@font-face { font-family: "${fonts(id, font)}"; src: ${url(font, "woff2")} format("woff2"); font-display: swap; }`);
+        lines.push(`@font-face { font-family: "${fonts(mountId, font)}"; src: ${url(font, "woff2")} format("woff2"); font-display: swap; }`);
     }
     for (const mode of modes) {
         const root = mode === "light" ? ':root[data-theme="light"]' : ':root:not([data-theme="light"])';
-        lines.push(`@media (forced-colors: none) {`, `  ${root} [data-os-look="${id}"] {`);
+        lines.push(`@media (forced-colors: none) {`, `  ${root} [data-os-look="${mountId}"] {`);
         for (const role of keys) {
             const [name, format] = declarations[role];
             const value = variants[mode][role];
             if (["desktop.icon", "desktop.wallpaper"].includes(role) && value !== undefined) references.add(value);
-            lines.push(`    ${name}: ${value === undefined ? "initial" : format(value, id)};`);
+            lines.push(`    ${name}: ${value === undefined ? "initial" : format(value, mountId)};`);
         }
         lines.push("  }", "}");
     }
     const css = Buffer.from(`${lines.join("\n")}\n`);
     if (css.length > limits.css) throw invalid("Compiled CSS exceeds its limit.");
-    return { id, css, integrity: `sha256-${Buffer.from(sha256(css), "hex").toString("base64")}`, overrides: personalized,
+    return { id, mountId, css, integrity: `sha256-${Buffer.from(sha256(css), "hex").toString("base64")}`, overrides: personalized,
         assets: [...references].sort().map(id => theme.assets.get(id)) };
 }
 
