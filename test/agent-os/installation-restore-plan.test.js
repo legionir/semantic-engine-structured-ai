@@ -1,0 +1,101 @@
+"use strict";
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createHash } = require("node:crypto");
+const repo = process.argv[2] ? fs.realpathSync(process.argv[2]) : path.resolve(__dirname, "../..");
+const { KIND, planFreshRestore, beginFreshRestoreReview } = require(path.join(repo, "agent/os/InstallationRestorePlan"));
+const { projectRootHash } = require(path.join(repo, "agent/projects/ProjectRegistry"));
+const hash = data => createHash("sha256").update(JSON.stringify(data)).digest("hex");
+const member = (kind, data) => ({ version: 1, kind, data, sha256: hash(data) });
+const project = (sourceProjectId, iterations) => member("project-tunings", {
+    sourceProjectId, profileVersion: "1", settings: { MAX_ITERATIONS: iterations, AGENT_VERBOSE: false }
+});
+const oldA = "prj-old-alpha-00112233", oldB = "prj-old-beta-00445566";
+const fresh = (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "restore-planning-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 2 }));
+    const workspaceRoot = path.join(root, "workspaces");
+    fs.mkdirSync(workspaceRoot, {mode: 0o700});
+    const map = ["alpha", "beta"].map((folder, index) => {
+        const directory = path.join(workspaceRoot, folder);
+        fs.mkdirSync(directory, {mode: 0o700});
+        return { sourceProjectId: [oldA, oldB][index], destinationFolder: folder,
+            destinationProjectId: `prj-${folder}-${projectRootHash(directory)}` };
+    });
+    const payload = { version: 1, kind: KIND, components: [member("core-tunings", {MAX_RUN_MS: 4500, MAX_ITERATIONS: 21}), project(oldA, 11), project(oldB, 12)] };
+    const plan = (value = payload, mapping = map, reviewed = hash(value)) => planFreshRestore(value, reviewed, root, mapping);
+    return { root, workspaceRoot, map, payload, plan };
+};
+
+test("read-only plan admits only approved typed members at exact distinct fresh destinations", { skip: process.platform !== "linux" }, t => {
+    const { root, workspaceRoot, map, payload, plan } = fresh(t);
+    const preview = plan(undefined, [...map].reverse());
+    const review = beginFreshRestoreReview(payload, hash(payload), root, map);
+    t.after(review.close);
+    const { recheck } = review;
+    assert.deepEqual(review.plan, preview);
+    assert.deepEqual(preview.core, { MAX_RUN_MS: 4500, MAX_ITERATIONS: 21 });
+    assert.equal(preview.workspaces.length, 2);
+    assert.deepEqual(preview.workspaces.map(row => [row.sourceProjectId, row.destinationProjectId, row.settings.MAX_ITERATIONS]),
+        [[oldA, map[0].destinationProjectId, 11], [oldB, map[1].destinationProjectId, 12]]);
+    assert.ok(preview.workspaces.every(row => row.identity && !Object.hasOwn(row, "permissions")));
+    assert.deepEqual(fs.readdirSync(root), ["workspaces"]);
+    assert.deepEqual(fs.readdirSync(path.join(workspaceRoot, "alpha")), []);
+    assert.deepEqual(fs.readdirSync(path.join(workspaceRoot, "beta")), []);
+    assert.deepEqual(recheck(), preview, "mapping order does not change the reviewed destination plan");
+    fs.rmdirSync(path.join(workspaceRoot, "beta"));
+    fs.mkdirSync(path.join(workspaceRoot, "beta"), {mode: 0o700});
+    assert.throws(recheck, { code: "OS_INSTALL_RESTORE_TARGET_CHANGED" });
+    review.close();
+    assert.throws(recheck, { code: "OS_INSTALL_RESTORE_TARGET_CHANGED" });
+});
+
+test("approved bytes cannot introduce credentials, free-form data, grant records or undeclared components", { skip: process.platform !== "linux" }, t => {
+    const { root, payload, plan } = fresh(t);
+    for (const alter of [
+        copy => { copy.components[0].data.AGENT_API_KEY = "synthetic excluded value"; },
+        copy => { copy.components[0].data.MAX_ITERATIONS = "21"; },
+        copy => { copy.components[1].data.settings.MAX_ITERATIONS = "11"; },
+        copy => { copy.components[1].data.settings.NOTE = "synthetic excluded value"; },
+        copy => { copy.components[1].data.permissions = { terminal: true }; },
+        copy => { copy.components[1].data.settings = [11]; },
+        copy => { copy.components[1].data.rootPath = "/synthetic/elsewhere"; },
+        copy => { copy.components[1].data.profileVersion = "2"; },
+        copy => { copy.components[2].data.sourceProjectId = oldA; },
+        copy => { copy.components.push(member("notes", { text: "synthetic excluded value" })); }
+    ]) {
+        const copy = structuredClone(payload);
+        alter(copy);
+        for (const component of copy.components) component.sha256 = hash(component.data);
+        assert.throws(() => plan(copy), { code: "OS_INSTALL_RESTORE_MANIFEST" });
+    }
+    const corrupt = structuredClone(payload);
+    corrupt.components[1].data.settings.MAX_ITERATIONS = 15;
+    assert.throws(() => plan(corrupt), { code: "OS_INSTALL_RESTORE_INTEGRITY" });
+    assert.throws(() => plan(payload, undefined, "0".repeat(64)), { code: "OS_INSTALL_RESTORE_REVIEW" });
+    assert.deepEqual(fs.readdirSync(root), ["workspaces"]);
+});
+
+test("absent, duplicated, stale or occupied reattachments cannot target a live workspace", { skip: process.platform !== "linux" }, t => {
+    const { root, workspaceRoot, map, payload, plan } = fresh(t);
+    for (const replaced of [{...map[0], sourceProjectId: oldB}, {...map[0], destinationProjectId: map[1].destinationProjectId},
+        {...map[0], destinationFolder: "beta"}, {...map[0], destinationProjectId: oldA}, {...map[0], permissions: { read: true }}]) {
+        assert.throws(() => plan(payload, [replaced, map[1]]), { code: "OS_INSTALL_RESTORE_MAPPING" });
+    }
+    assert.throws(() => plan(payload, []), { code: "OS_INSTALL_RESTORE_TARGET" });
+    fs.mkdirSync(path.join(root, "data"));
+    assert.throws(() => plan(), { code: "OS_INSTALL_RESTORE_TARGET" });
+    fs.rmdirSync(path.join(root, "data"));
+    const oldFile = path.join(workspaceRoot, "alpha", "existing.txt");
+    fs.writeFileSync(oldFile, "untouched synthetic data");
+    assert.throws(() => plan(), { code: "OS_INSTALL_RESTORE_MAPPING" });
+    assert.equal(fs.readFileSync(oldFile, "utf8"), "untouched synthetic data");
+    fs.unlinkSync(oldFile);
+    fs.rmdirSync(path.join(workspaceRoot, "alpha"));
+    fs.symlinkSync(path.join(workspaceRoot, "beta"), path.join(workspaceRoot, "alpha"));
+    assert.throws(() => plan(), { code: "OS_INSTALL_RESTORE_TARGET" });
+});
