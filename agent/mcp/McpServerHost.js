@@ -15,6 +15,10 @@ const BestEffort = require("../runtime/BestEffort");
 |                   one); wait_seconds > 0 waits for its answer
 |   task_status     the project's current or last run: status, task,
 |                   answer, error
+|   agent_logs      recent server log records (the console's Logs tab),
+|                   newest first, filtered by project, level, source, text
+|   session_history the project's saved conversations, or one of them:
+|                   its messages (and optionally its events)
 |
 | createHandler(adapter) answers JSON-RPC messages for one authenticated
 | caller; the adapter is the console's (web/server/routes/mcp-serve.js),
@@ -68,6 +72,39 @@ const TOOLS = [
             additionalProperties: false
         },
         annotations: { readOnlyHint: true }
+    },
+    {
+        name: "agent_logs",
+        description: "Recent structured-ai server log records (what the console's Logs tab shows: failed model requests, model routing fallbacks, retries, run, tool, hook and MCP failures), newest first. A project token sees only its project's records; the admin token also sees records that name no project.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                project: { type: "string", description: "Project id (or exact name) from list_projects. Optional for the admin token." },
+                level: { type: "string", enum: ["debug", "info", "warn", "error"], description: "Minimum level. Defaults to all." },
+                source: { type: "string", description: "Only records from this source (ai, mcp, run, tool, server, ...)." },
+                contains: { type: "string", description: "Only records whose text contains this (case-insensitive)." },
+                after_id: { type: "integer", minimum: 0, description: "Only records newer than this log id (for paging forward)." },
+                limit: { type: "integer", minimum: 1, maximum: 500, description: "How many records (default 100)." }
+            },
+            additionalProperties: false
+        },
+        annotations: { readOnlyHint: true }
+    },
+    {
+        name: "session_history",
+        description: "A project's saved conversations. Without session_id: the list (id, title, updated, turns). With session_id: that conversation's messages (role, kind, turn, model, text clipped to 4000 chars), newest last, and optionally its events.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                project: { type: "string", description: "Project id (or exact name) from list_projects." },
+                session_id: { type: "string", description: "A conversation id from the list." },
+                limit: { type: "integer", minimum: 1, maximum: 500, description: "How many conversations, or how many of the last messages and events (default 20 conversations, 50 messages)." },
+                include_events: { type: "boolean", description: "Also return the conversation's last events (type, turn, time, a clipped payload)." }
+            },
+            required: ["project"],
+            additionalProperties: false
+        },
+        annotations: { readOnlyHint: true }
     }
 ];
 
@@ -95,6 +132,8 @@ function toolResult(value, isError = false) {
 |   runTask(projectId, task, options)    → {accepted, queued, ...}
 |   waitFor(projectId, ms)               → status once the run ends (or the wait does)
 |   status(projectId)                    → {status, task, answer, error, ...}
+|   logs(projectId|null, filter)         → {count, logs: [...]} (optional)
+|   sessionHistory(projectId, options)   → {sessions} | {session} (optional)
 |   workspaceTools()                     → extra MCP tool descriptors (optional)
 |   callWorkspaceTool(name, args)        → the tool's result (optional)
 |   isWorkspaceTool(name)                → a workspace tool, offered or not (optional)
@@ -134,6 +173,19 @@ function createHandler(adapter) {
         if (name === "task_status") {
             const projectId = await adapter.resolveProject(args.project);
             return toolResult(await adapter.status(projectId));
+        }
+
+        if (name === "agent_logs") {
+            if (typeof adapter.logs !== "function") return toolResult({ error: "logs are not available on this server" }, true);
+            const hasProject = args.project !== undefined && args.project !== null && String(args.project).trim() !== "";
+            const projectId = hasProject ? await adapter.resolveProject(args.project) : null;
+            return toolResult(await adapter.logs(projectId, args));
+        }
+
+        if (name === "session_history") {
+            if (typeof adapter.sessionHistory !== "function") return toolResult({ error: "saved conversations are not available on this server" }, true);
+            const projectId = await adapter.resolveProject(args.project);
+            return toolResult(await adapter.sessionHistory(projectId, args));
         }
 
         /* a workspace tool this caller is not offered still gets the reason from the adapter */

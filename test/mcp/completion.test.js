@@ -576,7 +576,7 @@ async function main() {
         assert.strictEqual(await handler({ jsonrpc: "2.0", method: "notifications/initialized" }), null);
 
         const list = await handler({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-        assert.deepStrictEqual(list.result.tools.map(tool => tool.name).sort(), ["list_projects", "run_task", "task_status"]);
+        assert.deepStrictEqual(list.result.tools.map(tool => tool.name).sort(), ["agent_logs", "list_projects", "run_task", "session_history", "task_status"]);
 
         const run = await handler({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "run_task", arguments: { project: "one", task: "fix it", wait_seconds: 5, plan_first: true } } });
         assert.ok(!run.result.isError, JSON.stringify(run));
@@ -589,6 +589,37 @@ async function main() {
 
         const unknown = await handler({ jsonrpc: "2.0", id: 5, method: "nope/nope" });
         assert.strictEqual(unknown.error.code, -32601);
+    });
+
+
+    await test("P20.3 agent_logs and session_history reach the adapter; missing adapter support is a tool error", async () => {
+
+        const seen = [];
+        const handler = host.createHandler({
+            listProjects: async () => [{ id: "p1", name: "one" }],
+            resolveProject: async name => { if (name !== "p1") throw Object.assign(new Error("no such project"), { status: 404 }); return "p1"; },
+            runTask: async () => ({ accepted: true }),
+            waitFor: async () => ({}),
+            status: async () => ({ status: "idle" }),
+            logs: async (projectId, filter) => { seen.push(["logs", projectId, filter.level]); return { count: 1, logs: [{ id: 7, level: "warn", message: "Model routing fallback" }] }; },
+            sessionHistory: async (projectId, options) => { seen.push(["history", projectId, options.session_id || null]); return { sessions: [{ id: "s1" }] }; }
+        });
+
+        const logs = await handler({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "agent_logs", arguments: { project: "p1", level: "warn" } } });
+        assert.ok(!logs.result.isError, JSON.stringify(logs));
+        assert.match(logs.result.content[0].text, /Model routing fallback/);
+
+        const all = await handler({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "agent_logs", arguments: {} } });
+        assert.ok(!all.result.isError);
+
+        const history = await handler({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "session_history", arguments: { project: "p1" } } });
+        assert.match(history.result.content[0].text, /s1/);
+
+        assert.deepStrictEqual(seen, [["logs", "p1", "warn"], ["logs", null, undefined], ["history", "p1", null]]);
+
+        const bare = host.createHandler({ listProjects: async () => [], resolveProject: async () => "p1", status: async () => ({}) });
+        const refused = await bare({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "session_history", arguments: { project: "p1" } } });
+        assert.strictEqual(refused.result.isError, true);
     });
 
     /* ------------------------------------------------------------ P4-12 */
