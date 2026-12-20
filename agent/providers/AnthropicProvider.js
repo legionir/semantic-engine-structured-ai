@@ -255,11 +255,15 @@ class AnthropicProvider extends LLMProvider {
 
         const texts = [];
         const calls = [];
+        const thoughts = [];
 
         for (const block of body.content) {
 
             if (block.type === "text") {
                 texts.push(block.text || "");
+            } else if (block.type === "thinking") {
+                /* extended thinking: reported as the answer's reasoning */
+                if (block.thinking) thoughts.push(block.thinking);
             } else if (block.type === "tool_use") {
                 calls.push({ id: block.id, name: block.name, arguments: block.input || {} });
             }
@@ -272,7 +276,8 @@ class AnthropicProvider extends LLMProvider {
             text: texts.join(""),
             toolCalls: calls,
             finishReason: finishOf(body.stop_reason),
-            usage: usageOf(body.usage)
+            usage: usageOf(body.usage),
+            reasoning: thoughts.join("\n\n")
         });
     }
 
@@ -312,12 +317,13 @@ class AnthropicProvider extends LLMProvider {
                     id: block.id,
                     name: block.name,
                     text: block.text || "",
+                    thinking: block.thinking || "",
                     json: ""
                 };
 
             } else if (type === "content_block_delta") {
 
-                const block = blocks[data.index] || (blocks[data.index] = { type: "text", text: "", json: "" });
+                const block = blocks[data.index] || (blocks[data.index] = { type: "text", text: "", thinking: "", json: "" });
 
                 const delta = data.delta || {};
 
@@ -326,6 +332,16 @@ class AnthropicProvider extends LLMProvider {
                     block.text += delta.text || "";
 
                     onDelta({ type: "text", text: delta.text || "" });
+
+                } else if (delta.type === "thinking_delta") {
+
+                    block.thinking = (block.thinking || "") + (delta.thinking || "");
+
+                    if (delta.thinking) onDelta({ type: "reasoning", text: delta.thinking });
+
+                } else if (delta.type === "signature_delta") {
+
+                    block.signature = (block.signature || "") + (delta.signature || "");
 
                 } else if (delta.type === "input_json_delta") {
 
@@ -373,7 +389,11 @@ class AnthropicProvider extends LLMProvider {
                     .filter(block => block.type === "tool_use")
                     .map(block => ({ id: block.id, name: block.name, arguments: block.json || "{}" })),
             finishReason: finishOf(stop),
-            usage: usageOf(usage)
+            usage: usageOf(usage),
+            reasoning: present
+                .filter(block => block.type === "thinking" && block.thinking)
+                .map(block => block.thinking)
+                .join("\n\n")
         });
     }
 
