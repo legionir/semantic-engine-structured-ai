@@ -191,6 +191,119 @@ function createAdapter(shared, claims) {
             return slotView(projectId);
         },
 
+        /* agent_logs: the process log, newest first; a project token sees its project only */
+        async logs(projectId, filter = {}) {
+
+            if (projectId) allow(projectId, "project:read");
+            else if (!isAdmin()) throw httpError(400, "name the project (project); only the admin token reads the whole log");
+
+            const store = logs || core.LogStore.logs;
+            const limit = Math.min(Math.max(Number(filter.limit) || 100, 1), 500);
+            const all = store.list({
+                level: filter.level,
+                source: filter.source,
+                q: filter.contains,
+                after: filter.after_id
+            });
+
+            /* records with no project_id (model routing, server) are shown to the admin token only */
+            const visible = all.filter(entry =>
+                projectId
+                    ? entry.project_id === projectId || (!entry.project_id && isAdmin())
+                    : true);
+
+            const picked = visible.slice(-limit).reverse();
+
+            return { project_id: projectId, count: picked.length, matched: visible.length, logs: maskDeep(picked) };
+        },
+
+        /* session_history: the project's saved conversations, or one of them */
+        async sessionHistory(projectId, options = {}) {
+
+            allow(projectId, "project:read");
+
+            const store = shared.sessions;
+            if (!store) throw httpError(501, "saved conversations are not available on this server");
+
+            const context = runtime.resolveRunProjectContext({ projectId });
+            const root = context && context.dataRoot ? context.dataRoot : undefined;
+            const clipText = (value, max) => {
+                const text = typeof value === "string" ? value : value === undefined || value === null ? "" : JSON.stringify(value);
+                return text.length > max ? `${text.slice(0, max)}… (${text.length - max} more chars)` : text;
+            };
+
+            if (!options.session_id) {
+
+                const limit = Math.min(Math.max(Number(options.limit) || 20, 1), 500);
+                const listed = (store.listSessions(root) || [])
+                    .slice()
+                    .sort((left, right) => String(right.updated_at || "").localeCompare(String(left.updated_at || "")));
+
+                return {
+                    project_id: projectId,
+                    count: Math.min(listed.length, limit),
+                    total: listed.length,
+                    sessions: listed.slice(0, limit).map(item => ({
+                        id: item.id,
+                        title: item.title || null,
+                        status: item.status || null,
+                        turns: item.turns ?? null,
+                        messages: item.messages ?? item.message_count ?? null,
+                        created_at: item.created_at || null,
+                        updated_at: item.updated_at || null
+                    }))
+                };
+            }
+
+            const id = String(options.session_id);
+            const live = shared.state && shared.state.session && shared.state.session.id === id && shared.state.session.project_id === projectId
+                ? shared.state.session
+                : null;
+            const session = live || store.loadSession(id, root);
+
+            if (!session) throw httpError(404, `there is no saved conversation "${id}" in project ${projectId}`);
+
+            const limit = Math.min(Math.max(Number(options.limit) || 50, 1), 500);
+            const messages = Array.isArray(session.messages) ? session.messages : [];
+            const events = Array.isArray(session.events) ? session.events : [];
+
+            const result = {
+                project_id: projectId,
+                session: {
+                    id: session.id,
+                    title: session.title || null,
+                    status: session.status || null,
+                    turns: session.turns ?? null,
+                    created_at: session.created_at || null,
+                    updated_at: session.updated_at || null,
+                    message_count: messages.length,
+                    event_count: events.length,
+                    messages: messages.slice(-limit).map(message => ({
+                        role: message.role,
+                        kind: message.kind || null,
+                        turn_id: message.turn_id || null,
+                        scope: message.scope || message.agent || null,
+                        iteration: message.iteration ?? null,
+                        model: message.model || null,
+                        at: message.at || message.timestamp || message.created_at || null,
+                        text: clipText(message.content ?? message.text ?? "", 4000),
+                        ...(Array.isArray(message.tool_calls) && message.tool_calls.length ? { tool_calls: message.tool_calls.length } : {})
+                    }))
+                }
+            };
+
+            if (options.include_events === true) {
+                result.session.events = events.slice(-limit).map(event => ({
+                    type: event.type,
+                    turn_id: event.turn_id || null,
+                    at: event.at || event.timestamp || null,
+                    data: clipText(event, 1000)
+                }));
+            }
+
+            return maskDeep(result);
+        },
+
         isWorkspaceTool(name) {
 
             return Boolean(toolRuntime && workspaceTools.groupOf(name));
