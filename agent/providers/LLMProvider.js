@@ -19,7 +19,8 @@
 | { type: "tool_call", index, id, name, arguments }) while it assembles
 | the same final answer a non-streamed call returns. Adapters that read
 | reasoning (the OpenAI-compatible family) also keep it on the answer as
-| message.reasoning_content; Anthropic, Gemini, Ollama, Bedrock and the
+| message.reasoning_content; Anthropic maps its thinking blocks the same
+| way (thinking_delta when streamed). Gemini, Ollama, Bedrock and the
 | Responses API do not map their thinking fields yet — document-only.
 |
 | A spec is plain data: { provider, baseUrl, apiKey, model, temperature,
